@@ -1,0 +1,133 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  build-test:
+    name: build-test (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, runner: ubuntu-24.04 }
+          - { name: linux-arm64, runner: ubuntu-24.04-arm }
+          - { name: windows-x64, runner: windows-2025 }
+          - { name: windows-arm64, runner: windows-11-arm }
+          - { name: macos-arm64, runner: macos-15 }
+          - { name: macos-x64, runner: macos-15-intel }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build -c Release
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+  # Alpine is run with "docker run" instead of a job container: JavaScript actions
+  # do not start inside Alpine containers on arm64 runners.
+  musl:
+    name: musl (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: x64, runner: ubuntu-24.04 }
+          - { name: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test on Alpine (musl)
+        run: >
+          docker run --rm
+          -v "$PWD:/work" -w /work
+          -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
+          mcr.microsoft.com/dotnet/sdk:10.0-alpine
+          dotnet test -c Release -f net10.0
+
+  policy:
+    name: policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      PR_BASE: ${{ github.event.pull_request.base.sha }}
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      PUSH_BEFORE: ${{ github.event.before }}
+      PUSH_AFTER: ${{ github.sha }}
+      IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Work out the commit range
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            range="$PR_BASE..$PR_HEAD"
+          elif [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ]; then
+            range="$PUSH_AFTER"
+          else
+            range="$PUSH_BEFORE..$PUSH_AFTER"
+          fi
+          echo "range: $range"
+          echo "RANGE=$range" >> "$GITHUB_ENV"
+      - name: Commit identity
+        run: bash tools/check-identity.sh --range "$RANGE"
+      - name: Commit messages
+        run: |
+          status=0
+          for commit in $(git rev-list --no-merges "$RANGE"); do
+            git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
+            if ! bash tools/lint-commit.sh "$RUNNER_TEMP/message"; then
+              echo "rejected: $(git log -1 --format='%h %s' "$commit")"
+              status=1
+            fi
+          done
+          exit "$status"
+      - name: Forbidden patterns
+        env:
+          HATTAT_FORBIDDEN_PATTERNS: ${{ secrets.HATTAT_FORBIDDEN_PATTERNS }}
+        run: |
+          if [ "$IS_FORK" = "true" ]; then
+            echo "Pull request from a fork: the pattern list is not available here, so the scan is skipped."
+            echo "A maintainer runs it before merging."
+            exit 0
+          fi
+          bash tools/check-forbidden.sh --range "$RANGE"
+          bash tools/check-forbidden.sh --all
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Dependency licenses
+        run: |
+          dotnet restore
+          bash tools/check-licenses.sh
+      - name: Hook tests
+        run: bash tools/tests/hooks.test.sh

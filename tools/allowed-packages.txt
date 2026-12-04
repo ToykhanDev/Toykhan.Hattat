@@ -1,0 +1,6 @@
+# Runtime dependencies that the published library may reference directly.
+# One package id per line. Each must also declare the MIT license expression.
+HarfBuzzSharp
+HarfBuzzSharp.NativeAssets.Linux
+SkiaSharp
+SkiaSharp.NativeAssets.Linux.NoDependencies
