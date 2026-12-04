@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Runs before every commit: identity, branch rule, file size, forbidden patterns.
+set -u
+
+root=$(git rev-parse --show-toplevel) || exit 1
+
+bash "$root/tools/check-identity.sh" --staged || exit $?
+
+# main only takes the root commit directly; everything else arrives through a pull request.
+branch=$(git symbolic-ref --short -q HEAD || true)
+if [ "$branch" = "main" ] && git rev-parse -q --verify HEAD >/dev/null 2>&1; then
+    echo "pre-commit: do not commit on main. Create a branch and open a pull request." >&2
+    exit 1
+fi
+
+# New files above 1 MiB are rejected outside the test asset and golden folders.
+limit=1048576
+too_big=0
+while IFS= read -r -d '' path; do
+    case "$path" in
+        tests/*/assets/*|*/golden/*) continue ;;
+    esac
+    size=$(git cat-file -s ":$path" 2>/dev/null || echo 0)
+    if [ "$size" -gt "$limit" ]; then
+        echo "pre-commit: $path is $size bytes; new files are limited to $limit bytes." >&2
+        too_big=1
+    fi
+done < <(git diff --cached --name-only --diff-filter=A -z)
+[ "$too_big" -eq 0 ] || exit 1
+
+bash "$root/tools/check-forbidden.sh" --staged || exit $?

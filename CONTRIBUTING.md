@@ -1,0 +1,70 @@
+# Contributing
+
+Thank you for looking into Hattat. The project is young and its API is still moving, so please open an issue
+before you start on anything larger than a small fix.
+
+## Set up
+
+You need the .NET SDK named in `global.json` and git with bash (Git Bash on Windows).
+
+```bash
+bash tools/setup-hooks.sh
+```
+
+This enables the hooks in `.githooks`. They run before every commit and check four things:
+
+1. **Identity.** Commits must use a GitHub noreply address
+   (`<id>+<login>@users.noreply.github.com`), so that no private address enters the public history.
+2. **Branch.** There are no direct commits on `main`.
+3. **File size.** New files above 1 MiB are rejected outside the test asset folders.
+4. **Forbidden patterns.** A scan for text that must never be committed (names, domains, local paths, keys).
+   The pattern list is deliberately kept outside the repository; `setup-hooks.sh` tells you how to point the
+   hook at your own list.
+
+CI runs the same checks, so skipping the hooks does not skip the rules.
+
+## Branches and pull requests
+
+- Work on a branch and open a pull request against `main`.
+- `main` is protected: changes land only through a pull request with green checks.
+- History is not rewritten: no amend, rebase or force-push on a branch that has been pushed.
+
+## Commit messages
+
+```
+type(scope): subject
+```
+
+- `type` is one of `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore`.
+- `scope` is optional, lower case.
+- The header is ASCII, at most 72 characters.
+- Everything in the repository is written in English: code, comments, documents and commit messages.
+- Tool attribution lines (`Co-Authored-By`, `Generated with` and the like) are not used.
+
+## Tests
+
+```bash
+dotnet test -c Release
+bash tools/tests/hooks.test.sh
+```
+
+Changes come with tests. Behaviour that must be identical on every platform is locked with golden files; a
+change that alters a golden file explains why in the pull request.
+
+## Dependencies
+
+Packages that the library depends on directly must be MIT licensed, and CI checks this. Tools used only for
+building and testing may carry another permissive license. Please discuss a new dependency in an issue first.
+
+## Test data
+
+Sample documents and test data are invented and labelled as such. Do not add real documents, logos, names or
+data that belong to a company or a person.
+
+## License of contributions
+
+By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).
+
+## Conduct
+
+This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).

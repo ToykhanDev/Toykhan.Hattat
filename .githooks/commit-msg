@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Checks the commit message. Merge commits keep git's own message.
+set -u
+
+root=$(git rev-parse --show-toplevel) || exit 1
+git_dir=$(git rev-parse --git-dir) || exit 1
+[ -f "$git_dir/MERGE_HEAD" ] && exit 0
+
+bash "$root/tools/lint-commit.sh" "$1"
