@@ -39,3 +39,16 @@ Not shipped with the library.
 | xunit, xunit.runner.visualstudio | Test framework | Apache-2.0 |
 | Microsoft.NET.Test.Sdk | Test host | MIT |
 | PdfPig | Reading produced PDF files back in tests | Apache-2.0 |
+
+## Test fonts
+
+Used only by the tests; not shipped with the library. Sources, versions and checksums are recorded in
+[tests/Toykhan.Hattat.Tests/assets/fonts/README.md](tests/Toykhan.Hattat.Tests/assets/fonts/README.md).
+
+| Font | License |
+| --- | --- |
+| Noto Sans Regular | SIL Open Font License 1.1 |
+| Noto Sans Arabic Regular | SIL Open Font License 1.1 |
+| Subset of Noto Sans CJK SC Regular (`HattatTestCJK-Regular.otf`) | SIL Open Font License 1.1 |
+
+License text: [tests/Toykhan.Hattat.Tests/assets/fonts/OFL.txt](tests/Toykhan.Hattat.Tests/assets/fonts/OFL.txt).
