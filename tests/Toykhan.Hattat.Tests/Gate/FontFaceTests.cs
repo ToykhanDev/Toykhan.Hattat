@@ -115,6 +115,40 @@ public class FontFaceTests
         Assert.Equal(2048, face.UnitsPerEm);
     }
 
+    // Skia (FreeType) reads the first of two records for the same table, while HarfBuzz finds a table by binary search
+    // and reads the other record here. Text shaped at one units-per-em value and drawn at the other would have every
+    // glyph in the wrong place, so a font whose 'head' tables disagree is refused. The first assertion checks that
+    // HarfBuzz still reads another value than the first record.
+    [Fact]
+    public void Rejects_a_font_whose_two_head_tables_disagree_on_units_per_em()
+    {
+        var font = WithTwoHeadTables(2048, 4096);
+        Assert.True(
+            HarfBuzzUnitsPerEm(font) != 2048,
+            "HarfBuzz now reads the first of two 'head' records; check what FontFace compares.");
+
+        var ex = Assert.Throws<HattatFontException>(() => FontFace.Load(font));
+        Assert.Null(ex.InnerException);
+        Assert.Contains("2048", ex.Message);
+    }
+
+    // HarfBuzz finds a table by binary search, which needs the directory sorted by tag. In a directory that is not, it
+    // can miss 'head' and then reports units-per-em 1000, while Skia (FreeType) finds the table wherever it is.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Rejects_a_font_whose_unsorted_directory_hides_the_head_table_from_harfbuzz(bool swapWithLastRecord)
+    {
+        var font = WithHeadRecordSwapped(2048, swapWithLastRecord);
+        Assert.True(
+            HarfBuzzUnitsPerEm(font) == 1000,
+            "HarfBuzz now finds 'head' in this unsorted directory; check what FontFace compares.");
+
+        var ex = Assert.Throws<HattatFontException>(() => FontFace.Load(font));
+        Assert.Null(ex.InnerException);
+        Assert.Contains("2048", ex.Message);
+    }
+
     // A failure raised inside Load's try block (here HarfBuzz reporting no glyphs) is the loader's own and reaches
     // the caller as it is: not wrapped a second time in "could not be loaded" with itself as the cause.
     [Fact]
@@ -268,6 +302,62 @@ public class FontFaceTests
         BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(head), (ushort)majorVersion); // the version is two 16-bit parts, major first
         BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(head + 2), (ushort)minorVersion);
         BinaryPrimitives.WriteUInt32BigEndian(font.AsSpan(head + HeadMagicNumberOffset), magicNumber);
+        return font;
+    }
+
+    /// <summary>
+    /// A copy of Noto Sans whose directory lists 'head' twice, in two neighbouring records (so it stays sorted): the
+    /// first with the first units-per-em value, the second with the second value, in a copy of the table that is
+    /// appended to the file.
+    /// </summary>
+    private static byte[] WithTwoHeadTables(int firstUnitsPerEm, int secondUnitsPerEm)
+    {
+        var font = WithUnitsPerEm(firstUnitsPerEm);
+        int tableCount = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        var headRecord = TableRecord(font, TagHead);
+        var headIndex = (headRecord - 12) / 16;
+        var headOffset = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(headRecord + 8));
+        var headLength = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(headRecord + 12));
+
+        // A record more in the directory moves every table on by 16 bytes; the second 'head' table goes at the end.
+        var oldDirectoryEnd = 12 + (16 * tableCount);
+        var result = new byte[font.Length + 16 + headLength];
+        font.AsSpan(0, 12).CopyTo(result);
+        BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(4), (ushort)(tableCount + 1));
+        for (var i = 0; i <= tableCount; i++)
+        {
+            var record = result.AsSpan(12 + (16 * i), 16);
+            if (i == headIndex + 1)
+            {
+                font.AsSpan(headRecord, 16).CopyTo(record);
+                BinaryPrimitives.WriteUInt32BigEndian(record[8..], (uint)(font.Length + 16));
+            }
+            else
+            {
+                font.AsSpan(12 + (16 * (i <= headIndex ? i : i - 1)), 16).CopyTo(record);
+                BinaryPrimitives.WriteUInt32BigEndian(record[8..], BinaryPrimitives.ReadUInt32BigEndian(record[8..]) + 16);
+            }
+        }
+
+        font.AsSpan(oldDirectoryEnd).CopyTo(result.AsSpan(oldDirectoryEnd + 16));
+        font.AsSpan(headOffset, headLength).CopyTo(result.AsSpan(font.Length + 16));
+        BinaryPrimitives.WriteUInt16BigEndian(result.AsSpan(font.Length + 16 + 18), (ushort)secondUnitsPerEm);
+        return result;
+    }
+
+    /// <summary>
+    /// A copy of Noto Sans with the given units-per-em value whose 'head' record has traded places with the first or
+    /// the last record of the directory, which leaves the directory unsorted.
+    /// </summary>
+    private static byte[] WithHeadRecordSwapped(int unitsPerEm, bool withLastRecord)
+    {
+        var font = WithUnitsPerEm(unitsPerEm);
+        int tableCount = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
+        var headRecord = font.AsSpan(TableRecord(font, TagHead), 16);
+        var otherRecord = font.AsSpan(12 + (16 * (withLastRecord ? tableCount - 1 : 0)), 16);
+        var saved = headRecord.ToArray();
+        otherRecord.CopyTo(headRecord);
+        saved.CopyTo(otherRecord);
         return font;
     }
 

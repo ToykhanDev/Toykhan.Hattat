@@ -112,7 +112,7 @@ internal sealed class FontFace : IDisposable
         // The caller's buffer is read once, here. The checks and everything after them work on the private copy,
         // so the caller can reuse or clear its array and a change to it cannot slip in between a check and its use.
         var bytes = data.ToArray();
-        var hasTrueTypeOutlines = ValidateDirectory(bytes, faceIndex);
+        var hasTrueTypeOutlines = ValidateDirectory(bytes, faceIndex, out var unitsPerEm);
 
         var pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
         Blob? blob = null;
@@ -130,7 +130,18 @@ internal sealed class FontFace : IDisposable
             }
 
             // The 'head' table was checked in ValidateDirectory: HarfBuzz would hide a bad units-per-em value, or a
-            // 'head' table it does not accept, behind 1000.
+            // 'head' table it does not accept, behind 1000. It must also read the value that was checked, and it does
+            // not where it cannot use the directory as it is: it finds a table by binary search, so in a directory not
+            // sorted by tag it can miss 'head' and report 1000, and with two 'head' records it reads one of them,
+            // while Skia (FreeType) reads the first. Text shaped at one value and drawn at the other would have every
+            // glyph in the wrong place.
+            if (face.UnitsPerEm != unitsPerEm)
+            {
+                throw new HattatFontException(
+                    $"HarfBuzz reads units-per-em {face.UnitsPerEm} from the font, but its 'head' table says {unitsPerEm}. "
+                    + "The table directory is probably not sorted by tag, or lists 'head' more than once.");
+            }
+
             font = new Font(face);
             font.SetFunctionsOpenType();
             font.SetScale(face.UnitsPerEm, face.UnitsPerEm);
@@ -244,9 +255,13 @@ internal sealed class FontFace : IDisposable
     /// not fail on bad data (it returns an empty face, ignores a 'head' table it does not accept, or replaces a
     /// units-per-em value it does not accept with 1000), so this is done up front.
     /// </summary>
+    /// <param name="data">The font file.</param>
+    /// <param name="faceIndex">The face to read the directory of.</param>
+    /// <param name="unitsPerEm">The units-per-em value of the first 'head' record, which has been checked.</param>
     /// <returns>True when the face has a 'glyf' table.</returns>
-    private static bool ValidateDirectory(ReadOnlySpan<byte> data, int faceIndex)
+    private static bool ValidateDirectory(ReadOnlySpan<byte> data, int faceIndex, out int unitsPerEm)
     {
+        unitsPerEm = 0;
         if (data.Length < 12)
         {
             throw new HattatFontException("The data is too short to be a font.");
@@ -322,7 +337,13 @@ internal sealed class FontFace : IDisposable
             if (tag == TagHead)
             {
                 // Every 'head' record is checked, not only the first, so a duplicate cannot be the one HarfBuzz reads.
-                ValidateHead(data.Slice((int)offset, (int)length));
+                // The first one gives the value HarfBuzz is expected to report, as it is the one Skia reads.
+                var headUnitsPerEm = ValidateHead(data.Slice((int)offset, (int)length));
+                if (!hasHead)
+                {
+                    unitsPerEm = headUnitsPerEm;
+                }
+
                 hasHead = true;
             }
 
@@ -344,7 +365,8 @@ internal sealed class FontFace : IDisposable
     /// a table that fails the first checks as an empty one, and the face then reports units-per-em 1000 with no error;
     /// it does the same for a units-per-em value outside the range checked here.
     /// </summary>
-    private static void ValidateHead(ReadOnlySpan<byte> head)
+    /// <returns>The units-per-em value of the table.</returns>
+    private static int ValidateHead(ReadOnlySpan<byte> head)
     {
         if (head.Length < HeadSize)
         {
@@ -369,5 +391,7 @@ internal sealed class FontFace : IDisposable
             throw new HattatFontException(
                 $"The font has no valid units-per-em value (it is {unitsPerEm}; it must be from {MinUnitsPerEm} to {MaxUnitsPerEm}).");
         }
+
+        return unitsPerEm;
     }
 }
