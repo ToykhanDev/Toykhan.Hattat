@@ -50,5 +50,7 @@ Used only by the tests; not shipped with the library. Sources, versions and chec
 | Noto Sans Regular | SIL Open Font License 1.1 |
 | Noto Sans Arabic Regular | SIL Open Font License 1.1 |
 | Subset of Noto Sans CJK SC Regular (`HattatTestCJK-Regular.otf`) | SIL Open Font License 1.1 |
+| DejaVu Sans | DejaVu Fonts License (Bitstream Vera license and public domain) |
 
-License text: [tests/Toykhan.Hattat.Tests/assets/fonts/OFL.txt](tests/Toykhan.Hattat.Tests/assets/fonts/OFL.txt).
+License texts: [OFL.txt](tests/Toykhan.Hattat.Tests/assets/fonts/OFL.txt) and
+[DejaVu-LICENSE.txt](tests/Toykhan.Hattat.Tests/assets/fonts/DejaVu-LICENSE.txt).

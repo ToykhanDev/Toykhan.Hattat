@@ -9,6 +9,9 @@ internal static class TestFonts
 
     public static FontFace Arabic() => FontFace.Load(Bytes("NotoSansArabic-Regular.ttf"));
 
+    /// <summary>A font whose Arabic has true lam-alef ligature glyphs: two letters, one glyph.</summary>
+    public static FontFace ArabicLigature() => FontFace.Load(Bytes("DejaVuSans.ttf"));
+
     public static FontFace Cjk() => FontFace.Load(Bytes("HattatTestCJK-Regular.otf"));
 
     public static byte[] Bytes(string fileName) =>
