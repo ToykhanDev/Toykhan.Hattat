@@ -22,7 +22,12 @@ internal sealed class FontFace : IDisposable
     private const int MinUnitsPerEm = 16;
     private const int MaxUnitsPerEm = 16384;
     private const int HeadUnitsPerEmOffset = 18;
-    private const int HeadLengthThroughUnitsPerEm = HeadUnitsPerEmOffset + 2;
+
+    // What HarfBuzz requires of a 'head' table before it uses it: the whole version 1 layout, major version 1 and the
+    // magic number. It treats any other 'head' table as an empty one (see ValidateHead).
+    private const int HeadSize = 54;
+    private const int HeadMagicNumberOffset = 12;
+    private const uint HeadMagicNumber = 0x5F0F3CF5;
 
     private readonly object _gate = new();
     private readonly byte[] _bytes;
@@ -124,7 +129,8 @@ internal sealed class FontFace : IDisposable
                 throw new HattatFontException("The font has no glyphs.");
             }
 
-            // The units-per-em value was checked in ValidateDirectory: HarfBuzz would hide a bad one behind 1000.
+            // The 'head' table was checked in ValidateDirectory: HarfBuzz would hide a bad units-per-em value, or a
+            // 'head' table it does not accept, behind 1000.
             font = new Font(face);
             font.SetFunctionsOpenType();
             font.SetScale(face.UnitsPerEm, face.UnitsPerEm);
@@ -234,8 +240,9 @@ internal sealed class FontFace : IDisposable
 
     /// <summary>
     /// Reads the OpenType table directory of the requested face and checks that every table lies inside
-    /// the data and that each 'head' table holds a usable units-per-em value. HarfBuzz does not fail on bad data
-    /// (it returns an empty face, or replaces a units-per-em value it does not accept with 1000), so this is done up front.
+    /// the data and that each 'head' table is one HarfBuzz accepts and holds a usable units-per-em value. HarfBuzz does
+    /// not fail on bad data (it returns an empty face, ignores a 'head' table it does not accept, or replaces a
+    /// units-per-em value it does not accept with 1000), so this is done up front.
     /// </summary>
     /// <returns>True when the face has a 'glyf' table.</returns>
     private static bool ValidateDirectory(ReadOnlySpan<byte> data, int faceIndex)
@@ -331,12 +338,29 @@ internal sealed class FontFace : IDisposable
         return hasGlyf;
     }
 
-    /// <summary>Checks the part of a 'head' table that holds units-per-em, a big-endian unsigned 16-bit value.</summary>
+    /// <summary>
+    /// Checks a 'head' table the way HarfBuzz does before it uses one (the whole version 1 layout of 54 bytes, major
+    /// version 1 and the magic number), then its units-per-em value, a big-endian unsigned 16-bit value. HarfBuzz treats
+    /// a table that fails the first checks as an empty one, and the face then reports units-per-em 1000 with no error;
+    /// it does the same for a units-per-em value outside the range checked here.
+    /// </summary>
     private static void ValidateHead(ReadOnlySpan<byte> head)
     {
-        if (head.Length < HeadLengthThroughUnitsPerEm)
+        if (head.Length < HeadSize)
         {
             throw new HattatFontException("The font's 'head' table is truncated.");
+        }
+
+        var majorVersion = BinaryPrimitives.ReadUInt16BigEndian(head);
+        if (majorVersion != 1)
+        {
+            throw new HattatFontException($"The font's 'head' table has major version {majorVersion}; only version 1 is supported.");
+        }
+
+        var magicNumber = BinaryPrimitives.ReadUInt32BigEndian(head[HeadMagicNumberOffset..]);
+        if (magicNumber != HeadMagicNumber)
+        {
+            throw new HattatFontException($"The font's 'head' table has no valid magic number (it is 0x{magicNumber:X8}; it must be 0x{HeadMagicNumber:X8}).");
         }
 
         int unitsPerEm = BinaryPrimitives.ReadUInt16BigEndian(head[HeadUnitsPerEmOffset..]);

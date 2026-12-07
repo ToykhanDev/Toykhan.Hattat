@@ -10,6 +10,10 @@ public class FontFaceTests
     private const uint TagHead = 0x68656164; // 'head'
     private const uint TagTtcf = 0x74746366; // 'ttcf'
 
+    // What HarfBuzz requires of a 'head' table before it uses it (see Rejects_a_head_table_that_harfbuzz_does_not_accept).
+    private const uint HeadMagicNumber = 0x5F0F3CF5;
+    private const int HeadMagicNumberOffset = 12;
+
     [Fact]
     public void Loads_truetype_font_and_reports_metrics()
     {
@@ -70,12 +74,42 @@ public class FontFaceTests
         Assert.Equal(unitsPerEm, face.UnitsPerEm);
     }
 
-    [Fact]
-    public void Rejects_a_head_table_too_short_to_hold_units_per_em()
+    // HarfBuzz uses a 'head' table only when it is complete (54 bytes), has major version 1 and carries the magic number.
+    // Any other 'head' table it treats as an empty one, and the face then reports units-per-em 1000 without an error.
+    // The fonts here say 2048, so a face that reported 1000 would scale every measure wrongly. The first assertion
+    // checks that HarfBuzz still behaves this way for the input, so a change in HarfBuzz shows up here.
+    [Theory]
+    [InlineData(19, 1, HeadMagicNumber)] // too short to hold units-per-em
+    [InlineData(20, 1, HeadMagicNumber)] // long enough for units-per-em, but not a whole table
+    [InlineData(53, 1, HeadMagicNumber)] // one byte short
+    [InlineData(54, 1, 0u)] // no magic number
+    [InlineData(54, 1, 0x5F0F3CF4u)] // magic number, one bit off
+    [InlineData(54, 0, HeadMagicNumber)] // major version 0
+    [InlineData(54, 2, HeadMagicNumber)] // major version 2
+    public void Rejects_a_head_table_that_harfbuzz_does_not_accept(int length, int majorVersion, uint magicNumber)
     {
-        var font = TestFonts.Bytes("NotoSans-Regular.ttf");
-        BinaryPrimitives.WriteUInt32BigEndian(font.AsSpan(HeadRecord(font) + 12), 19); // the record's length field
-        Assert.Throws<HattatFontException>(() => FontFace.Load(font));
+        var font = WithHead(2048, length, majorVersion, 0, magicNumber);
+        Assert.True(
+            HarfBuzzUnitsPerEm(font) == 1000,
+            "HarfBuzz no longer replaces this 'head' table with an empty one; check what FontFace validates.");
+
+        var ex = Assert.Throws<HattatFontException>(() => FontFace.Load(font));
+        Assert.Null(ex.InnerException);
+    }
+
+    // The other direction: a 'head' table HarfBuzz does use must not be refused, and the value it reads is the one
+    // in the table.
+    [Theory]
+    [InlineData(54, 0)] // the usual table
+    [InlineData(60, 0)] // longer than the layout; HarfBuzz reads the first 54 bytes
+    [InlineData(54, 1)] // a newer minor version; HarfBuzz looks at the major version only
+    public void Accepts_a_head_table_that_harfbuzz_accepts(int length, int minorVersion)
+    {
+        var font = WithHead(2048, length, 1, minorVersion, HeadMagicNumber);
+        Assert.Equal(2048, HarfBuzzUnitsPerEm(font));
+
+        using var face = FontFace.Load(font);
+        Assert.Equal(2048, face.UnitsPerEm);
     }
 
     [Fact]
@@ -179,29 +213,53 @@ public class FontFaceTests
         : type == typeof(HattatFontException) ? new HattatFontException("A font error.")
         : (Exception)Activator.CreateInstance(type)!;
 
-    /// <summary>The offset of the table record for 'head' in the directory of a font file that holds one face.</summary>
-    private static int HeadRecord(byte[] font)
+    /// <summary>The offset of the record for a table in the directory of a font file that holds one face.</summary>
+    private static int TableRecord(byte[] font, uint tag)
     {
         int tableCount = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(4));
         for (var i = 0; i < tableCount; i++)
         {
             var record = 12 + (16 * i);
-            if (BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(record)) == TagHead)
+            if (BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(record)) == tag)
             {
                 return record;
             }
         }
 
-        throw new InvalidOperationException("The test font has no 'head' table.");
+        throw new InvalidOperationException("The test font lacks a table.");
     }
 
     /// <summary>A copy of Noto Sans whose 'head' table gives the units-per-em value.</summary>
     private static byte[] WithUnitsPerEm(int unitsPerEm)
     {
         var font = TestFonts.Bytes("NotoSans-Regular.ttf");
-        var headOffset = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(HeadRecord(font) + 8));
+        var headOffset = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(TableRecord(font, TagHead) + 8));
         BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(headOffset + 18), (ushort)unitsPerEm); // unitsPerEm follows 18 bytes of header fields
         return font;
+    }
+
+    /// <summary>
+    /// A copy of Noto Sans with the given units-per-em value, and a 'head' table changed to the given length (the
+    /// length field of its record), version and magic number.
+    /// </summary>
+    private static byte[] WithHead(int unitsPerEm, int length, int majorVersion, int minorVersion, uint magicNumber)
+    {
+        var font = WithUnitsPerEm(unitsPerEm);
+        var record = TableRecord(font, TagHead);
+        var head = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(record + 8));
+        BinaryPrimitives.WriteUInt32BigEndian(font.AsSpan(record + 12), (uint)length);
+        BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(head), (ushort)majorVersion); // the version is two 16-bit parts, major first
+        BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(head + 2), (ushort)minorVersion);
+        BinaryPrimitives.WriteUInt32BigEndian(font.AsSpan(head + HeadMagicNumberOffset), magicNumber);
+        return font;
+    }
+
+    /// <summary>The units-per-em value HarfBuzz itself reports for a font file (1000 when it does not accept the 'head' table).</summary>
+    private static int HarfBuzzUnitsPerEm(byte[] font)
+    {
+        using var blob = HarfBuzzSharp.Blob.FromStream(new MemoryStream(font));
+        using var face = new HarfBuzzSharp.Face(blob, 0);
+        return face.UnitsPerEm;
     }
 
     /// <summary>
