@@ -40,9 +40,14 @@ jobs:
         with:
           dotnet-version: 8.0.x
           global-json-file: global.json
+      - name: Install poppler (reference PDF reader)
+        if: matrix.name == 'linux-x64'
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - name: Build
         run: dotnet build -c Release
       - name: Test
+        env:
+          HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
         run: dotnet test -c Release --no-build
 
   # Alpine is run with "docker run" instead of a job container: JavaScript actions
