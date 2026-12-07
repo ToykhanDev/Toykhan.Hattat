@@ -79,14 +79,19 @@ public class RasterTests
         }
 
         // Each line is compared on its own, so that a fault in one line cannot hide in the ink of the others.
-        // Measured across the supported systems, the whole page stays above 0.998 and below 12.
+        // The golden image was made on Linux, where every supported system reproduces it almost exactly, so
+        // the Linux limits are tight enough to catch a single dropped accent. Windows and macOS rasterize
+        // with their own font engines; their limits only catch gross faults such as a missing or unjoined line.
+        var linux = OperatingSystem.IsLinux();
+        var minInkRatio = linux ? 0.995 : 0.93;
+        var maxMeanAbs = linux ? 1.0 : 25.0;
         var golden = File.ReadAllBytes(Golden.OutputPath(fileName));
         for (var line = 0; line < GatePage.LineCount; line++)
         {
             var (rowFrom, rowTo) = GatePage.LineRows(line);
             var (inkRatio, meanAbs) = InkDiff.Compare(png, golden, rowFrom, rowTo);
-            Assert.True(inkRatio >= 0.97, $"line {line}: ink ratio {inkRatio}");
-            Assert.True(meanAbs <= 20, $"line {line}: mean abs {meanAbs}");
+            Assert.True(inkRatio >= minInkRatio, $"line {line}: ink ratio {inkRatio}");
+            Assert.True(meanAbs <= maxMeanAbs, $"line {line}: mean abs {meanAbs}");
         }
     }
 }

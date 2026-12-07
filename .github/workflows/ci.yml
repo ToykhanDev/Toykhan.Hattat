@@ -50,6 +50,7 @@ jobs:
           HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
         run: dotnet test -c Release --no-build
       - name: Gate measurements
+        if: always()
         shell: bash
         run: cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
 
