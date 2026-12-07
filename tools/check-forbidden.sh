@@ -59,14 +59,41 @@ scan_names() {
     fi
 }
 
+# scan_links <label> reads "mode type-or-stage sha<TAB>path" lines on stdin (git ls-files -s, git ls-tree -r).
+# git grep does not look at the target of a symbolic link, so the targets are checked here.
+scan_links() {
+    while IFS= read -r line; do
+        case "$line" in
+            120000\ *) ;;
+            *) continue ;;
+        esac
+        meta=${line%%"$tab"*}
+        path=${line#*"$tab"}
+        blob=$(printf '%s' "$meta" | awk '{ print ($2 == "blob") ? $3 : $2 }')
+        if git cat-file -p "$blob" | grep -i -E -q -f "$patterns"; then
+            echo "forbidden pattern in symbolic link target: $1$path"
+            found=1
+        fi
+    done
+}
+
+tab=$(printf '\t')
+
 case "$mode" in
     --staged)
         scan_content 1,2 --cached
         scan_names "" < <(git ls-files)
+        scan_links "" < <(git ls-files -s)
         ;;
     --all)
         scan_content 1,2 --untracked
         scan_names "" < <(git ls-files --cached --others --exclude-standard)
+        while IFS= read -r path; do
+            if [ -L "$path" ] && readlink "$path" | grep -i -E -q -f "$patterns"; then
+                echo "forbidden pattern in symbolic link target: $path"
+                found=1
+            fi
+        done < <(git ls-files --cached --others --exclude-standard)
         ;;
     --range)
         if [ -z "$range" ]; then echo "check-forbidden: --range needs <a>..<b>" >&2; exit 2; fi
@@ -75,6 +102,7 @@ case "$mode" in
             short=$(git rev-parse --short "$commit")
             scan_content 1-3 "$commit"
             scan_names "$short:" < <(git ls-tree -r --name-only "$commit")
+            scan_links "$short:" < <(git ls-tree -r "$commit")
             if git log -1 --format='%an%n%ae%n%cn%n%ce%n%B' "$commit" | grep -i -E -q -f "$patterns"; then
                 echo "forbidden pattern in commit message or identity: $short"
                 found=1

@@ -1,0 +1,4 @@
+# Build tools referenced by the library project. They are not dependencies of the published package
+# (PrivateAssets="all"), so the MIT rule for runtime dependencies does not apply to them.
+# One package id per line.
+Nerdbank.GitVersioning

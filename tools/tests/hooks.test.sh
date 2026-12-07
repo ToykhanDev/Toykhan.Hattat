@@ -126,6 +126,24 @@ HATTAT_FORBIDDEN_PATTERNS=$harmless run pre_commit
 check "newly added 2 MB file is rejected" 1 "big.bin"
 reset_tree
 
+# 12. A symbolic link whose target matches a pattern.
+ln -s /srv/SecretWord/notes link-to-notes; git add link-to-notes
+HATTAT_FORBIDDEN_PATTERNS=secretword run pre_commit
+check "forbidden pattern in a symbolic link target is rejected" 1 "link-to-notes"
+reset_tree
+
+# 13. Merge commits keep git's header but may not carry attribution lines.
+git rev-parse HEAD > "$(git rev-parse --git-dir)/MERGE_HEAD"
+run commit_msg "Merge branch 'side'\n"
+check "merge commit message with git's own header passes" 0
+run commit_msg "Merge branch 'side'\n\nCo-Authored-By: x <y@z>\n"
+check "merge commit message with a Co-Authored-By line is rejected" 1
+rm -f "$(git rev-parse --git-dir)/MERGE_HEAD"
+
+# 14. In CI the linter sees stored messages, where a line starting with # is content.
+run bash tools/lint-commit.sh --stored <(printf '#junk\nfeat: fine\n')
+check "stored commit message starting with # is rejected" 1
+
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"
     exit 1
