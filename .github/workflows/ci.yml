@@ -49,6 +49,9 @@ jobs:
         env:
           HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
         run: dotnet test -c Release --no-build
+      - name: Gate measurements
+        shell: bash
+        run: cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
 
   # Alpine is run with "docker run" instead of a job container: JavaScript actions
   # do not start inside Alpine containers on arm64 runners.
@@ -73,7 +76,7 @@ jobs:
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
           mcr.microsoft.com/dotnet/sdk:10.0-alpine
-          dotnet test -c Release -f net10.0
+          sh -c "dotnet test -c Release -f net10.0 && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt"
 
   policy:
     name: policy
