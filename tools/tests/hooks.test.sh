@@ -180,7 +180,7 @@ run bash tools/check-identity.sh --range "$base..HEAD"
 check "--range accepts noreply@github.com as the committer" 0
 git reset -q --hard "$base"
 
-# 18. A large file may be added in a test asset folder, but moving it out of there is adding it elsewhere.
+# 18. A large file may be added in a test asset folder, but moving or copying it out of there is adding it elsewhere.
 mkdir -p tests/x/assets
 dd if=/dev/zero of=tests/x/assets/big.bin bs=1024 count=2048 2>/dev/null; git add tests/x/assets/big.bin
 HATTAT_FORBIDDEN_PATTERNS=$harmless run git commit -q -m "test: add a large asset"
@@ -188,6 +188,20 @@ check "newly added 2 MB file in a test asset folder is allowed" 0
 git mv tests/x/assets/big.bin big.bin
 HATTAT_FORBIDDEN_PATTERNS=$harmless run pre_commit
 check "2 MB file moved out of a test asset folder is rejected" 1 "big.bin"
+reset_tree
+
+# A copy is a new file too. With diff.renames=copies, which is a setting some developers have, git lists a copy as
+# status C instead of A, so the hook must not depend on that setting. Git takes a file as the source of a copy only
+# when the same change modifies it, hence the byte appended to the original.
+git config diff.renames copies
+cp tests/x/assets/big.bin copy.bin
+printf 'x' >> tests/x/assets/big.bin
+git add copy.bin tests/x/assets/big.bin
+run git diff --cached --name-status
+check "with diff.renames=copies git lists the copied file as a copy, which the next case relies on" 0 "C100"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run pre_commit
+check "2 MB file copied out of a test asset folder is rejected where git detects copies" 1 "copy.bin"
+git config --unset diff.renames
 reset_tree
 
 # 19. File names are matched as they are, not as git prints them by default: "caf\303\251" for a name with an accent.
