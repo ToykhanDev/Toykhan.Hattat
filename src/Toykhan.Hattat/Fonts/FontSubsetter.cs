@@ -6,7 +6,7 @@ namespace Toykhan.Hattat.Fonts;
 internal static class FontSubsetter
 {
     /// <summary>
-    /// Returns a single-face font that contains the given glyphs and glyph 0, with glyph ids unchanged,
+    /// Returns a single-face font that contains the given glyphs and glyph 0 (with its outline), with glyph ids unchanged,
     /// so glyph runs shaped against the original face can be drawn with the subset.
     /// Glyph ids the face does not have are ignored.
     /// </summary>
@@ -17,7 +17,9 @@ internal static class FontSubsetter
         ArgumentNullException.ThrowIfNull(face);
         ArgumentNullException.ThrowIfNull(glyphIds);
 
-        var source = face.HbFace.Handle;
+        // The lease keeps the native face alive until this call returns, even if the face is disposed meanwhile.
+        using var lease = face.Acquire();
+        var source = lease.HbFace.Handle;
         var glyphCount = face.GlyphCount;
 
         var input = IntPtr.Zero;
@@ -31,7 +33,7 @@ internal static class FontSubsetter
                 throw new HattatFontException("The font subsetter could not be started.");
             }
 
-            HbSubsetNative.hb_subset_input_set_flags(input, HbSubsetNative.RetainGids);
+            HbSubsetNative.hb_subset_input_set_flags(input, HbSubsetNative.RetainGids | HbSubsetNative.NotdefOutline);
             var glyphSet = HbSubsetNative.hb_subset_input_glyph_set(input);
             HbSubsetNative.hb_set_add(glyphSet, 0);
             foreach (var id in glyphIds)
@@ -74,8 +76,6 @@ internal static class FontSubsetter
             {
                 HbSubsetNative.hb_subset_input_destroy(input);
             }
-
-            GC.KeepAlive(face);
         }
     }
 }

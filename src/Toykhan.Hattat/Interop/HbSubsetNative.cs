@@ -14,6 +14,9 @@ internal static unsafe class HbSubsetNative
     /// <summary>HB_SUBSET_FLAGS_RETAIN_GIDS: glyphs keep their ids; dropped glyphs become empty.</summary>
     public const uint RetainGids = 0x2;
 
+    /// <summary>HB_SUBSET_FLAGS_NOTDEF_OUTLINE: glyph 0 keeps its outline, so a missing character stays visible.</summary>
+    public const uint NotdefOutline = 0x40;
+
     [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr hb_subset_input_create_or_fail();
 

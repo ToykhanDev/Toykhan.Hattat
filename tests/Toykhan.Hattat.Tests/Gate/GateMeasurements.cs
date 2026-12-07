@@ -17,7 +17,17 @@ public class GateMeasurements
     [Fact]
     public void Report()
     {
-        var (inkRatio, meanAbs) = InkDiff.Compare(GatePage.RenderPng(), File.ReadAllBytes(Golden.OutputPath("gate-page.png")));
+        var page = GatePage.RenderPng();
+        var golden = File.ReadAllBytes(Golden.OutputPath("gate-page.png"));
+        var (inkRatio, meanAbs) = InkDiff.Compare(page, golden);
+        var lines = string.Join(
+            " ",
+            Enumerable.Range(0, GatePage.LineCount).Select(i =>
+            {
+                var (rowFrom, rowTo) = GatePage.LineRows(i);
+                var (ratio, mean) = InkDiff.Compare(page, golden, rowFrom, rowTo);
+                return string.Create(CultureInfo.InvariantCulture, $"line{i}={ratio:0.0000}/{mean:0.00}");
+            }));
 
         using var face = TestFonts.Latin();
         var run = HarfBuzzShaper.Shape(face, TestText.Turkish, 14, RunDirection.LeftToRight);
@@ -30,7 +40,7 @@ public class GateMeasurements
         var line = string.Create(
             CultureInfo.InvariantCulture,
             $"GATE rid={RuntimeInformation.RuntimeIdentifier} runtime={Environment.Version} skia={SkiaSharp.SkiaSharpVersion.Native} " +
-            $"inkRatio={inkRatio:0.0000} meanAbs={meanAbs:0.00} " +
+            $"inkRatio={inkRatio:0.0000} meanAbs={meanAbs:0.00} {lines} " +
             $"fontBytes={face.Data.Length} subsetFontBytes={subsetBytes.Length} fullPdfBytes={fullPdf.Length} subsetPdfBytes={subsetPdf.Length} " +
             $"gatePagePdfBytes={GatePage.RenderPdf().Length}");
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "gate-measurements.txt"), line + "\n");

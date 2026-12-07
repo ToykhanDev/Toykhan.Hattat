@@ -15,10 +15,20 @@ internal static class GatePage
     private const float Height = 130;
     private const float SizePt = 14;
     private const float LineStep = 24;
+    private const float Scale = 2;
+
+    public const int LineCount = 4;
+
+    /// <summary>The pixel rows of the PNG that hold line <paramref name="index"/> (0-based): from 18 pt above its baseline to 6 pt below.</summary>
+    public static (int RowFrom, int RowTo) LineRows(int index)
+    {
+        var baseline = LineStep * (index + 1);
+        return ((int)((baseline - 18) * Scale), (int)((baseline + 6) * Scale));
+    }
 
     public static byte[] RenderPdf() => Render(draw => GatePdf.RenderPdf(Width, Height, draw));
 
-    public static byte[] RenderPng() => Render(draw => GatePdf.RenderPng(Width, Height, 2, draw));
+    public static byte[] RenderPng() => Render(draw => GatePdf.RenderPng(Width, Height, Scale, draw));
 
     private static byte[] Render(Func<Action<SKCanvas>, byte[]> render)
     {

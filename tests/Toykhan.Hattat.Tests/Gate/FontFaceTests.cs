@@ -1,5 +1,6 @@
 using Toykhan.Hattat.Fonts;
 using Toykhan.Hattat.Tests.Support;
+using Toykhan.Hattat.Text.Shaping;
 
 namespace Toykhan.Hattat.Tests.Gate;
 
@@ -42,5 +43,42 @@ public class FontFaceTests
     public void Rejects_face_index_outside_the_file(int index)
     {
         Assert.Throws<HattatFontException>(() => FontFace.Load(TestFonts.Bytes("NotoSans-Regular.ttf"), index));
+    }
+
+    [Fact]
+    public async Task Disposing_a_face_while_other_threads_use_it_does_not_crash()
+    {
+        for (var round = 0; round < 200; round++)
+        {
+            var face = TestFonts.Latin();
+            using var start = new ManualResetEventSlim();
+            var shaped = 0;
+            var workers = Enumerable.Range(0, 4).Select(i => Task.Run(() =>
+            {
+                start.Wait();
+                try
+                {
+                    for (var n = 0; n < 20; n++)
+                    {
+                        var run = HarfBuzzShaper.Shape(face, TestText.Turkish, 12, RunDirection.LeftToRight);
+                        Interlocked.Increment(ref shaped);
+                        if (i % 2 == 0)
+                        {
+                            FontSubsetter.Subset(face, run.GlyphIds);
+                        }
+                    }
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The only acceptable way to lose the race.
+                }
+            })).ToArray();
+
+            start.Set();
+            SpinWait.SpinUntil(() => Volatile.Read(ref shaped) > 0, TimeSpan.FromSeconds(5));
+            face.Dispose();
+            await Task.WhenAll(workers);
+            Assert.Throws<ObjectDisposedException>(() => HarfBuzzShaper.Shape(face, "a", 12, RunDirection.LeftToRight));
+        }
     }
 }

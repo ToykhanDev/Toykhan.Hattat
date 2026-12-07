@@ -25,7 +25,8 @@ internal static class HarfBuzzShaper
             throw new ArgumentOutOfRangeException(nameof(sizePt), sizePt, "The font size must be a positive, finite number.");
         }
 
-        var font = face.HbFont;
+        using var lease = face.Acquire();
+        var font = lease.HbFont;
         var utf8 = Encoding.UTF8.GetBytes(text);
         if (utf8.Length == 0)
         {
@@ -59,7 +60,6 @@ internal static class HarfBuzzShaper
             pen += positions[i].XAdvance;
         }
 
-        GC.KeepAlive(face);
         return new GlyphRun(face, sizePt, direction, glyphIds, x, y, clusters, utf8, (float)(pen * scale));
     }
 }

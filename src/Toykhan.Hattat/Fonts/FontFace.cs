@@ -18,17 +18,17 @@ internal sealed class FontFace : IDisposable
     private const uint TagMaxp = 0x6D617870;
     private const uint TagGlyf = 0x676C7966;
 
+    private readonly object _gate = new();
     private readonly byte[] _bytes;
-    private GCHandle _pin;
     private readonly Blob _blob;
     private readonly Face _face;
     private readonly Font _font;
-    private int _disposed;
+    private int _users;
+    private bool _disposeRequested;
 
-    private FontFace(byte[] bytes, GCHandle pin, Blob blob, Face face, Font font, int faceIndex, bool hasTrueTypeOutlines)
+    private FontFace(byte[] bytes, Blob blob, Face face, Font font, int faceIndex, bool hasTrueTypeOutlines)
     {
         _bytes = bytes;
-        _pin = pin;
         _blob = blob;
         _face = face;
         _font = font;
@@ -50,6 +50,7 @@ internal sealed class FontFace : IDisposable
     /// <summary>True when the face has a 'glyf' table; false for CFF outlines.</summary>
     public bool HasTrueTypeOutlines { get; }
 
+    /// <summary>For callers that own the face and do not dispose it concurrently. Library code uses <see cref="Acquire"/>.</summary>
     internal Face HbFace
     {
         get
@@ -59,6 +60,7 @@ internal sealed class FontFace : IDisposable
         }
     }
 
+    /// <summary>For callers that own the face and do not dispose it concurrently. Library code uses <see cref="Acquire"/>.</summary>
     internal Font HbFont
     {
         get
@@ -66,6 +68,26 @@ internal sealed class FontFace : IDisposable
             ThrowIfDisposed();
             return _font;
         }
+    }
+
+    /// <summary>
+    /// Takes a lease on the native objects for the duration of a native call. While a lease is held,
+    /// <see cref="Dispose"/> from another thread is deferred until the lease is returned.
+    /// </summary>
+    /// <exception cref="ObjectDisposedException">The face has been disposed.</exception>
+    internal Lease Acquire()
+    {
+        lock (_gate)
+        {
+            if (_disposeRequested)
+            {
+                throw new ObjectDisposedException(nameof(FontFace));
+            }
+
+            _users++;
+        }
+
+        return new Lease(this);
     }
 
     /// <summary>Loads a face. Data that is not a usable font is rejected here, before any native shaping or drawing sees it.</summary>
@@ -81,7 +103,9 @@ internal sealed class FontFace : IDisposable
         Font? font = null;
         try
         {
-            blob = new Blob(pin.AddrOfPinnedObject(), bytes.Length, MemoryMode.ReadOnly);
+            // The pin is released by HarfBuzz when the last reference to the blob goes away, which can be
+            // later than Dispose (a subset in progress holds one) and also covers a face that is never disposed.
+            blob = new Blob(pin.AddrOfPinnedObject(), bytes.Length, MemoryMode.ReadOnly, () => pin.Free());
             face = new Face(blob, faceIndex);
             if (face.GlyphCount <= 0)
             {
@@ -96,14 +120,21 @@ internal sealed class FontFace : IDisposable
             font = new Font(face);
             font.SetFunctionsOpenType();
             font.SetScale(face.UnitsPerEm, face.UnitsPerEm);
-            return new FontFace(bytes, pin, blob, face, font, faceIndex, hasTrueTypeOutlines);
+            return new FontFace(bytes, blob, face, font, faceIndex, hasTrueTypeOutlines);
         }
         catch (Exception ex)
         {
             font?.Dispose();
             face?.Dispose();
-            blob?.Dispose();
-            pin.Free();
+            if (blob is not null)
+            {
+                blob.Dispose();
+            }
+            else
+            {
+                pin.Free();
+            }
+
             if (ex is HattatFontException)
             {
                 throw;
@@ -115,23 +146,67 @@ internal sealed class FontFace : IDisposable
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        lock (_gate)
         {
-            return;
+            if (_disposeRequested)
+            {
+                return;
+            }
+
+            _disposeRequested = true;
+            if (_users > 0)
+            {
+                return; // The last lease destroys the native objects.
+            }
         }
 
+        Destroy();
+    }
+
+    private void Release()
+    {
+        lock (_gate)
+        {
+            _users--;
+            if (!_disposeRequested || _users > 0)
+            {
+                return;
+            }
+        }
+
+        Destroy();
+    }
+
+    private void Destroy()
+    {
         _font.Dispose();
         _face.Dispose();
         _blob.Dispose();
-        _pin.Free();
     }
 
     private void ThrowIfDisposed()
     {
-        if (Volatile.Read(ref _disposed) != 0)
+        lock (_gate)
         {
-            throw new ObjectDisposedException(nameof(FontFace));
+            if (_disposeRequested)
+            {
+                throw new ObjectDisposedException(nameof(FontFace));
+            }
         }
+    }
+
+    /// <summary>A hold on a face's native objects. Dispose it when the native call has returned.</summary>
+    internal readonly struct Lease : IDisposable
+    {
+        private readonly FontFace _owner;
+
+        internal Lease(FontFace owner) => _owner = owner;
+
+        public Face HbFace => _owner._face;
+
+        public Font HbFont => _owner._font;
+
+        public void Dispose() => _owner.Release();
     }
 
     /// <summary>

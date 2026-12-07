@@ -18,6 +18,20 @@ internal static class SkiaGlyphRunPainter
         ArgumentNullException.ThrowIfNull(typeface);
 
         var count = run.GlyphIds.Length;
+        if (run.X.Length != count || run.Y.Length != count || run.Clusters.Length != count)
+        {
+            throw new ArgumentException("The glyph, position and cluster arrays of the run differ in length.", nameof(run));
+        }
+
+        // The native text blob trusts these values; a cluster outside the text would be read out of bounds.
+        foreach (var cluster in run.Clusters)
+        {
+            if (cluster >= (uint)run.Utf8Text.Length)
+            {
+                throw new ArgumentException("A cluster of the run points outside its text.", nameof(run));
+            }
+        }
+
         if (count == 0)
         {
             return;
