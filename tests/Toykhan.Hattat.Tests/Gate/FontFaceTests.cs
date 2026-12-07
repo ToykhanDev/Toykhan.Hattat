@@ -8,6 +8,7 @@ namespace Toykhan.Hattat.Tests.Gate;
 public class FontFaceTests
 {
     private const uint TagHead = 0x68656164; // 'head'
+    private const uint TagMaxp = 0x6D617870; // 'maxp'
     private const uint TagTtcf = 0x74746366; // 'ttcf'
 
     // What HarfBuzz requires of a 'head' table before it uses it (see Rejects_a_head_table_that_harfbuzz_does_not_accept).
@@ -62,7 +63,9 @@ public class FontFaceTests
     public void Rejects_units_per_em_outside_the_valid_range(int unitsPerEm)
     {
         var font = WithUnitsPerEm(unitsPerEm);
-        Assert.Throws<HattatFontException>(() => FontFace.Load(font));
+        var ex = Assert.Throws<HattatFontException>(() => FontFace.Load(font));
+        Assert.Null(ex.InnerException);
+        Assert.Contains($"it is {unitsPerEm};", ex.Message); // the message names the value, it is not a general one
     }
 
     [Theory]
@@ -110,6 +113,20 @@ public class FontFaceTests
 
         using var face = FontFace.Load(font);
         Assert.Equal(2048, face.UnitsPerEm);
+    }
+
+    // A failure raised inside Load's try block (here HarfBuzz reporting no glyphs) is the loader's own and reaches
+    // the caller as it is: not wrapped a second time in "could not be loaded" with itself as the cause.
+    [Fact]
+    public void A_font_error_raised_while_loading_is_not_wrapped_again()
+    {
+        var font = TestFonts.Bytes("NotoSans-Regular.ttf");
+        var maxp = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(TableRecord(font, TagMaxp) + 8));
+        BinaryPrimitives.WriteUInt16BigEndian(font.AsSpan(maxp + 4), 0); // numGlyphs follows the 4-byte version
+
+        var ex = Assert.Throws<HattatFontException>(() => FontFace.Load(font));
+        Assert.Equal("The font has no glyphs.", ex.Message);
+        Assert.Null(ex.InnerException);
     }
 
     [Fact]
