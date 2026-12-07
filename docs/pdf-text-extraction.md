@@ -47,7 +47,9 @@ used reader is pinned by tests, so that a change in either direction is noticed.
 
 ### poppler (`pdftotext`)
 
-Used by many Linux document viewers and indexing tools. Tested with the version the CI image installs.
+Used by many Linux document viewers and indexing tools. Pinned against poppler 24.02 (the version the Linux
+CI image installs); poppler 26.01 gave the same results. Builds differ: the `pdftotext` that ships with Git for
+Windows reads the ligature line correctly and places the extra spaces differently.
 
 | Case | Result |
 | --- | --- |

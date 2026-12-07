@@ -10,7 +10,10 @@ namespace Toykhan.Hattat.Tests.Gate;
 
 /// <summary>
 /// Pins what one widely used reader (poppler's pdftotext) extracts from the gate page.
-/// The tests are skipped where the tool is not installed, unless HATTAT_REQUIRE_POPPLER=1.
+/// Builds of the tool differ in exactly the behaviour pinned here (the pdftotext that ships with
+/// Git for Windows, for one, reads the ligature line correctly), so the tests run only where
+/// HATTAT_REQUIRE_POPPLER=1 says the reference build is installed: the Linux x64 CI job.
+/// Everywhere else they return without asserting.
 /// </summary>
 public class PopplerReaderTests
 {
@@ -74,9 +77,14 @@ public class PopplerReaderTests
         Assert.Contains("\u0628\u064A\u0627\u0646 \u0627\u0644\u0634\u062D\u0646\u0629 \u0645\u064A\u0646\u0627\u0621 \u062C\u062F\u0629 \u0627\u0625\u0644\u0633\u0627\u0644\u0645\u064A", lines);
     }
 
-    /// <summary>Runs "pdftotext file -" and returns the trimmed lines without Unicode format characters; null when the tool is missing.</summary>
+    /// <summary>Runs "pdftotext file -" and returns the trimmed lines without Unicode format characters; null where the reference build is not required.</summary>
     private static string[]? PdfToText(byte[] pdf)
     {
+        if (Environment.GetEnvironmentVariable("HATTAT_REQUIRE_POPPLER") != "1")
+        {
+            return null;
+        }
+
         var path = Path.Combine(Path.GetTempPath(), $"hattat-gate-{Guid.NewGuid():N}.pdf");
         File.WriteAllBytes(path, pdf);
         try
@@ -100,9 +108,7 @@ public class PopplerReaderTests
             }
             catch (Win32Exception)
             {
-                Assert.False(
-                    Environment.GetEnvironmentVariable("HATTAT_REQUIRE_POPPLER") == "1",
-                    "pdftotext is required here (HATTAT_REQUIRE_POPPLER=1) but was not found on PATH.");
+                Assert.Fail("pdftotext is required here (HATTAT_REQUIRE_POPPLER=1) but was not found on PATH.");
                 return null;
             }
 
