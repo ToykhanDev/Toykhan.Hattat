@@ -111,9 +111,14 @@ jobs:
       - name: Commit messages
         run: |
           status=0
-          for commit in $(git rev-list --no-merges "$RANGE"); do
+          for commit in $(git rev-list "$RANGE"); do
             git log -1 --format=%B "$commit" > "$RUNNER_TEMP/message"
-            if ! bash tools/lint-commit.sh "$RUNNER_TEMP/message"; then
+            # Merge commits keep git's own header; the attribution rule applies to them as well.
+            mode=""
+            if [ "$(git rev-list --parents -n 1 "$commit" | wc -w)" -gt 2 ]; then
+              mode="--attribution-only"
+            fi
+            if ! bash tools/lint-commit.sh --stored $mode "$RUNNER_TEMP/message"; then
               echo "rejected: $(git log -1 --format='%h %s' "$commit")"
               status=1
             fi

@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Checks the commit message. Merge commits keep git's own message.
+# Checks the commit message. Merge commits keep git's own header, but the attribution rule still applies.
 set -u
 
 root=$(git rev-parse --show-toplevel) || exit 1
 git_dir=$(git rev-parse --git-dir) || exit 1
-[ -f "$git_dir/MERGE_HEAD" ] && exit 0
-
-bash "$root/tools/lint-commit.sh" "$1"
+if [ -f "$git_dir/MERGE_HEAD" ]; then
+    bash "$root/tools/lint-commit.sh" --attribution-only "$1"
+else
+    bash "$root/tools/lint-commit.sh" "$1"
+fi
