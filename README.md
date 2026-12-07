@@ -10,9 +10,9 @@ engine that turns a template and rows of data into a paginated document.
 
 **Pre-release. Nothing is published yet and the API will change.**
 
-The project is at its first gate: proving on every supported platform that text drawn into a PDF can be read
-back exactly, that fonts are embedded as subsets, and that the native libraries load without any system
-package. Results will be recorded in `docs/design/first-gate.md`.
+The first gate is passed: on all eight supported systems, text drawn into a PDF is read back exactly, fonts
+are embedded as subsets, and the native libraries load without any system package. The results are in
+[docs/design/first-gate.md](docs/design/first-gate.md). Work on version 0.1 comes next.
 
 ## Why it exists
 
@@ -30,7 +30,7 @@ package. Results will be recorded in `docs/design/first-gate.md`.
 
 | Version | Contents |
 | --- | --- |
-| First gate | Proof of the four technical criteria on every supported platform. No release. |
+| First gate (done) | Proof of the four technical criteria on every supported platform. No release. |
 | 0.1 | Text layout that passes the Unicode conformance tests, documents built in code, PDF and image output |
 | 0.2 | Images, an SVG subset, links, document metadata |
 | 0.3 | Banded report engine and the template format |
@@ -38,7 +38,8 @@ package. Results will be recorded in `docs/design/first-gate.md`.
 
 There are no target dates. Each step is released when it is done.
 
-The design is described in [docs/design/overview.md](docs/design/overview.md).
+The design is described in [docs/design/overview.md](docs/design/overview.md). How text is recorded in the PDF,
+and how readers differ, is in [docs/pdf-text-extraction.md](docs/pdf-text-extraction.md).
 
 ## Contributing
 
