@@ -7,22 +7,36 @@ namespace Toykhan.Hattat.Text.Shaping;
 /// <summary>Shapes text of a single font and direction with HarfBuzz.</summary>
 internal static class HarfBuzzShaper
 {
+    /// <summary>The largest font size in points that can be shaped.</summary>
+    private const float MaxSizePt = 10_000f;
+
     // The language is fixed instead of taken from the process locale, which HarfBuzz would otherwise
     // use: the same input must shape the same way on every machine.
     private static readonly Language UndeterminedLanguage = new("und");
 
     /// <summary>
-    /// Shapes the text. The script is detected from the text; the direction is the one given.
+    /// Shapes the text. The script is taken from the first strong character of the text (HarfBuzz segment guessing);
+    /// callers must split mixed-script text into runs of one script before shaping. The direction is the one given.
     /// An unpaired surrogate is shaped as U+FFFD. Safe to call from several threads with the same face.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The size is not a positive, finite number.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The size is not greater than 0 and at most 10,000, or the direction is not one of the defined values.
+    /// </exception>
     public static GlyphRun Shape(FontFace face, string text, float sizePt, RunDirection direction)
     {
         ArgumentNullException.ThrowIfNull(face);
         ArgumentNullException.ThrowIfNull(text);
-        if (!(sizePt > 0) || float.IsInfinity(sizePt))
+
+        // NaN and infinity fail the comparison as well. Both checks come before the face is acquired and before
+        // the empty text returns early, so a bad argument is never accepted just because there is nothing to shape.
+        if (!(sizePt > 0 && sizePt <= MaxSizePt))
         {
-            throw new ArgumentOutOfRangeException(nameof(sizePt), sizePt, "The font size must be a positive, finite number.");
+            throw new ArgumentOutOfRangeException(nameof(sizePt), sizePt, "The font size must be greater than 0 and at most 10,000.");
+        }
+
+        if (direction is not (RunDirection.LeftToRight or RunDirection.RightToLeft))
+        {
+            throw new ArgumentOutOfRangeException(nameof(direction), direction, "The direction must be LeftToRight or RightToLeft.");
         }
 
         using var lease = face.Acquire();

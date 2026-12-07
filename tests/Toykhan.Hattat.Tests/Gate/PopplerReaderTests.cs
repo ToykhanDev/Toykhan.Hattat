@@ -13,46 +13,32 @@ namespace Toykhan.Hattat.Tests.Gate;
 /// Builds of the tool differ in exactly the behaviour pinned here (the pdftotext that ships with
 /// Git for Windows, for one, reads the ligature line correctly), so the tests run only where
 /// HATTAT_REQUIRE_POPPLER=1 says the reference build is installed: the Linux x64 CI job.
-/// Everywhere else they return without asserting.
+/// Everywhere else they are reported as skipped.
 /// </summary>
 public class PopplerReaderTests
 {
-    [Fact]
+    [RequiresPopplerFact]
     public void Poppler_reads_latin_and_chinese_lines_exactly()
     {
         var lines = PdfToText(GatePage.RenderPdf());
-        if (lines is null)
-        {
-            return;
-        }
-
         Assert.Contains(TestText.Turkish, lines);
         Assert.Contains(TestText.Chinese, lines);
     }
 
-    [Fact]
+    [RequiresPopplerFact]
     public void Poppler_reads_arabic_exactly_when_letters_are_single_glyphs()
     {
         using var face = TestFonts.ArabicLigature();
         var run = HarfBuzzShaper.Shape(face, TestText.ArabicNoLigature, 14, RunDirection.RightToLeft);
         using var typeface = SkiaTypefaceFactory.Create(face.Data, 0);
         var lines = PdfToText(GatePdf.Render(new[] { run }, _ => typeface));
-        if (lines is null)
-        {
-            return;
-        }
-
         Assert.Contains(TestText.ArabicNoLigature, lines);
     }
 
-    [Fact]
+    [RequiresPopplerFact]
     public void Poppler_adds_spaces_around_letters_drawn_with_separate_mark_glyphs()
     {
         var lines = PdfToText(GatePage.RenderPdf());
-        if (lines is null)
-        {
-            return;
-        }
 
         // Known deviation of this reader: every letter is right and in order, but a space appears
         // next to each letter that the font draws as a base glyph plus a dot glyph.
@@ -62,14 +48,10 @@ public class PopplerReaderTests
         Assert.Contains(letters, lines.Select(line => line.Replace(" ", "")));
     }
 
-    [Fact]
+    [RequiresPopplerFact]
     public void Poppler_swaps_the_letters_of_rtl_ligature_clusters()
     {
         var lines = PdfToText(GatePage.RenderPdf());
-        if (lines is null)
-        {
-            return;
-        }
 
         // Known deviation of this reader: the two letters of a lam-alef ligature come out swapped.
         // If it ever goes away, the first assertion says so.
@@ -77,14 +59,9 @@ public class PopplerReaderTests
         Assert.Contains("\u0628\u064A\u0627\u0646 \u0627\u0644\u0634\u062D\u0646\u0629 \u0645\u064A\u0646\u0627\u0621 \u062C\u062F\u0629 \u0627\u0625\u0644\u0633\u0627\u0644\u0645\u064A", lines);
     }
 
-    /// <summary>Runs "pdftotext file -" and returns the trimmed lines without Unicode format characters; null where the reference build is not required.</summary>
-    private static string[]? PdfToText(byte[] pdf)
+    /// <summary>Runs "pdftotext file -" and returns the trimmed lines without Unicode format characters.</summary>
+    private static string[] PdfToText(byte[] pdf)
     {
-        if (Environment.GetEnvironmentVariable("HATTAT_REQUIRE_POPPLER") != "1")
-        {
-            return null;
-        }
-
         var path = Path.Combine(Path.GetTempPath(), $"hattat-gate-{Guid.NewGuid():N}.pdf");
         File.WriteAllBytes(path, pdf);
         try
@@ -106,10 +83,10 @@ public class PopplerReaderTests
             {
                 process = Process.Start(start)!;
             }
-            catch (Win32Exception)
+            catch (Win32Exception ex)
             {
-                Assert.Fail("pdftotext is required here (HATTAT_REQUIRE_POPPLER=1) but was not found on PATH.");
-                return null;
+                // Assert.Fail does not tell the compiler that it never returns, so the failure is thrown directly.
+                throw new Xunit.Sdk.XunitException("pdftotext is required here (HATTAT_REQUIRE_POPPLER=1) but was not found on PATH.", ex);
             }
 
             using (process)

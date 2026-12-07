@@ -52,6 +52,13 @@ reset_tree() {
 pre_commit() { bash .githooks/pre-commit; }
 commit_msg() { printf '%b' "$1" > "$work/msg"; bash .githooks/commit-msg "$work/msg"; }
 
+# Commits what is staged with the hooks switched off, in this scratch repository only. The --range checks exist for
+# commits that never went through the hooks (a pull request, a push from another machine), so the cases for them need
+# such commits. Identity variables given before the call apply to this commit alone.
+commit_unchecked() {
+    git -c core.hooksPath=/dev/null commit -q -m "$1" || { echo "FAIL  cannot create the test commit '$1'"; exit 1; }
+}
+
 repo="$work/repo"
 mkdir -p "$repo/tools" "$repo/.githooks"
 if ! cd "$repo"; then echo "FAIL  cannot enter the scratch repository"; exit 1; fi
@@ -143,6 +150,127 @@ rm -f "$(git rev-parse --git-dir)/MERGE_HEAD"
 # 14. In CI the linter sees stored messages, where a line starting with # is content.
 run bash tools/lint-commit.sh --stored <(printf '#junk\nfeat: fine\n')
 check "stored commit message starting with # is rejected" 1
+
+# 15. --range judges commits that were made without the hooks: forbidden content.
+base=$(git rev-parse HEAD)
+printf 'first\nhas SecretWord here\n' > leaked.txt; git add leaked.txt
+commit_unchecked "docs: add notes"
+HATTAT_FORBIDDEN_PATTERNS=secretword run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "--range rejects a commit whose content has a forbidden pattern" 1 "leaked.txt:2"
+git reset -q --hard "$base"
+
+# 16. --range: the author must have a GitHub noreply address, even where the committer is GitHub itself.
+base=$(git rev-parse HEAD)
+echo "a" > a-author.txt; git add a-author.txt
+GIT_AUTHOR_EMAIL=someone@example.com commit_unchecked "chore: wrong author"
+run bash tools/check-identity.sh --range "$base..HEAD"
+check "--range rejects a commit whose author is not a noreply address" 1 "author address"
+git reset -q --hard "$base"
+
+echo "b" > b-author.txt; git add b-author.txt
+GIT_AUTHOR_EMAIL=noreply@github.com commit_unchecked "chore: github as author"
+run bash tools/check-identity.sh --range "$base..HEAD"
+check "--range rejects noreply@github.com as an author" 1 "author address"
+git reset -q --hard "$base"
+
+# 17. --range: commits made on github.com (merges, squashes) are committed by GitHub itself.
+echo "c" > c-committer.txt; git add c-committer.txt
+GIT_COMMITTER_NAME=GitHub GIT_COMMITTER_EMAIL=noreply@github.com commit_unchecked "chore: committed by github"
+run bash tools/check-identity.sh --range "$base..HEAD"
+check "--range accepts noreply@github.com as the committer" 0
+git reset -q --hard "$base"
+
+# 18. A large file may be added in a test asset folder, but moving it out of there is adding it elsewhere.
+mkdir -p tests/x/assets
+dd if=/dev/zero of=tests/x/assets/big.bin bs=1024 count=2048 2>/dev/null; git add tests/x/assets/big.bin
+HATTAT_FORBIDDEN_PATTERNS=$harmless run git commit -q -m "test: add a large asset"
+check "newly added 2 MB file in a test asset folder is allowed" 0
+git mv tests/x/assets/big.bin big.bin
+HATTAT_FORBIDDEN_PATTERNS=$harmless run pre_commit
+check "2 MB file moved out of a test asset folder is rejected" 1 "big.bin"
+reset_tree
+
+# 19. File names are matched as they are, not as git prints them by default: "caf\303\251" for a name with an accent.
+accent=$(printf 'caf\303\251')
+echo "x" > "$accent-secret.txt"; git add "$accent-secret.txt"
+HATTAT_FORBIDDEN_PATTERNS=$accent run pre_commit
+check "forbidden non-ASCII pattern in a non-ASCII file name is rejected" 1 "$accent-secret.txt"
+HATTAT_FORBIDDEN_PATTERNS=$accent run bash tools/check-forbidden.sh --all
+check "--all rejects a forbidden non-ASCII pattern in a non-ASCII file name" 1 "$accent-secret.txt"
+base=$(git rev-parse HEAD)
+commit_unchecked "docs: add a file"
+HATTAT_FORBIDDEN_PATTERNS=$accent run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "--range rejects a forbidden non-ASCII pattern in a non-ASCII file name" 1 "$accent-secret.txt"
+git reset -q --hard "$base"
+
+# 20. The target of a symbolic link is checked also when the link has a non-ASCII name.
+ln -s /srv/SecretWord/notes "$accent-link"
+HATTAT_FORBIDDEN_PATTERNS=secretword run bash tools/check-forbidden.sh --all
+check "--all rejects a forbidden pattern in the target of a link with a non-ASCII name" 1 "$accent-link"
+reset_tree
+
+# 21. A pattern list that grep cannot read must fail the scan, not pass it. The first case is rejected by git grep as
+# well. The second is the one that matters here: git grep, which scans the contents, accepts it, but the scans of
+# names, link targets and messages run grep itself. Whether a pattern is accepted by one and rejected by the other
+# depends on the regex library and on the locale ('[a-\d]' is such a pattern with glibc in en_US.UTF-8, but not in
+# C.UTF-8), so that case runs only where the pattern behaves that way.
+echo "y" > d.txt; git add d.txt
+HATTAT_FORBIDDEN_PATTERNS=$'fine\n(' run pre_commit
+check "an invalid regular expression in the pattern list fails with exit 2" 2
+reset_tree
+
+divergent='[a-\d]'
+printf '%s\n' "$divergent" > "$work/divergent.txt"
+# The options are those check-forbidden.sh uses; with -i left out, git grep rejects this pattern too.
+git grep -q -i -E -f "$work/divergent.txt" > /dev/null 2>&1; git_grep_status=$?
+grep -i -E -f "$work/divergent.txt" < /dev/null > /dev/null 2>&1; grep_status=$?
+if [ "$git_grep_status" -le 1 ] && [ "$grep_status" -eq 2 ]; then
+    echo "z" > e.txt; git add e.txt
+    HATTAT_FORBIDDEN_PATTERNS=$divergent run pre_commit
+    check "a pattern that grep rejects but git grep accepts fails with exit 2" 2 "grep failed with exit status 2"
+    reset_tree
+else
+    echo "skip  a pattern that grep rejects but git grep accepts (the two agree on '$divergent' in this locale)"
+fi
+
+# 22. The same rule for each place that runs grep, whatever the pattern list: a grep that fails (status above 1)
+# must not be read as "no match". The grep used here is a stand-in that fails when its input contains
+# GREP_FAILS_HERE, so that each case fails exactly one of the four places.
+fake_bin="$work/fake-bin"
+mkdir -p "$fake_bin"
+{
+    printf '#!/usr/bin/env bash\nreal_grep=%q\n' "$(command -v grep)"
+    cat <<'EOF'
+input=$(cat; echo x); input=${input%x}
+case "$input" in
+    *GREP_FAILS_HERE*) exit 2 ;;
+esac
+printf '%s' "$input" | "$real_grep" "$@"
+EOF
+} > "$fake_bin/grep"
+chmod +x "$fake_bin/grep"
+
+echo "x" > GREP_FAILS_HERE.txt; git add GREP_FAILS_HERE.txt
+PATH="$fake_bin:$PATH" HATTAT_FORBIDDEN_PATTERNS=$harmless run bash tools/check-forbidden.sh --staged
+check "a failing grep over the file names fails with exit 2" 2 "grep failed with exit status 2"
+reset_tree
+
+ln -s GREP_FAILS_HERE some-link; git add some-link
+PATH="$fake_bin:$PATH" HATTAT_FORBIDDEN_PATTERNS=$harmless run bash tools/check-forbidden.sh --staged
+check "a failing grep over a link target in the index fails with exit 2" 2 "grep failed with exit status 2"
+reset_tree
+
+ln -s GREP_FAILS_HERE some-link
+PATH="$fake_bin:$PATH" HATTAT_FORBIDDEN_PATTERNS=$harmless run bash tools/check-forbidden.sh --all
+check "a failing grep over a link target in the working tree fails with exit 2" 2 "grep failed with exit status 2"
+reset_tree
+
+base=$(git rev-parse HEAD)
+echo "w" > f.txt; git add f.txt
+commit_unchecked "chore: GREP_FAILS_HERE"
+PATH="$fake_bin:$PATH" HATTAT_FORBIDDEN_PATTERNS=$harmless run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "a failing grep over a commit message fails with exit 2" 2 "grep failed with exit status 2"
+git reset -q --hard "$base"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"

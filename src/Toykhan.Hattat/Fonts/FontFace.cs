@@ -18,6 +18,12 @@ internal sealed class FontFace : IDisposable
     private const uint TagMaxp = 0x6D617870;
     private const uint TagGlyf = 0x676C7966;
 
+    // The units-per-em range OpenType allows, and where the value sits in the 'head' table.
+    private const int MinUnitsPerEm = 16;
+    private const int MaxUnitsPerEm = 16384;
+    private const int HeadUnitsPerEmOffset = 18;
+    private const int HeadLengthThroughUnitsPerEm = HeadUnitsPerEmOffset + 2;
+
     private readonly object _gate = new();
     private readonly byte[] _bytes;
     private readonly Blob _blob;
@@ -90,13 +96,19 @@ internal sealed class FontFace : IDisposable
         return new Lease(this);
     }
 
-    /// <summary>Loads a face. Data that is not a usable font is rejected here, before any native shaping or drawing sees it.</summary>
+    /// <summary>
+    /// Loads a face. Data that is not a usable font is rejected here, before any native shaping or drawing sees it.
+    /// Failures that are not about the font itself (the native library cannot be loaded, memory runs out) are not
+    /// wrapped; see <see cref="IsPassThrough"/>.
+    /// </summary>
     /// <exception cref="HattatFontException">The bytes are not a font, the font is damaged, or the face index is outside the file.</exception>
     public static FontFace Load(ReadOnlyMemory<byte> data, int faceIndex = 0)
     {
-        var hasTrueTypeOutlines = ValidateDirectory(data.Span, faceIndex);
-
+        // The caller's buffer is read once, here. The checks and everything after them work on the private copy,
+        // so the caller can reuse or clear its array and a change to it cannot slip in between a check and its use.
         var bytes = data.ToArray();
+        var hasTrueTypeOutlines = ValidateDirectory(bytes, faceIndex);
+
         var pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
         Blob? blob = null;
         Face? face = null;
@@ -112,11 +124,7 @@ internal sealed class FontFace : IDisposable
                 throw new HattatFontException("The font has no glyphs.");
             }
 
-            if (face.UnitsPerEm <= 0)
-            {
-                throw new HattatFontException("The font has no valid units-per-em value.");
-            }
-
+            // The units-per-em value was checked in ValidateDirectory: HarfBuzz would hide a bad one behind 1000.
             font = new Font(face);
             font.SetFunctionsOpenType();
             font.SetScale(face.UnitsPerEm, face.UnitsPerEm);
@@ -124,6 +132,8 @@ internal sealed class FontFace : IDisposable
         }
         catch (Exception ex)
         {
+            // Whatever the failure, the native objects and the pin are released first; a filter on the catch
+            // would run before this cleanup, so the decision is made after it.
             font?.Dispose();
             face?.Dispose();
             if (blob is not null)
@@ -135,7 +145,7 @@ internal sealed class FontFace : IDisposable
                 pin.Free();
             }
 
-            if (ex is HattatFontException)
+            if (IsPassThrough(ex))
             {
                 throw;
             }
@@ -143,6 +153,19 @@ internal sealed class FontFace : IDisposable
             throw new HattatFontException("The font could not be loaded.", ex);
         }
     }
+
+    /// <summary>
+    /// True for a failure while loading that is not about the font: the native library is missing or unusable, or
+    /// memory has run out. Such a failure reaches the caller as it is, so that a broken installation is not reported
+    /// as a damaged font. Any other failure inside the native calls is taken to be caused by the font and is wrapped.
+    /// </summary>
+    internal static bool IsPassThrough(Exception exception) =>
+        exception is HattatFontException
+            or DllNotFoundException
+            or EntryPointNotFoundException
+            or BadImageFormatException
+            or TypeInitializationException
+            or OutOfMemoryException;
 
     public void Dispose()
     {
@@ -211,7 +234,8 @@ internal sealed class FontFace : IDisposable
 
     /// <summary>
     /// Reads the OpenType table directory of the requested face and checks that every table lies inside
-    /// the data. HarfBuzz does not fail on bad data (it returns an empty face), so this is done up front.
+    /// the data and that each 'head' table holds a usable units-per-em value. HarfBuzz does not fail on bad data
+    /// (it returns an empty face, or replaces a units-per-em value it does not accept with 1000), so this is done up front.
     /// </summary>
     /// <returns>True when the face has a 'glyf' table.</returns>
     private static bool ValidateDirectory(ReadOnlySpan<byte> data, int faceIndex)
@@ -288,7 +312,13 @@ internal sealed class FontFace : IDisposable
                 throw new HattatFontException("The font is truncated: a table lies outside the data.");
             }
 
-            hasHead |= tag == TagHead;
+            if (tag == TagHead)
+            {
+                // Every 'head' record is checked, not only the first, so a duplicate cannot be the one HarfBuzz reads.
+                ValidateHead(data.Slice((int)offset, (int)length));
+                hasHead = true;
+            }
+
             hasMaxp |= tag == TagMaxp;
             hasGlyf |= tag == TagGlyf;
         }
@@ -299,5 +329,21 @@ internal sealed class FontFace : IDisposable
         }
 
         return hasGlyf;
+    }
+
+    /// <summary>Checks the part of a 'head' table that holds units-per-em, a big-endian unsigned 16-bit value.</summary>
+    private static void ValidateHead(ReadOnlySpan<byte> head)
+    {
+        if (head.Length < HeadLengthThroughUnitsPerEm)
+        {
+            throw new HattatFontException("The font's 'head' table is truncated.");
+        }
+
+        int unitsPerEm = BinaryPrimitives.ReadUInt16BigEndian(head[HeadUnitsPerEmOffset..]);
+        if (unitsPerEm is < MinUnitsPerEm or > MaxUnitsPerEm)
+        {
+            throw new HattatFontException(
+                $"The font has no valid units-per-em value (it is {unitsPerEm}; it must be from {MinUnitsPerEm} to {MaxUnitsPerEm}).");
+        }
     }
 }

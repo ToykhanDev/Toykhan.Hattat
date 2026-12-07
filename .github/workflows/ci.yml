@@ -72,11 +72,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Test on Alpine (musl)
+        # The image is pinned by digest, like the actions above: the digest is that of the tag's manifest list, which
+        # covers both runners (linux/amd64 and linux/arm64). To move to a newer image, take the digest from
+        # "docker buildx imagetools inspect mcr.microsoft.com/dotnet/sdk:10.0-alpine" and change it here.
         run: >
           docker run --rm
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
-          mcr.microsoft.com/dotnet/sdk:10.0-alpine
+          mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7
           sh -c "dotnet test -c Release -f net10.0 && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt"
 
   policy:

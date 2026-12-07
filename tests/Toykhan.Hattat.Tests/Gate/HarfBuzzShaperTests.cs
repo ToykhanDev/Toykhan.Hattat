@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using Toykhan.Hattat.Fonts;
 using Toykhan.Hattat.Tests.Support;
 using Toykhan.Hattat.Text.Shaping;
 
@@ -88,6 +90,7 @@ public class HarfBuzzShaperTests
     {
         using var face = TestFonts.Latin();
         var run = HarfBuzzShaper.Shape(face, "A\uD800B", 12, RunDirection.LeftToRight);
+        Assert.Equal(3, run.GlyphIds.Length);
         Assert.All(run.Clusters, c => Assert.True(c < run.Utf8Text.Length));
     }
 
@@ -109,6 +112,36 @@ public class HarfBuzzShaperTests
         Assert.Throws<ArgumentOutOfRangeException>(() => HarfBuzzShaper.Shape(face, "a", size, RunDirection.LeftToRight));
     }
 
+    [Theory]
+    [InlineData(10000.5f)]
+    [InlineData(float.MaxValue)]
+    [InlineData(float.PositiveInfinity)]
+    public void Rejects_size_above_the_limit(float size)
+    {
+        using var face = TestFonts.Latin();
+        Assert.Throws<ArgumentOutOfRangeException>(() => HarfBuzzShaper.Shape(face, "a", size, RunDirection.LeftToRight));
+    }
+
+    [Fact]
+    public void Accepts_the_largest_size()
+    {
+        using var face = TestFonts.Latin();
+        var run = HarfBuzzShaper.Shape(face, "a", 10_000f, RunDirection.LeftToRight);
+        Assert.Single(run.GlyphIds);
+        Assert.True(run.Advance > 0);
+    }
+
+    // The empty text case matters: it returns early, and the direction must be checked before that.
+    [Theory]
+    [InlineData(7, "a")]
+    [InlineData(-1, "a")]
+    [InlineData(7, "")]
+    public void Rejects_undefined_direction(int direction, string text)
+    {
+        using var face = TestFonts.Latin();
+        Assert.Throws<ArgumentOutOfRangeException>(() => HarfBuzzShaper.Shape(face, text, 12, (RunDirection)direction));
+    }
+
     [Fact]
     public void Shaping_the_same_face_from_many_threads_gives_identical_runs()
     {
@@ -120,6 +153,66 @@ public class HarfBuzzShaperTests
             Assert.Equal(expected.GlyphIds, run.GlyphIds);
             Assert.Equal(expected.X, run.X);
         });
+    }
+
+    // Nothing here warms a face up: each face is shaped and subset for the first time by 16 threads at once, which
+    // is when HarfBuzz builds the tables it loads lazily. Plain threads with a barrier, not the thread pool: a barrier
+    // of 16 opens only when 16 workers run at the same moment, and the pool may start fewer than that.
+    [Fact]
+    public void Cold_face_shaped_from_many_threads_at_once()
+    {
+        const int Faces = 50;
+        const int Workers = 16;
+        var bytes = TestFonts.Bytes("DejaVuSans.ttf");
+
+        using var reference = FontFace.Load(bytes);
+        var expected = HarfBuzzShaper.Shape(reference, TestText.ArabicLamAlef, 12, RunDirection.RightToLeft);
+        var expectedSubset = FontSubsetter.Subset(reference, expected.GlyphIds);
+
+        for (var n = 0; n < Faces; n++)
+        {
+            using var face = FontFace.Load(bytes);
+            using var barrier = new Barrier(Workers);
+            var runs = new GlyphRun?[Workers];
+            var subsets = new byte[Workers][];
+            var failures = new ConcurrentQueue<Exception>();
+            var threads = new Thread[Workers];
+            for (var w = 0; w < Workers; w++)
+            {
+                var slot = w;
+                threads[w] = new Thread(() =>
+                {
+                    try
+                    {
+                        Assert.True(barrier.SignalAndWait(TimeSpan.FromSeconds(30)), "The other workers did not start.");
+                        var run = HarfBuzzShaper.Shape(face, TestText.ArabicLamAlef, 12, RunDirection.RightToLeft);
+                        runs[slot] = run;
+                        subsets[slot] = FontSubsetter.Subset(face, run.GlyphIds);
+                    }
+                    catch (Exception ex)
+                    {
+                        failures.Enqueue(ex);
+                    }
+                })
+                {
+                    IsBackground = true,
+                };
+                threads[w].Start();
+            }
+
+            foreach (var thread in threads)
+            {
+                Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "A worker did not finish.");
+            }
+
+            Assert.Empty(failures);
+            for (var w = 0; w < Workers; w++)
+            {
+                Assert.Equal(expected.GlyphIds, runs[w]!.GlyphIds);
+                Assert.Equal(expected.X, runs[w]!.X);
+                Assert.Equal(expectedSubset, subsets[w]);
+            }
+        }
     }
 
     [Fact]
