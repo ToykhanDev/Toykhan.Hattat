@@ -13,4 +13,19 @@ internal static class TestFonts
 
     public static byte[] Bytes(string fileName) =>
         File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "assets", "fonts", fileName));
+
+    /// <summary>The distinct glyph ids the font's character map gives for the code points of the text (no shaping).</summary>
+    public static ushort[] GlyphIds(FontFace face, string text)
+    {
+        var ids = new List<ushort>();
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (face.HbFont.TryGetGlyph((uint)rune.Value, out var glyph) && !ids.Contains((ushort)glyph))
+            {
+                ids.Add((ushort)glyph);
+            }
+        }
+
+        return ids.ToArray();
+    }
 }
