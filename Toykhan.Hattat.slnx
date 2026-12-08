@@ -5,4 +5,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Toykhan.Hattat.Tests/Toykhan.Hattat.Tests.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/unicode/Toykhan.Hattat.UnicodeGen/Toykhan.Hattat.UnicodeGen.csproj" />
+  </Folder>
 </Solution>

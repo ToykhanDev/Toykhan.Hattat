@@ -41,8 +41,10 @@ baseline).
 
 The first version handles horizontal text: left-to-right and right-to-left paragraphs and their mixtures,
 joining scripts as far as HarfBuzz supports them, and line breaking for scripts written without spaces that do
-not need a dictionary. The Unicode data tables are generated at build time from the official data files, and
-the Unicode version is pinned in the repository.
+not need a dictionary. The Unicode data tables are generated from the official data files by a tool in the
+repository (`tools/unicode`) and committed as source, so that building the library needs neither the network nor
+the data files. The Unicode version and the SHA-256 digest of every data file are pinned in the repository, and CI
+generates the tables again on every change and fails if the committed ones differ.
 
 ### Document model
 
