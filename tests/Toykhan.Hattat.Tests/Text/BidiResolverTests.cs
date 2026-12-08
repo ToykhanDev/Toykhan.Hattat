@@ -824,7 +824,129 @@ public class BidiResolverTests
         Assert.Equal(expected.ToArray(), order);
     }
 
+    // ---- threads -----------------------------------------------------------------------------------------------------
+
+    private const int Workers = 8;
+
+    private static readonly TextDirection[] AllDirections = [TextDirection.Auto, TextDirection.LeftToRight, TextDirection.RightToLeft];
+
+    // Texts that give the algorithm different amounts of work and different things to look at (isolates, embeddings,
+    // brackets, a surrogate pair, a mirrored character), so that two threads that shared a buffer would be unlikely to
+    // leave the same thing in it.
+    private static readonly string[] ThreadTexts =
+    [
+        TestText.MixedParagraph,
+        TestText.RtlParagraph,
+        "\u0628 (a) \u062C",
+        "a " + Rle + Alef + Bet + Pdf + " c",
+        Fsi + Lri + Alef + Pdi + "b" + Pdi,
+        "a\uD802\uDC00 \uD83D\uDE00 (" + Alef + ")",
+        MixedText(300),
+    ];
+
+    // BidiParagraph does not change after it has been made, and says that it can be used from several threads. A paragraph that
+    // no thread has read yet is read in full, again and again, by eight threads that begin together: whatever the object filled
+    // in or kept for itself, on its first use or while it is asked again, would show as a difference from what a single thread
+    // sees. The threads compare as they read and build no text, so as to read as often as they can.
+    [Fact]
+    public void One_paragraph_can_be_read_by_many_threads_at_once()
+    {
+        var expected = ThreadTexts
+            .Select(text => Analyze(text, TextDirection.Auto))
+            .Select(paragraph => (
+                Level: paragraph.ParagraphLevel,
+                Levels: paragraph.Levels.ToArray(),
+                Classes: paragraph.OriginalClasses.ToArray(),
+                Mirrored: Enumerable.Range(0, paragraph.Levels.Length).Select(paragraph.IsMirrored).ToArray(),
+                Line: Describe(paragraph)))
+            .ToArray();
+
+        for (var round = 0; round < 100; round++)
+        {
+            var index = round % ThreadTexts.Length;
+            var paragraph = Analyze(ThreadTexts[index], TextDirection.Auto);
+            var (level, levels, classes, mirrored, line) = expected[index];
+
+            ConcurrentWork.Run(Workers, _ =>
+            {
+                for (var pass = 0; pass < 20; pass++)
+                {
+                    if (!Says(paragraph, level, levels, classes, mirrored))
+                    {
+                        Assert.Fail($"Expected {line} but read {Describe(paragraph)}");
+                    }
+                }
+            });
+        }
+    }
+
+    // Analyze works on its own arrays: threads that analyze the same texts at the same time, each at another place of
+    // the list, get what a single thread gets.
+    [Fact]
+    public void Many_threads_can_analyze_at_once()
+    {
+        var cases = ThreadTexts.Length * AllDirections.Length;
+        var expected = new string[cases];
+        for (var i = 0; i < cases; i++)
+        {
+            expected[i] = Describe(Analyze(ThreadTexts[i / AllDirections.Length], AllDirections[i % AllDirections.Length]));
+        }
+
+        ConcurrentWork.Run(Workers, worker =>
+        {
+            for (var round = 0; round < 40; round++)
+            {
+                for (var step = 0; step < cases; step++)
+                {
+                    var which = (worker + step) % cases;
+                    var actual = Describe(Analyze(ThreadTexts[which / AllDirections.Length], AllDirections[which % AllDirections.Length]));
+                    Assert.Equal(expected[which], actual);
+                }
+            }
+        });
+    }
+
     // ---- helpers -------------------------------------------------------------------------------------------------------
+
+    // Whether the paragraph says what the arrays say: its level, and the level, the original class and the mirror flag of every
+    // code unit. It reads all of that and makes nothing.
+    private static bool Says(BidiParagraph paragraph, int paragraphLevel, sbyte[] levels, BidiClass[] classes, bool[] mirrored)
+    {
+        if (paragraph.ParagraphLevel != paragraphLevel
+            || paragraph.Levels.Length != levels.Length
+            || paragraph.OriginalClasses.Length != classes.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < levels.Length; i++)
+        {
+            if (paragraph.Levels[i] != levels[i] || paragraph.OriginalClasses[i] != classes[i] || paragraph.IsMirrored(i) != mirrored[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // All that a paragraph says, as one line: its level, then for each code unit its original class and its level, and an m
+    // if it is mirrored.
+    private static string Describe(BidiParagraph paragraph)
+    {
+        var builder = new StringBuilder();
+        builder.Append(paragraph.ParagraphLevel).Append(':');
+        for (var i = 0; i < paragraph.Levels.Length; i++)
+        {
+            builder.Append(' ').Append(paragraph.OriginalClasses[i]).Append('/').Append(paragraph.Levels[i]);
+            if (paragraph.IsMirrored(i))
+            {
+                builder.Append('m');
+            }
+        }
+
+        return builder.ToString();
+    }
 
     private static int[] VisualOrder(BidiParagraph paragraph)
     {

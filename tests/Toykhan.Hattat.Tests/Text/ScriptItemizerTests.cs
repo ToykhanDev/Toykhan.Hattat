@@ -296,6 +296,47 @@ public class ScriptItemizerTests
         Assert.Equal(new ScriptRun(3, 3, UnicodeScript.Arabic), runs[1]);
     }
 
+    // ---- threads ------------------------------------------------------------------------------------------------------
+
+    private const int Workers = 8;
+
+    // ScriptItemizer has no state and says that it can be used from several threads, each with a list of its own. The texts
+    // use the stack of the brackets in different ways (nested pairs, pairs across scripts, an overflow) and have surrogate
+    // pairs, Japanese text and a private use character, so that a buffer that two calls shared would be left in another
+    // state by each of them.
+    [Fact]
+    public void Many_threads_can_itemize_at_once()
+    {
+        string[] texts =
+        [
+            TestText.MixedParagraph,
+            TestText.RtlParagraph,
+            "a(\u0628[\u062C]\u062F)e",
+            "a(\u0628[\u062C)]b",
+            "a\u2329\u0628\u3009c",
+            "a" + new string('(', 33) + "\u0628)",
+            "\u65E5\u306E\u672C\u30AB\u30CA",
+            "a\uD800\uDC00b\uE000\uD83D\uDE00",
+            string.Concat(Enumerable.Repeat("ab (\u0628\u062C) ", 200)),
+        ];
+        var expected = texts.Select(Itemize).ToArray();
+
+        ConcurrentWork.Run(Workers, worker =>
+        {
+            var runs = new List<ScriptRun>();
+            for (var round = 0; round < 200; round++)
+            {
+                for (var step = 0; step < texts.Length; step++)
+                {
+                    // Each worker starts at another text, so that at any moment the threads are busy with different ones.
+                    var which = (worker + step) % texts.Length;
+                    ScriptItemizer.Itemize(texts[which], runs);
+                    Assert.Equal(expected[which], Describe(runs));
+                }
+            }
+        });
+    }
+
     [Fact]
     public void The_sample_characters_have_the_scripts_the_cases_assume()
     {
