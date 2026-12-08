@@ -44,6 +44,7 @@ type(scope): subject
 ## Tests
 
 ```bash
+bash tools/unicode/fetch.sh --tests   # the Unicode conformance test files; the tests that read them fail without them
 dotnet test -c Release
 bash tools/tests/hooks.test.sh
 ```

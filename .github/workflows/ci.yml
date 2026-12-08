@@ -43,6 +43,17 @@ jobs:
       - name: Install poppler (reference PDF reader)
         if: matrix.name == 'linux-x64'
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      # The conformance tests read the Unicode test files from artifacts/ucd. The cache holds only what unicode.org
+      # publishes, and fetch.sh checks every file against its pinned digest again, so a cache that was altered is detected
+      # and its files are fetched anew. The key differs from that of the unicode-tables job, whose cache has no test files.
+      - name: Cache the Unicode data and test files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ucd
+          key: ucd-tests-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
+      - name: Fetch the Unicode conformance test files
+        shell: bash
+        run: bash tools/unicode/fetch.sh --tests
       - name: Build
         run: dotnet build -c Release
       - name: Test
@@ -71,6 +82,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The files are fetched here, on the runner, before "docker run" and not inside the container: fetch.sh is a bash
+      # script, and the container only has to read the files from the checkout that it mounts at /work. The cache is the
+      # one of the build-test jobs.
+      - name: Cache the Unicode data and test files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ucd
+          key: ucd-tests-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
+      - name: Fetch the Unicode conformance test files
+        run: bash tools/unicode/fetch.sh --tests
       - name: Test on Alpine (musl)
         # The image is pinned by digest, like the actions above: the digest is that of the tag's manifest list, which
         # covers both runners (linux/amd64 and linux/arm64). To move to a newer image, take the digest from
