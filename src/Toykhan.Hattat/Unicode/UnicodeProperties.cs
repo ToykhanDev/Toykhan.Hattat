@@ -85,8 +85,9 @@ internal static class UnicodeProperties
         }
 
         var starts = UnicodeTables.ScriptExtensionStarts;
-        var start = starts[set];
-        return MemoryMarshal.Cast<byte, UnicodeScript>(UnicodeTables.ScriptExtensionValues.Slice(start, starts[set + 1] - start));
+        var start = BinaryPrimitives.ReadUInt16LittleEndian(starts.Slice(set * sizeof(ushort), sizeof(ushort)));
+        var end = BinaryPrimitives.ReadUInt16LittleEndian(starts.Slice((set + 1) * sizeof(ushort), sizeof(ushort)));
+        return MemoryMarshal.Cast<byte, UnicodeScript>(UnicodeTables.ScriptExtensionValues.Slice(start, end - start));
     }
 
     /// <summary>
@@ -159,23 +160,34 @@ internal static class UnicodeProperties
     private static void ThrowCodePointOutOfRange(int codePoint) =>
         throw new ArgumentOutOfRangeException(nameof(codePoint), codePoint, "The value is not a Unicode code point (0 to 0x10FFFF).");
 
+    // All the tables are spans of bytes. A ReadOnlySpan of any other element type over an array literal is made with
+    // RuntimeHelpers.CreateSpan, which on .NET 8 allocates an object each time it runs in code that the JIT has not
+    // optimized yet, and every method starts out like that. A number of two or four bytes is little-endian in a table
+    // and is read with BinaryPrimitives: a few instructions more than an array element in optimized code, and no
+    // allocation in any tier.
+
     // The value of a two-stage table: the index gives the block of the range of 256 code points, the block the value.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static byte Lookup(ReadOnlySpan<ushort> index, ReadOnlySpan<byte> blocks, int codePoint) =>
-        blocks[(index[codePoint >> UnicodeTables.BlockShift] << UnicodeTables.BlockShift) | (codePoint & UnicodeTables.BlockMask)];
-
-    // pairs holds (key, value) pairs one after the other, sorted by key.
-    private static int FindPair(ReadOnlySpan<int> pairs, int key, int notFound)
+    private static byte Lookup(ReadOnlySpan<byte> index, ReadOnlySpan<byte> blocks, int codePoint)
     {
+        var block = BinaryPrimitives.ReadUInt16LittleEndian(index.Slice((codePoint >> UnicodeTables.BlockShift) * sizeof(ushort), sizeof(ushort)));
+        return blocks[(block << UnicodeTables.BlockShift) | (codePoint & UnicodeTables.BlockMask)];
+    }
+
+    // pairs holds (key, value) pairs one after the other, sorted by key; each number is four bytes.
+    private static int FindPair(ReadOnlySpan<byte> pairs, int key, int notFound)
+    {
+        const int PairSize = 2 * sizeof(int);
         var low = 0;
-        var high = (pairs.Length >> 1) - 1;
+        var high = pairs.Length / PairSize - 1;
         while (low <= high)
         {
             var middle = (int)(((uint)low + (uint)high) >> 1);
-            var candidate = pairs[middle << 1];
+            var offset = middle * PairSize;
+            var candidate = BinaryPrimitives.ReadInt32LittleEndian(pairs.Slice(offset, sizeof(int)));
             if (candidate == key)
             {
-                return pairs[(middle << 1) + 1];
+                return BinaryPrimitives.ReadInt32LittleEndian(pairs.Slice(offset + sizeof(int), sizeof(int)));
             }
 
             if (candidate < key)

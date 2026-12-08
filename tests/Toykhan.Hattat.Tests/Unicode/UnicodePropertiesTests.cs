@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
@@ -495,7 +496,8 @@ public class UnicodePropertiesTests
 
     // ---- Whole range ----------------------------------------------------------------------------------------------
 
-    private static long QueryEverything(int first, int last)
+    // Also run by UnicodeQueriesColdStartTests, from a second copy of this assembly.
+    internal static long QueryEverything(int first, int last)
     {
         long checksum = 0;
         for (var cp = first; cp <= last; cp++)
@@ -567,6 +569,8 @@ public class UnicodePropertiesTests
         Assert.Equal(new[] { extension }, ExtensionNames(codePoint));
     }
 
+    // The queries as they run once the process has warmed up. That they allocate nothing in code that the JIT has not
+    // optimized yet either is locked by UnicodeQueriesColdStartTests and Every_table_is_a_span_of_bytes.
     [Fact]
     public void Queries_do_not_allocate()
     {
@@ -584,7 +588,7 @@ public class UnicodePropertiesTests
     [Fact]
     public void The_tables_are_span_properties_over_static_data_and_hold_no_static_fields()
     {
-        // A ReadOnlySpan property over a primitive array literal points into the assembly's data section: nothing is
+        // A ReadOnlySpan property over a byte array literal points into the assembly's data section: nothing is
         // allocated when the type loads. A static array field would be allocated (and copied) at type initialization.
         var fields = typeof(UnicodeTables)
             .GetFields(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
@@ -593,6 +597,26 @@ public class UnicodePropertiesTests
             .ToArray();
         Assert.Empty(fields);
         Assert.Null(typeof(UnicodeTables).TypeInitializer);
+    }
+
+    // A ReadOnlySpan<T> property over an array literal is a plain pointer into the data section only for byte; for any
+    // other element type the compiler calls RuntimeHelpers.CreateSpan with a field handle. Code that the JIT has not
+    // optimized yet (every method for its first calls, every loop for its first iterations) makes a
+    // System.RuntimeFieldInfoStub of 64 bytes for that handle at each call on .NET 8, so a query allocated 64 bytes for
+    // every table of 16-bit or 32-bit numbers it read, until the JIT replaced its code: Queries_do_not_allocate failed
+    // on .NET 8 and not on .NET 10. So every table is a span of bytes; a number of more than one byte is stored in
+    // little-endian order and read with BinaryPrimitives.
+    [Fact]
+    public void Every_table_is_a_span_of_bytes()
+    {
+        var tables = typeof(UnicodeTables).GetProperties(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+        Assert.NotEmpty(tables);
+
+        var others = tables
+            .Where(table => table.PropertyType != typeof(ReadOnlySpan<byte>))
+            .Select(table => $"{table.Name} is a {table.PropertyType}")
+            .ToArray();
+        Assert.Empty(others);
     }
 
     // ---- OpenType / HarfBuzz script tags --------------------------------------------------------------------------
@@ -667,11 +691,38 @@ public class UnicodePropertiesTests
 
     // ---- The layout of the tables ---------------------------------------------------------------------------------
 
+    // The numbers of a table of 16-bit or 32-bit numbers, which the tables keep as little-endian bytes (see
+    // Every_table_is_a_span_of_bytes). They are read here with BinaryPrimitives, apart from UnicodeProperties.
+    private static ushort[] UInt16s(ReadOnlySpan<byte> table)
+    {
+        Assert.Equal(0, table.Length % sizeof(ushort));
+        var numbers = new ushort[table.Length / sizeof(ushort)];
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            numbers[i] = BinaryPrimitives.ReadUInt16LittleEndian(table.Slice(i * sizeof(ushort)));
+        }
+
+        return numbers;
+    }
+
+    private static int[] Int32s(ReadOnlySpan<byte> table)
+    {
+        Assert.Equal(0, table.Length % sizeof(int));
+        var numbers = new int[table.Length / sizeof(int)];
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            numbers[i] = BinaryPrimitives.ReadInt32LittleEndian(table.Slice(i * sizeof(int)));
+        }
+
+        return numbers;
+    }
+
     // A two-stage table: an index of 0x1100 entries (one for each range of 256 code points) that names a block, and
     // blocks of 256 values that are all different, because equal blocks are stored once. The blocks are numbered from 0
     // in the order in which they are first used, without gaps.
-    private static void CheckTwoStageLayout(string name, ReadOnlySpan<ushort> index, ReadOnlySpan<byte> blocks)
+    private static void CheckTwoStageLayout(string name, ReadOnlySpan<byte> indexBytes, ReadOnlySpan<byte> blocks)
     {
+        var index = UInt16s(indexBytes);
         Assert.True(index.Length == 0x1100, $"{name}: the index has {index.Length} entries, not 0x1100.");
         Assert.True(blocks.Length > 0 && blocks.Length % 256 == 0, $"{name}: the blocks are {blocks.Length} bytes, not a whole number of blocks of 256.");
 
@@ -712,8 +763,9 @@ public class UnicodePropertiesTests
     }
 
     // The binary search of GetMirror and GetBracketType needs the pairs sorted by code point, each code point once.
-    private static void CheckPairs(string name, ReadOnlySpan<int> pairs)
+    private static void CheckPairs(string name, ReadOnlySpan<byte> table)
     {
+        var pairs = Int32s(table);
         Assert.True(pairs.Length > 0 && pairs.Length % 2 == 0, $"{name}: {pairs.Length} numbers do not make pairs.");
         for (var i = 2; i < pairs.Length; i += 2)
         {
@@ -734,7 +786,7 @@ public class UnicodePropertiesTests
     public void Script_extension_sets_and_script_tags_are_consistent_with_the_scripts()
     {
         var scripts = Enum.GetValues<UnicodeScript>().Length;
-        var starts = UnicodeTables.ScriptExtensionStarts;
+        var starts = UInt16s(UnicodeTables.ScriptExtensionStarts);
         var values = UnicodeTables.ScriptExtensionValues;
 
         Assert.Equal(0, starts[0]);

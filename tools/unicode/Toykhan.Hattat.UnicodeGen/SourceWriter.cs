@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 
@@ -122,11 +123,17 @@ internal static class SourceWriter
 
     // ---- the tables ----------------------------------------------------------------------------------------------
 
+    // Every table is a ReadOnlySpan<byte> over a byte array literal, which the compiler turns into a pointer to the data
+    // section of the assembly, in every tier of the JIT. A ReadOnlySpan of any other element type is made with
+    // RuntimeHelpers.CreateSpan instead, and .NET 8 allocates an object for it each time that runs in code that it has
+    // not optimized yet. A number of more than one byte is written in little-endian order, and UnicodeProperties reads
+    // it with BinaryPrimitives, so that the tables mean the same on every machine.
+
     private static void TwoStage(StringBuilder text, string name, string property, TwoStageTable table)
     {
-        text.Append("    /// <summary>First stage of the ").Append(property).Append(" table: the number of the block for each range of 256 code points.</summary>\n");
-        text.Append("    internal static ReadOnlySpan<ushort> ").Append(name).Append("Index => new ushort[]\n    {\n");
-        Numbers(text, table.Index.Select(number => (int)number), 16);
+        text.Append("    /// <summary>First stage of the ").Append(property).Append(" table: the number of the block for each range of 256 code points, as 16-bit numbers in little-endian order.</summary>\n");
+        text.Append("    internal static ReadOnlySpan<byte> ").Append(name).Append("Index => new byte[]\n    {\n");
+        LittleEndian(text, name + "Index", table.Index.Select(number => (int)number), sizeof(ushort), 16);
         text.Append("    };\n\n");
 
         text.Append("    /// <summary>Second stage of the ").Append(property).Append(" table: ")
@@ -138,9 +145,9 @@ internal static class SourceWriter
 
     private static void Pairs(StringBuilder text, string name, string description, (int First, int Second)[] pairs)
     {
-        text.Append("    /// <summary>Code points of ").Append(description).Append(", sorted by the first of each two numbers.</summary>\n");
-        text.Append("    internal static ReadOnlySpan<int> ").Append(name).Append(" => new int[]\n    {\n");
-        Numbers(text, pairs.SelectMany(pair => new[] { pair.First, pair.Second }), 8);
+        text.Append("    /// <summary>Code points of ").Append(description).Append(", sorted by the first of each two numbers; each number is 32 bits, in little-endian order.</summary>\n");
+        text.Append("    internal static ReadOnlySpan<byte> ").Append(name).Append(" => new byte[]\n    {\n");
+        LittleEndian(text, name, pairs.SelectMany(pair => new[] { pair.First, pair.Second }), sizeof(int), 8);
         text.Append("    };\n");
     }
 
@@ -187,15 +194,51 @@ internal static class SourceWriter
             starts.Add(values.Count);
         }
 
-        text.Append("    /// <summary>Where each set of scripts of Script_Extensions starts in ScriptExtensionValues; set n ends where set n + 1 starts.</summary>\n");
-        text.Append("    internal static ReadOnlySpan<ushort> ScriptExtensionStarts => new ushort[]\n    {\n");
-        Numbers(text, starts, 16);
+        text.Append("    /// <summary>Where each set of scripts of Script_Extensions starts in ScriptExtensionValues, as 16-bit numbers in little-endian order; set n ends where set n + 1 starts.</summary>\n");
+        text.Append("    internal static ReadOnlySpan<byte> ScriptExtensionStarts => new byte[]\n    {\n");
+        LittleEndian(text, "ScriptExtensionStarts", starts, sizeof(ushort), 16);
         text.Append("    };\n\n");
 
         text.Append("    /// <summary>The sets of scripts of Script_Extensions, one after the other, each script as its number in UnicodeScript.</summary>\n");
         text.Append("    internal static ReadOnlySpan<byte> ScriptExtensionValues => new byte[]\n    {\n");
         Numbers(text, values, 32);
         text.Append("    };\n");
+    }
+
+    /// <summary>
+    /// Each of the numbers as <paramref name="width"/> bytes (2 or 4), the least significant byte first whatever the byte
+    /// order of the machine that runs the generator, in lines of <paramref name="perLine"/> numbers. Before they are
+    /// written the bytes are read back with BinaryPrimitives, which is what the library reads them with.
+    /// </summary>
+    private static void LittleEndian(StringBuilder text, string name, IEnumerable<int> numbers, int width, int perLine)
+    {
+        var values = numbers.ToArray();
+        var bytes = new byte[values.Length * width];
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (values[i] < 0 || (width == sizeof(ushort) && values[i] > ushort.MaxValue))
+            {
+                throw GenerationException.CannotRun($"{name}: the number {values[i]} does not fit in {width} bytes");
+            }
+
+            for (var k = 0; k < width; k++)
+            {
+                bytes[i * width + k] = (byte)(values[i] >> (8 * k));
+            }
+        }
+
+        for (var i = 0; i < values.Length; i++)
+        {
+            var read = width == sizeof(ushort)
+                ? BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(i * width))
+                : BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(i * width));
+            if (read != values[i])
+            {
+                throw GenerationException.CannotRun($"{name}: the bytes give {read} for the number {i}, not {values[i]}");
+            }
+        }
+
+        Numbers(text, bytes.Select(value => (int)value), perLine * width);
     }
 
     /// <summary>The numbers in lines of <paramref name="perLine"/>, separated by commas without spaces.</summary>
