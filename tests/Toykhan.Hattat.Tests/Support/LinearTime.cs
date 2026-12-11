@@ -67,7 +67,7 @@ internal static class LinearTime
         // the large input once, which fills the pools. Without this the first runs of the large input are those of code that
         // is several times slower than what the small input ran on, and the ratio says more about the compiler than about
         // the work.
-        var smallResult = Run(input => WarmUp(work, input), small, smallSize, limit, out _);
+        Run(input => WarmUp(work, input), small, smallSize, limit, out _);
         Run(work, large, size, limit, out _);
 
         var measurement = Round(work, small, smallSize, large, size, limit);

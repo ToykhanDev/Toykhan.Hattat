@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Emit;
 using Xunit.Sdk;
@@ -53,10 +54,13 @@ public class LinearTimeTests
     [Fact]
     public void Quadratic_work_fails_with_the_ratio_in_the_message()
     {
-        // 2 000 items take a few ms to compare in pairs, 20 000 some 100 times as long.
-        var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear("quadratic", 20_000, Items, Quadratic));
+        // 3 000 items are 9 million comparisons in pairs (about 10 ms here), 30 000 take 100 times as long (about 1 s). The
+        // large input alone decides the outcome: even on a core three times as fast as this one it takes some 300 ms, which
+        // is 60 times the noise floor of 5 ms (the small time is held up to that floor) and more than twice the limit of
+        // 25 times the floor, so the test does not depend on where the small time falls.
+        var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear("quadratic", 30_000, Items, Quadratic));
 
-        Assert.Contains("quadratic: 20000 took", failure.Message);
+        Assert.Contains("quadratic: 30000 took", failure.Message);
         Assert.Contains("the ratio is", failure.Message);
     }
 
@@ -87,8 +91,10 @@ public class LinearTimeTests
     }
 
     // Work whose cost is its input divided by 100 in milliseconds, which is linear and does not depend on how fast the
-    // machine is; the calls on the large input are counted, and the ones in <paramref name="disturbed"/> take 400 ms longer,
+    // machine is; the calls on the large input are counted, and the ones in <paramref name="disturbed"/> take 800 ms longer,
     // as if another thread of the process or a collection of the whole process had run in the middle of them.
+    // The time is spent by spinning on the clock and not by Thread.Sleep: a sleep of 10 ms lasts much longer than that on
+    // macOS and on Windows (a tick of 15.6 ms), which inflated the small runs and made the designed ratio fall below the limit.
     private static (Func<int, int> Work, Func<int> LargeCalls) Sleeper(int largeSize, Func<int, bool> disturbed)
     {
         var largeCalls = 0;
@@ -98,10 +104,16 @@ public class LinearTimeTests
                 var extra = 0;
                 if (size == largeSize)
                 {
-                    extra = disturbed(Interlocked.Increment(ref largeCalls)) ? 400 : 0;
+                    extra = disturbed(Interlocked.Increment(ref largeCalls)) ? 800 : 0;
                 }
 
-                Thread.Sleep(size / 100 + extra);
+                var target = TimeSpan.FromMilliseconds(size / 100 + extra);
+                var start = Stopwatch.GetTimestamp();
+                while (Stopwatch.GetElapsedTime(start) < target)
+                {
+                    Thread.SpinWait(50);
+                }
+
                 return size;
             },
             () => Volatile.Read(ref largeCalls));
@@ -111,7 +123,7 @@ public class LinearTimeTests
     public void A_disturbance_of_the_large_runs_that_does_not_come_back_is_not_a_failure()
     {
         // Calls 2 to 4 of the large input are the three that are measured first (the first call is the warm up): all three
-        // are held up, so the first ratio is about 50. The measurement is made once more, and that one is undisturbed.
+        // are held up (900 ms against 10 ms for the small input), so the first ratio is about 90. The measurement is made once more, and that one is undisturbed.
         var (work, largeCalls) = Sleeper(10_000, call => call is >= 2 and <= 4);
 
         var result = LinearTime.AssertLinear("disturbed once", 10_000, size => size, work);
@@ -123,7 +135,8 @@ public class LinearTimeTests
     [Fact]
     public void A_ratio_that_is_too_high_in_both_measurements_is_a_failure()
     {
-        var (work, largeCalls) = Sleeper(10_000, _ => true);
+        // The warm up call (the first) is left alone, so that the test does not wait for it.
+        var (work, largeCalls) = Sleeper(10_000, call => call >= 2);
 
         var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear("disturbed always", 10_000, size => size, work));
 
