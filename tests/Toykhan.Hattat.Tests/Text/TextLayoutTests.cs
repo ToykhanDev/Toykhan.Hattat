@@ -1607,10 +1607,13 @@ public class TextLayoutTests
 
         int Work(string text) => TextLayout.Create(text, style, fonts, options).LineCount;
 
-        var result = LinearTime.AssertLinear("a layout of short paragraphs", 30_000, Make, Work);
+        // At 3,000 and 30,000 characters the ratio of the two times varied from 11 to 20 (the limit is 25): the small input is over in a few
+        // milliseconds, and the large one has more collections of the garbage for each paragraph, as the paragraphs are kept until the end.
+        // At 15,000 and 150,000 it stays between 9 and 11.
+        var result = LinearTime.AssertLinear("a layout of short paragraphs", 150_000, Make, Work);
 
-        Assert.Equal(1_000, result.Small);
-        Assert.Equal(10_000, result.Large);
+        Assert.Equal(5_000, result.Small);
+        Assert.Equal(50_000, result.Large);
     }
 
     [Fact]
