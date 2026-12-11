@@ -126,14 +126,14 @@ internal static class UnicodeProperties
     }
 
     /// <summary>
-    /// The ISO 15924 code of the script as HarfBuzz holds it (an hb_script_t): four ASCII letters, the first one a capital,
-    /// as one number with the first letter in the highest byte. Latin is "Latn" (0x4C61746E), Arabic "Arab", Hebrew
-    /// "Hebr", Han "Hani", Devanagari "Deva", Common "Zyyy", Inherited "Zinh" and Unknown "Zzzz". It can be given to
-    /// HarfBuzz as it is. (OpenType's own script tags are in lower case and differ for some scripts; HarfBuzz does the
-    /// conversion from this value itself.)
+    /// The script as HarfBuzz holds it (an hb_script_t, which is the ISO 15924 code of the script): four ASCII letters, the
+    /// first one a capital, as one number with the first letter in the highest byte. Latin is "Latn" (0x4C61746E), Arabic
+    /// "Arab", Hebrew "Hebr", Han "Hani", Devanagari "Deva", Common "Zyyy", Inherited "Zinh" and Unknown "Zzzz". It can be
+    /// given to HarfBuzz as it is (<c>buffer.Script</c>). It is not an OpenType script tag: those are in lower case and
+    /// differ for some scripts, and HarfBuzz does the conversion from this value itself.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The value is not one of the members of <see cref="UnicodeScript"/>.</exception>
-    public static uint ToOpenTypeScriptTag(UnicodeScript script)
+    public static uint ToHarfBuzzScript(UnicodeScript script)
     {
         var tags = UnicodeTables.ScriptTags;
         var index = (int)script;

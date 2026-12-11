@@ -625,7 +625,7 @@ public class UnicodePropertiesTests
         Assert.Empty(others);
     }
 
-    // ---- OpenType / HarfBuzz script tags --------------------------------------------------------------------------
+    // ---- HarfBuzz scripts (ISO 15924 codes) --------------------------------------------------------------------------
 
     // The ISO 15924 code as HarfBuzz's hb_script_t holds it: four ASCII letters, first one upper case, big-endian.
     [Theory]
@@ -637,16 +637,16 @@ public class UnicodePropertiesTests
     [InlineData("Common", 0x5A797979u)]     // Zyyy
     [InlineData("Inherited", 0x5A696E68u)]  // Zinh
     [InlineData("Unknown", 0x5A7A7A7Au)]    // Zzzz
-    public void OpenType_tags_for_common_scripts(string script, uint expected) =>
-        Assert.Equal(expected, UnicodeProperties.ToOpenTypeScriptTag(Member<UnicodeScript>(script)));
+    public void HarfBuzz_scripts_for_common_scripts(string script, uint expected) =>
+        Assert.Equal(expected, UnicodeProperties.ToHarfBuzzScript(Member<UnicodeScript>(script)));
 
     [Fact]
-    public void OpenType_tag_of_every_script_is_a_distinct_iso_15924_code()
+    public void HarfBuzz_script_of_every_script_is_a_distinct_iso_15924_code()
     {
         var seen = new HashSet<uint>();
         foreach (var script in Enum.GetValues<UnicodeScript>())
         {
-            var tag = UnicodeProperties.ToOpenTypeScriptTag(script);
+            var tag = UnicodeProperties.ToHarfBuzzScript(script);
             var code = new string(new[] { (char)(tag >> 24), (char)((tag >> 16) & 0xFF), (char)((tag >> 8) & 0xFF), (char)(tag & 0xFF) });
 
             Assert.True(char.IsAsciiLetterUpper(code[0]), $"{script}: {code}");
@@ -660,10 +660,10 @@ public class UnicodePropertiesTests
     // (CanadianSyllabics for Canadian_Aboriginal), so every constant must have its code among ours, and the ones
     // that have a script of the same name must agree on the value.
     [Fact]
-    public void OpenType_tags_agree_with_the_script_constants_of_HarfBuzzSharp()
+    public void HarfBuzz_scripts_agree_with_the_script_constants_of_HarfBuzzSharp()
     {
         var ours = Enum.GetValues<UnicodeScript>()
-            .ToDictionary(script => script.ToString(), UnicodeProperties.ToOpenTypeScriptTag, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(script => script.ToString(), UnicodeProperties.ToHarfBuzzScript, StringComparer.OrdinalIgnoreCase);
         var ourTags = ours.Values.ToHashSet();
 
         var constants = typeof(HarfBuzzSharp.Script)
@@ -689,9 +689,9 @@ public class UnicodePropertiesTests
     }
 
     [Fact]
-    public void OpenType_tag_rejects_a_value_that_is_not_a_script()
+    public void HarfBuzz_script_rejects_a_value_that_is_not_a_script()
     {
-        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => UnicodeProperties.ToOpenTypeScriptTag((UnicodeScript)255));
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => UnicodeProperties.ToHarfBuzzScript((UnicodeScript)255));
         Assert.Equal("script", exception.ParamName);
     }
 

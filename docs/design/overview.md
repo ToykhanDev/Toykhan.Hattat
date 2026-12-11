@@ -89,6 +89,16 @@ machine to machine; the same layout everywhere is possible only when the fonts t
 - If the requested family and weight are registered, that file is used. If the weight is not registered, the
   nearest one is used and a warning is recorded.
 - Bold and italic are never synthesized.
+- Each character is drawn with the first font that has a glyph for it: the family that was asked for, then the
+  families of the fallback chain in order. A combining mark stays with the character before it, in a font that has
+  both; if the first font with the character lacks the mark, the two move on to the next font together.
+- A space, a digit or a punctuation mark (a character that belongs to no script) keeps the font of the character
+  before it if that font has a glyph for it, within one run of one direction and one script. A character that starts
+  such a run is looked up in the order of the chain. So the European digits in a sentence of Arabic, which are a
+  left-to-right run of their own, are drawn in the family that was asked for when it has digits, and in the first
+  font of the chain that has them otherwise.
+- Control characters, the zero width space and joiners, directional marks and the other characters that a shaper
+  hides take no room and are never reported; a tab is shaped as a space.
 - When no registered font has a character, the application chooses the behaviour: an error, a warning with a
   placeholder glyph, or a silent placeholder. The default is the warning.
 - The core package carries no font files.

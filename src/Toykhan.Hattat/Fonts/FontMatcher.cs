@@ -8,7 +8,9 @@ internal readonly record struct RegisteredFace(FontFace Face, FontMetadata Metad
 /// <summary>
 /// Chooses the face of a font collection for a family, weight, style and character: the inside of
 /// <see cref="FontCollection"/>, made when the collection is first used. Nothing in it changes afterwards, so any number of
-/// threads can call it at the same time without locks. Once the collection is disposed, every call fails with
+/// threads can call it at the same time; the only lock is the short one that a face takes for the lease of a glyph lookup
+/// (<see cref="FontFace.Acquire"/>), which is why text layout asks for each different character once and not for each
+/// character. Once the collection is disposed, every call fails with
 /// <see cref="ObjectDisposedException"/>, as does a call that reaches a face that was disposed during it.
 /// </summary>
 internal sealed class FontMatcher

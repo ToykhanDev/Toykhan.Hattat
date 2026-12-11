@@ -88,3 +88,18 @@ Toykhan.Hattat.TextDirection
 Toykhan.Hattat.TextDirection.Auto = 0 -> Toykhan.Hattat.TextDirection
 Toykhan.Hattat.TextDirection.LeftToRight = 1 -> Toykhan.Hattat.TextDirection
 Toykhan.Hattat.TextDirection.RightToLeft = 2 -> Toykhan.Hattat.TextDirection
+Toykhan.Hattat.TextStyle
+Toykhan.Hattat.TextStyle.Color.get -> Toykhan.Hattat.Color
+Toykhan.Hattat.TextStyle.Color.init -> void
+Toykhan.Hattat.TextStyle.FontFamily.get -> string!
+Toykhan.Hattat.TextStyle.FontFamily.init -> void
+Toykhan.Hattat.TextStyle.Italic.get -> bool
+Toykhan.Hattat.TextStyle.Italic.init -> void
+Toykhan.Hattat.TextStyle.Language.get -> string?
+Toykhan.Hattat.TextStyle.Language.init -> void
+Toykhan.Hattat.TextStyle.LineHeight.get -> double?
+Toykhan.Hattat.TextStyle.LineHeight.init -> void
+Toykhan.Hattat.TextStyle.Size.get -> double
+Toykhan.Hattat.TextStyle.Size.init -> void
+Toykhan.Hattat.TextStyle.Weight.get -> int
+Toykhan.Hattat.TextStyle.Weight.init -> void
