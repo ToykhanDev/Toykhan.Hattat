@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Toykhan.Hattat.Tests.Support;
 
@@ -23,6 +24,14 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, T
 /// collection <see cref="LinearTimeCollection"/>, which runs apart from all other tests. Linear work gives a ratio near 10, quadratic
 /// work one near 100. A limit of <see cref="HangLimit"/> on every single run remains, for work that does not end at all.
 /// </summary>
+/// <remarks>
+/// <b>Choosing the size.</b> A small input that takes between the noise floor and some 40 ms leaves the ratio open to a machine that
+/// is busy: the best of three runs of so short a time is often a run that was not held up at all, while every run of the large input
+/// is. With two cores shared with two busy loops the ratios of work of that kind went from about 10 to between 17 and 24 (the limit
+/// is 25), and stayed at 10 to 13 (once 19) where the small input took 50 ms or more. So the size of a test is such that the small input
+/// takes less than the noise floor or at least some 40 ms on a development machine, and not in between. Setting the variable
+/// <see cref="LogVariable"/> shows the ratios of a run that passes.
+/// </remarks>
 internal static class LinearTime
 {
     /// <summary>
@@ -30,6 +39,14 @@ internal static class LinearTime
     /// belongs to with <c>[Collection(LinearTime.CollectionName)]</c>.
     /// </summary>
     public const string CollectionName = "Linear time";
+
+    /// <summary>
+    /// The name of an environment variable. When it names a file, <see cref="AssertLinear"/> appends one line to it for each
+    /// measurement, whether the test passes or not: the work, the size, the ratio, the two times in milliseconds and the runtime,
+    /// separated by tabs. A test that passes says nothing about how near to <see cref="MaxRatio"/> its ratio was; this does. It is
+    /// not set by default, and nothing is written then.
+    /// </summary>
+    public const string LogVariable = "HATTAT_LINEAR_TIME_LOG";
 
     /// <summary>The most that 10 times the input may cost in time. Linear is about 10 (more where the larger input falls out of the caches), quadratic about 100.</summary>
     public const double MaxRatio = 25;
@@ -110,6 +127,7 @@ internal static class LinearTime
         string what, int size, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null)
     {
         var result = Measure(size, create, work, hangLimit);
+        Log(what, size, result.Ratio, result.SmallTime, result.LargeTime);
 
         Assert.True(
             result.Ratio <= MaxRatio,
@@ -117,6 +135,20 @@ internal static class LinearTime
             $"the ratio is {result.Ratio:F1}, at most {MaxRatio} is allowed (linear work gives about {Factor}, quadratic work about {Factor * Factor}).");
 
         return result;
+    }
+
+    private static void Log(string what, int size, double ratio, TimeSpan smallTime, TimeSpan largeTime)
+    {
+        var path = Environment.GetEnvironmentVariable(LogVariable);
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        var line = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{what}\t{size}\t{ratio:F2}\t{smallTime.TotalMilliseconds:F2}\t{largeTime.TotalMilliseconds:F2}\t{System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\n");
+        File.AppendAllText(path, line);
     }
 
     private static TResult WarmUp<TInput, TResult>(Func<TInput, TResult> work, TInput input)

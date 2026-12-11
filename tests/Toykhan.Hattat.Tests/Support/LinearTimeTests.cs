@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Emit;
 using Xunit.Sdk;
@@ -49,6 +50,45 @@ public class LinearTimeTests
         Assert.Equal(0, result.Small);
         Assert.Equal(0, result.Large);
         Assert.True(result.Ratio <= LinearTime.MaxRatio, $"The ratio was {result.Ratio:F1}.");
+    }
+
+    // A test that passes says nothing about how near to the limit its ratio was. The variable that names a file makes the measurements
+    // be written to it (the work, the size, the ratio, the two times and the runtime, separated by tabs), and nothing is written when it is not set.
+    [Fact]
+    public void A_measurement_is_written_to_the_file_that_the_variable_names_and_to_none_when_it_is_not_set()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hattat-linear-time-{Guid.NewGuid():N}.log");
+        var before = Environment.GetEnvironmentVariable(LinearTime.LogVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(LinearTime.LogVariable, null);
+            LinearTime.AssertLinear("not written", 100_000, Items, Linear);
+            Assert.False(File.Exists(path));
+
+            Environment.SetEnvironmentVariable(LinearTime.LogVariable, path);
+            var result = LinearTime.AssertLinear("written", 400_000, Items, Linear);
+            LinearTime.AssertLinear("written again", 100_000, Items, Linear);
+
+            var lines = File.ReadAllLines(path);
+            Assert.Equal(2, lines.Length);
+            var fields = lines[0].Split('\t');
+            Assert.Equal(6, fields.Length);
+            Assert.Equal(["written", "400000"], fields[..2]);
+
+            // Written to two decimal places: the number that is read is at most half of the last place away.
+            static void AssertWritten(double expected, string written) =>
+                Assert.InRange(double.Parse(written, CultureInfo.InvariantCulture), expected - 0.0051, expected + 0.0051);
+            AssertWritten(result.Ratio, fields[2]);
+            AssertWritten(result.SmallTime.TotalMilliseconds, fields[3]);
+            AssertWritten(result.LargeTime.TotalMilliseconds, fields[4]);
+            Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription, fields[5]);
+            Assert.StartsWith("written again\t100000\t", lines[1]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(LinearTime.LogVariable, before);
+            File.Delete(path);
+        }
     }
 
     [Fact]

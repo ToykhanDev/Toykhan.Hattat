@@ -1298,9 +1298,9 @@ public class EllipsizerTests
             return ellipsizer.Cut(whole.Paragraph, whole.Text, whole.Line, whole.Line.WidthFixed - (20 * 64), TextAlign.Start, true).TextLength;
         }
 
-        var result = LinearTime.AssertLinear("a line cut near its end", 100_000, Make, Work);
+        var result = LinearTime.AssertLinear("a line cut near its end", 600_000, Make, Work);
 
         Assert.True(result.Large > 9 * result.Small);
-        Assert.True(result.Large < 100_000);
+        Assert.True(result.Large < 600_000);
     }
 }

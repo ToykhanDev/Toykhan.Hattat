@@ -972,13 +972,13 @@ public class ShapedParagraphTests
         string Make(int size) => string.Concat(Enumerable.Repeat(unit, (size / unit.Length) + 1))[..size];
         int Work(string text) => ShapedParagraph.Shape(text, 0, text.Length, style, TextDirection.Auto, fonts.Matcher, MissingGlyphBehavior.WarnAndUsePlaceholder, []).Items.Count;
 
-        var result = LinearTime.AssertLinear("shaping", 100_000, Make, Work);
+        var result = LinearTime.AssertLinear("shaping", 800_000, Make, Work);
 
         Assert.True(result.Small > 100);
         Assert.True(result.Large > 5 * result.Small);
     }
 
-    // One item of a hundred thousand characters, which is what a long paragraph of one script is.
+    // One item of two million characters, which is what a long paragraph of one script is.
     [Fact]
     public void A_long_item_takes_time_in_step_with_its_length()
     {
@@ -988,10 +988,10 @@ public class ShapedParagraphTests
         string Make(int size) => string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, ", (size / 23) + 1))[..size];
         int Work(string text) => ShapedParagraph.Shape(text, 0, text.Length, style, TextDirection.Auto, fonts.Matcher, MissingGlyphBehavior.WarnAndUsePlaceholder, []).Items[0].ClusterStarts.Length;
 
-        var result = LinearTime.AssertLinear("shaping one item", 200_000, Make, Work);
+        var result = LinearTime.AssertLinear("shaping one item", 2_000_000, Make, Work);
 
-        Assert.Equal(20_000, result.Small);
-        Assert.Equal(200_000, result.Large);
+        Assert.Equal(200_000, result.Small);
+        Assert.Equal(2_000_000, result.Large);
     }
 
     // ---- the same on every system ----------------------------------------------------------------------------------------------------------------

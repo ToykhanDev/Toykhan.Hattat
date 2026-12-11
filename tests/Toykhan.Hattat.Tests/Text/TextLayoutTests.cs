@@ -1653,7 +1653,7 @@ public class TextLayoutTests
 
         int Work(string text) => TextLayout.Create(text, style, fonts, options).LineCount;
 
-        var result = LinearTime.AssertLinear("a layout of paragraphs", 100_000, Make, Work);
+        var result = LinearTime.AssertLinear("a layout of paragraphs", 500_000, Make, Work);
 
         Assert.True(result.Small > 200);
         Assert.True(result.Large > 5 * result.Small);
@@ -1671,7 +1671,7 @@ public class TextLayoutTests
 
         int Work(string text) => TextLayout.Create(text, style, fonts, options).LineCount;
 
-        var result = LinearTime.AssertLinear("a layout of one paragraph", 100_000, Make, Work);
+        var result = LinearTime.AssertLinear("a layout of one paragraph", 500_000, Make, Work);
 
         Assert.True(result.Small > 100);
         Assert.True(result.Large > 5 * result.Small);
@@ -1700,7 +1700,7 @@ public class TextLayoutTests
     [Fact]
     public void The_time_of_a_line_that_is_cut_grows_in_step_with_the_length_of_the_paragraph()
     {
-        // One paragraph that is not wrapped: a single line a hundred thousand characters wide, cut to the width of a few words.
+        // One paragraph that is not wrapped: a single line seven hundred thousand characters wide, cut to the width of a few words.
         using var fonts = TestCollections.LatinArabic();
         var style = StyleOf();
         var options = new TextLayoutOptions { MaxWidth = Length.Pt(200), Wrap = false };
@@ -1715,7 +1715,7 @@ public class TextLayoutTests
             return layout.Lines[0].TextLength;
         }
 
-        var result = LinearTime.AssertLinear("a long line cut by the ellipsis", 100_000, Make, Work);
+        var result = LinearTime.AssertLinear("a long line cut by the ellipsis", 700_000, Make, Work);
 
         Assert.Equal(result.Small, result.Large);
         Assert.InRange(result.Small, 20, 80);

@@ -1463,7 +1463,7 @@ public class LineBuilderTests
         Assert.True(result.Large > 5 * result.Small);
     }
 
-    // A word of a joined script that has no place to break at and is a hundred thousand letters long: every line ends inside the
+    // A word of a joined script that has no place to break at and is four hundred thousand letters long: every line ends inside the
     // word, where the glyphs have to be shaped again. A line shapes only its own text, so the time is in step with the length.
     [Fact]
     public void Lines_that_are_shaped_again_take_time_in_step_with_the_length_of_the_word()
@@ -1481,7 +1481,7 @@ public class LineBuilderTests
         int Work((string Text, ShapedParagraph Paragraph) input) =>
             LineBuilder.Build(input.Paragraph, input.Text, style, width, TextAlign.Start, fonts.Matcher, MissingGlyphBehavior.ThrowException, []).Count;
 
-        var result = LinearTime.AssertLinear("lines of one long Arabic word", 100_000, Make, Work);
+        var result = LinearTime.AssertLinear("lines of one long Arabic word", 400_000, Make, Work);
 
         Assert.True(result.Small > 100);
         Assert.True(result.Large > 5 * result.Small);
