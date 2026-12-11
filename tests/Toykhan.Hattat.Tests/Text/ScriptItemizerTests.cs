@@ -11,6 +11,7 @@ namespace Toykhan.Hattat.Tests.Text;
 /// (the rule numbers are named where a case depends on one), not taken from the output of the code. A run is written as
 /// "(start,length,Script)" in UTF-16 code units.
 /// </summary>
+[Collection(LinearTime.CollectionName)]
 public class ScriptItemizerTests
 {
     // ---- helpers ---------------------------------------------------------------------------------------------------

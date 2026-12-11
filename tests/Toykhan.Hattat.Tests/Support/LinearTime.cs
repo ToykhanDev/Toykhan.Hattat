@@ -17,12 +17,20 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, T
 /// be five times slower than the one the limit was chosen on, and a limit loose enough for it would let a quadratic
 /// algorithm through. What is measured here is how the time grows. The work is run on an input of size n and on one of
 /// size 10n (the inputs are made before the clock starts, and the work has run once beforehand so that compilation is not
-/// measured); the best of three runs of each is kept, and the time for 10n may be at most <see cref="MaxRatio"/> times
-/// the time for n. Linear work gives a ratio near 10, quadratic work one near 100. A limit of
-/// <see cref="HangLimit"/> on every single run remains, for work that does not end at all.
+/// measured); the best of three runs of each is kept, the runs of the two sizes taking turns, and the time for 10n may be at
+/// most <see cref="MaxRatio"/> times the time for n. If the ratio is higher than that, the three runs of each are made once
+/// more and the lower of the two ratios counts: only work that is too slow in both fails. The tests that use it are in the
+/// collection <see cref="LinearTimeCollection"/>, which runs apart from all other tests. Linear work gives a ratio near 10, quadratic
+/// work one near 100. A limit of <see cref="HangLimit"/> on every single run remains, for work that does not end at all.
 /// </summary>
 internal static class LinearTime
 {
+    /// <summary>
+    /// The name of the xUnit collection (see <see cref="LinearTimeCollection"/>) that every test class that measures time
+    /// belongs to with <c>[Collection(LinearTime.CollectionName)]</c>.
+    /// </summary>
+    public const string CollectionName = "Linear time";
+
     /// <summary>The most that 10 times the input may cost in time. Linear is about 10 (more where the larger input falls out of the caches), quadratic about 100.</summary>
     public const double MaxRatio = 25;
 
@@ -42,7 +50,8 @@ internal static class LinearTime
 
     /// <summary>
     /// Runs <paramref name="work"/> on inputs of the sizes <paramref name="size"/> / 10 and <paramref name="size"/>, both made
-    /// by <paramref name="create"/>, and measures both. Fails if a single run is not finished within <paramref name="hangLimit"/>
+    /// by <paramref name="create"/>, and measures both (the measurement is repeated once if the ratio is above
+    /// <see cref="MaxRatio"/>). Fails if a single run is not finished within <paramref name="hangLimit"/>
     /// (default <see cref="HangLimit"/>).
     /// </summary>
     public static LinearTimeResult<TResult> Measure<TInput, TResult>(
@@ -61,19 +70,33 @@ internal static class LinearTime
         var smallResult = Run(input => WarmUp(work, input), small, smallSize, limit, out _);
         Run(work, large, size, limit, out _);
 
-        var smallTime = TimeSpan.MaxValue;
-        for (var run = 0; run < Runs; run++)
+        var measurement = Round(work, small, smallSize, large, size, limit);
+        if (measurement.Ratio > MaxRatio)
         {
-            smallResult = Run(work, small, smallSize, limit, out var elapsed);
-            smallTime = elapsed < smallTime ? elapsed : smallTime;
+            // Something other than the work may have held up the large runs: all three at once is what a collection of the
+            // whole process or a burst of load on the machine does. Work that really grows too fast does so every time.
+            var again = Round(work, small, smallSize, large, size, limit);
+            measurement = again.Ratio < measurement.Ratio ? again : measurement;
         }
 
+        return measurement;
+    }
+
+    // Three runs of each input, in turn (small, large, small, large, ...), so that a stretch of load on the machine falls on
+    // both and not only on the one that lasts longer; the best time of each is kept.
+    private static LinearTimeResult<TResult> Round<TInput, TResult>(
+        Func<TInput, TResult> work, TInput small, int smallSize, TInput large, int largeSize, TimeSpan limit)
+    {
+        var smallTime = TimeSpan.MaxValue;
         var largeTime = TimeSpan.MaxValue;
+        TResult smallResult = default!;
         TResult largeResult = default!;
         for (var run = 0; run < Runs; run++)
         {
-            largeResult = Run(work, large, size, limit, out var elapsed);
-            largeTime = elapsed < largeTime ? elapsed : largeTime;
+            smallResult = Run(work, small, smallSize, limit, out var smallElapsed);
+            smallTime = smallElapsed < smallTime ? smallElapsed : smallTime;
+            largeResult = Run(work, large, largeSize, limit, out var largeElapsed);
+            largeTime = largeElapsed < largeTime ? largeElapsed : largeTime;
         }
 
         return new LinearTimeResult<TResult>(smallResult, largeResult, smallTime, largeTime);
@@ -132,3 +155,13 @@ internal static class LinearTime
         return outcome.result;
     }
 }
+
+/// <summary>
+/// The collection of the test classes that measure time with <see cref="LinearTime"/>. xUnit runs the classes of one collection
+/// one after the other, and a collection with parallelization disabled is run after the parallel ones have finished and
+/// with no other test beside it. A measurement of how time grows is made in a quiet process: the runs of the large input last
+/// long enough to take in the threads, the allocations and the collections of whatever else runs at the same time, which
+/// the runs of the small input, over in a few milliseconds, may miss.
+/// </summary>
+[CollectionDefinition(LinearTime.CollectionName, DisableParallelization = true)]
+public sealed class LinearTimeCollection;

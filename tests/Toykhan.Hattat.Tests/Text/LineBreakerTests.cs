@@ -20,6 +20,7 @@ namespace Toykhan.Hattat.Tests.Text;
 /// U+4E2D is ID, U+201C and U+201D are the quotation marks QU of the classes Pi and Pf, and so on; the cases that follow
 /// the class of a character check that class at the end of the file (The_sample_characters_have_the_classes_the_cases_assume).
 /// </remarks>
+[Collection(LinearTime.CollectionName)]
 public class LineBreakerTests
 {
     // ---- helpers ---------------------------------------------------------------------------------------------------

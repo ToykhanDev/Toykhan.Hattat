@@ -12,6 +12,7 @@ namespace Toykhan.Hattat.Tests.Unicode;
 /// ScriptExtensions.txt, DerivedGeneralCategory.txt, EastAsianWidth.txt, emoji-data.txt, DerivedCoreProperties.txt),
 /// not from the generated tables. Expected enum values are written as member names so that the names are locked too.
 /// </summary>
+[Collection(LinearTime.CollectionName)]
 public class UnicodePropertiesTests
 {
     private const int LastCodePoint = 0x10FFFF;

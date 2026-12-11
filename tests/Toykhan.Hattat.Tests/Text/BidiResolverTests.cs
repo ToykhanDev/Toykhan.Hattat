@@ -10,6 +10,7 @@ namespace Toykhan.Hattat.Tests.Text;
 /// expected level was worked out by hand from the rules of the report (the rule numbers are named where a case
 /// depends on one), not taken from the output of the code. The conformance files are in BidiConformanceTests.
 /// </summary>
+[Collection(LinearTime.CollectionName)]
 public class BidiResolverTests
 {
     // Formatting characters.
