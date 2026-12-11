@@ -102,6 +102,27 @@ internal sealed class FontFace : IDisposable
     }
 
     /// <summary>
+    /// Looks a code point up in the character map of the font: whether the face has a glyph for it, and which. Gives false,
+    /// with <paramref name="glyph"/> 0, for a code point the face has no glyph for, including a value that is no code
+    /// point (negative, above 0x10FFFF, or half of a surrogate pair). Takes a lease for the call, so a disposal from
+    /// another thread waits for it.
+    /// </summary>
+    /// <param name="codePoint">The code point to look up.</param>
+    /// <param name="glyph">The glyph id when there is a glyph, else 0.</param>
+    /// <exception cref="ObjectDisposedException">The face has been disposed.</exception>
+    public bool TryGetGlyph(int codePoint, out uint glyph)
+    {
+        using var lease = Acquire();
+        if (codePoint is < 0 or > 0x10FFFF)
+        {
+            glyph = 0;
+            return false;
+        }
+
+        return lease.HbFont.TryGetGlyph((uint)codePoint, out glyph);
+    }
+
+    /// <summary>
     /// Loads a face. Data that is not a usable font is rejected here, before any native shaping or drawing sees it.
     /// Failures that are not about the font itself (the native library cannot be loaded, memory runs out) are not
     /// wrapped; see <see cref="IsPassThrough"/>.

@@ -9,7 +9,6 @@ public class FontFaceTests
 {
     private const uint TagHead = 0x68656164; // 'head'
     private const uint TagMaxp = 0x6D617870; // 'maxp'
-    private const uint TagTtcf = 0x74746366; // 'ttcf'
 
     // What HarfBuzz requires of a 'head' table before it uses it (see Rejects_a_head_table_that_harfbuzz_does_not_accept).
     private const uint HeadMagicNumber = 0x5F0F3CF5;
@@ -166,7 +165,7 @@ public class FontFaceTests
     [Fact]
     public void Loads_each_face_of_a_collection()
     {
-        var collection = BuildCollection(TestFonts.Bytes("NotoSans-Regular.ttf"), TestFonts.Bytes("NotoSansArabic-Regular.ttf"));
+        var collection = TestFonts.BuildTrueTypeCollection(TestFonts.Bytes("NotoSans-Regular.ttf"), TestFonts.Bytes("NotoSansArabic-Regular.ttf"));
         using var latin = TestFonts.Latin();
         using var arabic = TestFonts.Arabic();
         Assert.NotEqual(latin.GlyphCount, arabic.GlyphCount); // otherwise loading the wrong face could not be told apart
@@ -367,40 +366,5 @@ public class FontFaceTests
         using var blob = HarfBuzzSharp.Blob.FromStream(new MemoryStream(font));
         using var face = new HarfBuzzSharp.Face(blob, 0);
         return face.UnitsPerEm;
-    }
-
-    /// <summary>
-    /// Builds a font collection from complete font files: the header ('ttcf', version 1.0, the face count and one
-    /// offset per face), then each file as it is. A table record holds an offset from the start of its file, so every
-    /// record is moved by the position its file now has; each file starts on a multiple of four, so tables stay aligned.
-    /// </summary>
-    private static byte[] BuildCollection(params byte[][] fonts)
-    {
-        var offsets = new int[fonts.Length];
-        var position = 12 + (4 * fonts.Length);
-        for (var i = 0; i < fonts.Length; i++)
-        {
-            offsets[i] = position;
-            position += (fonts[i].Length + 3) & ~3;
-        }
-
-        var collection = new byte[position];
-        BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(0), TagTtcf);
-        BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(4), 0x00010000);
-        BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(8), (uint)fonts.Length);
-        for (var i = 0; i < fonts.Length; i++)
-        {
-            BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(12 + (4 * i)), (uint)offsets[i]);
-            fonts[i].CopyTo(collection, offsets[i]);
-
-            int tableCount = BinaryPrimitives.ReadUInt16BigEndian(collection.AsSpan(offsets[i] + 4));
-            for (var t = 0; t < tableCount; t++)
-            {
-                var field = collection.AsSpan(offsets[i] + 12 + (16 * t) + 8, 4); // the record's offset field
-                BinaryPrimitives.WriteUInt32BigEndian(field, BinaryPrimitives.ReadUInt32BigEndian(field) + (uint)offsets[i]);
-            }
-        }
-
-        return collection;
     }
 }

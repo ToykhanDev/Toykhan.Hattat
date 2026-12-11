@@ -43,6 +43,15 @@ Toykhan.Hattat.Color.Color() -> void
 Toykhan.Hattat.Color.Equals(Toykhan.Hattat.Color other) -> bool
 Toykhan.Hattat.Color.Green.get -> byte
 Toykhan.Hattat.Color.Red.get -> byte
+Toykhan.Hattat.FontCollection
+Toykhan.Hattat.FontCollection.Add(System.IO.Stream! stream) -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.Add(System.ReadOnlyMemory<byte> data) -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.AddFile(string! path) -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.Dispose() -> void
+Toykhan.Hattat.FontCollection.Fallback.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.Families.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.FontCollection() -> void
+Toykhan.Hattat.FontCollection.SetFallback(params string![]! families) -> void
 Toykhan.Hattat.HattatFontException
 Toykhan.Hattat.HattatFontException.HattatFontException(string! message) -> void
 Toykhan.Hattat.HattatFontException.HattatFontException(string! message, System.Exception! inner) -> void
@@ -63,6 +72,10 @@ Toykhan.Hattat.Length.Equals(Toykhan.Hattat.Length other) -> bool
 Toykhan.Hattat.Length.Length() -> void
 Toykhan.Hattat.Length.Millimetres.get -> double
 Toykhan.Hattat.Length.Points.get -> double
+Toykhan.Hattat.MissingGlyphBehavior
+Toykhan.Hattat.MissingGlyphBehavior.ThrowException = 1 -> Toykhan.Hattat.MissingGlyphBehavior
+Toykhan.Hattat.MissingGlyphBehavior.UsePlaceholderSilently = 2 -> Toykhan.Hattat.MissingGlyphBehavior
+Toykhan.Hattat.MissingGlyphBehavior.WarnAndUsePlaceholder = 0 -> Toykhan.Hattat.MissingGlyphBehavior
 Toykhan.Hattat.PageSize
 Toykhan.Hattat.PageSize.Equals(Toykhan.Hattat.PageSize other) -> bool
 Toykhan.Hattat.PageSize.Height.get -> Toykhan.Hattat.Length
