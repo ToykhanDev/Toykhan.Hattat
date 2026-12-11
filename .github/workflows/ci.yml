@@ -56,10 +56,23 @@ jobs:
         run: bash tools/unicode/fetch.sh --tests
       - name: Build
         run: dotnet build -c Release
+      # The blame options make a test host that ends without a result leave the name of the test that it was running (in
+      # Sequence_*.xml, and in the log) and a dump. A test that does not end for 10 minutes is dumped and stopped the same way.
       - name: Test
         env:
           HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
-        run: dotnet test -c Release --no-build
+        run: >
+          dotnet test -c Release --no-build
+          --blame-crash --blame-hang-timeout 10m
+          --results-directory "${{ runner.temp }}/test-results"
+      - name: Upload the crash and hang data of the tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-blame-${{ matrix.name }}
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Gate measurements
         if: always()
         shell: bash
@@ -101,7 +114,20 @@ jobs:
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
           mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7
-          sh -c "dotnet test -c Release -f net10.0 && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt"
+          sh -c "dotnet test -c Release -f net10.0 --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt"
+      # The container runs as root, so what it leaves in the checkout belongs to root: the runner takes it over, to read it.
+      - name: Take over the crash and hang data of the tests
+        if: failure()
+        run: |
+          if [ -d test-results ]; then sudo chown -R "$(id -u):$(id -g)" test-results; fi
+      - name: Upload the crash and hang data of the tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-blame-musl-${{ matrix.name }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 14
 
   # The Unicode tables in src/Toykhan.Hattat/Unicode are generated from the Unicode data files, which are pinned by
   # SHA-256 digest. This job fetches the files, generates the tables again and fails if the committed ones differ.
