@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using Toykhan.Hattat.Tests.Support;
 using Toykhan.Hattat.Text.Bidi;
@@ -217,19 +216,24 @@ public class BidiResolverTests
         Assert.False(paragraph.IsMirrored(0));
     }
 
+    // A million characters took 172 ms on a development machine and 2.4 s (against a limit of 2 s) on the slowest shared
+    // build machine, whose first, unoptimized runs are several times slower than later ones. What the test must lock is
+    // that the work grows with the length, not how fast a machine is: 10 times the text may take at most 25 times as long.
     [Fact]
-    public void A_million_characters_of_mixed_text_resolve_in_under_two_seconds()
+    public void The_time_to_resolve_mixed_text_grows_in_step_with_its_length()
     {
-        var text = MixedText(1_000_000);
+        var result = LinearTime.AssertLinear(
+            "mixed text of 1000000 characters",
+            1_000_000,
+            MixedText,
+            text => Analyze(text, TextDirection.Auto));
 
-        var stopwatch = Stopwatch.StartNew();
-        var paragraph = Analyze(text, TextDirection.Auto);
-        stopwatch.Stop();
-
-        Assert.Equal(1_000_000, paragraph.Levels.Length);
-        Assert.Equal(1_000_000, paragraph.OriginalClasses.Length);
-        Assert.Equal(0, paragraph.ParagraphLevel);
-        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(2), $"The analysis took {stopwatch.ElapsedMilliseconds} ms.");
+        foreach (var (paragraph, length) in new[] { (result.Small, 100_000), (result.Large, 1_000_000) })
+        {
+            Assert.Equal(length, paragraph.Levels.Length);
+            Assert.Equal(length, paragraph.OriginalClasses.Length);
+            Assert.Equal(0, paragraph.ParagraphLevel);
+        }
     }
 
     // ---- supplementary characters and unpaired surrogates ------------------------------------------------------------
@@ -513,8 +517,10 @@ public class BidiResolverTests
     // ---- hostile input: no recursion, no quadratic time -------------------------------------------------------------
 
     // Each of these would take minutes if the resolver looked for the end of an isolate or the first strong character
-    // again for every character, or searched the whole text again for every bracket. The limit is far above what a
-    // linear pass needs, so that a slow machine does not fail it, and far below what a quadratic one would take.
+    // again for every character, or searched the whole text again for every bracket. Each is made at two sizes, 10 times
+    // apart, and the time for the larger may be at most 25 times the time for the smaller (a linear pass gives about 10, a
+    // quadratic one about 100); that holds on a slow machine as on a fast one. Whatever the sizes, a run that is not
+    // finished after 20 s fails the test instead of holding up the whole run.
     [Theory]
     [InlineData("first strong isolates that never end")]
     [InlineData("isolates nested very deeply")]
@@ -524,29 +530,26 @@ public class BidiResolverTests
     [InlineData("embeddings that never end")]
     [InlineData("many short level runs")]
     [InlineData("a long neutral run before bracket pairs")]
-    public async Task Hostile_input_resolves_in_linear_time(string kind)
+    public void Hostile_input_resolves_in_linear_time(string kind)
     {
-        var text = kind switch
+        // The size is the number of characters of the largest kinds (a million for the large input).
+        string Make(int size) => kind switch
         {
-            "first strong isolates that never end" => new string(Fsi[0], 500_000),
-            "isolates nested very deeply" => new string(Rli[0], 250_000) + "a" + new string(Pdi[0], 250_000),
-            "opening brackets that never close" => new string('(', 1_000_000),
-            "many small bracket pairs" => string.Concat(Enumerable.Repeat("(" + Alef + ")", 250_000)),
-            "closing brackets that match nothing" => new string('(', 62) + new string(']', 900_000),
-            "embeddings that never end" => string.Concat(Enumerable.Repeat(Rle + "a", 400_000)),
-            "many short level runs" => string.Concat(Enumerable.Repeat("a" + Rle + Alef + Pdf, 250_000)),
-            "a long neutral run before bracket pairs" => "a" + new string(' ', 400_000) + string.Concat(Enumerable.Repeat("(" + Alef + ")", 100_000)),
+            "first strong isolates that never end" => new string(Fsi[0], size / 2),
+            "isolates nested very deeply" => new string(Rli[0], size / 4) + "a" + new string(Pdi[0], size / 4),
+            "opening brackets that never close" => new string('(', size),
+            "many small bracket pairs" => string.Concat(Enumerable.Repeat("(" + Alef + ")", size / 4)),
+            "closing brackets that match nothing" => new string('(', 62) + new string(']', size * 9 / 10),
+            "embeddings that never end" => string.Concat(Enumerable.Repeat(Rle + "a", size * 2 / 5)),
+            "many short level runs" => string.Concat(Enumerable.Repeat("a" + Rle + Alef + Pdf, size / 4)),
+            "a long neutral run before bracket pairs" => "a" + new string(' ', size * 2 / 5) + string.Concat(Enumerable.Repeat("(" + Alef + ")", size / 10)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 
-        // The analysis runs in a task that the test waits for, so that a resolver that has become quadratic fails the test
-        // after the limit instead of keeping it, and the whole run, busy for minutes.
-        var stopwatch = Stopwatch.StartNew();
-        var analysis = Task.Run(() => Analyze(text, TextDirection.Auto));
-        var first = await Task.WhenAny(analysis, Task.Delay(TimeSpan.FromSeconds(20)));
-        Assert.True(ReferenceEquals(first, analysis), $"{kind}: the analysis was not finished after {stopwatch.ElapsedMilliseconds} ms.");
+        var result = LinearTime.AssertLinear(kind, 1_000_000, Make, text => Analyze(text, TextDirection.Auto));
 
-        Assert.Equal(text.Length, (await analysis).Levels.Length);
+        Assert.Equal(Make(100_000).Length, result.Small.Levels.Length);
+        Assert.Equal(Make(1_000_000).Length, result.Large.Levels.Length);
     }
 
     // ---- BidiResolver.ResolveLevels ----------------------------------------------------------------------------------

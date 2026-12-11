@@ -296,6 +296,53 @@ public class ScriptItemizerTests
         Assert.Equal(new ScriptRun(3, 3, UnicodeScript.Arabic), runs[1]);
     }
 
+    // The same text at two sizes, 10 times apart: the time for the larger may be at most 25 times the time for the smaller
+    // (a linear pass gives about 10, a quadratic one about 100; see LinearTime). A run that is not finished after 20 s fails.
+    [Theory]
+    [InlineData("opening brackets that never close")]
+    [InlineData("closing brackets that match nothing")]
+    [InlineData("bracket pairs across scripts")]
+    [InlineData("a new script at every character")]
+    [InlineData("a million characters of one script")]
+    public void Hostile_input_is_itemized_in_linear_time(string kind)
+    {
+        // The size is the number of characters (a million for the large input); the numbers are the runs, counted by hand.
+        (string Text, int Runs) Make(int size) => kind switch
+        {
+            // The stack holds 32; after that nothing is paired, and the text is one run.
+            "opening brackets that never close" => ("a" + new string('(', size), 1),
+            "closing brackets that match nothing" => ("a" + new string(')', size), 1),
+
+            // "a(\u0628)" repeated: the closing bracket goes back to the Latin run of its opening bracket, and the next "a(" joins it; so each unit adds an Arabic run and a Latin run, and the last closing bracket is a Latin run of its own.
+            "bracket pairs across scripts" => (string.Concat(Enumerable.Repeat("a(\u0628)", size / 4)), size / 4 * 2 + 1),
+
+            // Latin and Arabic letters in turn.
+            "a new script at every character" => (string.Concat(Enumerable.Repeat("a\u0628", size / 2)), size),
+
+            "a million characters of one script" => (new string('a', size), 1),
+
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+
+        var result = LinearTime.AssertLinear(
+            kind,
+            1_000_000,
+            size => Make(size).Text,
+            text =>
+            {
+                var runs = new List<ScriptRun>();
+                ScriptItemizer.Itemize(text, runs);
+                return runs;
+            });
+
+        foreach (var (runs, size) in new[] { (result.Small, 100_000), (result.Large, 1_000_000) })
+        {
+            var (text, count) = Make(size);
+            AssertCovers(text, runs);
+            Assert.Equal(count, runs.Count);
+        }
+    }
+
     // ---- threads ------------------------------------------------------------------------------------------------------
 
     private const int Workers = 8;

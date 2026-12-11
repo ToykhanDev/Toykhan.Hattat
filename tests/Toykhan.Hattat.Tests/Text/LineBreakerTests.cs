@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Toykhan.Hattat.Tests.Support;
@@ -897,9 +896,11 @@ public class LineBreakerTests
     // ---- hostile input: no recursion, no quadratic time ---------------------------------------------------------------------
 
     // Each of these would take minutes if a rule that looks back over spaces, over a number or over a run of regional
-    // indicators did the looking again for every character. The limit is far above what a linear pass needs, so that a
-    // slow machine does not fail it, and far below what a quadratic one would take. The numbers are the breaks that the
-    // rules leave, counted by hand: (allowed, mandatory).
+    // indicators did the looking again for every character. Each is made at two sizes, 10 times apart, and the time for the
+    // larger may be at most 25 times the time for the smaller (a linear pass gives about 10, a quadratic one about 100); that
+    // holds on a slow machine as on a fast one. Whatever the sizes, a run that is not finished after 20 s fails the test
+    // instead of holding up the whole run. The numbers are the breaks that the rules leave, counted by hand for a text of
+    // `size` characters (a million for the large input): (allowed, mandatory).
     [Theory]
     [InlineData("an opening parenthesis and a million spaces")]
     [InlineData("initial quotation marks and spaces")]
@@ -912,55 +913,53 @@ public class LineBreakerTests
     [InlineData("surrogate pairs of ideographs")]
     [InlineData("a million ideographs")]
     [InlineData("words and spaces")]
-    public async Task Hostile_input_is_broken_in_linear_time(string kind)
+    public void Hostile_input_is_broken_in_linear_time(string kind)
     {
-        var (text, allowed, mandatory) = kind switch
+        (string Text, int Allowed, int Mandatory) Make(int size) => kind switch
         {
             // LB14: nothing after "(" and the spaces that follow it; LB7 before each space. Only the end.
-            "an opening parenthesis and a million spaces" => ("(" + new string(' ', 1_000_000) + "a", 0, 1),
+            "an opening parenthesis and a million spaces" => ("(" + new string(' ', size) + "a", 0, 1),
 
             // LB15a: nothing after an initial quotation mark that follows the start or a space, even across spaces.
-            "initial quotation marks and spaces" => (string.Concat(Enumerable.Repeat("\u201C ", 400_000)) + "a", 0, 1),
+            "initial quotation marks and spaces" => (string.Concat(Enumerable.Repeat("\u201C ", size * 2 / 5)) + "a", 0, 1),
 
             // LB30a: a break after each pair of indicators but the last, which is the end.
-            "a million regional indicators" => (string.Concat(Enumerable.Repeat("\uD83C\uDDE6", 500_000)), 249_999, 1),
+            "a million regional indicators" => (string.Concat(Enumerable.Repeat("\uD83C\uDDE6", size / 2)), size / 4 - 1, 1),
 
             // LB25: "1,1,1,...", one number.
-            "a number with separators" => ("1" + string.Concat(Enumerable.Repeat(",1", 500_000)), 0, 1),
+            "a number with separators" => ("1" + string.Concat(Enumerable.Repeat(",1", size / 2)), 0, 1),
 
             // LB9: one sequence.
-            "a million combining marks" => ("a" + new string('\u0301', 1_000_000), 0, 1),
+            "a million combining marks" => ("a" + new string('\u0301', size), 0, 1),
 
             // LB8: a break after the zero width space and the spaces, before the exclamation mark.
-            "a zero width space and a million spaces" => ("\u200B" + new string(' ', 1_000_000) + "!", 1, 1),
+            "a zero width space and a million spaces" => ("\u200B" + new string(' ', size) + "!", 1, 1),
 
             // LB5: a mandatory break after each LF, the last one the end.
-            "carriage return and line feed pairs" => (string.Concat(Enumerable.Repeat("\r\n", 500_000)), 0, 500_000),
+            "carriage return and line feed pairs" => (string.Concat(Enumerable.Repeat("\r\n", size / 2)), 0, size / 2),
 
             // LB1: an unpaired surrogate is a letter (SG is AL), and letters are not broken (LB28).
-            "a million unpaired surrogates" => (new string('\uD800', 1_000_000), 0, 1),
+            "a million unpaired surrogates" => (new string('\uD800', size), 0, 1),
 
             // LB31: a break between any two ideographs, none inside a pair.
-            "surrogate pairs of ideographs" => (string.Concat(Enumerable.Repeat("\uD840\uDC00", 500_000)), 499_999, 1),
+            "surrogate pairs of ideographs" => (string.Concat(Enumerable.Repeat("\uD840\uDC00", size / 2)), size / 2 - 1, 1),
 
-            "a million ideographs" => (new string('\u4E2D', 1_000_000), 999_999, 1),
+            "a million ideographs" => (new string('\u4E2D', size), size - 1, 1),
 
             // LB18: a break after each space but the last, which is the end.
-            "words and spaces" => (string.Concat(Enumerable.Repeat("ab ", 250_000)), 249_999, 1),
+            "words and spaces" => (string.Concat(Enumerable.Repeat("ab ", size / 4)), size / 4 - 1, 1),
 
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 
-        // The work runs in a task that the test waits for, so that a line breaker that has become quadratic fails the test
-        // after the limit instead of keeping it, and the whole run, busy for minutes.
-        var stopwatch = Stopwatch.StartNew();
-        var work = Task.Run(() => Find(text));
-        var first = await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(20)));
-        Assert.True(ReferenceEquals(first, work), $"{kind}: the breaks were not found after {stopwatch.ElapsedMilliseconds} ms.");
+        var result = LinearTime.AssertLinear(kind, 1_000_000, size => Make(size).Text, Find);
 
-        var breaks = await work;
-        Assert.Equal(text.Length + 1, breaks.Length);
-        Assert.Equal(allowed, breaks.Count(b => b == BreakOpportunity.Allowed));
-        Assert.Equal(mandatory, breaks.Count(b => b == BreakOpportunity.Mandatory));
+        foreach (var (breaks, size) in new[] { (result.Small, 100_000), (result.Large, 1_000_000) })
+        {
+            var (text, allowed, mandatory) = Make(size);
+            Assert.Equal(text.Length + 1, breaks.Length);
+            Assert.Equal(allowed, breaks.Count(b => b == BreakOpportunity.Allowed));
+            Assert.Equal(mandatory, breaks.Count(b => b == BreakOpportunity.Mandatory));
+        }
     }
 }

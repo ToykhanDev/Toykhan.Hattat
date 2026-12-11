@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
+using Toykhan.Hattat.Tests.Support;
 using Toykhan.Hattat.Unicode;
 
 namespace Toykhan.Hattat.Tests.Unicode;
@@ -518,15 +518,20 @@ public class UnicodePropertiesTests
         return checksum;
     }
 
+    // All of 0..0x10FFFF is queried, with no exception. The time is no longer limited to 2 s, which a slow shared build
+    // machine does not keep to reliably: 10 times the range may take at most 25 times as long (the range up to the tenth part
+    // of the code points is queried first), and a run that is not finished after 20 s fails.
     [Fact]
     public void Every_code_point_can_be_queried()
     {
-        var watch = Stopwatch.StartNew();
-        var checksum = QueryEverything(0, LastCodePoint);
-        watch.Stop();
+        var result = LinearTime.AssertLinear(
+            "querying code points",
+            LastCodePoint + 1,
+            count => count,
+            count => QueryEverything(0, count - 1));
 
-        Assert.NotEqual(0, checksum);
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"Querying all code points took {watch.Elapsed.TotalSeconds:F2} s.");
+        Assert.NotEqual(0, result.Small);
+        Assert.NotEqual(0, result.Large);
     }
 
     [Fact]
