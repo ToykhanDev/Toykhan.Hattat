@@ -6,6 +6,7 @@ using Toykhan.Hattat.Text.Bidi;
 using Toykhan.Hattat.Text.Layout;
 using Toykhan.Hattat.Text.LineBreaking;
 using Toykhan.Hattat.Text.Shaping;
+using Toykhan.Hattat.Unicode;
 
 namespace Toykhan.Hattat.Tests.Text;
 
@@ -102,6 +103,68 @@ public class LineBuilderTests
         return count;
     }
 
+    // The code point that the code unit is a part of (a surrogate pair is one code point; an unpaired surrogate is its own).
+    private static int CodePointOf(string text, int index)
+    {
+        if (char.IsLowSurrogate(text[index]) && index > 0 && char.IsHighSurrogate(text[index - 1]))
+        {
+            return char.ConvertToUtf32(text[index - 1], text[index]);
+        }
+
+        if (char.IsHighSurrogate(text[index]) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
+        {
+            return char.ConvertToUtf32(text[index], text[index + 1]);
+        }
+
+        return text[index];
+    }
+
+    // What hangs at the end of a line, worked out from the characters and the glyphs of the line and from the rules, not from the
+    // clusters of the items that the code works with. Counting back from the end of the line, a character hangs if it is of a class that
+    // hangs (white space, the line and paragraph separators, the zero width characters, the embeddings, overrides and isolates) or is not
+    // drawn and takes no room (the directional marks among them); the run of them ends at the first character that is neither. The part of
+    // the run that counts is from its first space (a character that hangs and is drawn) to the end of the line; the marks that stand
+    // between the letters and the first space stay with the letters. Gives where that part starts, counted from the start of the paragraph
+    // (the end of the line if there is none), and the sum of the advances of the glyphs from there, which is the trailing whitespace.
+    private static (int From, long Advance) HangingRun(string text, ShapedParagraph paragraph, LayoutLine line)
+    {
+        var classes = paragraph.Bidi.OriginalClasses;
+        var paragraphText = text.Substring(paragraph.Start, paragraph.Length);
+        var end = line.TextStart + line.TextLength;
+        var from = end;
+        for (var unit = end - 1; unit >= line.TextStart; unit--)
+        {
+            var invisible = TextCharacters.IsInvisible(CodePointOf(paragraphText, unit));
+            var hangs = classes[unit] is BidiClass.WS or BidiClass.B or BidiClass.BN or BidiClass.LRE or BidiClass.RLE or BidiClass.LRO
+                or BidiClass.RLO or BidiClass.PDF or BidiClass.LRI or BidiClass.RLI or BidiClass.FSI or BidiClass.PDI;
+            if (!hangs && !invisible)
+            {
+                break;
+            }
+
+            if (!invisible)
+            {
+                from = unit;
+            }
+        }
+
+        long advance = 0;
+        foreach (var fragment in line.Fragments)
+        {
+            var run = fragment.Run;
+            for (var glyph = 0; glyph < run.GlyphIds.Length; glyph++)
+            {
+                var unit = fragment.TextStart + Encoding.UTF8.GetString(run.Utf8Text, 0, (int)run.Clusters[glyph]).Length;
+                if (unit >= from)
+                {
+                    advance += run.AdvancesFixed[glyph];
+                }
+            }
+        }
+
+        return (from, advance);
+    }
+
     // The text that the shaper was given for a stretch of the text: the tab is a space, a control character is the zero width
     // space and an unpaired surrogate is the replacement character (the rules of ShapedParagraph).
     private static string ShapedText(string text)
@@ -172,6 +235,9 @@ public class LineBuilderTests
 
             Assert.Equal(line.WidthFixed + (long)line.TrailingWhitespaceFixed, advance);
 
+            // What hangs is what the rules say, whatever stands among it that is not drawn.
+            Assert.Equal(HangingRun(text, paragraph, line).Advance, line.TrailingWhitespaceFixed);
+
             // The fragments cover the line.
             var at = line.TextStart;
             foreach (var fragment in line.Fragments.OrderBy(fragment => fragment.TextStart))
@@ -184,7 +250,7 @@ public class LineBuilderTests
             if (paragraph.Length > 0)
             {
                 Assert.Equal(line.TextStart + line.TextLength, at);
-                AssertVisualOrder(paragraph, line);
+                AssertVisualOrder(text, paragraph, line);
             }
 
             if (max != Unlimited)
@@ -198,12 +264,20 @@ public class LineBuilderTests
         Assert.Equal(paragraph.Length, position);
     }
 
-    private static void AssertVisualOrder(ShapedParagraph paragraph, LayoutLine line)
+    private static void AssertVisualOrder(string text, ShapedParagraph paragraph, LayoutLine line)
     {
         var bidi = paragraph.Bidi;
         var length = line.TextLength;
         var levels = bidi.Levels.Slice(line.TextStart, length).ToArray();
         BidiResolver.ResetWhitespaceLevels(bidi.OriginalClasses.Slice(line.TextStart, length), bidi.ParagraphLevel, 0, length, levels);
+
+        // What hangs is at the end of the line in the direction of the paragraph, also where a mark that is not drawn stands in it: such a
+        // mark is a letter for rule L1, which would stop at it and leave the spaces before it where they are.
+        for (var unit = HangingRun(text, paragraph, line).From; unit < line.TextStart + length; unit++)
+        {
+            levels[unit - line.TextStart] = (sbyte)bidi.ParagraphLevel;
+        }
+
         var order = new int[length];
         BidiResolver.ReorderVisual(levels, order);
 
@@ -431,6 +505,153 @@ public class LineBuilderTests
         var laid = Lay(fonts, "ab" + mark, 1);
 
         Assert.Equal(["a", "b" + mark], Texts(laid));
+    }
+
+    // A mark that is not drawn and takes no room (a directional mark, the Arabic letter mark, a control character that the shaper hides)
+    // after the spaces that end a line does not keep them from hanging: the mark is no letter of the line. At the width of the letters the
+    // line holds the space and the mark, and is not broken before the mark, which would leave the mark alone on a second line; and what is
+    // aligned is the letters, without the space.
+    [Theory]
+    [InlineData(0x200E)] // left-to-right mark
+    [InlineData(0x200F)] // right-to-left mark
+    [InlineData(0x061C)] // Arabic letter mark
+    [InlineData(0x001F)] // information separator one (a control character of the class S, which the shaper is given as a zero width space)
+    public void Spaces_before_a_mark_that_takes_no_room_hang_at_the_end_of_the_line(int codePoint)
+    {
+        using var fonts = TestCollections.LatinArabic();
+        using var face = TestFonts.Latin();
+        const int hundredPoints = 100 * 64;
+        var mark = char.ConvertFromUtf32(codePoint);
+        var text = "abc " + mark;
+        var ink = Advance(face, "abc ", 0, 3, script: LatinScript);
+        var space = Advance(face, "abc ", 3, 4, script: LatinScript);
+
+        var laid = Lay(fonts, text, ink);
+
+        var line = Assert.Single(laid.Lines);
+        Assert.Equal([text], Texts(laid));
+        Assert.Equal(ink, line.WidthFixed);
+        Assert.Equal(space, line.TrailingWhitespaceFixed);
+        Assert.True(line.EndsWithMandatoryBreak);
+
+        // The letters do not fit by one unit: the word is broken, and the mark goes with the letter and the space before it.
+        Assert.Equal(["ab", "c " + mark], Texts(Lay(fonts, text, ink - 1)));
+
+        // The letters, without the space, end at the right edge, or are in the middle.
+        var right = Assert.Single(Lay(fonts, text, hundredPoints, TextAlign.Right).Lines);
+        Assert.Equal((ink, space), (right.WidthFixed, right.TrailingWhitespaceFixed));
+        Assert.Equal(hundredPoints - ink, right.Fragments.Min(fragment => fragment.XFixed));
+        var center = Assert.Single(Lay(fonts, text, hundredPoints, TextAlign.Center).Lines);
+        Assert.Equal((hundredPoints - ink) / 2, center.Fragments.Min(fragment => fragment.XFixed));
+    }
+
+    [Theory]
+    [InlineData(0x200F)] // right-to-left mark
+    [InlineData(0x200E)] // left-to-right mark
+    public void Spaces_before_a_mark_that_takes_no_room_hang_over_the_left_edge_of_a_right_to_left_line(int codePoint)
+    {
+        using var fonts = TestCollections.LatinArabic();
+        using var arabic = TestFonts.Arabic();
+        const string word = "شركة";
+        var text = word + " " + char.ConvertFromUtf32(codePoint);
+        var ink = Advance(arabic, word + " ", 0, 4, rightToLeft: true, script: ArabicScript);
+        var space = Advance(arabic, word + " ", 4, 5, rightToLeft: true, script: ArabicScript);
+
+        var laid = Lay(fonts, text, ink);
+
+        var line = Assert.Single(laid.Lines);
+        Assert.Equal([text], Texts(laid));
+        Assert.Equal(ink, line.WidthFixed);
+        Assert.Equal(space, line.TrailingWhitespaceFixed);
+
+        // The letters fill the width from the right edge to the left edge, and the space hangs over the left edge.
+        Assert.Equal(-space, line.Fragments.Min(fragment => fragment.XFixed));
+        Assert.Equal(ink, line.Fragments.Max(fragment => fragment.XFixed + fragment.AdvanceFixed));
+    }
+
+    // Several spaces before a mark do not make a line that has one letter wider than that letter, whatever the width is.
+    [Theory]
+    [InlineData(0x200E)] // left-to-right mark
+    [InlineData(0x200F)] // right-to-left mark
+    public void Spaces_before_a_mark_do_not_widen_a_line_that_has_one_letter(int codePoint)
+    {
+        using var fonts = TestCollections.LatinArabic();
+        using var face = TestFonts.Latin();
+        var text = "x    " + char.ConvertFromUtf32(codePoint);
+        var letter = Advance(face, "x    ", 0, 1, script: LatinScript);
+        var spaces = Advance(face, "x    ", 1, 5, script: LatinScript);
+
+        foreach (var width in new[] { 1, letter, letter + 1, letter + (spaces / 2), letter + spaces })
+        {
+            var line = Assert.Single(Lay(fonts, text, width).Lines);
+
+            Assert.Equal((letter, spaces), (line.WidthFixed, line.TrailingWhitespaceFixed));
+        }
+    }
+
+    // The spaces that hang are at the end of the line in the direction of the paragraph, also when the mark that follows them is a letter
+    // for rule L1 (which would leave them in the direction that they are in, between two letters of the other direction). A paragraph that
+    // is left to right and ends in Arabic and a mark of that direction: the space is in the right-to-left text, and is moved to the right
+    // end of the line, after the word, so that the word and not the space is at the right edge. The other way for a right-to-left paragraph.
+    [Fact]
+    public void Spaces_that_hang_before_a_mark_are_at_the_end_of_the_line_in_the_direction_of_the_paragraph()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        using var latin = TestFonts.Latin();
+        using var arabic = TestFonts.Arabic();
+        const int hundredPoints = 100 * 64;
+
+        const string word = "شركة";
+        var arabicText = word + " \u200F";
+        var arabicInk = Advance(arabic, word + " ", 0, 4, rightToLeft: true, script: ArabicScript);
+        var arabicSpace = Advance(arabic, word + " ", 4, 5, rightToLeft: true, script: ArabicScript);
+        var leftToRight = Assert.Single(Lay(fonts, arabicText, hundredPoints, TextAlign.Right, TextDirection.LeftToRight).Lines);
+        Assert.Equal((arabicInk, arabicSpace), (leftToRight.WidthFixed, leftToRight.TrailingWhitespaceFixed));
+        var arabicLetters = leftToRight.Fragments.Single(fragment => fragment.TextStart == 0);
+        Assert.Equal(hundredPoints, arabicLetters.XFixed + arabicLetters.AdvanceFixed);
+        Assert.Equal(hundredPoints, leftToRight.Fragments.Where(fragment => fragment.TextStart > 0).Min(fragment => fragment.XFixed));
+
+        const string latinText = "abc \u200E";
+        var latinInk = Advance(latin, "abc ", 0, 3, script: LatinScript);
+        var latinSpace = Advance(latin, "abc ", 3, 4, script: LatinScript);
+        var rightToLeft = Assert.Single(Lay(fonts, latinText, hundredPoints, TextAlign.Left, TextDirection.RightToLeft).Lines);
+        Assert.Equal((latinInk, latinSpace), (rightToLeft.WidthFixed, rightToLeft.TrailingWhitespaceFixed));
+        var latinLetters = rightToLeft.Fragments.Single(fragment => fragment.TextStart == 0);
+        Assert.Equal(0, latinLetters.XFixed);
+        Assert.Equal(-latinSpace, rightToLeft.Fragments.Min(fragment => fragment.XFixed));
+    }
+
+    // A mark that is not drawn at the start of a line goes with the letter after it, also when that letter is wider than the width: the
+    // line has the first cluster that takes room whatever its width, and what stands before it takes none, so it cannot be a line. Before,
+    // the mark was the first cluster of the line, the letter did not fit after it, and the mark was a line of its own.
+    [Theory]
+    [InlineData(0x200E)] // left-to-right mark
+    [InlineData(0x200F)] // right-to-left mark
+    [InlineData(0x200B)] // zero width space, after which a line may be broken
+    public void A_mark_that_is_not_drawn_goes_with_the_letter_after_it_when_that_does_not_fit(int codePoint)
+    {
+        using var fonts = TestCollections.LatinArabic();
+        var mark = char.ConvertFromUtf32(codePoint);
+
+        Assert.Equal([mark + "a", "b"], Texts(Lay(fonts, mark + "ab", 1)));
+        Assert.Equal([mark + mark + "a", "b"], Texts(Lay(fonts, mark + mark + "ab", 1)));
+
+        // A line that is only marks, because the text is nothing else, is the one line.
+        Assert.Equal([mark + mark], Texts(Lay(fonts, mark + mark, 1)));
+        Assert.Equal([mark], Texts(Lay(fonts, mark, 0)));
+    }
+
+    // The marks that are after a space do not make a line either: the space hangs on the line before, and the mark goes with the letter.
+    [Theory]
+    [InlineData(0x200E)] // left-to-right mark
+    [InlineData(0x200F)] // right-to-left mark
+    public void A_mark_after_a_space_goes_with_the_letter_after_it_when_that_does_not_fit(int codePoint)
+    {
+        using var fonts = TestCollections.LatinArabic();
+        var mark = char.ConvertFromUtf32(codePoint);
+
+        Assert.Equal([" ", mark + "a"], Texts(Lay(fonts, " " + mark + "a", 1)));
+        Assert.Equal(["x ", mark + "a"], Texts(Lay(fonts, "x " + mark + "a", 1)));
     }
 
     // The spaces before the line feed hang as well as those at the end of a line: the line feed has no width, and does not end them.
@@ -1041,6 +1262,7 @@ public class LineBuilderTests
         "شركة", "النور", "للتجارة", "ميناء", "جدة", "رقم", "الحاوية", "4821", "بنتسلبنتسل",
         "上海港", "货物", "舱单", "中文", "，", "。",
         " ", "  ", "\t", "\U000000A0", "\U0000200B", "e\U00000301", "\U00000301", "\uD800", "\0", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+        " \U0000200F", " \U0000200E", "\U0000200F", "\U0000061C", "  \U0000200E",
     ];
 
     [Fact]
@@ -1076,6 +1298,47 @@ public class LineBuilderTests
         }
 
         Assert.Equal(1000, layouts);
+    }
+
+    // Every text of up to four of a letter, a space, an Arabic letter, the two directional marks, the zero width space and a control
+    // character that is not drawn, in both directions of paragraph and at five widths from nothing to two letters: the letters, the
+    // spaces and the marks stand next to each other in every way, at the end of a line and not. AssertStructure checks each layout (what
+    // hangs, the order, the cover, the width); besides it no line of a text of several lines is made of marks that take no room (a mark
+    // is never left alone on a line).
+    [Fact]
+    public void Letters_spaces_and_marks_in_every_order_make_lines_that_have_what_a_line_has()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        string[] alphabet = ["a", " ", "\u0628", "\u200F", "\u200E", "\u200B", "\u001F"];
+        int[] widths = [1, 300, 450, 700, 1100];
+        var texts = new List<string> { string.Empty };
+        for (var from = 0; from < texts.Count; from++)
+        {
+            if (texts[from].Length < 4)
+            {
+                texts.AddRange(alphabet.Select(piece => texts[from] + piece));
+            }
+        }
+
+        var layouts = 0;
+        foreach (var text in texts.Where(text => text.Length > 0))
+        {
+            foreach (var direction in new[] { TextDirection.LeftToRight, TextDirection.RightToLeft })
+            {
+                foreach (var width in widths)
+                {
+                    var laid = Lay(fonts, text, width, TextAlign.Left, direction);
+                    layouts++;
+                    if (laid.Lines.Count > 1 && laid.Lines.Any(line => line.Fragments.Sum(fragment => (long)fragment.AdvanceFixed) == 0))
+                    {
+                        var characters = string.Join(' ', text.Select(character => ((int)character).ToString("X4", CultureInfo.InvariantCulture)));
+                        Assert.Fail($"A line that takes no room is a line of its own: text {characters}, {direction}, width {width}: {Describe(laid.Lines)}");
+                    }
+                }
+            }
+        }
+
+        Assert.Equal(2800 * 2 * widths.Length, layouts);
     }
 
     // A line ends where the text may be broken, unless it had to end elsewhere: no place that it could have ended at before is allowed.

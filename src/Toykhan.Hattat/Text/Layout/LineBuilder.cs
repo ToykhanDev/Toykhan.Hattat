@@ -35,9 +35,12 @@ internal static class LineBuilder
     /// first cluster that does not fit. An opportunity that is not at the start of a cluster (inside a ligature, or between a space
     /// and the mark that goes with it) is not used. <b>Spaces that end a line hang:</b> the clusters of the bidirectional class WS
     /// at the end of a line, with the characters that take no room among them (the line separators, the zero width and
-    /// the joining characters of class BN, the directional controls), are not counted in its width and stay on the line, so a line
-    /// never overflows because of them. A tab (class S) and a no-break space are seen, and count. A cluster that takes no room
-    /// never ends a line.
+    /// the joining characters of class BN, the directional controls) and those that are not drawn whatever their class (a directional
+    /// mark, the Arabic letter mark, a control character: <see cref="TextCharacters.IsInvisible"/>), are not counted in its width and
+    /// stay on the line, so a line never overflows because of them. A mark that is not drawn does not make the spaces before it letters:
+    /// they hang when it follows them, and it stays on their line, not on a line of its own. A tab (class S) and a no-break space are
+    /// seen, and count. A cluster that takes no room never ends a line, and a mark that is not drawn is never a line of its own: it goes
+    /// with the letter that follows it, even when that letter is wider than the width.
     /// </description></item>
     /// <item><description>
     /// <b>An emergency break:</b> a line with no break opportunity (or none that fits) ends at any cluster boundary, before the first
@@ -55,7 +58,9 @@ internal static class LineBuilder
     /// </description></item>
     /// <item><description>
     /// <b>Rules L1 and L2:</b> the levels of the spaces that end the line (and of the tabs and the spaces before them) become the
-    /// level of the paragraph (<see cref="BidiResolver.ResetWhitespaceLevels"/>). Then the parts of the line, each of one item and
+    /// level of the paragraph (<see cref="BidiResolver.ResetWhitespaceLevels"/>); so do those of what hangs, from its first space to
+    /// the end of the line, also where it has a mark that is not drawn in it or at its end, which that rule takes for a letter and stops
+    /// at (the spaces would then be seen beside the letters, not at the end of the line). Then the parts of the line, each of one item and
     /// one level, are put in the order in which they are seen (<see cref="BidiResolver.ReorderVisual"/>). An item that a line starts
     /// or ends inside is cut at the line (<see cref="GlyphRun.Slice"/>), and so is an item whose trailing spaces change level.
     /// </description></item>
@@ -168,8 +173,9 @@ internal static class LineBuilder
     private readonly record struct Seg(int ItemIndex, ShapedItem Item, int First, int End, int EntryStart, int EntryEnd, bool Reshaped);
 
     // A line as it can end at one place: its parts and its measures (the width is that of the letters, without the spaces that hang;
-    // Trailing is the width of those). Fits is whether the width allows the line.
-    private sealed record Fit(List<Seg> Segs, int Count, long Width, long Trailing, bool Fits);
+    // Trailing is the width of those). ResetFrom is where the levels of what hangs are reset, counted from the start of the paragraph: the
+    // start of its first space, or the end of the line when it has none. Fits is whether the width allows the line.
+    private sealed record Fit(List<Seg> Segs, int Count, long Width, long Trailing, int ResetFrom, bool Fits);
 
     // The clusters [First, End) of the part number Seg of a line, which have one direction level.
     private readonly record struct LevelRun(int Seg, int First, int End, sbyte Level);
@@ -249,6 +255,7 @@ internal static class LineBuilder
             _count = 0;
             _before[0] = 0;
             var forced = false; // the line ends here because it has to (the end of the paragraph, a mandatory break)
+            var firstDrawn = 0; // the number of clusters up to and with the first that takes room or is drawn (0 while there is none)
             while (true)
             {
                 if (k >= _items.Length)
@@ -264,15 +271,22 @@ internal static class LineBuilder
                     break;
                 }
 
-                // The first cluster of a line is in it, whatever its width. After that, a cluster that takes room and does not fit ends
-                // the line, unless it is one of the spaces that hang at the end of a line, which never make a line too wide.
+                // The first cluster of a line is in it, whatever its width; and so is the first that takes room or is drawn, if the clusters
+                // before it take none and are not drawn (a mark that is not drawn would otherwise be a line of its own, and the letter
+                // after it, which does not fit, the next). After that, a cluster that takes room and does not fit ends the line, unless
+                // it is one of the spaces that hang at the end of a line, which never make a line too wide.
                 var advance = item.ClusterAdvancesFixed[j];
-                if (_count > 0 && advance > 0 && _before[_count] + advance > _max && !IsHangable(item, j))
+                if (firstDrawn > 0 && advance > 0 && _before[_count] + advance > _max && !IsHangable(item, j))
                 {
                     break;
                 }
 
                 Push(k, j, advance);
+                if (firstDrawn == 0 && (advance > 0 || !IsHangable(item, j)))
+                {
+                    firstDrawn = _count;
+                }
+
                 if (++j == item.ClusterStarts.Length)
                 {
                     k++;
@@ -280,7 +294,7 @@ internal static class LineBuilder
                 }
             }
 
-            var fit = Choose(k, j, forced);
+            var fit = Choose(k, j, forced, firstDrawn > 0 ? firstDrawn : _count);
             if (fit.Count < _count)
             {
                 nextItem = _entries[fit.Count].Item;
@@ -310,15 +324,17 @@ internal static class LineBuilder
 
         // Where the line ends, from the clusters that were tried (the first _count entries). The cluster after them is (afterItem,
         // afterCluster): the one that did not fit, or the one after a mandatory break; there is none at the end of the paragraph.
-        // forced is true when the line has to end after the clusters that were tried.
-        private Fit Choose(int afterItem, int afterCluster, bool forced)
+        // forced is true when the line has to end after the clusters that were tried. The line has at least minEnd clusters: those up to
+        // and with the first that takes room or is drawn, or all of them when there is none. What comes before that cluster takes no room
+        // and draws nothing, so a break after it cannot make what follows fit: it would only leave a line that has nothing in it.
+        private Fit Choose(int afterItem, int afterCluster, bool forced, int minEnd)
         {
             var count = _count;
 
             // Rule 2: the nearest break opportunity, counting back.
             var attempts = 0;
             List<int>? tried = null;
-            for (var end = count; end >= 1 && attempts < _maxReshapeAttempts; end--)
+            for (var end = count; end >= minEnd && attempts < _maxReshapeAttempts; end--)
             {
                 if (!IsOpportunity(end, afterItem, afterCluster, forced))
                 {
@@ -337,7 +353,7 @@ internal static class LineBuilder
 
             // Rule 3: any cluster boundary, counting back.
             attempts = 0;
-            for (var end = count; end >= 1 && attempts < _maxReshapeAttempts; end--)
+            for (var end = count; end >= minEnd && attempts < _maxReshapeAttempts; end--)
             {
                 if (tried is not null && tried.Contains(end))
                 {
@@ -353,8 +369,8 @@ internal static class LineBuilder
                 attempts++;
             }
 
-            // The line that has one cluster, which is there whatever its width.
-            return Evaluate(1, afterItem, afterCluster, force: true);
+            // The line that has the one cluster that takes room or is drawn (and the clusters before it), which is there whatever its width.
+            return Evaluate(minEnd, afterItem, afterCluster, force: true);
         }
 
         private bool IsOpportunity(int end, int afterItem, int afterCluster, bool forced)
@@ -418,10 +434,10 @@ internal static class LineBuilder
                 total += seg.Reshaped ? Advance(seg) : _before[seg.EntryEnd] - _before[seg.EntryStart];
             }
 
-            var trailing = TrailingWhitespace(segs);
+            var (trailing, resetFrom) = Hang(segs);
             var width = total - trailing;
             var fits = force || width <= _max || InkClusters(segs) <= 1;
-            return new Fit(segs, count, width, trailing, fits);
+            return new Fit(segs, count, width, trailing, resetFrom, fits);
         }
 
         // The parts of the first count entries, one for each item that they are of.
@@ -467,10 +483,14 @@ internal static class LineBuilder
             return sum;
         }
 
-        // The width of the spaces that hang at the end of the line: the clusters from its end back to the first that is not one.
-        private long TrailingWhitespace(List<Seg> segs)
+        // What hangs at the end of the line: the clusters from its end back to the first that is not one that hangs. The width is the sum of
+        // their advances (a mark that is not drawn has none, and does not end the run of spaces: it is no letter of the line), and ResetFrom is
+        // the start of the first of them that takes room, a space, or the end of the line if none does.
+        private (long Width, int ResetFrom) Hang(List<Seg> segs)
         {
             long sum = 0;
+            var last = segs[^1];
+            var resetFrom = EndOf(last.Item, last.End - 1);
             for (var s = segs.Count - 1; s >= 0; s--)
             {
                 var seg = segs[s];
@@ -478,19 +498,25 @@ internal static class LineBuilder
                 {
                     if (!IsHangable(seg.Item, cluster))
                     {
-                        return sum;
+                        return (sum, resetFrom);
                     }
 
-                    sum += seg.Item.ClusterAdvancesFixed[cluster];
+                    var advance = seg.Item.ClusterAdvancesFixed[cluster];
+                    if (advance > 0)
+                    {
+                        resetFrom = seg.Item.ClusterStarts[cluster];
+                    }
+
+                    sum += advance;
                 }
             }
 
-            return sum;
+            return (sum, resetFrom);
         }
 
-        // The number of clusters of the line that take room and are not spaces that hang, but at most two: all that is asked is
-        // whether there is more than one. A line of one such cluster, and what takes no room, is as wide as the cluster is: it could
-        // not be made narrower.
+        // The number of clusters of the line that take room and are not spaces that hang (a cluster that takes no room is never one),
+        // but at most two: all that is asked is whether there is more than one. A line of one such cluster, and what takes no room, is
+        // as wide as the cluster is: it could not be made narrower.
         private int InkClusters(List<Seg> segs)
         {
             var count = 0;
@@ -509,17 +535,23 @@ internal static class LineBuilder
         }
 
         // A cluster that hangs when it is at the end of a line: all its characters are of the class WS, or take no room (the line and
-        // paragraph separators, the zero width characters of the class BN, the directional controls).
+        // paragraph separators, the zero width characters of the class BN, the directional controls), or are not drawn whatever their class
+        // (a directional mark, the Arabic letter mark, a control character: their class is L, R, AL or S, and they take no room all the same).
         private bool IsHangable(ShapedItem item, int cluster)
         {
             var classes = _bidi.OriginalClasses;
+            var text = _text.AsSpan(_paragraph.Start, _paragraph.Length);
             var to = EndOf(item, cluster);
-            for (var unit = item.ClusterStarts[cluster]; unit < to; unit++)
+            var unit = item.ClusterStarts[cluster];
+            while (unit < to)
             {
-                if (!IsHangingClass(classes[unit]))
+                var codePoint = TextCharacters.CodePointAt(text, unit, out var units);
+                if (!IsHangingClass(classes[unit]) && !TextCharacters.IsInvisible(codePoint))
                 {
                     return false;
                 }
+
+                unit += units;
             }
 
             return true;
@@ -544,6 +576,15 @@ internal static class LineBuilder
             // paragraph. A cluster has the level of its first code unit.
             var levels = _bidi.Levels.Slice(lineStart, length).ToArray();
             BidiResolver.ResetWhitespaceLevels(_bidi.OriginalClasses.Slice(lineStart, length), _bidi.ParagraphLevel, 0, length, levels);
+
+            // What hangs is at the end of the line in the direction of the paragraph. A mark that is not drawn, in it or after it, is a letter
+            // for that rule (its class is L, R or AL): it stops there, and the spaces before it keep the level that they have between two
+            // letters of one direction, which may not be the direction of the paragraph, and would put them beside the letters. So the
+            // levels from the first of the spaces that hang to the end of the line are those of the paragraph.
+            for (var unit = fit.ResetFrom - lineStart; unit < length; unit++)
+            {
+                levels[unit] = (sbyte)_bidi.ParagraphLevel;
+            }
 
             // The parts of a line that are of one item and have one level: a part of an item is split where the level changes.
             var runs = new List<LevelRun>(segs.Count + 2);
