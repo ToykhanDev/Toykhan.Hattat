@@ -2,3 +2,4 @@
 # (PrivateAssets="all"), so the MIT rule for runtime dependencies does not apply to them.
 # One package id per line.
 Nerdbank.GitVersioning
+Microsoft.CodeAnalysis.PublicApiAnalyzers

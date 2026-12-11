@@ -51,6 +51,7 @@ Not shipped with the library.
 | Tool | Use | License |
 | --- | --- | --- |
 | Nerdbank.GitVersioning | Version numbers from git history | MIT |
+| Microsoft.CodeAnalysis.PublicApiAnalyzers | Tracks the public API surface at build time | MIT |
 | xunit, xunit.runner.visualstudio | Test framework | Apache-2.0 |
 | Microsoft.NET.Test.Sdk | Test host | MIT |
 | PdfPig | Reading produced PDF files back in tests | Apache-2.0 |
