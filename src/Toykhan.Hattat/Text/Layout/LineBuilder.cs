@@ -156,8 +156,9 @@ internal static class LineBuilder
     /// <summary>
     /// Whether a character of this bidirectional class hangs when it ends a line: white space (WS), and the characters that take no
     /// room (the line and paragraph separators B, the zero width characters of the class BN, the embeddings, overrides and isolates and
-    /// what ends them). A cluster hangs when all its characters do. The ellipsizer does not keep the same characters at the end of a
-    /// line that it puts the ellipsis after.
+    /// what ends them). A cluster hangs when all its characters do, or are not drawn whatever their class (a directional mark, the
+    /// Arabic letter mark, a control character: <see cref="TextCharacters.IsInvisible"/>). The ellipsizer does not keep the same
+    /// characters at the end of a line that it puts the ellipsis after.
     /// </summary>
     /// <param name="bidiClass">The original bidirectional class of a character.</param>
     internal static bool IsHangingClass(BidiClass bidiClass) =>
