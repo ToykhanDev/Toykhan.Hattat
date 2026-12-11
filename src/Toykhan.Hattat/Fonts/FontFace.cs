@@ -104,13 +104,25 @@ internal sealed class FontFace : IDisposable
     /// <summary>
     /// Looks a code point up in the character map of the font: whether the face has a glyph for it, and which. Gives false,
     /// with <paramref name="glyph"/> 0, for a code point the face has no glyph for, including a value that is no code
-    /// point (negative, above 0x10FFFF, or half of a surrogate pair). Takes a lease for the call, so a disposal from
-    /// another thread waits for it.
+    /// point (negative, above 0x10FFFF, or half of a surrogate pair). Takes a lease for the call: a disposal from
+    /// another thread takes effect when the call returns, not before.
     /// </summary>
     /// <param name="codePoint">The code point to look up.</param>
     /// <param name="glyph">The glyph id when there is a glyph, else 0.</param>
     /// <exception cref="ObjectDisposedException">The face has been disposed.</exception>
-    public bool TryGetGlyph(int codePoint, out uint glyph)
+    public bool TryGetGlyph(int codePoint, out uint glyph) => TryGetGlyph(codePoint, out glyph, beforeNativeCall: null);
+
+    /// <summary>
+    /// <see cref="TryGetGlyph(int, out uint)"/> with a call for tests: <paramref name="beforeNativeCall"/> is called with
+    /// the lease once it is taken, just before the native objects are used. That is the moment at which a disposal from
+    /// another thread must not take effect, so a test can dispose the face there and check that nothing is destroyed under
+    /// the lookup, without depending on how threads happen to run.
+    /// </summary>
+    /// <param name="codePoint">The code point to look up.</param>
+    /// <param name="glyph">The glyph id when there is a glyph, else 0.</param>
+    /// <param name="beforeNativeCall">Called with the lease before the native call; not called for a value that is no code point.</param>
+    /// <exception cref="ObjectDisposedException">The face has been disposed.</exception>
+    internal bool TryGetGlyph(int codePoint, out uint glyph, Action<Lease>? beforeNativeCall)
     {
         using var lease = Acquire();
         if (codePoint is < 0 or > 0x10FFFF)
@@ -119,6 +131,7 @@ internal sealed class FontFace : IDisposable
             return false;
         }
 
+        beforeNativeCall?.Invoke(lease);
         return lease.HbFont.TryGetGlyph((uint)codePoint, out glyph);
     }
 

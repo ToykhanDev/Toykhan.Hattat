@@ -186,6 +186,63 @@ public class FontMatcherTests
         Assert.Throws<ObjectDisposedException>(() => face.TryGetGlyph('A', out _));
     }
 
+    // A lookup holds a lease on the native objects from before it uses them until it has returned it (FontFace.Acquire), so a
+    // face that is disposed while the lookup runs keeps them until the lookup is over. The disposal is made at the one moment
+    // the lease is for, between taking it and the native call, so the test does not depend on how threads happen to run.
+    [Fact]
+    public void TryGetGlyph_keeps_the_native_objects_until_the_lookup_is_over()
+    {
+        var face = TestFonts.Latin();
+        HarfBuzzSharp.Font? font = null;
+        var reachedTheNativeCall = false;
+
+        var found = face.TryGetGlyph('A', out var glyph, lease =>
+        {
+            reachedTheNativeCall = true;
+            font = lease.HbFont;
+            DisposeOnAnotherThread(face);
+
+            Assert.NotEqual(IntPtr.Zero, font.Handle); // the disposal waits for the lease: the font is still there for the lookup
+        });
+
+        Assert.True(reachedTheNativeCall);
+        Assert.True(found);
+        Assert.NotEqual(0u, glyph);
+        Assert.Equal(IntPtr.Zero, font!.Handle); // the lookup returned the lease, and then the disposal took effect
+        Assert.Throws<ObjectDisposedException>(() => face.TryGetGlyph('A', out _));
+    }
+
+    // Whatever the result, the lookup returns its lease: a face that is disposed afterwards releases its native objects at
+    // once instead of waiting for a lease that nobody will return.
+    [Theory]
+    [InlineData('A')] // a glyph
+    [InlineData(0x0634)] // no glyph: an Arabic letter in a Latin font
+    [InlineData(0xD800)] // half of a surrogate pair
+    [InlineData(-1)] // not a code point
+    [InlineData(0x110000)] // not a code point
+    public void TryGetGlyph_returns_its_lease_whatever_the_result(int codePoint)
+    {
+        var face = TestFonts.Latin();
+        HarfBuzzSharp.Font font;
+        using (var lease = face.Acquire())
+        {
+            font = lease.HbFont;
+        }
+
+        face.TryGetGlyph(codePoint, out _);
+        face.Dispose();
+
+        Assert.Equal(IntPtr.Zero, font.Handle);
+    }
+
+    /// <summary>Disposes the face on a thread of its own. The call must return at once: disposing a face that is in use is deferred, not waited for.</summary>
+    private static void DisposeOnAnotherThread(FontFace face)
+    {
+        var thread = new Thread(face.Dispose) { IsBackground = true };
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(30)), "Dispose waited for the lookup to end instead of being deferred to its end.");
+    }
+
     private static FontCollection Collection(params string[] files)
     {
         var fonts = new FontCollection();

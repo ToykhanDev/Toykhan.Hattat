@@ -686,7 +686,9 @@ public class FontCollectionTests
 
     // The collection-level counterpart of the face disposal test: users of the collection that lose the race get an
     // ObjectDisposedException and nothing else (no crash, no other exception). Every resolution that begins after
-    // Dispose has returned must fail, which also ends the workers.
+    // Dispose has returned must fail, which also ends the workers. A race is only likely to show a missing lease, not
+    // certain to, so the lease that protects a lookup is locked on its own, with no threads racing, by
+    // FontMatcherTests.TryGetGlyph_keeps_the_native_objects_until_the_lookup_is_over.
     [Fact]
     public void Dispose_during_resolve_does_not_crash()
     {
