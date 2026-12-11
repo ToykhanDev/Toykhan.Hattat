@@ -12,7 +12,11 @@ namespace Toykhan.Hattat.Text.Layout;
 /// </summary>
 internal sealed class ShapedItem
 {
-    private ShapedItem(TextItem item, GlyphRun run, int[] clusterStarts, int[] clusterAdvancesFixed, bool[] unsafeToBreak, int advanceFixed)
+    // Where the glyphs of the clusters start in the run, for GlyphRange (see there); null for a run whose glyphs are not in the order of
+    // its clusters.
+    private readonly int[]? _glyphBoundaries;
+
+    private ShapedItem(TextItem item, GlyphRun run, int[] clusterStarts, int[] clusterAdvancesFixed, bool[] unsafeToBreak, int advanceFixed, int[]? glyphBoundaries)
     {
         Item = item;
         Run = run;
@@ -20,6 +24,7 @@ internal sealed class ShapedItem
         ClusterAdvancesFixed = clusterAdvancesFixed;
         UnsafeToBreak = unsafeToBreak;
         AdvanceFixed = advanceFixed;
+        _glyphBoundaries = glyphBoundaries;
     }
 
     /// <summary>The item that was shaped. Its font is null for an item that no font has a glyph for; the font of the run is then the one that the style asks for.</summary>
@@ -147,6 +152,10 @@ internal sealed class ShapedItem
 
         var advances = new long[keep];
         var unsafeToBreak = new bool[keep];
+        var glyphCounts = new int[keep];
+        var goesDown = run.Direction == RunDirection.RightToLeft;
+        var inOrder = true; // whether the clusters of the glyphs come in the order of the direction, as HarfBuzz gives them
+        var previous = 0;
         for (var glyph = 0; glyph < run.GlyphIds.Length; glyph++)
         {
             var cluster = Array.BinarySearch(byteStarts, (int)run.Clusters[glyph]);
@@ -157,6 +166,9 @@ internal sealed class ShapedItem
 
             advances[cluster] += run.AdvancesFixed[glyph];
             unsafeToBreak[cluster] |= run.UnsafeToBreak[glyph];
+            glyphCounts[cluster]++;
+            inOrder &= glyph == 0 || (goesDown ? cluster <= previous : cluster >= previous);
+            previous = cluster;
         }
 
         var clusterStarts = new int[keep];
@@ -169,7 +181,65 @@ internal sealed class ShapedItem
             total += advances[i];
         }
 
-        return new ShapedItem(item, run, clusterStarts, clusterAdvances, unsafeToBreak, Saturate(total));
+        return new ShapedItem(item, run, clusterStarts, clusterAdvances, unsafeToBreak, Saturate(total), inOrder ? GlyphBoundaries(glyphCounts, goesDown) : null);
+    }
+
+    /// <summary>
+    /// The glyphs of a range of clusters: the index of the first of them in <see cref="GlyphRun.GlyphIds"/> of the run (which are
+    /// in visual order) and their number, which is what <see cref="GlyphRun.Slice"/> takes. The glyphs of the clusters of a range
+    /// follow each other in the run, from left to right in a run that goes that way, and from the last cluster to the first in
+    /// one that goes from right to left. The cost does not depend on the size of the run.
+    /// </summary>
+    /// <param name="firstCluster">The index of the first cluster (not of its text) of the range, from 0 to the number of clusters.</param>
+    /// <param name="clusterCount">The number of clusters of the range; 0 gives the place between two clusters, with no glyph.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The clusters are not all in the item.</exception>
+    /// <exception cref="InvalidOperationException">The glyphs of the run are not in the order of its clusters, so that the glyphs of a range of clusters do not follow each other (HarfBuzz does not make such a run).</exception>
+    public (int FirstGlyph, int GlyphCount) GlyphRange(int firstCluster, int clusterCount)
+    {
+        var clusters = ClusterStarts.Length;
+        if ((uint)firstCluster > (uint)clusters)
+        {
+            throw new ArgumentOutOfRangeException(nameof(firstCluster), firstCluster, "The first cluster is not in the item.");
+        }
+
+        if (clusterCount < 0 || clusterCount > clusters - firstCluster)
+        {
+            throw new ArgumentOutOfRangeException(nameof(clusterCount), clusterCount, "The clusters are not all in the item.");
+        }
+
+        if (_glyphBoundaries is null)
+        {
+            throw new InvalidOperationException("The glyphs of the run are not in the order of its clusters.");
+        }
+
+        var end = firstCluster + clusterCount;
+        return Run.Direction == RunDirection.RightToLeft
+            ? (_glyphBoundaries[end], _glyphBoundaries[firstCluster] - _glyphBoundaries[end])
+            : (_glyphBoundaries[firstCluster], _glyphBoundaries[end] - _glyphBoundaries[firstCluster]);
+    }
+
+    // For each boundary between clusters (and the two ends), the number of glyphs before it in the run: of the clusters before it in a
+    // run that goes from left to right, of the clusters from it on in one that goes from right to left (whose glyphs of the first
+    // cluster come last).
+    private static int[] GlyphBoundaries(int[] glyphCounts, bool goesDown)
+    {
+        var boundaries = new int[glyphCounts.Length + 1];
+        if (goesDown)
+        {
+            for (var cluster = glyphCounts.Length - 1; cluster >= 0; cluster--)
+            {
+                boundaries[cluster] = boundaries[cluster + 1] + glyphCounts[cluster];
+            }
+        }
+        else
+        {
+            for (var cluster = 0; cluster < glyphCounts.Length; cluster++)
+            {
+                boundaries[cluster + 1] = boundaries[cluster] + glyphCounts[cluster];
+            }
+        }
+
+        return boundaries;
     }
 
     private static int Saturate(long value) => (int)Math.Clamp(value, int.MinValue, int.MaxValue);

@@ -84,6 +84,12 @@ Toykhan.Hattat.PageSize.PageSize() -> void
 Toykhan.Hattat.PageSize.PageSize(Toykhan.Hattat.Length width, Toykhan.Hattat.Length height) -> void
 Toykhan.Hattat.PageSize.Portrait() -> Toykhan.Hattat.PageSize
 Toykhan.Hattat.PageSize.Width.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.Center = 4 -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.End = 1 -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.Left = 2 -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.Right = 3 -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.Start = 0 -> Toykhan.Hattat.TextAlign
 Toykhan.Hattat.TextDirection
 Toykhan.Hattat.TextDirection.Auto = 0 -> Toykhan.Hattat.TextDirection
 Toykhan.Hattat.TextDirection.LeftToRight = 1 -> Toykhan.Hattat.TextDirection

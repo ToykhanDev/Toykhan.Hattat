@@ -237,4 +237,112 @@ public class ShapedItemTests
         Assert.Equal(comma, romanian.Run.GlyphIds);
         Assert.NotEqual(comma, none.Run.GlyphIds);
     }
+
+    // ---- GlyphRange ----------------------------------------------------------------------------------------------------
+
+    // The glyphs of the clusters of a run that goes from left to right: the clusters are in the order of the glyphs. Three
+    // characters, with two glyphs, one glyph and three glyphs.
+    [Fact]
+    public void GlyphRange_gives_the_glyphs_of_a_range_of_clusters_of_a_left_to_right_run()
+    {
+        using var face = TestFonts.Latin();
+        var item = ShapedItem.FromRun(ItemOf(0, 3), Run(face, "abc", RunDirection.LeftToRight, [0, 0, 1, 2, 2, 2]), "abc");
+
+        Assert.Equal((0, 6), item.GlyphRange(0, 3));
+        Assert.Equal((0, 2), item.GlyphRange(0, 1));
+        Assert.Equal((2, 1), item.GlyphRange(1, 1));
+        Assert.Equal((3, 3), item.GlyphRange(2, 1));
+        Assert.Equal((0, 3), item.GlyphRange(0, 2));
+        Assert.Equal((2, 4), item.GlyphRange(1, 2));
+        Assert.Equal((2, 0), item.GlyphRange(1, 0));
+        Assert.Equal((6, 0), item.GlyphRange(3, 0));
+    }
+
+    // The same text in a run that goes from right to left: the glyphs of the last character come first, and the range of a range of
+    // clusters is where its glyphs are in that order.
+    [Fact]
+    public void GlyphRange_gives_the_glyphs_of_a_range_of_clusters_of_a_right_to_left_run()
+    {
+        using var face = TestFonts.Latin();
+        var item = ShapedItem.FromRun(ItemOf(0, 3, 1), Run(face, "abc", RunDirection.RightToLeft, [2, 2, 2, 1, 0, 0]), "abc");
+
+        Assert.Equal((0, 6), item.GlyphRange(0, 3));
+        Assert.Equal((4, 2), item.GlyphRange(0, 1));
+        Assert.Equal((3, 1), item.GlyphRange(1, 1));
+        Assert.Equal((0, 3), item.GlyphRange(2, 1));
+        Assert.Equal((3, 3), item.GlyphRange(0, 2));
+        Assert.Equal((0, 4), item.GlyphRange(1, 2));
+        Assert.Equal((4, 0), item.GlyphRange(1, 0));
+        Assert.Equal((0, 0), item.GlyphRange(3, 0));
+    }
+
+    [Fact]
+    public void GlyphRange_checks_its_arguments()
+    {
+        using var face = TestFonts.Latin();
+        var item = ShapedItem.FromRun(ItemOf(0, 3), Run(face, "abc", RunDirection.LeftToRight, [0, 1, 2]), "abc");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => item.GlyphRange(-1, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => item.GlyphRange(0, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => item.GlyphRange(0, 4));
+        Assert.Throws<ArgumentOutOfRangeException>(() => item.GlyphRange(3, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => item.GlyphRange(4, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => item.GlyphRange(int.MaxValue, 1));
+    }
+
+    // Glyphs that are not in the order of the clusters cannot be cut into the glyphs of the clusters: there is no range.
+    [Fact]
+    public void GlyphRange_fails_for_a_run_whose_glyphs_are_not_in_the_order_of_its_clusters()
+    {
+        using var face = TestFonts.Latin();
+        var item = ShapedItem.FromRun(ItemOf(0, 3), Run(face, "abc", RunDirection.LeftToRight, [2, 0, 1, 0]), "abc");
+
+        Assert.Throws<InvalidOperationException>(() => item.GlyphRange(0, 1));
+    }
+
+    [Fact]
+    public void GlyphRange_of_a_run_with_no_glyph_has_no_glyph()
+    {
+        using var face = TestFonts.Latin();
+        var item = ShapedItem.FromRun(ItemOf(5, 3), Run(face, "abc", RunDirection.LeftToRight, []), "abc");
+
+        Assert.Equal((0, 0), item.GlyphRange(0, 1));
+    }
+
+    // The ranges of the clusters of items that HarfBuzz shaped cut the run into the glyphs of its clusters, which GlyphRun.Slice
+    // takes (it refuses a cut inside a cluster) and whose text is that of the cluster: with a ligature (one glyph for three
+    // characters), a mark (two glyphs for a letter) and Arabic text (right to left, with marks and joining forms).
+    [Theory]
+    [InlineData("office hours", false)]
+    [InlineData("e\U00000301a", false)]
+    [InlineData("بنتسل شركة النور", true)]
+    public void The_glyph_ranges_of_the_clusters_of_a_shaped_item_cut_its_run_into_its_clusters(string text, bool arabic)
+    {
+        using var face = arabic ? TestFonts.Arabic() : TestFonts.Latin();
+        var style = new TextStyle { FontFamily = arabic ? TestCollections.ArabicFamily : TestCollections.LatinFamily, Size = 12 };
+        var item = ShapedItem.Create(new TextItem(0, text.Length, (sbyte)(arabic ? 1 : 0), arabic ? UnicodeScript.Arabic : UnicodeScript.Latin, face), text, face, style);
+        var shaped = Encoding.UTF8.GetString(item.Run.Utf8Text);
+
+        var covered = new List<(int First, int Count)>();
+        for (var cluster = 0; cluster < item.ClusterStarts.Length; cluster++)
+        {
+            var (first, count) = item.GlyphRange(cluster, 1);
+            covered.Add((first, count));
+            var end = cluster + 1 < item.ClusterStarts.Length ? item.ClusterStarts[cluster + 1] : text.Length;
+
+            var part = item.Run.Slice(first, count);
+            Assert.Equal(shaped[item.ClusterStarts[cluster]..end], Encoding.UTF8.GetString(part.Utf8Text));
+            Assert.Equal(item.ClusterAdvancesFixed[cluster], part.AdvancesFixed.Sum());
+            Assert.Equal(item.UnsafeToBreak[cluster], part.UnsafeToBreak.Any(flag => flag));
+        }
+
+        // Every glyph is in the range of one cluster, once; and the range of several clusters is that of each put together.
+        Assert.Equal(Enumerable.Range(0, item.Run.GlyphIds.Length), covered.SelectMany(range => Enumerable.Range(range.First, range.Count)).Order());
+        Assert.Equal((0, item.Run.GlyphIds.Length), item.GlyphRange(0, item.ClusterStarts.Length));
+        var middle = covered.Skip(1).Take(item.ClusterStarts.Length - 2).ToList();
+        if (middle.Count > 0)
+        {
+            Assert.Equal((middle.Min(range => range.First), middle.Sum(range => range.Count)), item.GlyphRange(1, middle.Count));
+        }
+    }
 }
