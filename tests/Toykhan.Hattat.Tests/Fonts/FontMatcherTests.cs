@@ -148,7 +148,13 @@ public class FontMatcherTests
             Assert.NotNull(matcher.Match("Noto Sans", weight, false, out _));
         }
 
-        _ = matcher.Resolve("Noto Sans", 400, false, 0, out _); // U+0000 is a code point like any other
+        // U+0000 is a code point like any other here, and Noto Sans has a glyph for it, so the face is found. Resolution
+        // gives control characters no treatment of its own: text layout must apply its rule for invisible characters
+        // before it asks for a face, or a NUL is looked up and drawn like a letter.
+        var nul = matcher.Resolve("Noto Sans", 400, false, 0, out var nulSubstituted);
+        Assert.NotNull(nul);
+        Assert.Equal("Noto Sans", FontMetadataReader.Read(nul).Family);
+        Assert.False(nulSubstituted);
 
         foreach (var codePoint in new[] { 0xD800, 0xDFFF, 0x10FFFF })
         {
