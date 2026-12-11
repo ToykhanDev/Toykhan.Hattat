@@ -148,6 +148,17 @@ internal static class LineBuilder
         return new Worker(paragraph, text, style, maxWidthFixed, align, maxReshapeAttempts).BuildAll();
     }
 
+    /// <summary>
+    /// Whether a character of this bidirectional class hangs when it ends a line: white space (WS), and the characters that take no
+    /// room (the line and paragraph separators B, the zero width characters of the class BN, the embeddings, overrides and isolates and
+    /// what ends them). A cluster hangs when all its characters do. The ellipsizer does not keep the same characters at the end of a
+    /// line that it puts the ellipsis after.
+    /// </summary>
+    /// <param name="bidiClass">The original bidirectional class of a character.</param>
+    internal static bool IsHangingClass(BidiClass bidiClass) =>
+        bidiClass is BidiClass.WS or BidiClass.B or BidiClass.BN or BidiClass.LRE or BidiClass.RLE or BidiClass.LRO
+            or BidiClass.RLO or BidiClass.PDF or BidiClass.LRI or BidiClass.RLI or BidiClass.FSI or BidiClass.PDI;
+
     // A cluster of the line that is being made: the item (its number in the paragraph) and the cluster in it.
     private readonly record struct Entry(int Item, int Cluster);
 
@@ -505,8 +516,7 @@ internal static class LineBuilder
             var to = EndOf(item, cluster);
             for (var unit = item.ClusterStarts[cluster]; unit < to; unit++)
             {
-                if (classes[unit] is not (BidiClass.WS or BidiClass.B or BidiClass.BN or BidiClass.LRE or BidiClass.RLE or BidiClass.LRO
-                    or BidiClass.RLO or BidiClass.PDF or BidiClass.LRI or BidiClass.RLI or BidiClass.FSI or BidiClass.PDI))
+                if (!IsHangingClass(classes[unit]))
                 {
                     return false;
                 }
