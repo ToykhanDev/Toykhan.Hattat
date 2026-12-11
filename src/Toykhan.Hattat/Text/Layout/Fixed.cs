@@ -21,7 +21,10 @@ internal static class Fixed
     /// (a half goes away from zero): <c>units * sizePt * 64 / unitsPerEm</c>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="unitsPerEm"/> is not positive.</exception>
-    /// <exception cref="OverflowException">The result does not fit in an <see cref="int"/>.</exception>
+    /// <exception cref="OverflowException">
+    /// The result does not fit in an <see cref="int"/>, or <paramref name="sizePt"/> is NaN or infinite (such a size
+    /// never gives a result, not even for zero units, whose product with it is not a number either).
+    /// </exception>
     public static int FromFontUnits(long units, float sizePt, int unitsPerEm)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(unitsPerEm);

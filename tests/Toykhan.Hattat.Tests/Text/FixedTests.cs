@@ -76,4 +76,17 @@ public class FixedTests
         Assert.Throws<OverflowException>(() => Fixed.FromPoints(1e12));
         Assert.Throws<OverflowException>(() => Fixed.FromFontUnits(long.MaxValue, 12f, 1000));
     }
+
+    // A size that is not a finite number has no result, whatever the units are: the product with zero units is not a number
+    // either, so even then the size is not taken for something that could be ignored.
+    [Theory]
+    [InlineData(float.NaN)]
+    [InlineData(float.PositiveInfinity)]
+    [InlineData(float.NegativeInfinity)]
+    public void FromFontUnits_throws_for_a_size_that_is_not_a_finite_number(float sizePt)
+    {
+        Assert.Throws<OverflowException>(() => Fixed.FromFontUnits(1, sizePt, 1000));
+        Assert.Throws<OverflowException>(() => Fixed.FromFontUnits(-1, sizePt, 1000));
+        Assert.Throws<OverflowException>(() => Fixed.FromFontUnits(0, sizePt, 1000));
+    }
 }
