@@ -1518,6 +1518,87 @@ public class TextLayoutTests
         Assert.Single(expected.Distinct());
     }
 
+    // The collection is disposed while text is laid out, as a server does when it lets go of its fonts with requests still running. A
+    // layout that is under way gets the layout that it would have got without the disposal, or an ObjectDisposedException, and nothing
+    // else: no other exception, and no crash of the process (a face keeps its native objects until the calls that use them have
+    // returned: FontFace.Acquire). A layout that begins after Dispose has returned must fail. The disposal is made when every thread has
+    // laid out one text and is in the next, so that it falls into a layout at another place in each thread. A race shows a missing lease
+    // only some of the time; FontMatcherTests.TryGetGlyph_keeps_the_native_objects_until_the_lookup_is_over locks the lease of a lookup
+    // without threads, and FontCollectionTests.Dispose_during_resolve_does_not_crash does what this does for the matcher alone.
+    [Fact]
+    public void A_collection_that_is_disposed_while_text_is_laid_out_gives_the_layout_or_an_ObjectDisposedException_and_nothing_else()
+    {
+        const int layouters = 4;
+        const int rounds = 20;
+        var style = StyleOf();
+        var options = new TextLayoutOptions { MaxWidth = Length.Pt(150) };
+        var text = string.Concat(Enumerable.Repeat(Fox + "\n" + TestText.MixedParagraph + "\n" + TestText.RtlParagraph + "\n", 40));
+        string expected;
+        using (var reference = TestCollections.LatinArabic())
+        {
+            expected = Describe(TextLayout.Create(text, style, reference, options));
+        }
+
+        var interrupted = 0; // layouts that began before the disposal did, and were stopped by it
+        for (var round = 0; round < rounds; round++)
+        {
+            var fonts = TestCollections.LatinArabic();
+            var completed = new System.Collections.Concurrent.ConcurrentBag<string>();
+            using var oneLayoutEach = new CountdownEvent(layouters);
+            using var disposing = new ManualResetEventSlim();
+            using var disposed = new ManualResetEventSlim();
+
+            ConcurrentWork.Run(layouters + 1, worker =>
+            {
+                if (worker == layouters)
+                {
+                    try
+                    {
+                        Assert.True(oneLayoutEach.Wait(TimeSpan.FromSeconds(30)), "The layouts did not start.");
+                        disposing.Set();
+                    }
+                    finally
+                    {
+                        fonts.Dispose(); // also when the wait failed: the layouts must not go on for ever
+                        disposed.Set();
+                    }
+
+                    return;
+                }
+
+                for (var layouts = 0; ; layouts++)
+                {
+                    var afterDispose = disposed.IsSet;
+                    var underWay = !disposing.IsSet;
+                    try
+                    {
+                        completed.Add(Describe(TextLayout.Create(text, style, fonts, options)));
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        if (underWay)
+                        {
+                            Interlocked.Increment(ref interrupted);
+                        }
+
+                        return; // the only acceptable way to lose the race
+                    }
+
+                    Assert.False(afterDispose, "A layout that began after Dispose had returned did not fail.");
+                    if (layouts == 0)
+                    {
+                        oneLayoutEach.Signal();
+                    }
+                }
+            });
+
+            Assert.NotEmpty(completed);
+            Assert.True(completed.All(layout => layout == expected), "A layout that was finished is not the layout that the same text gets without a disposal.");
+        }
+
+        Assert.True(interrupted > 0, "No layout that was under way was stopped by the disposal: the test has not shown anything.");
+    }
+
     // ---- a megabyte -------------------------------------------------------------------------------------------------
 
     private static T Within<T>(TimeSpan limit, Func<T> work)
