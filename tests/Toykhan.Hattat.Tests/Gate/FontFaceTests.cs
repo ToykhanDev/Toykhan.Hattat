@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime;
 using Toykhan.Hattat.Fonts;
 using Toykhan.Hattat.Tests.Support;
 using Toykhan.Hattat.Text.Shaping;
@@ -258,6 +259,91 @@ public class FontFaceTests
         }
     }
 
+    // HarfBuzz reads a blob when it needs it, not when the blob is made, so a blob has to own its bytes or keep them in place until
+    // it is released. HarfBuzzSharp's Blob.FromStream does neither: it gives HarfBuzz the address of an array that is pinned only
+    // while the call runs. If the garbage collector runs before HarfBuzz has read the font (on another thread: any test that
+    // allocates is enough), HarfBuzz reads freed memory and the test host ends with a segmentation fault, with no message. This
+    // makes the collector run at that moment, and then reuses the memory that it freed.
+    [Fact]
+    public void The_units_per_em_that_harfbuzz_reads_do_not_depend_on_when_the_garbage_collector_runs()
+    {
+        var font = WithUnitsPerEm(2048);
+        var reused = new List<byte[]>();
+
+        var unitsPerEm = HarfBuzzUnitsPerEm(font, () => CollectAndReuseMemory(font.Length, reused));
+
+        Assert.Equal(2048, unitsPerEm);
+        GC.KeepAlive(reused);
+    }
+
+    // FontFace.Load pins its private copy of the font until HarfBuzz lets go of the blob. HarfBuzz reads the tables that it needs for
+    // shaping (the character map, the glyphs, the advances) when it first needs them, which is long after Load has returned, so a
+    // collection in between must not be able to move or free the bytes.
+    [Theory]
+    [InlineData("NotoSans-Regular.ttf", TestText.Turkish)] // 600 KB: on the large object heap, which a collection moves only when it is asked to
+    [InlineData("HattatTestCJK-Regular.otf", TestText.Chinese)] // 22 KB: an ordinary object, which a compacting collection moves
+    public void A_loaded_face_is_read_correctly_after_the_garbage_collector_has_moved_and_freed_memory(string file, string text)
+    {
+        using var reference = FontFace.Load(TestFonts.Bytes(file));
+        var expected = HarfBuzzShaper.Shape(reference, text, 12, RunDirection.LeftToRight);
+
+        var bytes = TestFonts.Bytes(file);
+        MakeGarbage(bytes.Length); // below the font that is loaded next, so that a compacting collection has something to slide it over
+        using var face = FontFace.Load(bytes); // not used yet: HarfBuzz has read no table that shaping needs
+        var reused = new List<byte[]>();
+        CollectAndReuseMemory(bytes.Length, reused);
+        var run = HarfBuzzShaper.Shape(face, text, 12, RunDirection.LeftToRight);
+        GC.KeepAlive(reused);
+
+        Assert.Equal(expected.GlyphIds, run.GlyphIds);
+        Assert.Equal(expected.X, run.X);
+        Assert.Equal(expected.Advance, run.Advance);
+    }
+
+    private static byte[]? s_garbage;
+
+    /// <summary>Arrays of the size of a font, and small ones, that nothing refers to once this has returned.</summary>
+    private static void MakeGarbage(int size)
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            s_garbage = new byte[size];
+        }
+
+        for (var i = 0; i < 200; i++)
+        {
+            s_garbage = new byte[512];
+        }
+
+        s_garbage = null;
+    }
+
+    /// <summary>
+    /// What the garbage collector may do to a heap at any time, done at once: a collection of every generation that compacts the large
+    /// object heap too (it moves what is not pinned and frees what nothing refers to), then arrays that are written over, which are
+    /// put where the freed and the moved arrays were: some of the given size (the large object heap) and 2 MB of small ones. The
+    /// arrays are kept in <paramref name="reused"/>.
+    /// </summary>
+    private static void CollectAndReuseMemory(int size, List<byte[]> reused)
+    {
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        for (var i = 0; i < 4; i++)
+        {
+            var array = new byte[size];
+            Array.Fill(array, (byte)0xAB);
+            reused.Add(array);
+        }
+
+        for (var i = 0; i < 512; i++)
+        {
+            var array = new byte[4096];
+            Array.Fill(array, (byte)0xAB);
+            reused.Add(array);
+        }
+    }
+
     private static Exception CreateException(Type type) =>
         type == typeof(TypeInitializationException) ? new TypeInitializationException("Some.Type", null)
         : type == typeof(HattatFontException) ? new HattatFontException("A font error.")
@@ -360,11 +446,25 @@ public class FontFaceTests
         return font;
     }
 
-    /// <summary>The units-per-em value HarfBuzz itself reports for a font file (1000 when it does not accept the 'head' table).</summary>
-    private static int HarfBuzzUnitsPerEm(byte[] font)
+    /// <summary>
+    /// The units-per-em value HarfBuzz itself reports for a font file (1000 when it does not accept the 'head' table).
+    /// <paramref name="afterTheBlobIsMade"/> runs between the making of the blob and the reading of the font, for the test that
+    /// lets the garbage collector run at that moment. The blob has its own copy of the bytes (HarfBuzz makes it, while the array is
+    /// pinned): HarfBuzz reads a blob when it needs it, long after the call that made it.
+    /// </summary>
+    private static unsafe int HarfBuzzUnitsPerEm(byte[] font, Action? afterTheBlobIsMade = null)
     {
-        using var blob = HarfBuzzSharp.Blob.FromStream(new MemoryStream(font));
-        using var face = new HarfBuzzSharp.Face(blob, 0);
-        return face.UnitsPerEm;
+        HarfBuzzSharp.Blob blob;
+        fixed (byte* data = font)
+        {
+            blob = new HarfBuzzSharp.Blob((IntPtr)data, font.Length, HarfBuzzSharp.MemoryMode.Duplicate);
+        }
+
+        using (blob)
+        {
+            afterTheBlobIsMade?.Invoke();
+            using var face = new HarfBuzzSharp.Face(blob, 0);
+            return face.UnitsPerEm;
+        }
     }
 }
