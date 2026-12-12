@@ -437,6 +437,93 @@ public class EllipsizerTests
         Assert.Equal(0, empty.TextLength);
     }
 
+    // The characters that a wrapped line lets hang at its end are not kept before the mark: the rule is the line builder's (spaces, the
+    // characters that take no room, and the characters that are not drawn whatever their bidirectional class). Those that are not drawn
+    // are of two kinds: the first four are of a class that does not hang (L, R, AL and S), and are not spaces for the bidirectional
+    // algorithm, though they take no room and are not seen; the others are of a class that hangs. (The joiners are not here: HarfBuzz
+    // makes one cluster of a letter and the joiner after it, and a cluster that has a letter does not hang.)
+    public static TheoryData<int> CharactersThatAreNotDrawn => new()
+    {
+        0x200E, // left-to-right mark
+        0x200F, // right-to-left mark
+        0x061C, // Arabic letter mark
+        0x001F, // information separator one (a control character of the class S, which the shaper is given as a zero width space)
+        0x200B, // zero width space (class BN)
+        0x2060, // word joiner (class BN)
+        0x2066, // left-to-right isolate
+    };
+
+    [Theory]
+    [MemberData(nameof(CharactersThatAreNotDrawn))]
+    public void Characters_that_are_not_drawn_at_the_end_of_the_line_are_not_kept_before_the_mark(int codePoint)
+    {
+        using var fonts = TestCollections.LatinArabic();
+        using var latin = TestFonts.Latin();
+        var hidden = char.ConvertFromUtf32(codePoint);
+
+        // After the spaces, before the spaces, and both, at the end of the line: the line goes back to the letter before all of them.
+        foreach (var text in new[] { "Hello world  " + hidden, "Hello world" + hidden + "  ", "Hello world" + hidden, "Hello world " + hidden + " " + hidden })
+        {
+            var whole = Single(fonts, text);
+
+            var cut = Cut(fonts, whole, int.MaxValue);
+
+            AssertCut(whole, cut, Ellipsis);
+            Assert.True(11 == cut.TextLength, $"U+{codePoint:X4} in \"{text}\": the line keeps {cut.TextLength} code units and should keep 11.");
+            Assert.Equal(RawAdvance(latin, "Hello world" + Ellipsis, script: LatinScript), cut.WidthFixed);
+        }
+    }
+
+    // A cut that lands right after the characters that are not drawn, which are followed by spaces, is one that a wrapped line does not
+    // end at: at the width of the letters the line builder holds all of them on the line of the letters, and hangs them. So the line
+    // that is cut goes back to the letter before them, and what it keeps is where the hanging part of the wrapped line starts.
+    [Theory]
+    [MemberData(nameof(CharactersThatAreNotDrawn))]
+    public void A_cut_after_characters_that_are_not_drawn_and_before_spaces_goes_back_to_the_letter(int codePoint)
+    {
+        using var fonts = TestCollections.LatinArabic();
+        using var latin = TestFonts.Latin();
+        var hidden = char.ConvertFromUtf32(codePoint);
+        var text = "alpha" + hidden + "   beta";
+        var whole = Single(fonts, text);
+        var width = RawAdvance(latin, "alpha" + Ellipsis, script: LatinScript) + 5; // "alpha" and the mark fit, "alpha   b" and the mark do not
+        Assert.True(width < RawAdvance(latin, "alpha   b" + Ellipsis, script: LatinScript));
+
+        var cut = Cut(fonts, whole, width);
+
+        AssertCut(whole, cut, Ellipsis);
+        Assert.True(5 == cut.TextLength, $"U+{codePoint:X4}: the line keeps {cut.TextLength} code units and should keep 5.");
+        Assert.Equal(RawAdvance(latin, "alpha" + Ellipsis, script: LatinScript), cut.WidthFixed);
+
+        // The line builder, at the width of the letters, ends its line where the characters that hang end, and these are the characters that
+        // the cut does not keep.
+        var wrapped = LineBuilder.Build(whole.Paragraph, text, StyleOf(), RawAdvance(latin, "alpha", script: LatinScript), TextAlign.Start, fonts.Matcher, MissingGlyphBehavior.ThrowException, []);
+        Assert.Equal(5 + hidden.Length + 3, wrapped[0].TextLength);
+        Assert.Equal(RawAdvance(latin, "alpha", script: LatinScript), wrapped[0].WidthFixed);
+        Assert.Equal(cut.TextLength, wrapped[0].TextLength - hidden.Length - 3);
+    }
+
+    // Without a mark the characters that hang after the last letter that fits stay on the line, as they do on a wrapped line: the spaces,
+    // and the characters that are not drawn after them, however many. (The search for a longer cut that fits goes on for MaxProbes ways of
+    // cutting only, so more of them than that are kept only if the first estimate takes them for what hangs.)
+    [Theory]
+    [MemberData(nameof(CharactersThatAreNotDrawn))]
+    public void A_cut_without_a_mark_keeps_the_characters_that_are_not_drawn_that_hang_after_the_spaces(int codePoint)
+    {
+        using var fonts = TestCollections.LatinArabic();
+        using var latin = TestFonts.Latin();
+        var hidden = new string((char)codePoint, Ellipsizer.MaxProbes + 4);
+        var whole = Single(fonts, "alpha  " + hidden + "beta");
+        var ink = RawAdvance(latin, "alpha", script: LatinScript);
+
+        var cut = Cut(fonts, whole, ink, withMark: false);
+
+        AssertCut(whole, cut, null);
+        Assert.True(7 + hidden.Length == cut.TextLength, $"U+{codePoint:X4}: the line keeps {cut.TextLength} code units and should keep {7 + hidden.Length}.");
+        Assert.Equal(ink, cut.WidthFixed);
+        Assert.Equal(RawAdvance(latin, "alpha  ", script: LatinScript) - ink, cut.TrailingWhitespaceFixed);
+    }
+
     [Theory]
     [InlineData("Hello\n")]
     [InlineData("Hello\r\n")]

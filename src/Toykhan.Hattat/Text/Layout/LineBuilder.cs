@@ -37,7 +37,8 @@ internal static class LineBuilder
     /// at the end of a line, with the characters that take no room among them (the line separators, the zero width and
     /// the joining characters of class BN, the directional controls) and those that are not drawn whatever their class (a directional
     /// mark, the Arabic letter mark, a control character: <see cref="TextCharacters.IsInvisible"/>), are not counted in its width and
-    /// stay on the line, so a line never overflows because of them. A mark that is not drawn does not make the spaces before it letters:
+    /// stay on the line, so a line never overflows because of them (<see cref="IsHangingCluster"/> is the one rule for what hangs, and
+    /// the ellipsizer uses it too). A mark that is not drawn does not make the spaces before it letters:
     /// they hang when it follows them, and it stays on their line, not on a line of its own. A tab (class S) and a no-break space are
     /// seen, and count. A cluster that takes no room never ends a line, and a mark that is not drawn is never a line of its own: it goes
     /// with the letter that follows it, even when that letter is wider than the width.
@@ -154,14 +155,39 @@ internal static class LineBuilder
     }
 
     /// <summary>
-    /// Whether a character of this bidirectional class hangs when it ends a line: white space (WS), and the characters that take no
-    /// room (the line and paragraph separators B, the zero width characters of the class BN, the embeddings, overrides and isolates and
-    /// what ends them). A cluster hangs when all its characters do, or are not drawn whatever their class (a directional mark, the
-    /// Arabic letter mark, a control character: <see cref="TextCharacters.IsInvisible"/>). The ellipsizer does not keep the same
-    /// characters at the end of a line that it puts the ellipsis after.
+    /// Whether the characters from <paramref name="start"/> to <paramref name="end"/> of a paragraph (a cluster) hang when they end a
+    /// line. A cluster hangs when each of its characters is of a bidirectional class that hangs (white space WS, and the characters that
+    /// take no room: the line and paragraph separators B, the zero width characters of the class BN, the embeddings, overrides and
+    /// isolates and what ends them), or is not drawn whatever its class (a directional mark, the Arabic letter mark, a control character:
+    /// <see cref="TextCharacters.IsInvisible"/>).
     /// </summary>
-    /// <param name="bidiClass">The original bidirectional class of a character.</param>
-    internal static bool IsHangingClass(BidiClass bidiClass) =>
+    /// <remarks>
+    /// This is the one rule for what hangs. The line builder asks it for what is not counted in the width of a line and stays on it, and
+    /// the ellipsizer for what it does not keep before the ellipsis: the characters that a wrapped line lets hang at its end.
+    /// </remarks>
+    /// <param name="paragraphText">The text of the paragraph.</param>
+    /// <param name="classes">The original bidirectional class of each code unit of the paragraph (<see cref="BidiParagraph.OriginalClasses"/>).</param>
+    /// <param name="start">The index of the first code unit of the cluster, counted from the start of the paragraph.</param>
+    /// <param name="end">The index after the last code unit of the cluster.</param>
+    internal static bool IsHangingCluster(ReadOnlySpan<char> paragraphText, ReadOnlySpan<BidiClass> classes, int start, int end)
+    {
+        var unit = start;
+        while (unit < end)
+        {
+            var codePoint = TextCharacters.CodePointAt(paragraphText, unit, out var units);
+            if (!IsHangingClass(classes[unit]) && !TextCharacters.IsInvisible(codePoint))
+            {
+                return false;
+            }
+
+            unit += units;
+        }
+
+        return true;
+    }
+
+    // Whether a character of this bidirectional class hangs when it ends a line: white space (WS), and the characters that take no room.
+    private static bool IsHangingClass(BidiClass bidiClass) =>
         bidiClass is BidiClass.WS or BidiClass.B or BidiClass.BN or BidiClass.LRE or BidiClass.RLE or BidiClass.LRO
             or BidiClass.RLO or BidiClass.PDF or BidiClass.LRI or BidiClass.RLI or BidiClass.FSI or BidiClass.PDI;
 
@@ -538,25 +564,8 @@ internal static class LineBuilder
         // A cluster that hangs when it is at the end of a line: all its characters are of the class WS, or take no room (the line and
         // paragraph separators, the zero width characters of the class BN, the directional controls), or are not drawn whatever their class
         // (a directional mark, the Arabic letter mark, a control character: their class is L, R, AL or S, and they take no room all the same).
-        private bool IsHangable(ShapedItem item, int cluster)
-        {
-            var classes = _bidi.OriginalClasses;
-            var text = _text.AsSpan(_paragraph.Start, _paragraph.Length);
-            var to = EndOf(item, cluster);
-            var unit = item.ClusterStarts[cluster];
-            while (unit < to)
-            {
-                var codePoint = TextCharacters.CodePointAt(text, unit, out var units);
-                if (!IsHangingClass(classes[unit]) && !TextCharacters.IsInvisible(codePoint))
-                {
-                    return false;
-                }
-
-                unit += units;
-            }
-
-            return true;
-        }
+        private bool IsHangable(ShapedItem item, int cluster) =>
+            IsHangingCluster(_text.AsSpan(_paragraph.Start, _paragraph.Length), _bidi.OriginalClasses, item.ClusterStarts[cluster], EndOf(item, cluster));
 
         // The end of a cluster of an item: the start of the next cluster, or the end of the item.
         private static int EndOf(ShapedItem item, int cluster) =>

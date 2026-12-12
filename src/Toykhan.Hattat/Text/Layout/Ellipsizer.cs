@@ -1,7 +1,6 @@
 using System.Text;
 using Toykhan.Hattat.Fonts;
 using Toykhan.Hattat.Text.Shaping;
-using Toykhan.Hattat.Unicode;
 
 namespace Toykhan.Hattat.Text.Layout;
 
@@ -22,9 +21,11 @@ namespace Toykhan.Hattat.Text.Layout;
 /// </para>
 /// <para>
 /// <b>What is kept.</b> The clusters of the line (see <see cref="ShapedItem.ClusterStarts"/>), a whole number of them: the line
-/// never ends inside a ligature or a character with its marks. The spaces that end the line, and the character that ends its paragraph,
-/// are not kept (a text such as "Hello " does not get "Hello …"), and neither are spaces before the cut: the text before the mark ends
-/// in a character that is not a space. Of the ways to cut the line the longest is taken that fits the width with the mark; if no text fits,
+/// never ends inside a ligature or a character with its marks. What a wrapped line lets hang at its end is not kept before the mark: the
+/// spaces, the characters that take no room, the characters that are not drawn (a directional mark, a control character) and the
+/// character that ends the paragraph, by the one rule of <see cref="LineBuilder.IsHangingCluster"/> (a text such as "Hello " does not get
+/// "Hello …", and nor does "Hello" followed by a directional mark and a space). The text before the mark ends in a cluster that does not
+/// hang, wherever the cut falls. Of the ways to cut the line the longest is taken that fits the width with the mark; if no text fits,
 /// the line is the mark alone; and if the mark does not fit either, it is put all the same (a line is never empty, and a mark of three full
 /// stops is not broken into lines).
 /// </para>
@@ -39,8 +40,9 @@ namespace Toykhan.Hattat.Text.Layout;
 /// fit may be missed; it is never a cut that does not fit.
 /// </para>
 /// <para>
-/// Without a mark (<c>withMark</c> false) the line is cut where it fits, as a line that is wrapped ends: the spaces after the last letter
-/// that fits hang and stay, and a line has one cluster at least.
+/// Without a mark (<c>withMark</c> false) the line is cut where it fits, as a line that is wrapped ends: what hangs after the last letter
+/// that fits (the spaces, and the characters that take no room or are not drawn, by the same rule) stays, and a line has one cluster at
+/// least.
 /// </para>
 /// <para>An instance has no state that changes but the choice of the mark, which is made once; make one for each layout, and use it from one thread.</para>
 /// </remarks>
@@ -320,9 +322,6 @@ internal sealed class Ellipsizer
         return new ClusterList(starts.ToArray(), ends.ToArray(), advances.ToArray());
     }
 
-    private static bool IsMandatoryBreak(int codePoint) =>
-        UnicodeProperties.GetLineBreakClass(codePoint) is LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL;
-
     // One search for the cut of one line: the clusters, the ways of cutting (a number of clusters that are kept), and the lines that
     // they make.
     private sealed class Search
@@ -374,8 +373,8 @@ internal sealed class Ellipsizer
 
             if (_mark.Length == 0)
             {
-                // The spaces after the last letter that fits hang, and are not counted.
-                while (estimate < count && AllUnits(estimate, mandatoryBreaks: false))
+                // What hangs after the last letter that fits (the spaces, and what takes no room or is not drawn) stays, and is not counted.
+                while (estimate < count && Hangs(estimate))
                 {
                     estimate++;
                 }
@@ -421,9 +420,10 @@ internal sealed class Ellipsizer
             return Finish(best);
         }
 
-        // Whether the first <kept> clusters may be the text before the mark: with a mark, they do not end in the spaces that end a line, or in
-        // what takes no room or ends a paragraph. So these are never kept, wherever the estimate falls.
-        private bool Valid(int kept) => _mark.Length == 0 || kept == 0 || !IsDroppedAtTheEnd(kept - 1);
+        // Whether the first <kept> clusters may be the text before the mark: with a mark, they do not end in a cluster that hangs at the end of
+        // a line (the spaces, what takes no room or is not drawn, and the character that ends a paragraph). So these are never kept, wherever
+        // the estimate falls.
+        private bool Valid(int kept) => _mark.Length == 0 || kept == 0 || !Hangs(kept - 1);
 
         private int PreviousValid(int kept)
         {
@@ -447,30 +447,11 @@ internal sealed class Ellipsizer
             return kept;
         }
 
-        // The spaces that end a line, and the characters that take no room, and the character that ends the paragraph, are not kept
-        // before a mark.
-        private bool IsDroppedAtTheEnd(int cluster) => AllUnits(cluster, mandatoryBreaks: true);
-
-        // Whether all the characters of the cluster are of a class that hangs at the end of a line, or (if asked) are characters that end a paragraph.
-        private bool AllUnits(int cluster, bool mandatoryBreaks)
-        {
-            var classes = _paragraph.Bidi.OriginalClasses;
-            var paragraphText = _text.AsSpan(_paragraph.Start, _paragraph.Length);
-            var unit = _clusters.Start[cluster];
-            var end = _clusters.End[cluster];
-            while (unit < end)
-            {
-                var codePoint = TextCharacters.CodePointAt(paragraphText, unit, out var units);
-                if (!LineBuilder.IsHangingClass(classes[unit]) && !(mandatoryBreaks && IsMandatoryBreak(codePoint)))
-                {
-                    return false;
-                }
-
-                unit += units;
-            }
-
-            return true;
-        }
+        // Whether the cluster hangs when it ends a line: the rule of the line builder, which is one rule, so that what is not kept before the
+        // mark is what a wrapped line lets hang. A character that ends a paragraph hangs by it: it is a separator of a class that hangs, or a
+        // control character, which is not drawn.
+        private bool Hangs(int cluster) =>
+            LineBuilder.IsHangingCluster(_text.AsSpan(_paragraph.Start, _paragraph.Length), _paragraph.Bidi.OriginalClasses, _clusters.Start[cluster], _clusters.End[cluster]);
 
         // The line that the first <kept> clusters and the mark make: the text is shaped again (it is another text than the line was), made
         // into one line, and aligned in the width.

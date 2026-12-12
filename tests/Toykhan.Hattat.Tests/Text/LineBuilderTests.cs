@@ -700,6 +700,56 @@ public class LineBuilderTests
         Assert.True(laid.Lines[0].TrailingWhitespaceFixed > width / 4);
     }
 
+    // The one rule for what hangs, which the line builder and the ellipsizer both ask: a cluster hangs when each of its characters is of a
+    // bidirectional class that hangs or is not drawn whatever its class.
+    [Theory]
+    [InlineData(" ", true)] // white space (class WS)
+    [InlineData("\n", true)] // a paragraph separator (class B)
+    [InlineData("​", true)] // zero width space (class BN)
+    [InlineData("⁦", true)] // left-to-right isolate
+    [InlineData("‎", true)] // left-to-right mark: class L, not drawn
+    [InlineData("‏", true)] // right-to-left mark: class R, not drawn
+    [InlineData("؜", true)] // Arabic letter mark: class AL, not drawn
+    [InlineData("\u001F", true)] // a control character of the class S, not drawn
+    [InlineData(" ‎​", true)] // a cluster of several characters that hang
+    [InlineData("\U000E0001", true)] // a tag character, of two code units
+    [InlineData("a", false)]
+    [InlineData("a‎", false)] // a letter with a mark that is not drawn: the letter does not hang
+    [InlineData("\t", false)] // a tab is seen
+    [InlineData(" ", false)] // a no-break space is seen
+    [InlineData("\U0001F600", false)] // a character of two code units that is drawn
+    public void A_cluster_hangs_when_each_of_its_characters_hangs_or_is_not_drawn(string cluster, bool hangs)
+    {
+        var bidi = BidiParagraph.Analyze(cluster, TextDirection.Auto);
+
+        Assert.Equal(hangs, LineBuilder.IsHangingCluster(cluster, bidi.OriginalClasses, 0, cluster.Length));
+    }
+
+    // The ellipsizer used to ask, as well, whether a character ends a paragraph, as one that is not a space for the bidirectional algorithm
+    // (the line tabulation) does. Every character that ends a paragraph hangs by the rule: it is a separator of a class that hangs, or a
+    // control character that is not drawn. So the question is one, and it is the line builder's.
+    [Fact]
+    public void Every_character_that_ends_a_paragraph_hangs()
+    {
+        var found = new List<int>();
+        for (var codePoint = 0; codePoint <= 0x10FFFF; codePoint++)
+        {
+            if (codePoint is >= 0xD800 and <= 0xDFFF
+                || UnicodeProperties.GetLineBreakClass(codePoint) is not (LineBreakClass.BK or LineBreakClass.CR or LineBreakClass.LF or LineBreakClass.NL))
+            {
+                continue;
+            }
+
+            found.Add(codePoint);
+            var text = "a" + char.ConvertFromUtf32(codePoint);
+            var bidi = BidiParagraph.Analyze(text, TextDirection.Auto);
+            Assert.True(LineBuilder.IsHangingCluster(text, bidi.OriginalClasses, 1, text.Length), $"U+{codePoint:X4} ends a paragraph and does not hang.");
+        }
+
+        // Line tabulation, form feed, line feed, carriage return, next line, line separator and paragraph separator.
+        Assert.Equal([0x0A, 0x0B, 0x0C, 0x0D, 0x85, 0x2028, 0x2029], found);
+    }
+
     // The characters of the data that are not drawn take no room and are not an end of the line (or its start), and a tab is as wide as
     // a space: the text that HarfBuzz shapes with a space for the tab, and the characters that it hides, gives the width.
     [Fact]
