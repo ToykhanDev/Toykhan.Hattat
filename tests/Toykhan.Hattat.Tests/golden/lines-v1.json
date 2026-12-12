@@ -1,0 +1,695 @@
+{
+  "sizePt": 12,
+  "layouts": [
+    {
+      "name": "latin", "align": "Start", "maxWidth64": 2147483647,
+      "lines": [
+        {
+          "start": 0, "length": 46, "width64": 15992, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [0, 46, 0, 0, 15992]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "latin", "align": "Start", "maxWidth64": 9600,
+      "lines": [
+        {
+          "start": 0, "length": 23, "width64": 8101, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [0, 23, 0, 0, 8301]
+          ]
+        },
+        {
+          "start": 23, "length": 23, "width64": 7691, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [23, 23, 0, 0, 7691]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "latin", "align": "Start", "maxWidth64": 2560,
+      "lines": [
+        {
+          "start": 0, "length": 7, "width64": 2488, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [0, 7, 0, 0, 2688]
+          ]
+        },
+        {
+          "start": 7, "length": 5, "width64": 1524, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [7, 5, 0, 0, 1724]
+          ]
+        },
+        {
+          "start": 12, "length": 7, "width64": 2401, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [12, 7, 0, 0, 2601]
+          ]
+        },
+        {
+          "start": 19, "length": 4, "width64": 1088, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [19, 4, 0, 0, 1288]
+          ]
+        },
+        {
+          "start": 23, "length": 5, "width64": 2191, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [23, 5, 0, 0, 2191]
+          ]
+        },
+        {
+          "start": 28, "length": 8, "width64": 2178, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [28, 8, 0, 0, 2378]
+          ]
+        },
+        {
+          "start": 36, "length": 4, "width64": 727, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [36, 4, 0, 0, 927]
+          ]
+        },
+        {
+          "start": 40, "length": 6, "width64": 2195, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [40, 6, 0, 0, 2195]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "latin", "align": "Start", "maxWidth64": 1382,
+      "lines": [
+        {
+          "start": 0, "length": 2, "width64": 1130, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [0, 2, 0, 0, 1130]
+          ]
+        },
+        {
+          "start": 2, "length": 5, "width64": 1358, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [2, 5, 0, 0, 1558]
+          ]
+        },
+        {
+          "start": 7, "length": 3, "width64": 1247, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [7, 3, 0, 0, 1247]
+          ]
+        },
+        {
+          "start": 10, "length": 2, "width64": 277, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [10, 2, 0, 0, 477]
+          ]
+        },
+        {
+          "start": 12, "length": 3, "width64": 1084, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [12, 3, 0, 0, 1084]
+          ]
+        },
+        {
+          "start": 15, "length": 4, "width64": 1317, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [15, 4, 0, 0, 1517]
+          ]
+        },
+        {
+          "start": 19, "length": 4, "width64": 1088, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [19, 4, 0, 0, 1288]
+          ]
+        },
+        {
+          "start": 23, "length": 3, "width64": 1381, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [23, 3, 0, 0, 1381]
+          ]
+        },
+        {
+          "start": 26, "length": 4, "width64": 1342, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [26, 4, 0, 0, 1542]
+          ]
+        },
+        {
+          "start": 30, "length": 3, "width64": 838, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [30, 3, 0, 0, 1038]
+          ]
+        },
+        {
+          "start": 33, "length": 3, "width64": 462, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [33, 3, 0, 0, 662]
+          ]
+        },
+        {
+          "start": 36, "length": 4, "width64": 727, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [36, 4, 0, 0, 927]
+          ]
+        },
+        {
+          "start": 40, "length": 2, "width64": 1035, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [40, 2, 0, 0, 1035]
+          ]
+        },
+        {
+          "start": 42, "length": 4, "width64": 1160, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [42, 4, 0, 0, 1160]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed", "align": "Center", "maxWidth64": 2147483647,
+      "lines": [
+        {
+          "start": 0, "length": 32, "width64": 11514, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [0, 10, 0, 0, 4004],
+            [10, 10, 1, 4004, 3054],
+            [20, 12, 0, 7058, 4456]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed", "align": "Center", "maxWidth64": 6400,
+      "lines": [
+        {
+          "start": 0, "length": 15, "width64": 5568, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [0, 10, 0, 416, 4004],
+            [10, 4, 1, 4420, 1564],
+            [14, 1, 0, 5984, 200]
+          ]
+        },
+        {
+          "start": 15, "length": 17, "width64": 5746, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [15, 5, 1, 327, 1290],
+            [20, 12, 0, 1617, 4456]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed", "align": "Center", "maxWidth64": 2880,
+      "lines": [
+        {
+          "start": 0, "length": 6, "width64": 2463, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [0, 6, 0, 208, 2463]
+          ]
+        },
+        {
+          "start": 6, "length": 4, "width64": 1341, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [6, 4, 0, 769, 1541]
+          ]
+        },
+        {
+          "start": 10, "length": 5, "width64": 1564, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [10, 4, 1, 658, 1564],
+            [14, 1, 0, 2222, 200]
+          ]
+        },
+        {
+          "start": 15, "length": 6, "width64": 1290, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [15, 5, 1, 795, 1290],
+            [20, 1, 0, 2085, 200]
+          ]
+        },
+        {
+          "start": 21, "length": 8, "width64": 2739, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [21, 8, 0, 70, 2939]
+          ]
+        },
+        {
+          "start": 29, "length": 3, "width64": 1317, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [29, 3, 0, 781, 1317]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed", "align": "Center", "maxWidth64": 1408,
+      "lines": [
+        {
+          "start": 0, "length": 2, "width64": 950, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [0, 2, 0, 229, 950]
+          ]
+        },
+        {
+          "start": 2, "length": 3, "width64": 1041, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [2, 3, 0, 183, 1041]
+          ]
+        },
+        {
+          "start": 5, "length": 3, "width64": 1380, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [5, 3, 0, 14, 1380]
+          ]
+        },
+        {
+          "start": 8, "length": 2, "width64": 433, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [8, 2, 0, 487, 633]
+          ]
+        },
+        {
+          "start": 10, "length": 2, "width64": 906, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [10, 2, 1, 251, 906]
+          ]
+        },
+        {
+          "start": 12, "length": 3, "width64": 689, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [12, 2, 1, 359, 689],
+            [14, 1, 0, 1048, 200]
+          ]
+        },
+        {
+          "start": 15, "length": 6, "width64": 1290, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [15, 5, 1, 59, 1290],
+            [20, 1, 0, 1349, 200]
+          ]
+        },
+        {
+          "start": 21, "length": 3, "width64": 1122, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [21, 3, 0, 143, 1122]
+          ]
+        },
+        {
+          "start": 24, "length": 3, "width64": 1145, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [24, 3, 0, 131, 1145]
+          ]
+        },
+        {
+          "start": 27, "length": 2, "width64": 472, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [27, 2, 0, 468, 672]
+          ]
+        },
+        {
+          "start": 29, "length": 3, "width64": 1317, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [29, 3, 0, 45, 1317]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rtl", "align": "Start", "maxWidth64": 25600,
+      "lines": [
+        {
+          "start": 0, "length": 29, "width64": 9402, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [17, 12, 1, 16198, 3971],
+            [16, 1, 1, 20169, 200],
+            [12, 4, 2, 20369, 1756],
+            [0, 12, 1, 22125, 3475]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rtl", "align": "Start", "maxWidth64": 5760,
+      "lines": [
+        {
+          "start": 0, "length": 17, "width64": 5231, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [16, 1, 1, 329, 200],
+            [12, 4, 2, 529, 1756],
+            [0, 12, 1, 2285, 3475]
+          ]
+        },
+        {
+          "start": 17, "length": 12, "width64": 3971, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [17, 12, 1, 1789, 3971]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rtl", "align": "Start", "maxWidth64": 2560,
+      "lines": [
+        {
+          "start": 0, "length": 4, "width64": 1034, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [0, 4, 1, 1326, 1234]
+          ]
+        },
+        {
+          "start": 4, "length": 8, "width64": 2041, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [4, 8, 1, 319, 2241]
+          ]
+        },
+        {
+          "start": 12, "length": 5, "width64": 1756, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [16, 1, 1, 604, 200],
+            [12, 4, 2, 804, 1756]
+          ]
+        },
+        {
+          "start": 17, "length": 3, "width64": 908, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [17, 3, 1, 1452, 1108]
+          ]
+        },
+        {
+          "start": 20, "length": 6, "width64": 1491, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [20, 6, 1, 869, 1691]
+          ]
+        },
+        {
+          "start": 26, "length": 3, "width64": 1172, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [26, 3, 1, 1388, 1172]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rtl", "align": "Start", "maxWidth64": 896,
+      "lines": [
+        {
+          "start": 0, "length": 2, "width64": 853, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [0, 2, 1, 43, 853]
+          ]
+        },
+        {
+          "start": 2, "length": 2, "width64": 372, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [2, 2, 1, 324, 572]
+          ]
+        },
+        {
+          "start": 4, "length": 3, "width64": 881, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [4, 3, 1, 15, 881]
+          ]
+        },
+        {
+          "start": 7, "length": 2, "width64": 526, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [7, 2, 1, 370, 526]
+          ]
+        },
+        {
+          "start": 9, "length": 3, "width64": 603, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [9, 3, 1, 93, 803]
+          ]
+        },
+        {
+          "start": 12, "length": 2, "width64": 878, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [12, 2, 2, 18, 878]
+          ]
+        },
+        {
+          "start": 14, "length": 3, "width64": 878, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [16, 1, 1, -182, 200],
+            [14, 2, 2, 18, 878]
+          ]
+        },
+        {
+          "start": 17, "length": 1, "width64": 755, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [17, 1, 1, 141, 755]
+          ]
+        },
+        {
+          "start": 18, "length": 2, "width64": 584, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [18, 2, 1, 112, 784]
+          ]
+        },
+        {
+          "start": 20, "length": 1, "width64": 372, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [20, 1, 1, 524, 372]
+          ]
+        },
+        {
+          "start": 21, "length": 3, "width64": 716, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [21, 3, 1, 180, 716]
+          ]
+        },
+        {
+          "start": 24, "length": 2, "width64": 316, "trailing64": 200, "mandatory": false,
+          "fragments": [
+            [24, 2, 1, 380, 516]
+          ]
+        },
+        {
+          "start": 26, "length": 2, "width64": 861, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [26, 2, 1, 35, 861]
+          ]
+        },
+        {
+          "start": 28, "length": 1, "width64": 311, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [28, 1, 1, 585, 311]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cjk", "align": "Right", "maxWidth64": 2147483647,
+      "lines": [
+        {
+          "start": 0, "length": 18, "width64": 13824, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [0, 18, 0, 0, 13824]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cjk", "align": "Right", "maxWidth64": 4608,
+      "lines": [
+        {
+          "start": 0, "length": 6, "width64": 4608, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [0, 6, 0, 0, 4608]
+          ]
+        },
+        {
+          "start": 6, "length": 6, "width64": 4608, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [6, 6, 0, 0, 4608]
+          ]
+        },
+        {
+          "start": 12, "length": 6, "width64": 4608, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [12, 6, 0, 0, 4608]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cjk", "align": "Right", "maxWidth64": 1920,
+      "lines": [
+        {
+          "start": 0, "length": 2, "width64": 1536, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [0, 2, 0, 384, 1536]
+          ]
+        },
+        {
+          "start": 2, "length": 2, "width64": 1536, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [2, 2, 0, 384, 1536]
+          ]
+        },
+        {
+          "start": 4, "length": 2, "width64": 1536, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [4, 2, 0, 384, 1536]
+          ]
+        },
+        {
+          "start": 6, "length": 2, "width64": 1536, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [6, 2, 0, 384, 1536]
+          ]
+        },
+        {
+          "start": 8, "length": 2, "width64": 1536, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [8, 2, 0, 384, 1536]
+          ]
+        },
+        {
+          "start": 10, "length": 2, "width64": 1536, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [10, 2, 0, 384, 1536]
+          ]
+        },
+        {
+          "start": 12, "length": 2, "width64": 1536, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [12, 2, 0, 384, 1536]
+          ]
+        },
+        {
+          "start": 14, "length": 2, "width64": 1536, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [14, 2, 0, 384, 1536]
+          ]
+        },
+        {
+          "start": 16, "length": 2, "width64": 1536, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [16, 2, 0, 384, 1536]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cjk", "align": "Right", "maxWidth64": 768,
+      "lines": [
+        {
+          "start": 0, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [0, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 1, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [1, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 2, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [2, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 3, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [3, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 4, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [4, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 5, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [5, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 6, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [6, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 7, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [7, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 8, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [8, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 9, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [9, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 10, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [10, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 11, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [11, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 12, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [12, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 13, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [13, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 14, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [14, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 15, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [15, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 16, "length": 1, "width64": 768, "trailing64": 0, "mandatory": false,
+          "fragments": [
+            [16, 1, 0, 0, 768]
+          ]
+        },
+        {
+          "start": 17, "length": 1, "width64": 768, "trailing64": 0, "mandatory": true,
+          "fragments": [
+            [17, 1, 0, 0, 768]
+          ]
+        }
+      ]
+    }
+  ]
+}

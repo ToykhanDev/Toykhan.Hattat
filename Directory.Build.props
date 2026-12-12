@@ -7,6 +7,11 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+    <!-- Source paths are recorded as /_/ in every build, as the SDK already does when ContinuousIntegrationBuild is
+         true, so that no path of the build machine is embedded in the binaries or the symbols. The SDK sets the
+         compiler's path map (PathMap) from the source roots and applies the same mapping to the Source Link file
+         in the symbols; PathMap set by hand would leave the local path in that file. -->
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
   </PropertyGroup>
 
 </Project>

@@ -59,7 +59,7 @@ internal static class LogicalTextReader
         if (element.ActualText is not null)
         {
             claimed.UnionWith(letters);
-            return new Unit(position, element.ActualText.TrimStart('﻿'));
+            return new Unit(position, element.ActualText.TrimStart('\uFEFF'));
         }
 
         var units = new List<Unit>();

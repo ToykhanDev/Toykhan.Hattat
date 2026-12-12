@@ -44,12 +44,26 @@ type(scope): subject
 ## Tests
 
 ```bash
+bash tools/unicode/fetch.sh --tests   # the Unicode conformance test files; the tests that read them fail without them
 dotnet test -c Release
 bash tools/tests/hooks.test.sh
 ```
 
 Changes come with tests. Behaviour that must be identical on every platform is locked with golden files; a
 change that alters a golden file explains why in the pull request.
+
+## Unicode tables
+
+The files `src/Toykhan.Hattat/Unicode/*.g.cs` are generated from the data files of the Unicode Character Database
+(version 17.0.0); do not edit them by hand. `tools/unicode/fetch.sh` downloads the data files and checks each against
+its SHA-256 digest in `tools/unicode/ucd-17.0.0.sha256`; `tools/unicode/generate.sh` writes the tables from them.
+CI runs `generate.sh --check` and fails if the committed files differ from what the generator writes.
+
+```bash
+bash tools/unicode/fetch.sh          # add --tests for the conformance test files
+bash tools/unicode/generate.sh       # after a change to the generator; --check only compares
+bash tools/tests/unicode.test.sh     # tests of the two scripts; needs the data files from fetch.sh
+```
 
 ## Dependencies
 

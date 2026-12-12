@@ -43,16 +43,46 @@ jobs:
       - name: Install poppler (reference PDF reader)
         if: matrix.name == 'linux-x64'
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      # The conformance tests read the Unicode test files from artifacts/ucd. The cache holds only what unicode.org
+      # publishes, and fetch.sh checks every file against its pinned digest again, so a cache that was altered is detected
+      # and its files are fetched anew. The key differs from that of the unicode-tables job, whose cache has no test files.
+      - name: Cache the Unicode data and test files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ucd
+          key: ucd-tests-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
+      - name: Fetch the Unicode conformance test files
+        shell: bash
+        run: bash tools/unicode/fetch.sh --tests
       - name: Build
         run: dotnet build -c Release
+      # The blame options make a test host that ends without a result leave the name of the test that it was running (in
+      # Sequence_*.xml, and in the log) and a dump. A test that does not end for 10 minutes is dumped and stopped the same way.
       - name: Test
         env:
           HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
-        run: dotnet test -c Release --no-build
+          HATTAT_LINEAR_TIME_LOG: ${{ runner.temp }}/linear-time.log
+        run: >
+          dotnet test -c Release --no-build
+          --blame-crash --blame-hang-timeout 10m
+          --results-directory "${{ runner.temp }}/test-results"
+      - name: Upload the crash and hang data of the tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-blame-${{ matrix.name }}
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+      # The log of the timing tests has a line for each measurement, whether the test passed or not. The lines that begin with "test of
+      # the helper" are the helper's own tests, two of which measure slow work on purpose.
       - name: Gate measurements
         if: always()
         shell: bash
-        run: cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
+        run: |
+          cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
+          echo "linear time: work, size, ratio (at most 25), small ms, large ms, runtime, then for the small and the large input the GC pause ms (not in the times), the collections and the MB allocated"
+          if [ -f "$RUNNER_TEMP/linear-time.log" ]; then cat "$RUNNER_TEMP/linear-time.log"; fi
 
   # Alpine is run with "docker run" instead of a job container: JavaScript actions
   # do not start inside Alpine containers on arm64 runners.
@@ -71,13 +101,67 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # The files are fetched here, on the runner, before "docker run" and not inside the container: fetch.sh is a bash
+      # script, and the container only has to read the files from the checkout that it mounts at /work. The cache is the
+      # one of the build-test jobs.
+      - name: Cache the Unicode data and test files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ucd
+          key: ucd-tests-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
+      - name: Fetch the Unicode conformance test files
+        run: bash tools/unicode/fetch.sh --tests
       - name: Test on Alpine (musl)
+        # The image is pinned by digest, like the actions above: the digest is that of the tag's manifest list, which
+        # covers both runners (linux/amd64 and linux/arm64). To move to a newer image, take the digest from
+        # "docker buildx imagetools inspect mcr.microsoft.com/dotnet/sdk:10.0-alpine" and change it here.
         run: >
           docker run --rm
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
-          mcr.microsoft.com/dotnet/sdk:10.0-alpine
-          sh -c "dotnet test -c Release -f net10.0 && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt"
+          -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
+          mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7
+          sh -c "dotnet test -c Release -f net10.0 --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt /tmp/linear-time.log"
+      # The container runs as root, so what it leaves in the checkout belongs to root: the runner takes it over, to read it.
+      - name: Take over the crash and hang data of the tests
+        if: failure()
+        run: |
+          if [ -d test-results ]; then sudo chown -R "$(id -u):$(id -g)" test-results; fi
+      - name: Upload the crash and hang data of the tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-blame-musl-${{ matrix.name }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The Unicode tables in src/Toykhan.Hattat/Unicode are generated from the Unicode data files, which are pinned by
+  # SHA-256 digest. This job fetches the files, generates the tables again and fails if the committed ones differ.
+  unicode-tables:
+    name: unicode-tables
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # The cache holds only what unicode.org publishes. fetch.sh checks every file in it against the digests again,
+      # so a cache that was altered is detected and its files are fetched anew.
+      - name: Cache the Unicode data files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ucd
+          key: ucd-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
+      - name: Fetch the Unicode data files
+        run: bash tools/unicode/fetch.sh
+      - name: The committed tables are what the generator writes
+        run: bash tools/unicode/generate.sh --check
+      - name: Tests of the fetch and generate scripts
+        run: bash tools/tests/unicode.test.sh
 
   policy:
     name: policy

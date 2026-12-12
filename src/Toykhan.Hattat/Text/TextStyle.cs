@@ -1,0 +1,60 @@
+namespace Toykhan.Hattat;
+
+/// <summary>
+/// How a piece of text looks: the font it is set in, its size, weight and slant, its color, the height of its lines and
+/// the language it is written in. A style is a value that does not change; make another with <c>with</c>. The whole text
+/// of a text box has one style.
+/// </summary>
+public sealed record TextStyle
+{
+    /// <summary>
+    /// The family of the font, as the font registers under it in the <see cref="FontCollection"/> (the name is compared
+    /// without regard to case). Each character is drawn with the first font that has a glyph for it: the face of this family
+    /// that matches <see cref="Weight"/> and <see cref="Italic"/>, then the face of each family of the fallback chain
+    /// (<see cref="FontCollection.SetFallback"/>) in order. A family that is not registered is reported and the first family of
+    /// the chain is used instead.
+    /// </summary>
+    /// <remarks>
+    /// A combining mark stays with the character before it, in the font that has glyphs for both; if the first font that has the
+    /// character does not have the mark, the two move on to the next font together. A space, a digit or a punctuation mark (a
+    /// character that belongs to no script) keeps the font of the character before it if that font has a glyph for it, as
+    /// long as it is in the same run of one direction and one script. A character that starts such a run is looked up in
+    /// the order of the chain: the European digits in a sentence of Arabic, which are a left-to-right run of their own, are drawn
+    /// in the family that was asked for if it has digits, and in the first font of the chain that has them if not.
+    /// </remarks>
+    public required string FontFamily { get; init; }
+
+    /// <summary>The size of the font in points: above 0 and at most 10,000. The default is 10.</summary>
+    public double Size { get; init; } = 10;
+
+    /// <summary>
+    /// The weight of the font from 1 to 1000 (400 is regular, 700 is bold). The default is 400. When the family has no face of
+    /// exactly this weight the nearest is used (the heavier one when two are equally near) and the layout reports it;
+    /// the text is never made bolder by drawing it again.
+    /// </summary>
+    public int Weight { get; init; } = 400;
+
+    /// <summary>
+    /// Whether the font is italic. When the family has no italic face an upright one is used and the layout reports it; the
+    /// text is never slanted artificially.
+    /// </summary>
+    public bool Italic { get; init; }
+
+    /// <summary>The color of the text. The default is black.</summary>
+    public Color Color { get; init; } = Color.Black;
+
+    /// <summary>
+    /// The height of a line as a multiple of <see cref="Size"/> (1.2 for a line that is 20 percent higher than the text), above
+    /// 0 and at most 10. <see langword="null"/> (the default) is the height that the font asks for: its ascent, its descent
+    /// and its line gap together.
+    /// </summary>
+    public double? LineHeight { get; init; }
+
+    /// <summary>
+    /// The language the text is written in, as a BCP 47 tag (<c>"tr"</c>, <c>"ar"</c>, <c>"ro"</c>). It decides which of
+    /// the forms of a letter a font has for a language is used; most fonts have none, and then it changes nothing.
+    /// <see langword="null"/> (the default), an empty text and white space mean that the language is not known: the language
+    /// of the machine is never used, so the same text looks the same everywhere.
+    /// </summary>
+    public string? Language { get; init; }
+}

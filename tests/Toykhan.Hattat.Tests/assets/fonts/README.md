@@ -2,15 +2,18 @@
 
 These fonts are used only by the tests. They are not part of the library package.
 
-The three Noto fonts are licensed under the SIL Open Font License 1.1, see [OFL.txt](OFL.txt); none of the
-upstream license files declares a Reserved Font Name. DejaVu Sans is distributed under its own permissive
-license, see [DejaVu-LICENSE.txt](DejaVu-LICENSE.txt), and is included unmodified.
+The Noto fonts, and the subsets made from them, are licensed under the SIL Open Font License 1.1, see
+[OFL.txt](OFL.txt); none of the upstream license files declares a Reserved Font Name. DejaVu Sans is distributed
+under its own permissive license, see [DejaVu-LICENSE.txt](DejaVu-LICENSE.txt), and is included unmodified.
 
 | File | Outlines | Units per em | Source |
 | --- | --- | --- | --- |
 | `NotoSans-Regular.ttf` | TrueType | 1000 | Unmodified from the Noto project |
+| `NotoSans-Bold.ttf` | TrueType | 1000 | Unmodified from the Noto project |
+| `NotoSans-Italic.ttf` | TrueType | 1000 | Unmodified from the Noto project |
 | `NotoSansArabic-Regular.ttf` | TrueType | 1000 | Unmodified from the Noto project |
 | `HattatTestCJK-Regular.otf` | CFF | 1000 | Subset of Noto Sans CJK SC Regular, made for these tests |
+| `HattatTestVariable.ttf` | TrueType, variable | 1000 | Subset of the Noto Sans variable font (ASCII only), made for these tests |
 | `DejaVuSans.ttf` | TrueType | 2048 | Unmodified from the DejaVu project |
 
 Two Arabic fonts are kept on purpose, because they exercise different cases:
@@ -26,6 +29,18 @@ Two Arabic fonts are kept on purpose, because they exercise different cases:
 - Archive: `NotoSans-v2.015.zip`, SHA-256 `0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5`
 - File inside the archive: `NotoSans/hinted/ttf/NotoSans-Regular.ttf`
 - SHA-256 of the file: `478c558ea716033cd60c03438f628dfa75694dcf6b5f6d505a2f05fd2b4f3823`
+
+## NotoSans-Bold.ttf and NotoSans-Italic.ttf
+
+Both come from the archive of `NotoSans-Regular.ttf` above, from the same folder. Together with the Regular file they
+give the tests the weight and style choices of one family (400 upright, 700 upright, 400 italic).
+
+- Release: <https://github.com/notofonts/latin-greek-cyrillic/releases/tag/NotoSans-v2.015>
+- Archive: `NotoSans-v2.015.zip`, SHA-256 `0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5`
+- File inside the archive: `NotoSans/hinted/ttf/NotoSans-Bold.ttf`
+- SHA-256 of the file: `1df075a380fc7cb898acf64c1f7b3b4dd780de3caa860178bf929de35817a913`
+- File inside the archive: `NotoSans/hinted/ttf/NotoSans-Italic.ttf`
+- SHA-256 of the file: `467e3f89eeca4108bb8710a2b9e0cf2281ac56d5b0609211a83776d0505eecb5`
 
 ## NotoSansArabic-Regular.ttf
 
@@ -60,3 +75,30 @@ pyftsubset NotoSansCJKsc-Regular.otf \
 ```
 
 The subset is renamed on disk only; its internal name table is left as the subsetter wrote it.
+
+## HattatTestVariable.ttf
+
+A modified version: a subset of the variable Noto Sans font that keeps only the ASCII range, so that the repository
+does not carry a 1.5 MB font. All variation tables are kept (`fvar`, `gvar`, `avar`, `HVAR`, `MVAR` and `STAT`), so
+the file is still a variable font with a weight axis and a width axis. It exists to test what happens when an
+application registers a variable font.
+
+Its names are those of the original, so its family is `Noto Sans` with weight class 400 and no italic, the same
+as `NotoSans-Regular.ttf`: a collection that already holds the Regular file takes it for the same face.
+
+- Release: <https://github.com/notofonts/latin-greek-cyrillic/releases/tag/NotoSans-v2.015>
+- Archive: `NotoSans-v2.015.zip`, SHA-256 `0c34df072a3fa7efbb7cbf34950e1f971a4447cffe365d3a359e2d4089b958f5`
+- File inside the archive: `NotoSans/unhinted/variable-ttf/NotoSans[wdth,wght].ttf`
+- SHA-256 of the original: `511cc04b442ffcc3b24d65c2cc780bdffaf482b20ba0aebdc8f27b37017ff0f5`
+- Made with fonttools 4.69.1:
+
+```bash
+pyftsubset "NotoSans[wdth,wght].ttf" \
+  --unicodes="U+0020-007E" \
+  --notdef-outline \
+  --name-IDs="*" \
+  --output-file=HattatTestVariable.ttf
+```
+
+- SHA-256 of the result: `8f50c33868a17443111165f6596676a514a6b1b45e7ad84d84fa5c0ab6bd909b` (the subsetter's output
+  can differ between fonttools versions; the file in this folder is the one the tests were written against)

@@ -12,8 +12,12 @@
 #   2. HATTAT_FORBIDDEN_FILE      path of a file with one expression per line
 #   3. git config hattat.forbiddenFile
 #
-# Exit: 0 clean, 1 match found, 2 no pattern source or usage error.
+# Exit: 0 clean, 1 match found, 2 no pattern source, usage error, or a scan that could not be carried out
+# (a pattern that grep cannot use is an error, never a clean result).
 # Matched text is never printed, only where it was found.
+#
+# File names are listed with core.quotePath=false: by default git prints a name with non-ASCII characters
+# as "caf\303\251.txt", which no pattern written with the character would match.
 set -u
 
 mode=${1:---staged}
@@ -36,6 +40,14 @@ fi
 
 found=0
 
+# grep exits 0 for a match, 1 for none and above 1 when it failed (a pattern it cannot use, for one). A failure
+# must not be read as "no match", or a list that cannot be applied would let everything through.
+# grep_failed <exit status>
+grep_failed() {
+    echo "check-forbidden: grep failed with exit status $1; check that every pattern is a valid extended regular expression." >&2
+    exit 2
+}
+
 # scan_content <fields to keep> <git grep arguments...>
 scan_content() {
     keep=$1; shift
@@ -53,6 +65,8 @@ scan_content() {
 # scan_names <label> reads file names on stdin
 scan_names() {
     hits=$(grep -i -E -f "$patterns")
+    status=$?
+    [ "$status" -le 1 ] || grep_failed "$status"
     if [ -n "$hits" ]; then
         printf '%s\n' "$hits" | sed "s|^|forbidden pattern in file name: $1|"
         found=1
@@ -70,7 +84,10 @@ scan_links() {
         meta=${line%%"$tab"*}
         path=${line#*"$tab"}
         blob=$(printf '%s' "$meta" | awk '{ print ($2 == "blob") ? $3 : $2 }')
-        if git cat-file -p "$blob" | grep -i -E -q -f "$patterns"; then
+        git cat-file -p "$blob" | grep -i -E -f "$patterns" > /dev/null
+        status=$?
+        [ "$status" -le 1 ] || grep_failed "$status"
+        if [ "$status" -eq 0 ]; then
             echo "forbidden pattern in symbolic link target: $1$path"
             found=1
         fi
@@ -82,18 +99,22 @@ tab=$(printf '\t')
 case "$mode" in
     --staged)
         scan_content 1,2 --cached
-        scan_names "" < <(git ls-files)
+        scan_names "" < <(git -c core.quotePath=false ls-files)
         scan_links "" < <(git ls-files -s)
         ;;
     --all)
         scan_content 1,2 --untracked
-        scan_names "" < <(git ls-files --cached --others --exclude-standard)
+        scan_names "" < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
         while IFS= read -r path; do
-            if [ -L "$path" ] && readlink "$path" | grep -i -E -q -f "$patterns"; then
+            [ -L "$path" ] || continue
+            readlink "$path" | grep -i -E -f "$patterns" > /dev/null
+            status=$?
+            [ "$status" -le 1 ] || grep_failed "$status"
+            if [ "$status" -eq 0 ]; then
                 echo "forbidden pattern in symbolic link target: $path"
                 found=1
             fi
-        done < <(git ls-files --cached --others --exclude-standard)
+        done < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
         ;;
     --range)
         if [ -z "$range" ]; then echo "check-forbidden: --range needs <a>..<b>" >&2; exit 2; fi
@@ -101,9 +122,12 @@ case "$mode" in
         for commit in $commits; do
             short=$(git rev-parse --short "$commit")
             scan_content 1-3 "$commit"
-            scan_names "$short:" < <(git ls-tree -r --name-only "$commit")
+            scan_names "$short:" < <(git -c core.quotePath=false ls-tree -r --name-only "$commit")
             scan_links "$short:" < <(git ls-tree -r "$commit")
-            if git log -1 --format='%an%n%ae%n%cn%n%ce%n%B' "$commit" | grep -i -E -q -f "$patterns"; then
+            git log -1 --format='%an%n%ae%n%cn%n%ce%n%B' "$commit" | grep -i -E -f "$patterns" > /dev/null
+            status=$?
+            [ "$status" -le 1 ] || grep_failed "$status"
+            if [ "$status" -eq 0 ]; then
                 echo "forbidden pattern in commit message or identity: $short"
                 found=1
             fi

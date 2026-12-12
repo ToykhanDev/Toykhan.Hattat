@@ -1,0 +1,185 @@
+{
+  "sizePt": 12,
+  "layouts": [
+    {
+      "name": "ltr", "width64": 8101, "height64": 2092, "truncated": false,
+      "lines": [
+        {
+          "start": 0, "length": 23, "width64": 8101, "baseline64": 821, "height64": 1046, "rtl": false,
+          "fragments": [
+            [0, 23, 0, 0, 8301]
+          ]
+        },
+        {
+          "start": 23, "length": 23, "width64": 7691, "baseline64": 1867, "height64": 1046, "rtl": false,
+          "fragments": [
+            [23, 23, 0, 0, 7691]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rtl", "width64": 5231, "height64": 3244, "truncated": false,
+      "lines": [
+        {
+          "start": 0, "length": 17, "width64": 5231, "baseline64": 1055, "height64": 1622, "rtl": true,
+          "fragments": [
+            [16, 1, 1, 329, 200],
+            [12, 4, 2, 529, 1756],
+            [0, 12, 1, 2285, 3475]
+          ]
+        },
+        {
+          "start": 17, "length": 12, "width64": 3971, "baseline64": 2677, "height64": 1622, "rtl": true,
+          "fragments": [
+            [17, 12, 1, 1789, 3971]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mixed", "width64": 5746, "height64": 2304, "truncated": false,
+      "lines": [
+        {
+          "start": 0, "length": 15, "width64": 5568, "baseline64": 820, "height64": 1152, "rtl": false,
+          "fragments": [
+            [0, 10, 0, 416, 4004],
+            [10, 4, 1, 4420, 1564],
+            [14, 1, 0, 5984, 200]
+          ]
+        },
+        {
+          "start": 15, "length": 17, "width64": 5746, "baseline64": 1972, "height64": 1152, "rtl": false,
+          "fragments": [
+            [15, 5, 1, 327, 1290],
+            [20, 12, 0, 1617, 4456]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "cjk", "width64": 4608, "height64": 3336, "truncated": false,
+      "lines": [
+        {
+          "start": 0, "length": 6, "width64": 4608, "baseline64": 891, "height64": 1112, "rtl": false,
+          "fragments": [
+            [0, 6, 0, 0, 4608]
+          ]
+        },
+        {
+          "start": 6, "length": 6, "width64": 4608, "baseline64": 2003, "height64": 1112, "rtl": false,
+          "fragments": [
+            [6, 6, 0, 0, 4608]
+          ]
+        },
+        {
+          "start": 12, "length": 6, "width64": 4608, "baseline64": 3115, "height64": 1112, "rtl": false,
+          "fragments": [
+            [12, 6, 0, 0, 4608]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ellipsis", "width64": 7344, "height64": 2092, "truncated": true,
+      "lines": [
+        {
+          "start": 0, "length": 19, "width64": 6347, "baseline64": 821, "height64": 1046, "rtl": false,
+          "fragments": [
+            [0, 19, 0, 0, 6547]
+          ]
+        },
+        {
+          "start": 19, "length": 18, "width64": 7344, "baseline64": 1867, "height64": 1046, "rtl": false,
+          "fragments": [
+            [19, 18, 0, 0, 6737],
+            [37, 0, 0, 6737, 607]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "ellipsis-rtl", "width64": 5571, "height64": 3244, "truncated": true,
+      "lines": [
+        {
+          "start": 0, "length": 19, "width64": 5244, "baseline64": 1055, "height64": 1622, "rtl": true,
+          "fragments": [
+            [0, 19, 1, 316, 5444]
+          ]
+        },
+        {
+          "start": 19, "length": 17, "width64": 5571, "baseline64": 2677, "height64": 1622, "rtl": true,
+          "fragments": [
+            [36, 0, 1, 189, 607],
+            [19, 17, 1, 796, 4964]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "paragraphs", "width64": 5296, "height64": 6852, "truncated": false,
+      "lines": [
+        {
+          "start": 0, "length": 12, "width64": 4212, "baseline64": 821, "height64": 1046, "rtl": false,
+          "fragments": [
+            [0, 12, 0, 0, 4212]
+          ]
+        },
+        {
+          "start": 12, "length": 1, "width64": 0, "baseline64": 1867, "height64": 1046, "rtl": false,
+          "fragments": [
+            [12, 1, 0, 0, 0]
+          ]
+        },
+        {
+          "start": 13, "length": 17, "width64": 5296, "baseline64": 2913, "height64": 1046, "rtl": false,
+          "fragments": [
+            [13, 17, 0, 0, 5496]
+          ]
+        },
+        {
+          "start": 30, "length": 8, "width64": 2195, "baseline64": 3959, "height64": 1046, "rtl": false,
+          "fragments": [
+            [30, 8, 0, 0, 2195]
+          ]
+        },
+        {
+          "start": 38, "length": 19, "width64": 5244, "baseline64": 5239, "height64": 1622, "rtl": true,
+          "fragments": [
+            [38, 19, 1, 1156, 5244]
+          ]
+        },
+        {
+          "start": 57, "length": 11, "width64": 4256, "baseline64": 6627, "height64": 1046, "rtl": false,
+          "fragments": [
+            [57, 11, 0, 0, 4256]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no-wrap", "width64": 5458, "height64": 3138, "truncated": true,
+      "lines": [
+        {
+          "start": 0, "length": 13, "width64": 5458, "baseline64": 821, "height64": 1046, "rtl": false,
+          "fragments": [
+            [0, 13, 0, 302, 4851],
+            [13, 0, 0, 5153, 607]
+          ]
+        },
+        {
+          "start": 47, "length": 6, "width64": 1902, "baseline64": 1867, "height64": 1046, "rtl": false,
+          "fragments": [
+            [47, 6, 0, 3858, 1902]
+          ]
+        },
+        {
+          "start": 53, "length": 9, "width64": 3707, "baseline64": 2913, "height64": 1046, "rtl": false,
+          "fragments": [
+            [53, 9, 0, 2053, 3707]
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,142 @@
+#nullable enable
+override Toykhan.Hattat.Color.Equals(object? obj) -> bool
+override Toykhan.Hattat.Color.GetHashCode() -> int
+override Toykhan.Hattat.Color.ToString() -> string!
+override Toykhan.Hattat.Length.Equals(object? obj) -> bool
+override Toykhan.Hattat.Length.GetHashCode() -> int
+override Toykhan.Hattat.Length.ToString() -> string!
+override Toykhan.Hattat.PageSize.Equals(object? obj) -> bool
+override Toykhan.Hattat.PageSize.GetHashCode() -> int
+override Toykhan.Hattat.PageSize.ToString() -> string!
+static Toykhan.Hattat.Color.Black.get -> Toykhan.Hattat.Color
+static Toykhan.Hattat.Color.FromHex(string! hex) -> Toykhan.Hattat.Color
+static Toykhan.Hattat.Color.FromRgb(byte red, byte green, byte blue, byte alpha = 255) -> Toykhan.Hattat.Color
+static Toykhan.Hattat.Color.operator !=(Toykhan.Hattat.Color left, Toykhan.Hattat.Color right) -> bool
+static Toykhan.Hattat.Color.operator ==(Toykhan.Hattat.Color left, Toykhan.Hattat.Color right) -> bool
+static Toykhan.Hattat.Color.Transparent.get -> Toykhan.Hattat.Color
+static Toykhan.Hattat.Color.White.get -> Toykhan.Hattat.Color
+static Toykhan.Hattat.Length.Mm(double millimetres) -> Toykhan.Hattat.Length
+static Toykhan.Hattat.Length.operator !=(Toykhan.Hattat.Length left, Toykhan.Hattat.Length right) -> bool
+static Toykhan.Hattat.Length.operator *(Toykhan.Hattat.Length value, double factor) -> Toykhan.Hattat.Length
+static Toykhan.Hattat.Length.operator +(Toykhan.Hattat.Length left, Toykhan.Hattat.Length right) -> Toykhan.Hattat.Length
+static Toykhan.Hattat.Length.operator -(Toykhan.Hattat.Length left, Toykhan.Hattat.Length right) -> Toykhan.Hattat.Length
+static Toykhan.Hattat.Length.operator -(Toykhan.Hattat.Length value) -> Toykhan.Hattat.Length
+static Toykhan.Hattat.Length.operator /(Toykhan.Hattat.Length value, double divisor) -> Toykhan.Hattat.Length
+static Toykhan.Hattat.Length.operator <(Toykhan.Hattat.Length left, Toykhan.Hattat.Length right) -> bool
+static Toykhan.Hattat.Length.operator <=(Toykhan.Hattat.Length left, Toykhan.Hattat.Length right) -> bool
+static Toykhan.Hattat.Length.operator ==(Toykhan.Hattat.Length left, Toykhan.Hattat.Length right) -> bool
+static Toykhan.Hattat.Length.operator >(Toykhan.Hattat.Length left, Toykhan.Hattat.Length right) -> bool
+static Toykhan.Hattat.Length.operator >=(Toykhan.Hattat.Length left, Toykhan.Hattat.Length right) -> bool
+static Toykhan.Hattat.Length.Pt(double points) -> Toykhan.Hattat.Length
+static Toykhan.Hattat.Length.Zero.get -> Toykhan.Hattat.Length
+static Toykhan.Hattat.PageSize.A3.get -> Toykhan.Hattat.PageSize
+static Toykhan.Hattat.PageSize.A4.get -> Toykhan.Hattat.PageSize
+static Toykhan.Hattat.PageSize.A5.get -> Toykhan.Hattat.PageSize
+static Toykhan.Hattat.PageSize.Legal.get -> Toykhan.Hattat.PageSize
+static Toykhan.Hattat.PageSize.Letter.get -> Toykhan.Hattat.PageSize
+static Toykhan.Hattat.PageSize.operator !=(Toykhan.Hattat.PageSize left, Toykhan.Hattat.PageSize right) -> bool
+static Toykhan.Hattat.PageSize.operator ==(Toykhan.Hattat.PageSize left, Toykhan.Hattat.PageSize right) -> bool
+static Toykhan.Hattat.TextLayout.Create(string! text, Toykhan.Hattat.TextStyle! style, Toykhan.Hattat.FontCollection! fonts, Toykhan.Hattat.TextLayoutOptions? options = null) -> Toykhan.Hattat.TextLayout!
+Toykhan.Hattat.Color
+Toykhan.Hattat.Color.Alpha.get -> byte
+Toykhan.Hattat.Color.Blue.get -> byte
+Toykhan.Hattat.Color.Color() -> void
+Toykhan.Hattat.Color.Equals(Toykhan.Hattat.Color other) -> bool
+Toykhan.Hattat.Color.Green.get -> byte
+Toykhan.Hattat.Color.Red.get -> byte
+Toykhan.Hattat.FontCollection
+Toykhan.Hattat.FontCollection.Add(System.IO.Stream! stream) -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.Add(System.ReadOnlyMemory<byte> data) -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.AddFile(string! path) -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.Dispose() -> void
+Toykhan.Hattat.FontCollection.Fallback.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.Families.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.FontCollection.FontCollection() -> void
+Toykhan.Hattat.FontCollection.SetFallback(params string![]! families) -> void
+Toykhan.Hattat.HattatFontException
+Toykhan.Hattat.HattatFontException.HattatFontException(string! message) -> void
+Toykhan.Hattat.HattatFontException.HattatFontException(string! message, System.Exception! inner) -> void
+Toykhan.Hattat.HattatWarning
+Toykhan.Hattat.HattatWarning.HattatWarning(Toykhan.Hattat.HattatWarningKind Kind, string! Message) -> void
+Toykhan.Hattat.HattatWarning.Kind.get -> Toykhan.Hattat.HattatWarningKind
+Toykhan.Hattat.HattatWarning.Kind.init -> void
+Toykhan.Hattat.HattatWarning.Message.get -> string!
+Toykhan.Hattat.HattatWarning.Message.init -> void
+Toykhan.Hattat.HattatWarningKind
+Toykhan.Hattat.HattatWarningKind.FontFamilyNotFound = 3 -> Toykhan.Hattat.HattatWarningKind
+Toykhan.Hattat.HattatWarningKind.FontWeightSubstituted = 1 -> Toykhan.Hattat.HattatWarningKind
+Toykhan.Hattat.HattatWarningKind.MissingGlyph = 0 -> Toykhan.Hattat.HattatWarningKind
+Toykhan.Hattat.HattatWarningKind.VariableFontDefaultInstance = 2 -> Toykhan.Hattat.HattatWarningKind
+Toykhan.Hattat.Length
+Toykhan.Hattat.Length.CompareTo(Toykhan.Hattat.Length other) -> int
+Toykhan.Hattat.Length.Equals(Toykhan.Hattat.Length other) -> bool
+Toykhan.Hattat.Length.Length() -> void
+Toykhan.Hattat.Length.Millimetres.get -> double
+Toykhan.Hattat.Length.Points.get -> double
+Toykhan.Hattat.MissingGlyphBehavior
+Toykhan.Hattat.MissingGlyphBehavior.ThrowException = 1 -> Toykhan.Hattat.MissingGlyphBehavior
+Toykhan.Hattat.MissingGlyphBehavior.UsePlaceholderSilently = 2 -> Toykhan.Hattat.MissingGlyphBehavior
+Toykhan.Hattat.MissingGlyphBehavior.WarnAndUsePlaceholder = 0 -> Toykhan.Hattat.MissingGlyphBehavior
+Toykhan.Hattat.PageSize
+Toykhan.Hattat.PageSize.Equals(Toykhan.Hattat.PageSize other) -> bool
+Toykhan.Hattat.PageSize.Height.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.PageSize.Landscape() -> Toykhan.Hattat.PageSize
+Toykhan.Hattat.PageSize.PageSize() -> void
+Toykhan.Hattat.PageSize.PageSize(Toykhan.Hattat.Length width, Toykhan.Hattat.Length height) -> void
+Toykhan.Hattat.PageSize.Portrait() -> Toykhan.Hattat.PageSize
+Toykhan.Hattat.PageSize.Width.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.Center = 4 -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.End = 1 -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.Left = 2 -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.Right = 3 -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextAlign.Start = 0 -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextDirection
+Toykhan.Hattat.TextDirection.Auto = 0 -> Toykhan.Hattat.TextDirection
+Toykhan.Hattat.TextDirection.LeftToRight = 1 -> Toykhan.Hattat.TextDirection
+Toykhan.Hattat.TextDirection.RightToLeft = 2 -> Toykhan.Hattat.TextDirection
+Toykhan.Hattat.TextLayout
+Toykhan.Hattat.TextLayout.Height.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.TextLayout.IsTruncated.get -> bool
+Toykhan.Hattat.TextLayout.LineCount.get -> int
+Toykhan.Hattat.TextLayout.Lines.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.TextLine!>!
+Toykhan.Hattat.TextLayout.Text.get -> string!
+Toykhan.Hattat.TextLayout.Warnings.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.HattatWarning!>!
+Toykhan.Hattat.TextLayout.Width.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.TextLayoutOptions
+Toykhan.Hattat.TextLayoutOptions.Align.get -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.TextLayoutOptions.Align.init -> void
+Toykhan.Hattat.TextLayoutOptions.Direction.get -> Toykhan.Hattat.TextDirection
+Toykhan.Hattat.TextLayoutOptions.Direction.init -> void
+Toykhan.Hattat.TextLayoutOptions.Ellipsis.get -> bool
+Toykhan.Hattat.TextLayoutOptions.Ellipsis.init -> void
+Toykhan.Hattat.TextLayoutOptions.MaxLines.get -> int?
+Toykhan.Hattat.TextLayoutOptions.MaxLines.init -> void
+Toykhan.Hattat.TextLayoutOptions.MaxWidth.get -> Toykhan.Hattat.Length?
+Toykhan.Hattat.TextLayoutOptions.MaxWidth.init -> void
+Toykhan.Hattat.TextLayoutOptions.MissingGlyphs.get -> Toykhan.Hattat.MissingGlyphBehavior
+Toykhan.Hattat.TextLayoutOptions.MissingGlyphs.init -> void
+Toykhan.Hattat.TextLayoutOptions.Wrap.get -> bool
+Toykhan.Hattat.TextLayoutOptions.Wrap.init -> void
+Toykhan.Hattat.TextLine
+Toykhan.Hattat.TextLine.Baseline.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.TextLine.Height.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.TextLine.IsRightToLeft.get -> bool
+Toykhan.Hattat.TextLine.TextLength.get -> int
+Toykhan.Hattat.TextLine.TextStart.get -> int
+Toykhan.Hattat.TextLine.Width.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.TextStyle
+Toykhan.Hattat.TextStyle.Color.get -> Toykhan.Hattat.Color
+Toykhan.Hattat.TextStyle.Color.init -> void
+Toykhan.Hattat.TextStyle.FontFamily.get -> string!
+Toykhan.Hattat.TextStyle.FontFamily.init -> void
+Toykhan.Hattat.TextStyle.Italic.get -> bool
+Toykhan.Hattat.TextStyle.Italic.init -> void
+Toykhan.Hattat.TextStyle.Language.get -> string?
+Toykhan.Hattat.TextStyle.Language.init -> void
+Toykhan.Hattat.TextStyle.LineHeight.get -> double?
+Toykhan.Hattat.TextStyle.LineHeight.init -> void
+Toykhan.Hattat.TextStyle.Size.get -> double
+Toykhan.Hattat.TextStyle.Size.init -> void
+Toykhan.Hattat.TextStyle.Weight.get -> int
+Toykhan.Hattat.TextStyle.Weight.init -> void
