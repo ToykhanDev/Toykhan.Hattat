@@ -45,7 +45,7 @@ public class LinearTimeTests
     [Fact]
     public void Linear_work_passes_and_its_results_are_returned()
     {
-        var result = LinearTime.AssertLinear("linear", 40_000_000, Items, Linear);
+        var result = LinearTime.AssertLinear("test of the helper: linear", 40_000_000, Items, Linear);
 
         Assert.Equal(0, result.Small);
         Assert.Equal(0, result.Large);
@@ -53,7 +53,9 @@ public class LinearTimeTests
     }
 
     // A test that passes says nothing about how near to the limit its ratio was. The variable that names a file makes the measurements
-    // be written to it (the work, the size, the ratio, the two times and the runtime, separated by tabs), and nothing is written when it is not set.
+    // be written to it (the work, the size, the ratio, the two times, the runtime, and for the small and the large input the pauses of the
+    // garbage collector that are not in the times, the collections and the megabytes allocated, separated by tabs), and nothing is
+    // written when it is not set.
     [Fact]
     public void A_measurement_is_written_to_the_file_that_the_variable_names_and_to_none_when_it_is_not_set()
     {
@@ -72,7 +74,7 @@ public class LinearTimeTests
             var lines = File.ReadAllLines(path);
             Assert.Equal(2, lines.Length);
             var fields = lines[0].Split('\t');
-            Assert.Equal(6, fields.Length);
+            Assert.Equal(12, fields.Length);
             Assert.Equal(["written", "400000"], fields[..2]);
 
             // Written to two decimal places: the number that is read is at most half of the last place away.
@@ -82,6 +84,12 @@ public class LinearTimeTests
             AssertWritten(result.SmallTime.TotalMilliseconds, fields[3]);
             AssertWritten(result.LargeTime.TotalMilliseconds, fields[4]);
             Assert.Equal(System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription, fields[5]);
+            AssertWritten(result.SmallPause.TotalMilliseconds, fields[6]);
+            AssertWritten(result.LargePause.TotalMilliseconds, fields[7]);
+            Assert.Equal(result.SmallRun.Collections.ToString(CultureInfo.InvariantCulture), fields[8]);
+            Assert.Equal(result.LargeRun.Collections.ToString(CultureInfo.InvariantCulture), fields[9]);
+            Assert.InRange(double.Parse(fields[10], CultureInfo.InvariantCulture), (result.SmallRun.Allocated / 1048576.0) - 0.051, (result.SmallRun.Allocated / 1048576.0) + 0.051);
+            Assert.InRange(double.Parse(fields[11], CultureInfo.InvariantCulture), (result.LargeRun.Allocated / 1048576.0) - 0.051, (result.LargeRun.Allocated / 1048576.0) + 0.051);
             Assert.StartsWith("written again\t100000\t", lines[1]);
         }
         finally
@@ -98,9 +106,9 @@ public class LinearTimeTests
         // large input alone decides the outcome: even on a core three times as fast as this one it takes some 300 ms, which
         // is 60 times the noise floor of 5 ms (the small time is held up to that floor) and more than twice the limit of
         // 25 times the floor, so the test does not depend on where the small time falls.
-        var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear("quadratic", 30_000, Items, Quadratic));
+        var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear("test of the helper: quadratic", 30_000, Items, Quadratic));
 
-        Assert.Contains("quadratic: 30000 took", failure.Message);
+        Assert.Contains("test of the helper: quadratic: 30000 took", failure.Message);
         Assert.Contains("the ratio is", failure.Message);
     }
 
@@ -166,7 +174,7 @@ public class LinearTimeTests
         // are held up (900 ms against 10 ms for the small input), so the first ratio is about 90. The measurement is made once more, and that one is undisturbed.
         var (work, largeCalls) = Sleeper(10_000, call => call is >= 2 and <= 4);
 
-        var result = LinearTime.AssertLinear("disturbed once", 10_000, size => size, work);
+        var result = LinearTime.AssertLinear("test of the helper: disturbed once", 10_000, size => size, work);
 
         Assert.Equal(7, largeCalls());
         Assert.True(result.Ratio <= LinearTime.MaxRatio, $"The ratio was {result.Ratio:F1}.");
@@ -178,10 +186,92 @@ public class LinearTimeTests
         // The warm up call (the first) is left alone, so that the test does not wait for it.
         var (work, largeCalls) = Sleeper(10_000, call => call >= 2);
 
-        var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear("disturbed always", 10_000, size => size, work));
+        var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear("test of the helper: disturbed always", 10_000, size => size, work));
 
         Assert.Equal(7, largeCalls());
-        Assert.Contains("disturbed always: 10000 took", failure.Message);
+        Assert.Contains("test of the helper: disturbed always: 10000 took", failure.Message);
+    }
+
+    // ---- the pauses of the garbage collector --------------------------------------------------------------------------------------------
+
+    // Spins on the clock for the time given, for the reason that Sleeper does.
+    private static void SpinFor(TimeSpan time)
+    {
+        var start = Stopwatch.GetTimestamp();
+        while (Stopwatch.GetElapsedTime(start) < time)
+        {
+            Thread.SpinWait(50);
+        }
+    }
+
+    // A collection is not made to last as long as a test needs, so the clock of the pauses is a test double here: work whose cost is its input
+    // divided by 100 in milliseconds, which is linear, and which on the large input is also held up by 300 ms in every call, that the clock reports
+    // as pauses of the collector. A collection of the garbage in the middle of work that keeps what it makes (a layout of text) does that, and the
+    // small input, which is over before the next collection is due, does not meet one: without taking the pauses off, the ratio is 40.
+    [Fact]
+    public void The_pauses_of_the_collector_are_not_counted_in_the_time_of_the_work()
+    {
+        long pausedTicks = 0;
+        TimeSpan TotalPause() => TimeSpan.FromTicks(Interlocked.Read(ref pausedTicks));
+
+        int Work(int size)
+        {
+            var heldUp = size == 10_000 ? TimeSpan.FromMilliseconds(300) : TimeSpan.Zero;
+            SpinFor(TimeSpan.FromMilliseconds(size / 100) + heldUp);
+            Interlocked.Add(ref pausedTicks, heldUp.Ticks);
+            return size;
+        }
+
+        var result = LinearTime.AssertLinear("test of the helper: held up by the collector", 10_000, size => size, Work, totalPause: TotalPause);
+
+        Assert.True(result.Ratio <= LinearTime.MaxRatio, $"The ratio was {result.Ratio:F1}.");
+        Assert.InRange(result.LargeTime.TotalMilliseconds, 100, 250);
+        Assert.InRange(result.LargePause.TotalMilliseconds, 299.9, 300.1);
+        Assert.Equal(TimeSpan.Zero, result.SmallPause);
+    }
+
+    // The clock reads the whole process, so a pause that began before the clock of a run started and ended in it is counted whole. Taken off
+    // the time of the run it would leave less than nothing.
+    [Fact]
+    public void The_pauses_that_are_taken_off_are_never_more_than_the_run()
+    {
+        long pausedTicks = 0;
+
+        // A clock that has gone on by 10 s every time that it is read: every run is shorter than the pauses that the clock reports for it.
+        TimeSpan TotalPause() => TimeSpan.FromTicks(Interlocked.Add(ref pausedTicks, TimeSpan.FromSeconds(10).Ticks));
+
+        var result = LinearTime.Measure(10_000, size => size, size => { SpinFor(TimeSpan.FromMilliseconds(size / 1_000)); return size; }, totalPause: TotalPause);
+
+        Assert.Equal(TimeSpan.Zero, result.SmallTime);
+        Assert.Equal(TimeSpan.Zero, result.LargeTime);
+        Assert.True(result.SmallPause > TimeSpan.Zero);
+        Assert.True(result.LargePause > TimeSpan.Zero);
+        Assert.True(result.SmallPause < TimeSpan.FromSeconds(10), "The pauses of a run are more than the run.");
+        Assert.True(result.LargePause < TimeSpan.FromSeconds(10), "The pauses of a run are more than the run.");
+    }
+
+    // The clock of the pauses is that of the runtime unless it is given, and a collection that the work forces is a pause that is left out.
+    [Fact]
+    public void The_pauses_that_the_runtime_reports_are_taken_off_the_time()
+    {
+        // Five collections of the whole heap on the large input and none on the small one.
+        static int Work(int size)
+        {
+            for (var i = 0; i < size / 2_000; i++)
+            {
+                GC.Collect();
+            }
+
+            return size;
+        }
+
+        var before = GC.GetTotalPauseDuration();
+        var result = LinearTime.Measure(10_000, size => size, Work);
+        var after = GC.GetTotalPauseDuration();
+
+        Assert.True(result.LargePause > TimeSpan.Zero, "No pause was taken off a run that forced five collections.");
+        Assert.True(result.LargePause > result.SmallPause);
+        Assert.True(result.LargePause <= after - before, "A pause that never happened was taken off.");
     }
 
     [Fact]

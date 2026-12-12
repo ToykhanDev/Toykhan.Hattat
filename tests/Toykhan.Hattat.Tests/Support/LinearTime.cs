@@ -4,11 +4,29 @@ using System.Globalization;
 namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
-/// The outcome of <see cref="LinearTime.Measure"/>: what the work returned for the small and for the large input, and the
-/// best time of each.
+/// One run of the work, as <see cref="LinearTime"/> measures it: how long the work took without the pauses of the garbage collector,
+/// the pauses that were left out, how many collections there were during the run, and how many bytes the work allocated.
 /// </summary>
-internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, TimeSpan SmallTime, TimeSpan LargeTime)
+internal readonly record struct LinearTimeRun(TimeSpan Time, TimeSpan Pause, int Collections, long Allocated);
+
+/// <summary>
+/// The outcome of <see cref="LinearTime.Measure"/>: what the work returned for the small and for the large input, and the best run of
+/// each (the run that took the least time).
+/// </summary>
+internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, LinearTimeRun SmallRun, LinearTimeRun LargeRun)
 {
+    /// <summary>The best time of the small input, not counting the pauses of the garbage collector.</summary>
+    public TimeSpan SmallTime => SmallRun.Time;
+
+    /// <summary>The best time of the large input, not counting the pauses of the garbage collector.</summary>
+    public TimeSpan LargeTime => LargeRun.Time;
+
+    /// <summary>The pauses of the garbage collector that were left out of the best run of the small input.</summary>
+    public TimeSpan SmallPause => SmallRun.Pause;
+
+    /// <summary>The pauses of the garbage collector that were left out of the best run of the large input.</summary>
+    public TimeSpan LargePause => LargeRun.Pause;
+
     /// <summary>How many times longer the large input took, the small time held up to <see cref="LinearTime.NoiseFloor"/>.</summary>
     public double Ratio => LargeTime.TotalMilliseconds / Math.Max(SmallTime.TotalMilliseconds, LinearTime.NoiseFloor.TotalMilliseconds);
 }
@@ -20,17 +38,36 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, T
 /// size 10n (the inputs are made before the clock starts, and the work has run once beforehand so that compilation is not
 /// measured); the best of three runs of each is kept, the runs of the two sizes taking turns, and the time for 10n may be at
 /// most <see cref="MaxRatio"/> times the time for n. If the ratio is higher than that, the three runs of each are made once
-/// more and the lower of the two ratios counts: only work that is too slow in both fails. The tests that use it are in the
+/// more and the lower of the two ratios counts: only work that is too slow in both fails. The time of a run is that of the work
+/// without the pauses of the garbage collector (see below). The tests that use it are in the
 /// collection <see cref="LinearTimeCollection"/>, which runs apart from all other tests. Linear work gives a ratio near 10, quadratic
 /// work one near 100. A limit of <see cref="HangLimit"/> on every single run remains, for work that does not end at all.
 /// </summary>
 /// <remarks>
+/// <para>
+/// <b>The garbage collector.</b> The pauses of the collector are taken off the time of each run (<see cref="GC.GetTotalPauseDuration"/>,
+/// read before and after the work). They are not a property of the work: the collector pays for what survives each collection, and
+/// where the work keeps what it makes, as a layout of text does, that is about 1 ms for each megabyte that is allocated. A collection
+/// comes after each budget of allocation, and the runtime takes the size of that budget from the size of the cache of the processor, so
+/// that it differs from machine to machine (about 12 MB on the development machine, more where the cache is larger). The small input of
+/// such work allocates less than one budget on one machine and several on another: where it has no collection and the large input
+/// has all of its own, the same work gives a higher ratio. Measured on the development machine with the budget set by hand
+/// (DOTNET_GCgen0size; the layout of 50,000 short paragraphs, of which the small input allocates 25 MB): with the pauses counted the
+/// ratio was 9 to 14 for budgets up to 16 MB and 18 to 25 for 32 MB and 64 MB; with the pauses left out it was 8 to 15 for every budget
+/// from 4 MB to 256 MB. On a CI runner the same test, with the pauses counted, gave 29 to 31 (the small input took 12 to 14 ms and the large
+/// one 360 to 400 ms). What is left is the time of the work itself, and work that grows too fast still does so in that time: a loop that
+/// is quadratic, and work that copies what it has made again for every item, fail (see the tests of this class). The log
+/// (<see cref="LogVariable"/>) has the pauses that were left out, the number of collections and the bytes allocated for each run that
+/// counts.
+/// </para>
+/// <para>
 /// <b>Choosing the size.</b> A small input that takes between the noise floor and some 40 ms leaves the ratio open to a machine that
 /// is busy: the best of three runs of so short a time is often a run that was not held up at all, while every run of the large input
 /// is. With two cores shared with two busy loops the ratios of work of that kind went from about 10 to between 17 and 24 (the limit
 /// is 25), and stayed at 10 to 13 (once 19) where the small input took 50 ms or more. So the size of a test is such that the small input
 /// takes less than the noise floor or at least some 40 ms on a development machine, and not in between. Setting the variable
 /// <see cref="LogVariable"/> shows the ratios of a run that passes.
+/// </para>
 /// </remarks>
 internal static class LinearTime
 {
@@ -42,9 +79,10 @@ internal static class LinearTime
 
     /// <summary>
     /// The name of an environment variable. When it names a file, <see cref="AssertLinear"/> appends one line to it for each
-    /// measurement, whether the test passes or not: the work, the size, the ratio, the two times in milliseconds and the runtime,
-    /// separated by tabs. A test that passes says nothing about how near to <see cref="MaxRatio"/> its ratio was; this does. It is
-    /// not set by default, and nothing is written then.
+    /// measurement, whether the test passes or not: the work, the size, the ratio, the two times in milliseconds, the runtime, and then
+    /// for the small input and for the large one the pauses of the garbage collector that are not in the times (milliseconds), the
+    /// number of collections and the bytes allocated (megabytes), separated by tabs. A test that passes says nothing about how near to
+    /// <see cref="MaxRatio"/> its ratio was; this does. It is not set by default, and nothing is written then.
     /// </summary>
     public const string LogVariable = "HATTAT_LINEAR_TIME_LOG";
 
@@ -69,12 +107,14 @@ internal static class LinearTime
     /// Runs <paramref name="work"/> on inputs of the sizes <paramref name="size"/> / 10 and <paramref name="size"/>, both made
     /// by <paramref name="create"/>, and measures both (the measurement is repeated once if the ratio is above
     /// <see cref="MaxRatio"/>). Fails if a single run is not finished within <paramref name="hangLimit"/>
-    /// (default <see cref="HangLimit"/>).
+    /// (default <see cref="HangLimit"/>). <paramref name="totalPause"/> tells how long the garbage collector has paused the process so far
+    /// (default <see cref="GC.GetTotalPauseDuration"/>); what it grows by during a run is taken off the time of that run.
     /// </summary>
     public static LinearTimeResult<TResult> Measure<TInput, TResult>(
-        int size, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null)
+        int size, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null)
     {
         var limit = hangLimit ?? HangLimit;
+        var pauses = totalPause ?? GC.GetTotalPauseDuration;
         var smallSize = size / Factor;
         var small = create(smallSize);
         var large = create(size);
@@ -84,15 +124,15 @@ internal static class LinearTime
         // the large input once, which fills the pools. Without this the first runs of the large input are those of code that
         // is several times slower than what the small input ran on, and the ratio says more about the compiler than about
         // the work.
-        Run(input => WarmUp(work, input), small, smallSize, limit, out _);
-        Run(work, large, size, limit, out _);
+        Run(input => WarmUp(work, input), small, smallSize, limit, pauses, out _);
+        Run(work, large, size, limit, pauses, out _);
 
-        var measurement = Round(work, small, smallSize, large, size, limit);
+        var measurement = Round(work, small, smallSize, large, size, limit, pauses);
         if (measurement.Ratio > MaxRatio)
         {
-            // Something other than the work may have held up the large runs: all three at once is what a collection of the
-            // whole process or a burst of load on the machine does. Work that really grows too fast does so every time.
-            var again = Round(work, small, smallSize, large, size, limit);
+            // Something other than the work may have held up the large runs: all three at once is what a burst of load on
+            // the machine does. Work that really grows too fast does so every time.
+            var again = Round(work, small, smallSize, large, size, limit, pauses);
             measurement = again.Ratio < measurement.Ratio ? again : measurement;
         }
 
@@ -100,23 +140,23 @@ internal static class LinearTime
     }
 
     // Three runs of each input, in turn (small, large, small, large, ...), so that a stretch of load on the machine falls on
-    // both and not only on the one that lasts longer; the best time of each is kept.
+    // both and not only on the one that lasts longer; the best run of each is kept.
     private static LinearTimeResult<TResult> Round<TInput, TResult>(
-        Func<TInput, TResult> work, TInput small, int smallSize, TInput large, int largeSize, TimeSpan limit)
+        Func<TInput, TResult> work, TInput small, int smallSize, TInput large, int largeSize, TimeSpan limit, Func<TimeSpan> pauses)
     {
-        var smallTime = TimeSpan.MaxValue;
-        var largeTime = TimeSpan.MaxValue;
+        var bestSmall = new LinearTimeRun(TimeSpan.MaxValue, TimeSpan.Zero, 0, 0);
+        var bestLarge = bestSmall;
         TResult smallResult = default!;
         TResult largeResult = default!;
         for (var run = 0; run < Runs; run++)
         {
-            smallResult = Run(work, small, smallSize, limit, out var smallElapsed);
-            smallTime = smallElapsed < smallTime ? smallElapsed : smallTime;
-            largeResult = Run(work, large, largeSize, limit, out var largeElapsed);
-            largeTime = largeElapsed < largeTime ? largeElapsed : largeTime;
+            smallResult = Run(work, small, smallSize, limit, pauses, out var smallRun);
+            bestSmall = smallRun.Time < bestSmall.Time ? smallRun : bestSmall;
+            largeResult = Run(work, large, largeSize, limit, pauses, out var largeRun);
+            bestLarge = largeRun.Time < bestLarge.Time ? largeRun : bestLarge;
         }
 
-        return new LinearTimeResult<TResult>(smallResult, largeResult, smallTime, largeTime);
+        return new LinearTimeResult<TResult>(smallResult, largeResult, bestSmall, bestLarge);
     }
 
     /// <summary>
@@ -124,20 +164,21 @@ internal static class LinearTime
     /// time for the small one. <paramref name="what"/> names the work in the message.
     /// </summary>
     public static LinearTimeResult<TResult> AssertLinear<TInput, TResult>(
-        string what, int size, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null)
+        string what, int size, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null)
     {
-        var result = Measure(size, create, work, hangLimit);
-        Log(what, size, result.Ratio, result.SmallTime, result.LargeTime);
+        var result = Measure(size, create, work, hangLimit, totalPause);
+        Log(what, size, result);
 
         Assert.True(
             result.Ratio <= MaxRatio,
-            $"{what}: {size} took {result.LargeTime.TotalMilliseconds:F1} ms and {size / Factor} took {result.SmallTime.TotalMilliseconds:F1} ms; " +
+            $"{what}: {size} took {result.LargeTime.TotalMilliseconds:F1} ms and {size / Factor} took {result.SmallTime.TotalMilliseconds:F1} ms, " +
+            $"not counting the pauses of the garbage collector ({result.LargePause.TotalMilliseconds:F1} ms and {result.SmallPause.TotalMilliseconds:F1} ms); " +
             $"the ratio is {result.Ratio:F1}, at most {MaxRatio} is allowed (linear work gives about {Factor}, quadratic work about {Factor * Factor}).");
 
         return result;
     }
 
-    private static void Log(string what, int size, double ratio, TimeSpan smallTime, TimeSpan largeTime)
+    private static void Log<TResult>(string what, int size, LinearTimeResult<TResult> result)
     {
         var path = Environment.GetEnvironmentVariable(LogVariable);
         if (string.IsNullOrEmpty(path))
@@ -145,9 +186,14 @@ internal static class LinearTime
             return;
         }
 
+        var (small, large) = (result.SmallRun, result.LargeRun);
+        const double Megabyte = 1024 * 1024;
         var line = string.Create(
             CultureInfo.InvariantCulture,
-            $"{what}\t{size}\t{ratio:F2}\t{smallTime.TotalMilliseconds:F2}\t{largeTime.TotalMilliseconds:F2}\t{System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\n");
+            $"{what}\t{size}\t{result.Ratio:F2}\t{small.Time.TotalMilliseconds:F2}\t{large.Time.TotalMilliseconds:F2}\t" +
+            $"{System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\t" +
+            $"{small.Pause.TotalMilliseconds:F2}\t{large.Pause.TotalMilliseconds:F2}\t{small.Collections}\t{large.Collections}\t" +
+            $"{small.Allocated / Megabyte:F1}\t{large.Allocated / Megabyte:F1}\n");
         File.AppendAllText(path, line);
     }
 
@@ -165,26 +211,38 @@ internal static class LinearTime
     }
 
     // Runs the work on a thread of the pool and waits for it up to the limit, so that work that does not end fails the test
-    // instead of holding up the whole run. The clock runs on that thread, around the work only.
-    private static TResult Run<TInput, TResult>(Func<TInput, TResult> work, TInput input, int size, TimeSpan limit, out TimeSpan elapsed)
+    // instead of holding up the whole run. The clock runs on that thread, around the work only. The time of the run is that of the
+    // work without the pauses of the garbage collector.
+    private static TResult Run<TInput, TResult>(
+        Func<TInput, TResult> work, TInput input, int size, TimeSpan limit, Func<TimeSpan> pauses, out LinearTimeRun run)
     {
         // Garbage left by the runs before is collected before the clock starts, not in the middle of the measurement.
         GC.Collect();
 
         var task = Task.Run(() =>
         {
+            var pausedBefore = pauses();
+            var collectionsBefore = GC.CollectionCount(0);
+            var allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
             var stopwatch = Stopwatch.StartNew();
             var result = work(input);
             stopwatch.Stop();
-            return (result, stopwatch.Elapsed);
+            var paused = pauses() - pausedBefore;
+            var collections = GC.CollectionCount(0) - collectionsBefore;
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - allocatedBefore;
+
+            // The pauses are those of the whole process, so that a pause that began before the clock started and ended in the run is
+            // counted whole: what is taken off is never more than the run itself.
+            paused = TimeSpan.FromTicks(Math.Clamp(paused.Ticks, 0, stopwatch.Elapsed.Ticks));
+            return (Result: result, Outcome: new LinearTimeRun(stopwatch.Elapsed - paused, paused, collections, allocated));
         });
 
         // The wait handle, not Task.Wait: an exception of the work reaches the test as it is, not inside an AggregateException.
         Assert.True(((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit), $"The work on an input of size {size} was not finished after {limit.TotalSeconds:F1} s.");
 
-        var outcome = task.GetAwaiter().GetResult();
-        elapsed = outcome.Elapsed;
-        return outcome.result;
+        var finished = task.GetAwaiter().GetResult();
+        run = finished.Outcome;
+        return finished.Result;
     }
 }
 

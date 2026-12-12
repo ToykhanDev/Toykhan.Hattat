@@ -1743,8 +1743,10 @@ public class TextLayoutTests
         int Work(string text) => TextLayout.Create(text, style, fonts, options).LineCount;
 
         // At 3,000 and 30,000 characters the ratio of the two times varied from 11 to 20 (the limit is 25): the small input is over in a few
-        // milliseconds, and the large one has more collections of the garbage for each paragraph, as the paragraphs are kept until the end.
-        // At 15,000 and 150,000 it stays between 9 and 11.
+        // milliseconds. At 15,000 and 150,000 it stays between 9 and 12. About half of the time of this work is the pauses of the garbage
+        // collector, as the paragraphs are kept until the end, and the small input meets two collections on the development machine and none
+        // where the cache of the processor, and so the budget of the collector, is larger: with the pauses counted the ratio was 29 to 31 on a
+        // CI runner (the small input took 12 to 14 ms). The times that LinearTime compares do not count them, and the ratio is 8 to 15 at any budget.
         var result = LinearTime.AssertLinear("a layout of short paragraphs", 150_000, Make, Work);
 
         Assert.Equal(5_000, result.Small);
