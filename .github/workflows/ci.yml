@@ -61,6 +61,7 @@ jobs:
       - name: Test
         env:
           HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
+          HATTAT_LINEAR_TIME_LOG: ${{ runner.temp }}/linear-time.log
         run: >
           dotnet test -c Release --no-build
           --blame-crash --blame-hang-timeout 10m
@@ -73,10 +74,15 @@ jobs:
           path: ${{ runner.temp }}/test-results
           if-no-files-found: ignore
           retention-days: 14
+      # The log of the timing tests has a line for each measurement, whether the test passed or not. The lines that begin with "test of
+      # the helper" are the helper's own tests, two of which measure slow work on purpose.
       - name: Gate measurements
         if: always()
         shell: bash
-        run: cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
+        run: |
+          cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
+          echo "linear time: work, size, ratio (at most 25), small ms, large ms, runtime, then for the small and the large input the GC pause ms (not in the times), the collections and the MB allocated"
+          if [ -f "$RUNNER_TEMP/linear-time.log" ]; then cat "$RUNNER_TEMP/linear-time.log"; fi
 
   # Alpine is run with "docker run" instead of a job container: JavaScript actions
   # do not start inside Alpine containers on arm64 runners.
@@ -113,8 +119,9 @@ jobs:
           docker run --rm
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
+          -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
           mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7
-          sh -c "dotnet test -c Release -f net10.0 --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt"
+          sh -c "dotnet test -c Release -f net10.0 --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt /tmp/linear-time.log"
       # The container runs as root, so what it leaves in the checkout belongs to root: the runner takes it over, to read it.
       - name: Take over the crash and hang data of the tests
         if: failure()
