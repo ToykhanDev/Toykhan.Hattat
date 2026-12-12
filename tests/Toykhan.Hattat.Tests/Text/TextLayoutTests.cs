@@ -1434,6 +1434,60 @@ public class TextLayoutTests
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
     }
 
+    // The ruling: a font that is a substitute is reported once for each font that draws some of the text, and says which font it is; the
+    // font that the style asks for is not reported when it draws none of the text. Neither font here has a bold face.
+    [Fact]
+    public void Each_substituted_font_that_draws_some_of_the_text_is_reported_once_for_the_whole_text()
+    {
+        using var fonts = TestCollections.LatinArabic();
+
+        // Noto Sans draws the Latin words of three paragraphs and Noto Sans Arabic the Arabic words of the first, in many lines: two
+        // warnings, one for each font, in the order of use.
+        var text = "one two three شركة النور\nfour five six\nseven eight nine";
+        var layout = Create(fonts, text, StyleOf(weight: 700), new TextLayoutOptions { MaxWidth = Length.Pt(40) });
+
+        Assert.True(layout.LineCount >= 6);
+        Assert.Equal(2, layout.Warnings.Count);
+        Assert.All(layout.Warnings, warning => Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind));
+        Assert.Contains($"'{Latin}'", layout.Warnings[0].Message);
+        Assert.Contains($"'{TestCollections.ArabicFamily}'", layout.Warnings[1].Message);
+    }
+
+    [Fact]
+    public void A_substituted_font_that_draws_none_of_the_text_is_not_reported()
+    {
+        using var fonts = TestCollections.LatinArabic();
+
+        // Noto Sans is the font that the style asks for, and has no bold face, but every letter of the text is Arabic.
+        var layout = Create(fonts, "شركة\nالنور\nللتجارة", StyleOf(weight: 700), new TextLayoutOptions { MaxWidth = Length.Pt(40) });
+
+        var warning = Assert.Single(layout.Warnings);
+        Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
+        Assert.Contains($"'{TestCollections.ArabicFamily}'", warning.Message);
+        Assert.DoesNotContain($"'{Latin}'", warning.Message);
+    }
+
+    // The ellipsis is drawn too: Noto Sans Arabic has no "…", so it is Noto Sans that draws it at the end of the Arabic line, and a font that
+    // draws is reported. With no ellipsis it draws nothing.
+    [Fact]
+    public void A_substituted_font_that_draws_only_the_ellipsis_is_reported()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        var text = "شركة النور للتجارة شركة النور للتجارة شركة النور للتجارة";
+        var cut = new TextLayoutOptions { MaxWidth = Length.Pt(60), MaxLines = 1 };
+
+        var withEllipsis = Create(fonts, text, StyleOf(weight: 700), cut);
+        var without = Create(fonts, text, StyleOf(weight: 700), cut with { Ellipsis = false });
+
+        Assert.True(withEllipsis.IsTruncated);
+        Assert.True(without.IsTruncated);
+        var only = Assert.Single(without.Warnings);
+        Assert.Contains($"'{TestCollections.ArabicFamily}'", only.Message);
+        Assert.Equal(2, withEllipsis.Warnings.Count);
+        Assert.Contains($"'{TestCollections.ArabicFamily}'", withEllipsis.Warnings[0].Message);
+        Assert.Contains($"'{Latin}'", withEllipsis.Warnings[1].Message);
+    }
+
     [Fact]
     public void Warnings_can_be_read_after_the_layout_and_cannot_be_changed_through_it()
     {

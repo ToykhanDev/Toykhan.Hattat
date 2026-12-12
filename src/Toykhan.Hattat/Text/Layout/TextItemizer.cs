@@ -31,8 +31,9 @@ internal static class TextItemizer
 {
     /// <summary>
     /// Divides the text of one paragraph (it has no mandatory break inside, but may end with one) into items, in the order of the
-    /// text, with no gap between them and none of them empty, and reports what is wrong with the fonts of the style
-    /// (see <see cref="FaceChain"/>). An empty text has no items.
+    /// text, with no gap between them and none of them empty, and reports what is wrong with the fonts of the style: that its family
+    /// is not registered, and, for each font that is the font of an item, that it is not the weight and slant asked for and that it is
+    /// a variable font (see <see cref="FaceChain"/>). An empty text has no items.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -214,6 +215,8 @@ internal static class TextItemizer
 
     private static TextItem MakeItem(int start, int end, Segment segment, int face, FaceChain chain)
     {
+        // The font of an item draws its text: this is where a font is used, and reported if it is a substitute or a variable font. An
+        // item that has no font (no font has its characters, or they are not drawn) uses none.
         if (face != FaceChain.None)
         {
             chain.ReportUse(face);

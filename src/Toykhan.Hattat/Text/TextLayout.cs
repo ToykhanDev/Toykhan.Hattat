@@ -92,8 +92,9 @@ public sealed class TextLayout
 
     /// <summary>
     /// What the library has to say about the fonts of the text, each warning once: a character that no font has, a family that is
-    /// not registered, a weight or a slant that the family has no face of, a variable font. What the application does with them is
-    /// its decision; nothing is done silently.
+    /// not registered, a weight or a slant that a font has no face of, a variable font. The last two are said for each font that
+    /// draws some of the text, by name, and for no font that draws none of it. What the application does with them is its decision;
+    /// nothing is done silently.
     /// </summary>
     public IReadOnlyList<HattatWarning> Warnings { get; }
 

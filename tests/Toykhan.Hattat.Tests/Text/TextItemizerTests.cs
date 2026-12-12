@@ -634,6 +634,85 @@ public class TextItemizerTests
         Assert.Contains(Latin, warning.Message);
     }
 
+    // ---- the warnings are made for the fonts that draw the text ----------------------------------------------------------
+    //
+    // The ruling: a warning about the weight or about a variable font is made once for each font that draws some of the text, not once
+    // for each style; a font of the fallback chain that is a substitute too is reported on its own, and the message says which font it is;
+    // the font that the style asks for is not reported when it draws none of the text. In the first tests the fonts have a face of weight
+    // 400 only and the text is of weight 700, so that every font that draws is a substitute.
+
+    [Fact]
+    public void Each_substituted_font_that_draws_some_of_the_text_is_reported_by_name()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        var warnings = new List<HattatWarning>();
+
+        // Noto Sans (the family that is asked for) draws the Latin word, Noto Sans Arabic (the next of the chain) the Arabic one.
+        var items = Itemize(fonts, "Hello شركة", weight: 700, warnings: warnings);
+
+        Assert.Equal([Latin, ArabicFamily], items.Select(item => Family(item.Face!)).Distinct());
+        Assert.Equal(2, warnings.Count);
+        Assert.All(warnings, warning => Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind));
+        Assert.Contains($"'{Latin}'", warnings[0].Message);
+        Assert.Contains($"'{ArabicFamily}'", warnings[1].Message);
+        Assert.DoesNotContain($"'{ArabicFamily}'", warnings[0].Message);
+        Assert.DoesNotContain($"'{Latin}'", warnings[1].Message);
+        Assert.All(warnings, warning => Assert.Contains("weight 700", warning.Message));
+        Assert.All(warnings, warning => Assert.Contains("weight 400", warning.Message));
+    }
+
+    [Fact]
+    public void A_substituted_first_font_that_draws_none_of_the_text_is_not_reported()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        var warnings = new List<HattatWarning>();
+
+        // Noto Sans is the font that the style asks for, and it has no face of weight 700; but every letter is Arabic, so it draws nothing.
+        var items = Itemize(fonts, "شركة", weight: 700, warnings: warnings);
+
+        Assert.Equal(ArabicFamily, Family(Assert.Single(items).Face!));
+        var warning = Assert.Single(warnings);
+        Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
+        Assert.Contains($"'{ArabicFamily}'", warning.Message);
+        Assert.DoesNotContain($"'{Latin}'", warning.Message);
+    }
+
+    [Fact]
+    public void A_variable_first_font_that_draws_none_of_the_text_is_not_reported()
+    {
+        using var fonts = TestCollections.Of("HattatTestVariable.ttf", "NotoSansArabic-Regular.ttf");
+        fonts.SetFallback(Latin, ArabicFamily);
+        var warnings = new List<HattatWarning>();
+
+        // The variable font is the one that the style asks for, and it has no Arabic letters.
+        var items = Itemize(fonts, "شركة", warnings: warnings);
+
+        Assert.Equal(ArabicFamily, Family(Assert.Single(items).Face!));
+        Assert.Empty(warnings);
+
+        // Where it does draw some of the text it is reported, and only for that.
+        Itemize(fonts, "Hello شركة", warnings: warnings);
+        var warning = Assert.Single(warnings);
+        Assert.Equal(HattatWarningKind.VariableFontDefaultInstance, warning.Kind);
+        Assert.Contains($"'{Latin}'", warning.Message);
+    }
+
+    [Fact]
+    public void A_substituted_font_that_draws_in_many_items_is_reported_once()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        var warnings = new List<HattatWarning>();
+
+        // Five items: Noto Sans in three of them and Noto Sans Arabic in two. Two warnings, one for each font.
+        var items = Itemize(fonts, "Hello شركة Hello شركة Hello", weight: 700, warnings: warnings);
+
+        Assert.Equal(5, items.Count);
+        Assert.Equal(2, warnings.Count);
+        Assert.All(warnings, warning => Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind));
+        Assert.Contains($"'{Latin}'", warnings[0].Message);
+        Assert.Contains($"'{ArabicFamily}'", warnings[1].Message);
+    }
+
     // ---- how much work the lookups are -------------------------------------------------------------------------------------
 
     // A font is asked for a glyph (a lock and a call into the native library) once for each different character of a

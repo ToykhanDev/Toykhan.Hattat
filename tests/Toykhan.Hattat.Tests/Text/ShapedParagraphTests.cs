@@ -516,6 +516,40 @@ public class ShapedParagraphTests
         Assert.Equal(HattatWarningKind.VariableFontDefaultInstance, Assert.Single(warnings).Kind);
     }
 
+    // A font is reported (for its weight, or as a variable font) when it draws some of the text. When the text is empty, or has nothing
+    // that is drawn (a line feed, a directional mark, a zero width space), no font draws it: the font that the style asks for, which
+    // gives the line its height, is not reported.
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n")]
+    [InlineData("‎​")]
+    public void A_text_that_no_font_draws_reports_no_weight_and_no_variable_font(string text)
+    {
+        using var substitute = TestCollections.LatinArabic();
+        using var variable = TestCollections.Of("HattatTestVariable.ttf");
+        var warnings = new List<HattatWarning>();
+
+        Shape(substitute, text, warnings, weight: 700);
+        Shape(variable, text, warnings);
+
+        Assert.Empty(warnings);
+    }
+
+    // A character that no font has is drawn as the placeholder of the font that the style asks for and is reported as missing: that does
+    // not make the font one that draws the text, so its weight is not reported as well.
+    [Fact]
+    public void A_character_that_no_font_has_is_reported_as_missing_and_not_as_a_substituted_weight()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        var warnings = new List<HattatWarning>();
+
+        Shape(fonts, "中", warnings, weight: 700);
+
+        var warning = Assert.Single(warnings);
+        Assert.Equal(HattatWarningKind.MissingGlyph, warning.Kind);
+        Assert.Contains("U+4E2D", warning.Message);
+    }
+
     // The language reaches HarfBuzz: with Romanian text the font's localized forms are used (Noto Sans has the s and the t with a
     // comma below for it, in place of the ones with a cedilla), and with no language, an empty one, one of white space, and a
     // language that the font has no forms for (Turkish) the glyphs of the character map. Which glyphs are the right ones is read

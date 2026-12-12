@@ -72,11 +72,14 @@ internal sealed class ShapedParagraph
     /// </para>
     /// <para>
     /// <b>Fonts:</b> a family that is not registered is reported and the first of the fallback chain is used
-    /// (<see cref="HattatWarningKind.FontFamilyNotFound"/>); so is a weight or slant that the family has no face of
-    /// (<see cref="HattatWarningKind.FontWeightSubstituted"/>), for each font that is used, and a variable font
-    /// (<see cref="HattatWarningKind.VariableFontDefaultInstance"/>), once for each font. The paragraph has the vertical metrics
-    /// of the fonts that it uses, the largest of each; a paragraph that uses none (an empty one, or one of invisible characters) has
-    /// those of the font that the style asks for.
+    /// (<see cref="HattatWarningKind.FontFamilyNotFound"/>). A weight or slant that a font has no face of
+    /// (<see cref="HattatWarningKind.FontWeightSubstituted"/>) and a variable font
+    /// (<see cref="HattatWarningKind.VariableFontDefaultInstance"/>) are reported once for each font that draws some of the text, and
+    /// each message names the font: a font of the fallback chain that is a substitute too is reported on its own. A font that draws
+    /// none of the text is not reported, which is the font that the style asks for when a font after it has every character; nor is
+    /// any font when nothing is drawn, or when the only characters are ones that no font has (their placeholder is reported as
+    /// missing). The paragraph has the vertical metrics of the fonts that it uses, the largest of each; a paragraph that uses none (an
+    /// empty one, or one of invisible characters) has those of the font that the style asks for.
     /// </para>
     /// </remarks>
     /// <param name="text">The text.</param>

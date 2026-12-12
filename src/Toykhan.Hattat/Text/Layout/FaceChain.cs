@@ -12,8 +12,16 @@ namespace Toykhan.Hattat.Text.Layout;
 /// <see cref="ShapedParagraph.Shape"/>) and is used by one thread.
 /// </summary>
 /// <remarks>
+/// <para>
 /// It is also where the warnings about the fonts of a style are made: that the family is not registered, that the face is not
-/// the weight and slant asked for, that the font is a variable one. Each is made once for each face, when the face is first used.
+/// the weight and slant asked for, that the font is a variable one.
+/// </para>
+/// <para>
+/// The warning about the family is made when the chain is made. The other two are made for each font that draws some of the text
+/// (<see cref="ReportUse"/>), once for each font and not once for each style: a font of the fallback chain that is a substitute too
+/// is reported on its own, and each message says which font it is. A font that draws none of the text is not reported, and that
+/// includes the font that the style asks for when every character is drawn by a font that follows it.
+/// </para>
 /// </remarks>
 internal sealed class FaceChain
 {
@@ -53,7 +61,11 @@ internal sealed class FaceChain
     /// <summary>The font at the index.</summary>
     public FontFace this[int index] => _faces[index];
 
-    /// <summary>Makes the chain of a style and reports what is wrong with its family (not registered) and with its first font.</summary>
+    /// <summary>
+    /// Makes the chain of a style and reports that its family is not registered. What is wrong with a font (its weight or slant, a
+    /// variable font) is reported when the font draws some of the text, see <see cref="ReportUse"/>: not here, not even for the first
+    /// font, which may draw none of it.
+    /// </summary>
     /// <exception cref="HattatFontException">The family is not registered and there is no fallback chain.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The weight is outside 1..1000.</exception>
     public static FaceChain Create(FontMatcher fonts, TextStyle style, List<HattatWarning> warnings)
@@ -75,7 +87,6 @@ internal sealed class FaceChain
             }
         }
 
-        var chain = new FaceChain(style, fonts, warnings, faces.ToArray(), substitutions.ToArray());
         if (!familyFound)
         {
             warnings.Add(new HattatWarning(
@@ -83,8 +94,7 @@ internal sealed class FaceChain
                 $"No font of the family '{style.FontFamily}' is registered; the first family of the fallback chain, '{FontMetadataReader.Read(primary).Family}', is used instead."));
         }
 
-        chain.ReportUse(0);
-        return chain;
+        return new FaceChain(style, fonts, warnings, faces.ToArray(), substitutions.ToArray());
     }
 
     /// <summary>The index of the font in the chain, or <see cref="None"/> if it is not one of them.</summary>
@@ -168,7 +178,8 @@ internal sealed class FaceChain
 
     /// <summary>
     /// Makes the warnings about the font at the index if they have not been made: that its weight or slant is not what the style
-    /// asks for, and that it is a variable font, of which only the default instance is used. Called when the font is first used for text.
+    /// asks for, and that it is a variable font, of which only the default instance is used. Each is made once for the font, and
+    /// names it (its family). Called when the font draws some of the text: a font that is never used is never reported.
     /// </summary>
     public void ReportUse(int index)
     {
