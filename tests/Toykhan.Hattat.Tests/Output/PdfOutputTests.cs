@@ -10,7 +10,8 @@ namespace Toykhan.Hattat.Tests.Output;
 /// <summary>
 /// The PDF of a document: what is read back from it (the text of every box, in its own order and line by line), its pages, the fonts that
 /// it embeds, that it is the same bytes each time and has no time in it, the progress and the cancellation of a save, what a save does with a
-/// stream that cannot be seeked or that fails, and that saves of different documents at the same time do not disturb each other.
+/// stream that cannot be seeked or that fails and with a buffer that fails, and that saves of different documents at the same time do not disturb
+/// each other.
 /// </summary>
 public class PdfOutputTests
 {
@@ -700,6 +701,100 @@ public class PdfOutputTests
         using var next = new MemoryStream();
         document.SavePdf(next);
         Assert.Equal(expected, next.ToArray());
+    }
+
+    // ---- a buffer that fails ----------------------------------------------------------------------------------------------
+
+    // The writes that Skia makes to the buffer of a save, counted. The buffer that is made fails at the write whose number is `failAt` (counted from
+    // 1), as a buffer does when there is no more memory for it; what Skia writes after that is not taken and not counted.
+    private sealed class Writes
+    {
+        public int Count { get; private set; }
+
+        public Func<SkiaPdfBuffer> Buffer(int failAt = int.MaxValue) =>
+            () => new SkiaPdfBuffer
+            {
+                BeforeWrite = () =>
+                {
+                    if (++Count == failAt)
+                    {
+                        throw new IOException("The buffer is full.");
+                    }
+                },
+            };
+    }
+
+    [Fact]
+    public void A_failure_of_the_buffer_reaches_the_caller_of_a_save_and_nothing_reaches_the_stream()
+    {
+        using var fonts = TestFonts.Collection();
+        var pages = SampleDocument.Build(fonts).BuildDisplayLists();
+
+        // A save that does not fail: how many writes Skia makes to the buffer.
+        var all = new Writes();
+        using (var whole = new MemoryStream())
+        {
+            SkiaPdfWriter.Write(pages, whole, all.Buffer());
+            Assert.True(whole.Length > 0);
+        }
+
+        Assert.True(all.Count > 10, $"Skia made {all.Count} writes to the buffer: too few for the test to say where in the file it fails");
+
+        // The first write, one in the middle and the last (made when the file is closed) fail.
+        foreach (var failAt in new[] { 1, all.Count / 2, all.Count })
+        {
+            using var stream = new MemoryStream();
+            var failing = new Writes();
+
+            var exception = Assert.Throws<IOException>(() => SkiaPdfWriter.Write(pages, stream, failing.Buffer(failAt)));
+
+            Assert.Equal("The buffer is full.", exception.Message);
+            Assert.Equal(failAt, failing.Count); // what Skia wrote after the failure was not taken
+            Assert.Equal(0, stream.Length); // not a byte of a file that is not whole
+        }
+    }
+
+    [Fact]
+    public async Task A_failure_of_the_buffer_ends_SavePdfAsync_before_the_page_that_it_hit_is_written_or_reported()
+    {
+        using var fonts = TestFonts.Collection();
+        var pages = ManyPages(fonts, 3).BuildDisplayLists();
+
+        // A save that does not fail: after each page, how many writes Skia has made and how much the stream has.
+        var all = new Writes();
+        var writesAfterPage = new List<int>();
+        var lengthAfterPage = new List<long>();
+        using (var whole = new MemoryStream())
+        {
+            var progress = new InlineProgress(_ =>
+            {
+                writesAfterPage.Add(all.Count);
+                lengthAfterPage.Add(whole.Length);
+            });
+            await SkiaPdfWriter.WriteAsync(pages, whole, CancellationToken.None, progress, all.Buffer());
+        }
+
+        Assert.Equal(3, writesAfterPage.Count);
+        Assert.True(
+            writesAfterPage[0] > 0 && writesAfterPage[0] < writesAfterPage[1] && writesAfterPage[1] < writesAfterPage[2] && writesAfterPage[2] < all.Count,
+            $"Each page and the closing of the file are expected to make writes of their own; the writes after the pages: {string.Join(", ", writesAfterPage)} of {all.Count}");
+
+        async Task AssertFailsAt(int failAt, int pagesDone)
+        {
+            using var stream = new MemoryStream();
+            var progress = new InlineProgress();
+
+            var exception = await Assert.ThrowsAsync<IOException>(() => SkiaPdfWriter.WriteAsync(pages, stream, CancellationToken.None, progress, new Writes().Buffer(failAt)));
+
+            Assert.Equal("The buffer is full.", exception.Message);
+            Assert.Equal(Enumerable.Range(1, pagesDone), progress.Values); // the page that was hit is not reported
+            Assert.Equal(pagesDone == 0 ? 0 : lengthAfterPage[pagesDone - 1], stream.Length); // and the stream has what the pages before it gave, not a byte more
+        }
+
+        await AssertFailsAt(1, 0); // the first write of the first page
+        await AssertFailsAt(writesAfterPage[0] + 1, 1); // the first write of the second page
+        await AssertFailsAt(writesAfterPage[1], 1); // the last write of the second page
+        await AssertFailsAt(all.Count, 3); // the last write of the file, made when it is closed: all three pages were done
     }
 
     // ---- the PDF and the page image come from one drawing ----------------------------------------------------------------
