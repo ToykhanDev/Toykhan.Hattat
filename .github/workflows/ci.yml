@@ -75,6 +75,14 @@ jobs:
           path: ${{ runner.temp }}/test-results
           if-no-files-found: ignore
           retention-days: 14
+      # The sample program writes a PDF and a PNG file to out/ (at the root of the checkout). It was built by the Build step, which
+      # builds the whole solution.
+      - name: Run the sample program
+        shell: bash
+        run: |
+          dotnet run --project samples/HelloHattat -c Release --no-build
+          test -s out/hello.pdf
+          test -s out/hello.png
       # The log of the timing tests has a line for each measurement, whether the test passed or not. The lines that begin with "test of
       # the helper" are the helper's own tests, two of which measure slow work on purpose. The log of the golden images has a line for each
       # part of the sample pages and each whole page, whether the test passed or not: what this system gives, and the limits that it was

@@ -5,10 +5,8 @@ Both come from the same drawing code, so the image shows what the file shows.
 
 ## Saving a PDF
 
-```csharp
-using var stream = File.Create("manifest.pdf");
-document.SavePdf(stream);                                   // or: await document.SavePdfAsync(stream, cancellationToken, progress);
-```
+`document.SavePdf(stream)` and `await document.SavePdfAsync(stream, cancellationToken, progress)` take any stream that can be written to. A
+complete example is in [getting-started.md](getting-started.md).
 
 - **The stream** is written from the position it is at. It is neither flushed nor closed, and it does not have to support seeking or have a
   length. `SavePdf` writes to it with synchronous writes, which the body of a web response in ASP.NET Core does not allow (it throws an
@@ -62,7 +60,7 @@ this method either.
 - The pages that are saved are those that the document had when the method was called.
 - The memory is that of one page and of what is written at the end of the file (see above), not that of the file.
 
-### Readers that show right-to-left text in the order of sight
+### Readers that show right-to-left text in the order of sight (a known limit)
 
 The text records of the file are in the order of the text (the order in which it is read), also for text that goes from right to left, and the tests
 read them back from the file itself, without a reader, to be sure of it. A reader does not have to use them as they are, and some put a run that goes
@@ -72,9 +70,8 @@ in one piece in both. What a reader does with the file is its own: see [pdf-text
 
 ## Page images
 
-```csharp
-byte[] png = document.RenderPage(pageIndex: 0, dpi: 144);   // or: document.RenderPage(0, stream, 144);
-```
+`byte[] png = document.RenderPage(pageIndex: 0, dpi: 144)` gives the file as bytes, and `document.RenderPage(0, stream, 144)` writes it to a
+stream.
 
 - The image is a PNG with 8 bits for each of red, green, blue and alpha, on a white page.
 - `pageIndex` counts from 0. `dpi` is from 1 to 2400 and is 96 when it is not given.

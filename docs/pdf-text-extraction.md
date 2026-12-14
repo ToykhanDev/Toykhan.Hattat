@@ -42,6 +42,20 @@ This holds, on every supported system, for:
 
 The same holds when the fonts are embedded as subsets.
 
+## Missing characters and control characters
+
+What the text of the file holds for a character that is not an ordinary letter is the character that was put in, with one exception.
+
+- **A character that no font has** is drawn as the placeholder glyph of its font (its glyph 0, often an empty box) and is not written as
+  U+0000 or as any other stand-in: what is read back is the original character. The library reports it as well (`MissingGlyph`).
+- **A tab** is drawn as one space wide (it has no tab stop) and is read back as a tab.
+- **Zero width characters and the characters that control the direction of text** (the zero width space and joiners, the directional
+  marks) and **control characters** such as U+0001 or U+007F are not drawn and take no room. They are read back as themselves.
+- **The end of a paragraph** (a line feed, say) is read back at the end of its line.
+- **U+0000 is not written.** Many readers take it for the end of a string and would cut the text there, so the text of the file is read
+  back without it. A text that is nothing but U+0000 draws nothing and has no text.
+- A surrogate that has no pair is not text and is read back as U+FFFD, the replacement character.
+
 ## Readers interpret the records differently
 
 A correct record does not guarantee that every reader returns the same string. The behaviour of one widely
@@ -74,6 +88,14 @@ glyphs avoid the swap.
 ### Other readers
 
 Browser PDF viewers (PDF.js, PDFium) and Adobe Acrobat are **not verified** yet.
+
+## Known limitations
+
+- **Right-to-left text in other readers.** The text records of the file are in the order of the text (the order in which it is read),
+  and the tests read them back from the file without a reader. A reader does not have to use them in that order. For an Arabic paragraph
+  with a number in it, poppler (`pdftotext` 26.01) gives the parts in the order of the text or in the order of sight, whichever it ends
+  with for the same file. The letters are all there and the number is in one piece in both. This is a known limit of what the library
+  can promise: what a reader does with a correct file is the reader's own.
 
 ## Font outlines
 

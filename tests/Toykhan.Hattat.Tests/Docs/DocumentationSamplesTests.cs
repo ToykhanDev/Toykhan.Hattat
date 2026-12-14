@@ -1,0 +1,524 @@
+using System.Globalization;
+using Toykhan.Hattat.Skia;
+using UglyToad.PdfPig;
+
+namespace Toykhan.Hattat.Tests.Docs;
+
+/// <summary>
+/// Locks the code of the documents to code that compiles and runs. Each block of C# in the README and in the documents under docs/ is
+/// announced by a line <c>&lt;!-- sample: NAME --&gt;</c> just before its fence, and must be, byte for byte, the region
+/// <c>// &lt;sample NAME&gt;</c> ... <c>// &lt;/sample&gt;</c> of a method of this file. The region is taken without the indentation of its
+/// first line (the body of a method is indented, a block of a document is not). The block is read from its document as it is: the
+/// fences are left out, and the end of the last line; line ends are not changed (the repository keeps its files with LF). The methods
+/// are run, and what each writes is checked: a PDF that a reader opens, and PNG files.
+/// </summary>
+public sealed class DocumentationSamplesTests
+{
+    private static readonly string[] DocumentPaths =
+    [
+        "README.md",
+        "docs/getting-started.md",
+        "docs/fonts.md",
+        "docs/text-layout.md",
+        "docs/output.md",
+        "docs/pdf-text-extraction.md",
+    ];
+
+    // The samples by name. A sample is a method of this file with a region of the same name; it is given the folder of the font files
+    // and a folder to write to, which are what the examples of the documents say they are.
+    private static readonly Dictionary<string, Func<string, string, Task>> Samples = new()
+    {
+        ["readme-example"] = ReadmeExample,
+        ["first-document"] = FirstDocument,
+        ["measure-and-place"] = MeasureAndPlace,
+        ["warnings"] = Warnings,
+        ["save-and-render"] = SaveAndRender,
+        ["threads"] = Threads,
+        ["register-fonts"] = RegisterFonts,
+    };
+
+    public static TheoryData<string> SampleNames()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in Samples.Keys)
+        {
+            data.Add(name);
+        }
+
+        return data;
+    }
+
+    [Fact]
+    public void Code_blocks_in_the_docs_compile_and_run()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot, "tests", "Toykhan.Hattat.Tests", "Docs", "DocumentationSamplesTests.cs"));
+        var regions = RegionsOf(source);
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var blocks = 0;
+
+        foreach (var path in DocumentPaths)
+        {
+            var lines = File.ReadAllText(Path.Combine(RepositoryRoot, path)).Split('\n');
+            Assert.DoesNotContain(lines, line => line.Contains('\r'));
+            for (var i = 0; i < lines.Length; i++)
+            {
+                if (!lines[i].StartsWith("```csharp", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var name = MarkerBefore(lines, i);
+                Assert.True(name is not null, $"{path}:{i + 1}: a block of C# needs the line '<!-- sample: NAME -->' just before it.");
+                var end = Array.IndexOf(lines, "```", i + 1);
+                Assert.True(end > i, $"{path}:{i + 1}: the block is not closed.");
+                var block = string.Join('\n', lines[(i + 1)..end]);
+
+                Assert.True(regions.TryGetValue(name!, out var region), $"{path}:{i + 1}: no region '// <sample {name}>' in this file.");
+                Assert.True(string.Equals(region, block, StringComparison.Ordinal), $"{path}:{i + 1}: the block '{name}' is not the region of the test.{Environment.NewLine}--- document{Environment.NewLine}{block}{Environment.NewLine}--- test{Environment.NewLine}{region}");
+                Assert.True(Samples.ContainsKey(name!), $"{path}:{i + 1}: '{name}' has a region but no entry in Samples, so it is not run.");
+                Assert.True(used.Add(name!), $"{path}:{i + 1}: the sample '{name}' is shown twice.");
+                blocks++;
+                i = end;
+            }
+        }
+
+        Assert.True(blocks >= 2, "The README and the getting started page have code.");
+        // A region that no document shows, or a sample that has no region, is a sample that is not in the documents any more.
+        Assert.Equal(regions.Keys.OrderBy(n => n, StringComparer.Ordinal), used.OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
+        Assert.Equal(Samples.Keys.OrderBy(n => n, StringComparer.Ordinal), used.OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(SampleNames))]
+    public async Task Each_sample_runs_and_writes_a_PDF_that_a_reader_opens(string name)
+    {
+        var output = Path.Combine(Path.GetTempPath(), "hattat-sample-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(output);
+        try
+        {
+            await Samples[name](Path.Combine(RepositoryRoot, "tests", "Toykhan.Hattat.Tests", "assets", "fonts"), output);
+
+            var pdfs = Directory.GetFiles(output, "*.pdf");
+            Assert.NotEmpty(pdfs);
+            foreach (var pdf in pdfs)
+            {
+                var bytes = File.ReadAllBytes(pdf);
+                Assert.True(bytes.AsSpan().StartsWith("%PDF-"u8), $"{Path.GetFileName(pdf)} does not start as a PDF does.");
+                using var read = PdfDocument.Open(bytes);
+                Assert.True(read.NumberOfPages >= 1);
+                Assert.Contains(read.GetPages(), page => page.Text.Length > 0);
+            }
+
+            foreach (var png in Directory.GetFiles(output, "*.png"))
+            {
+                Assert.True(File.ReadAllBytes(png).AsSpan().StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }), $"{Path.GetFileName(png)} is not a PNG file.");
+            }
+        }
+        finally
+        {
+            Directory.Delete(output, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_limits_that_the_docs_name_are_those_of_the_code()
+    {
+        var fonts = File.ReadAllText(Path.Combine(RepositoryRoot, "docs", "fonts.md"));
+        var output = File.ReadAllText(Path.Combine(RepositoryRoot, "docs", "output.md"));
+        var count = FontCollection.MaxFacesPerFile.ToString(CultureInfo.InvariantCulture);
+
+        Assert.Equal("256", count);
+        Assert.Contains($"at most {count} faces", fonts, StringComparison.Ordinal);
+        Assert.Contains($"from 1 to {SkiaImageRenderer.MaxDpi.ToString(CultureInfo.InvariantCulture)}", output, StringComparison.Ordinal);
+        Assert.Contains($"at most {(SkiaImageRenderer.MaxPixels / 1_000_000).ToString(CultureInfo.InvariantCulture)} megapixels", output, StringComparison.Ordinal);
+        Assert.Contains($"at most {SkiaDisplayListRenderer.MaxGlyphsPerDraw.ToString(CultureInfo.InvariantCulture)} glyphs", output, StringComparison.Ordinal);
+    }
+
+    // K20: the rule for a face that has the family, weight and italic of one that is registered is said in the summary of each of the
+    // three ways to add a font, in one sentence, and in the page about fonts.
+    [Fact]
+    public void The_summaries_of_Add_and_AddFile_and_the_fonts_page_state_the_rule_of_duplicate_faces()
+    {
+        const string Rule = "The first face registered for a family, weight and italic is kept; a later one is ignored.";
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "Toykhan.Hattat", "Fonts", "FontCollection.cs"));
+        foreach (var signature in new[] { "public IReadOnlyList<string> Add(Stream stream)", "public IReadOnlyList<string> Add(ReadOnlyMemory<byte> data)", "public IReadOnlyList<string> AddFile(string path)" })
+        {
+            var at = source.IndexOf(signature, StringComparison.Ordinal);
+            Assert.True(at > 0, signature);
+            var summaryStart = source.LastIndexOf("/// <summary>", at, StringComparison.Ordinal);
+            var summaryEnd = source.IndexOf("</summary>", summaryStart, StringComparison.Ordinal);
+            var summary = source[summaryStart..summaryEnd];
+            Assert.True(summaryEnd < at && summary.Contains(Rule, StringComparison.Ordinal), $"The summary of '{signature}' lacks the rule: {Rule}");
+        }
+
+        var page = File.ReadAllText(Path.Combine(RepositoryRoot, "docs", "fonts.md"));
+        Assert.Contains("the first one registered is kept", page, StringComparison.Ordinal);
+        Assert.Contains("\"Noto Sans Bold\"", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_docs_and_the_samples_hold_nothing_of_this_machine()
+    {
+        foreach (var path in DocumentPaths.Concat(["docs/design/overview.md", "CHANGELOG.md", "samples/HelloHattat/Program.cs"]))
+        {
+            var text = File.ReadAllText(Path.Combine(RepositoryRoot, path));
+            Assert.DoesNotContain("/home/", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("C:\\Users", text, StringComparison.Ordinal);
+        }
+    }
+
+    private static string RepositoryRoot { get; } = FindRepositoryRoot();
+
+    // The folder of Toykhan.Hattat.slnx, above the test assembly.
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Toykhan.Hattat.slnx")))
+        {
+            directory = directory.Parent;
+        }
+
+        return directory?.FullName ?? throw new InvalidOperationException("The folder of Toykhan.Hattat.slnx was not found above the test assembly.");
+    }
+
+    // The name in the line just before the fence, or null.
+    private static string? MarkerBefore(string[] lines, int fence)
+    {
+        if (fence == 0)
+        {
+            return null;
+        }
+
+        var line = lines[fence - 1];
+        const string Start = "<!-- sample: ";
+        const string End = " -->";
+        return line.StartsWith(Start, StringComparison.Ordinal) && line.EndsWith(End, StringComparison.Ordinal)
+            ? line[Start.Length..^End.Length]
+            : null;
+    }
+
+    // The regions of this file: the lines between the marker lines, without the indentation of the first marker line.
+    private static Dictionary<string, string> RegionsOf(string source)
+    {
+        var regions = new Dictionary<string, string>(StringComparer.Ordinal);
+        var lines = source.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var trimmed = lines[i].TrimStart(' ');
+            if (!trimmed.StartsWith("// <sample ", StringComparison.Ordinal) || !trimmed.EndsWith('>'))
+            {
+                continue;
+            }
+
+            var indent = lines[i].Length - trimmed.Length;
+            var name = trimmed["// <sample ".Length..^1];
+            var body = new List<string>();
+            i++;
+            while (i < lines.Length && lines[i].Trim() != "// </sample>")
+            {
+                var line = lines[i];
+                if (line.Length == 0)
+                {
+                    body.Add(string.Empty);
+                }
+                else
+                {
+                    Assert.True(line.Length >= indent && line[..indent].All(c => c == ' '), $"The region '{name}' has a line that is indented less than its first marker.");
+                    body.Add(line[indent..]);
+                }
+
+                i++;
+            }
+
+            Assert.True(i < lines.Length, $"The region '{name}' is not closed.");
+            Assert.True(regions.TryAdd(name, string.Join('\n', body)), $"The region '{name}' is in the file twice.");
+        }
+
+        return regions;
+    }
+
+    // ---- the samples. What is between the marker lines is what the documents show; the lines around it are the frame of a method. ----
+
+    private static Task ReadmeExample(string fontFolder, string outputFolder)
+    {
+        // <sample readme-example>
+        // fontFolder is the folder that holds the font files, and outputFolder is where the files are written.
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Bold.ttf"));
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSansArabic-Regular.ttf"));
+        fonts.SetFallback("Noto Sans", "Noto Sans Arabic");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A4, Length.Mm(20));
+
+        var title = page.AddText(new TextBox
+        {
+            Width = page.ContentWidth,
+            Text = "Cargo manifest",
+            Style = new TextStyle { FontFamily = "Noto Sans", Size = 20, Weight = 700 },
+        });
+        var ruleY = title.Height + Length.Mm(2);
+        page.AddLine(Length.Zero, ruleY, page.ContentWidth, ruleY, Length.Mm(0.5), Color.FromHex("#1F3A5F"));
+        page.AddText(new TextBox
+        {
+            Y = ruleY + Length.Mm(4),
+            Width = page.ContentWidth,
+            Text = "Container 481 left Mersin for Jeddah (جدة), consignee: شركة النور للتجارة.",
+            Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
+        });
+
+        using (var pdf = File.Create(Path.Combine(outputFolder, "manifest.pdf")))
+        {
+            document.SavePdf(pdf);
+        }
+
+        File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
+        // </sample>
+        return Task.CompletedTask;
+    }
+
+    private static Task FirstDocument(string fontFolder, string outputFolder)
+    {
+        // <sample first-document>
+        // 1. The fonts. The application supplies them; the library does not look at the fonts of the system.
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Bold.ttf"));
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSansArabic-Regular.ttf"));
+        fonts.SetFallback("Noto Sans", "Noto Sans Arabic");
+
+        // 2. A document, and a page of it: A4 with a margin of 20 mm on every side.
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A4, Length.Mm(20));
+
+        // 3. A box of text. X and Y are measured from the top left corner of the content area, and y grows downward.
+        var title = page.AddText(new TextBox
+        {
+            X = Length.Zero,
+            Y = Length.Zero,
+            Width = page.ContentWidth,
+            Text = "Cargo manifest",
+            Style = new TextStyle { FontFamily = "Noto Sans", Size = 20, Weight = 700 },
+        });
+
+        // 4. A line and a rectangle. What is added later is drawn over what was added before.
+        var ruleY = title.Height + Length.Mm(2);
+        page.AddLine(Length.Zero, ruleY, page.ContentWidth, ruleY, Length.Mm(0.5), Color.FromHex("#1F3A5F"));
+        page.AddRectangle(new Rectangle
+        {
+            X = Length.Zero,
+            Y = ruleY + Length.Mm(4),
+            Width = page.ContentWidth,
+            Height = Length.Mm(14),
+            Fill = Color.FromHex("#F2F2F2"),
+            Stroke = Color.FromHex("#B8B8B8"),
+            StrokeWidth = Length.Mm(0.3),
+        });
+        page.AddText(new TextBox
+        {
+            X = Length.Mm(3),
+            Y = ruleY + Length.Mm(7),
+            Width = page.ContentWidth - Length.Mm(6),
+            Text = "Consignee: شركة النور للتجارة",
+            Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
+        });
+
+        // 5. What the library has to say about the fonts: a character that no font has, a weight that was not registered, and so on.
+        foreach (var warning in document.Warnings)
+        {
+            Console.WriteLine($"{warning.Kind}: {warning.Message}");
+        }
+
+        // 6. The output: a PDF in a stream, and a page as a PNG image.
+        using (var pdf = File.Create(Path.Combine(outputFolder, "manifest.pdf")))
+        {
+            document.SavePdf(pdf);
+        }
+
+        File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
+        // </sample>
+        return Task.CompletedTask;
+    }
+
+    private static Task MeasureAndPlace(string fontFolder, string outputFolder)
+    {
+        // <sample measure-and-place>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        var style = new TextStyle { FontFamily = "Noto Sans", Size = 11 };
+
+        // AddText lays the text out at once and gives the layout back, so that the next box can be put under this one.
+        var y = Length.Zero;
+        foreach (var text in new[] { "The first paragraph is a few words long.", "The second one is long enough to need more than one line of this narrow box, so it wraps." })
+        {
+            var layout = page.AddText(new TextBox { Y = y, Width = Length.Mm(60), Text = text, Style = style });
+            Console.WriteLine($"{layout.LineCount} line(s), {layout.Height.Millimetres:0.0} mm high");
+            y += layout.Height + Length.Mm(3);
+        }
+
+        // A box with a height prints the lines that fit in it and ends the last with an ellipsis; the layout says that it cut the text.
+        var cut = page.AddText(new TextBox
+        {
+            Y = y,
+            Width = Length.Mm(60),
+            Height = Length.Mm(10),
+            Text = "A box that is lower than its text is cut where the next line would not fit.",
+            Style = style,
+        });
+        Console.WriteLine($"cut: {cut.IsTruncated}");
+
+        using (var pdf = File.Create(Path.Combine(outputFolder, "layout.pdf")))
+        {
+            document.SavePdf(pdf);
+        }
+        // </sample>
+        return Task.CompletedTask;
+    }
+
+    private static Task Warnings(string fontFolder, string outputFolder)
+    {
+        // <sample warnings>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+        var style = new TextStyle { FontFamily = "Noto Sans", Weight = 700 };
+        const string text = "Latin and Arabic: شركة";
+
+        // By default a character that no font has is drawn as the placeholder glyph of its font, and reported. Here the Arabic letters
+        // are missing, and the bold weight was not registered, so the regular face stands in for it.
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        page.AddText(new TextBox { Width = page.ContentWidth, Text = text, Style = style });
+        foreach (var warning in document.Warnings)
+        {
+            Console.WriteLine($"{warning.Kind}: {warning.Message}");
+        }
+
+        // The other choices: an exception, or the placeholder without a word.
+        var strict = new Document(new DocumentOptions { Fonts = fonts, MissingGlyphs = MissingGlyphBehavior.ThrowException });
+        try
+        {
+            strict.AddPage(PageSize.A5, Length.Mm(15)).AddText(new TextBox { Width = Length.Mm(100), Text = text, Style = style });
+        }
+        catch (HattatFontException error)
+        {
+            Console.WriteLine(error.Message);
+        }
+
+        using (var pdf = File.Create(Path.Combine(outputFolder, "warnings.pdf")))
+        {
+            document.SavePdf(pdf);
+        }
+        // </sample>
+        return Task.CompletedTask;
+    }
+
+    private static async Task SaveAndRender(string fontFolder, string outputFolder)
+    {
+        // <sample save-and-render>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        for (var number = 1; number <= 3; number++)
+        {
+            var page = document.AddPage(PageSize.A5, Length.Mm(15));
+            page.AddText(new TextBox
+            {
+                Width = page.ContentWidth,
+                Text = $"Page {number}",
+                Style = new TextStyle { FontFamily = "Noto Sans", Size = 18 },
+            });
+        }
+
+        // SavePdf makes the whole file in memory and then writes it to the stream: nothing is written if the file cannot be made.
+        using (var pdf = File.Create(Path.Combine(outputFolder, "whole.pdf")))
+        {
+            document.SavePdf(pdf);
+        }
+
+        // SavePdfAsync writes page by page and lets the bytes of a page go once they are written. The progress is told how many pages
+        // are done. For a web response, whose body does not allow synchronous writes, use this one.
+        var progress = new Progress<int>(done => Console.WriteLine($"{done} page(s) written"));
+        await using (var pdf = File.Create(Path.Combine(outputFolder, "paged.pdf")))
+        {
+            await document.SavePdfAsync(pdf, progress: progress);
+        }
+
+        // A page as a PNG image (pages count from 0): 96 dpi if no dpi is given.
+        File.WriteAllBytes(Path.Combine(outputFolder, "page-1.png"), document.RenderPage(0, 144));
+        // </sample>
+    }
+
+    private static Task Threads(string fontFolder, string outputFolder)
+    {
+        // <sample threads>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        // A document is set up on one thread...
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        page.AddText(new TextBox { Width = page.ContentWidth, Text = "Written from four threads", Style = new TextStyle { FontFamily = "Noto Sans" } });
+
+        // ...and when it is complete it may be saved and drawn from many threads at once. Every call gives the same bytes.
+        var files = new byte[4][];
+        Parallel.For(0, files.Length, index =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdf(stream);
+            files[index] = stream.ToArray();
+        });
+
+        File.WriteAllBytes(Path.Combine(outputFolder, "threads.pdf"), files[0]);
+        // </sample>
+        return Task.CompletedTask;
+    }
+
+    private static Task RegisterFonts(string fontFolder, string outputFolder)
+    {
+        // <sample register-fonts>
+        using var fonts = new FontCollection();
+
+        // A font is added from a file, from bytes or from a stream. The result is the list of the families that the call registered.
+        var regular = fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));                  // ["Noto Sans"]
+        fonts.Add(File.ReadAllBytes(Path.Combine(fontFolder, "NotoSans-Bold.ttf")));
+        using (var arabic = File.OpenRead(Path.Combine(fontFolder, "NotoSansArabic-Regular.ttf")))
+        {
+            fonts.Add(arabic);
+        }
+
+        // A face with the family, weight and style of one that is registered already is ignored; the first stays. Nothing is thrown, and
+        // the list of families is empty.
+        var again = fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));                    // []
+        Console.WriteLine($"{regular.Count} family at first, {again.Count} the second time");
+
+        // Characters that the requested family has no glyph for are looked up in the fallback chain, in this order.
+        fonts.SetFallback("Noto Sans", "Noto Sans Arabic");
+        Console.WriteLine(string.Join(", ", fonts.Families));                                           // Noto Sans, Noto Sans Arabic
+
+        // Bold is its own face (weight 700); italic would be another. A style that has no face is reported and never made up.
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        page.AddText(new TextBox
+        {
+            Width = page.ContentWidth,
+            Text = "Bold, from its own face",
+            Style = new TextStyle { FontFamily = "noto sans", Weight = 700 },                           // family names ignore case
+        });
+
+        using (var pdf = File.Create(Path.Combine(outputFolder, "fonts.pdf")))
+        {
+            document.SavePdf(pdf);
+        }
+        // </sample>
+        return Task.CompletedTask;
+    }
+}

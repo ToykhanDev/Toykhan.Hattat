@@ -7,6 +7,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.1.0]
+
 ### Added
 
 - Repository skeleton, commit hooks and CI on eight systems (Linux glibc and musl, Windows, macOS; x64 and arm64).
@@ -14,5 +16,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   that keeps glyph ids, single-direction shaping, and drawing of glyph runs with their source text.
 - First-gate report (`docs/design/first-gate.md`) and notes on PDF text extraction
   (`docs/pdf-text-extraction.md`).
+- Text layout written for the library, on Unicode 17.0.0: the bidirectional algorithm (UAX #9), line breaking
+  (UAX #14) and script itemization (UAX #24), checked against the conformance files that Unicode publishes; shaping
+  through HarfBuzz; wrapping with hanging spaces; left, right, centre and start/end alignment; a maximum number of
+  lines or a height, with an ellipsis; measurement (`TextLayout`).
+- Fonts supplied by the application (`FontCollection`): registration from bytes, streams and files (including font
+  collection files), matching by family, weight and style with a reported nearest weight, a fallback chain, variable
+  fonts at their default instance. The first face registered for a family, weight and style is kept; a later one is
+  ignored.
+- Document model built in code (`Document`, `Page`, `TextBox`, `TextStyle`, `Rectangle`, `Length`, `PageSize`, `Color`):
+  pages with margins, text boxes, lines and rectangles.
+- PDF output (`SavePdf`, `SavePdfAsync` with progress and cancellation): real text that reads back as the source text,
+  fonts embedded as subsets, the same bytes every time (no date, no metadata).
+- PNG output of a page (`RenderPage`) at 1 to 2400 dpi.
+- Reports of what the fonts could not do (`HattatWarning`): a character that no font has, a weight that is not registered,
+  a variable font, a family that is not registered; the choice of an exception or of silence for missing characters.
+- Documentation (`README.md`, `docs/getting-started.md`, `docs/text-layout.md`, `docs/fonts.md`, `docs/output.md`) and a
+  runnable sample (`samples/HelloHattat`). The code in the README and in the guides is compiled and run by the tests.
 
-Nothing is published yet and there is no public API apart from `HattatFontException`.
+### Not in this version
+
+- Images, SVG, links, rotation and clipping; PDF metadata and creation date.
+- The banded report engine and the template format.
+- More than one style in a text box, vertical text, hyphenation, justified text, line breaking that needs a dictionary,
+  coloured emoji, and fonts of the operating system.

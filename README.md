@@ -1,18 +1,21 @@
 # Hattat
 
 Hattat is an MIT-licensed .NET library that produces PDF documents and page images. It lays out multilingual
-text itself (Latin, Arabic, Hebrew, Chinese and others in the same line), and it includes a banded report
-engine that turns a template and rows of data into a paginated document.
+text itself (Latin, Arabic, Hebrew, Chinese and others in the same line). A banded report engine, which turns a
+template and rows of data into a paginated document, is planned for version 0.3.
 
 *Hattat* is the Turkish word for a calligrapher.
 
 ## Status
 
-**Pre-release. Nothing is published yet and the API will change.**
+**Version 0.1. The API may still change before 1.0.**
 
-The first gate is passed: on all eight supported systems, text drawn into a PDF is read back exactly, fonts
-are embedded as subsets, and the native libraries load without any system package. The results are in
-[docs/design/first-gate.md](docs/design/first-gate.md). Work on version 0.1 comes next.
+Version 0.1 lays out multilingual text itself, builds documents in code (pages with text boxes, lines and
+rectangles) and writes them as PDF files and PNG page images. The text layout is measured against the Unicode
+conformance files, and the same input gives the same lines on every supported system. What is in version 0.1 and what
+is not is listed below.
+
+The first gate, which came before the feature work, is described in [docs/design/first-gate.md](docs/design/first-gate.md).
 
 ## Why it exists
 
@@ -23,15 +26,102 @@ are embedded as subsets, and the native libraries load without any system packag
   conformance files that Unicode publishes. A missing glyph is reported; it is never silently dropped.
 - **The same layout on every system.** The application supplies the fonts; system fonts are off by default.
   The same input gives the same pages on Linux, Windows and macOS.
-- **Banded reports.** Report header, page header, group headers and footers, detail and footers; grouping,
+- **Banded reports (planned for 0.3).** Report header, page header, group headers and footers, detail and footers; grouping,
   sorting, aggregates, rows that grow with their content, and pagination.
+
+## Install
+
+```
+dotnet add package Toykhan.Hattat
+```
+
+The package targets .NET 8 and .NET 10. It brings its native libraries (SkiaSharp and HarfBuzz) with it; nothing else is
+installed on the machine. It carries no fonts: the application gives the fonts it wants to use.
+
+## Example
+
+A page with a title, a line, and text in two scripts, saved as a PDF and as a PNG image. Everything is in the
+`Toykhan.Hattat` namespace (`using Toykhan.Hattat;`). The code below is compiled and run by the tests of this
+repository.
+
+<!-- sample: readme-example -->
+```csharp
+// fontFolder is the folder that holds the font files, and outputFolder is where the files are written.
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Bold.ttf"));
+fonts.AddFile(Path.Combine(fontFolder, "NotoSansArabic-Regular.ttf"));
+fonts.SetFallback("Noto Sans", "Noto Sans Arabic");
+
+var document = new Document(new DocumentOptions { Fonts = fonts });
+var page = document.AddPage(PageSize.A4, Length.Mm(20));
+
+var title = page.AddText(new TextBox
+{
+    Width = page.ContentWidth,
+    Text = "Cargo manifest",
+    Style = new TextStyle { FontFamily = "Noto Sans", Size = 20, Weight = 700 },
+});
+var ruleY = title.Height + Length.Mm(2);
+page.AddLine(Length.Zero, ruleY, page.ContentWidth, ruleY, Length.Mm(0.5), Color.FromHex("#1F3A5F"));
+page.AddText(new TextBox
+{
+    Y = ruleY + Length.Mm(4),
+    Width = page.ContentWidth,
+    Text = "Container 481 left Mersin for Jeddah (جدة), consignee: شركة النور للتجارة.",
+    Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
+});
+
+using (var pdf = File.Create(Path.Combine(outputFolder, "manifest.pdf")))
+{
+    document.SavePdf(pdf);
+}
+
+File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
+```
+
+The fonts are the application's choice. The step by step guide is [docs/getting-started.md](docs/getting-started.md), and
+a runnable program is in [samples/HelloHattat](samples/HelloHattat) (`dotnet run --project samples/HelloHattat -c Release`
+from a checkout of this repository; it writes `out/hello.pdf` and `out/hello.png`).
+
+## What is in version 0.1, and what is not
+
+In version 0.1:
+
+- Text layout written for this library: the Unicode bidirectional algorithm (UAX #9), line breaking (UAX #14), script
+  itemization (UAX #24), per-character font fallback, shaping through HarfBuzz, wrapping, alignment, a maximum number
+  of lines or a height with an ellipsis, and measurement. Unicode 17.0.0. See [docs/text-layout.md](docs/text-layout.md).
+- A document model in code: pages of any size with margins, text boxes, lines and rectangles. Lengths in millimetres
+  or points.
+- PDF output with real text (it can be selected, searched and copied; fonts are embedded as subsets), and PNG output of any page at 1
+  to 2400 dpi. See [docs/output.md](docs/output.md).
+- Fonts supplied by the application, matched by family, weight and style, with a fallback chain. Nothing is
+  drawn from the fonts of the system. See [docs/fonts.md](docs/fonts.md).
+- Reports instead of silent errors: a character that no font has, a weight that is not registered and a variable font
+  are reported, and the application chooses what happens.
+
+Not in version 0.1:
+
+- Images, SVG, links, rotation and clipping.
+- PDF metadata (title, author) and a creation date. Because no date is written, the same document gives the same bytes every
+  time it is saved.
+- The banded report engine and the template format (0.3).
+- More than one style in a text box, text that goes top to bottom, hyphenation and justified text, line breaking that needs a
+  dictionary (Thai and similar scripts), and coloured emoji. The details are under "Known limits" in
+  [docs/text-layout.md](docs/text-layout.md).
+- Fonts of the operating system, and variable fonts at any other instance than the default.
+
+## Supported systems
+
+Linux (x64 and arm64, glibc and musl), Windows (x64 and arm64) and macOS (arm64 and x64), on .NET 8 and .NET 10. Every
+change is tested on all of them.
 
 ## Roadmap
 
 | Version | Contents |
 | --- | --- |
 | First gate (done) | Proof of the four technical criteria on every supported platform. No release. |
-| 0.1 | Text layout that passes the Unicode conformance tests, documents built in code, PDF and image output |
+| 0.1 (this version) | Text layout that passes the Unicode conformance tests, documents built in code, PDF and image output |
 | 0.2 | Images, an SVG subset, links, document metadata |
 | 0.3 | Banded report engine and the template format |
 | 1.0 | Stable API |

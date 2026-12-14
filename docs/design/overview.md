@@ -3,6 +3,13 @@
 This document describes what Hattat is made of and the rules that shape it. It is a summary; details are added
 as each part is built.
 
+## Status
+
+Layers 1 to 3 below are built in version 0.1: text layout, the document model for text, lines and rectangles, and the
+Skia backend with its PDF and PNG output. Layer 4, the report engine, is not. Version 0.2 adds images, an SVG subset, links
+and document metadata to the document model and the backend; version 0.3 adds the report engine and the template format.
+What a version contains is described in the [README](../../README.md) and in the [changelog](../../CHANGELOG.md).
+
 ## Goals
 
 1. Multilingual text is printed correctly and identically on every supported platform.

@@ -99,7 +99,7 @@ public sealed class FontCollection : IDisposable
 
     /// <summary>
     /// Registers every face of the font file in <paramref name="stream"/>, which is read from its current position to the
-    /// end. The stream is not closed: the caller disposes it when it no longer needs it.
+    /// end. The stream is not closed: the caller disposes it when it no longer needs it. The first face registered for a family, weight and italic is kept; a later one is ignored.
     /// </summary>
     /// <param name="stream">A readable stream of a font file (TrueType or OpenType, or a font collection).</param>
     /// <returns>
@@ -125,7 +125,9 @@ public sealed class FontCollection : IDisposable
         return Add(new ReadOnlyMemory<byte>(buffer.GetBuffer(), 0, (int)buffer.Length));
     }
 
-    /// <summary>Registers every face of a font file. The bytes are copied, so the caller may reuse its buffer.</summary>
+    /// <summary>
+    /// Registers every face of a font file. The bytes are copied, so the caller may reuse its buffer. The first face registered for a family, weight and italic is kept; a later one is ignored.
+    /// </summary>
     /// <param name="data">The bytes of a font file (TrueType or OpenType, or a font collection).</param>
     /// <returns>
     /// The names of the families that this call registered, each once, in the order of the faces; a face that was ignored
@@ -145,7 +147,9 @@ public sealed class FontCollection : IDisposable
         }
     }
 
-    /// <summary>Registers every face of a font file.</summary>
+    /// <summary>
+    /// Registers every face of a font file. The first face registered for a family, weight and italic is kept; a later one is ignored.
+    /// </summary>
     /// <param name="path">The path of a font file (TrueType or OpenType, or a font collection).</param>
     /// <returns>
     /// The names of the families that this call registered, each once, in the order of the faces; a face that was ignored
