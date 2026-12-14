@@ -432,6 +432,52 @@ public class DocumentTests
     }
 
     [Fact]
+    public void A_box_that_is_cut_by_its_height_reports_only_what_it_draws()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        var line = LineHeight(fonts);
+
+        // The Chinese character is in the second line, and the height has room for one line and a half: the line that has it is not printed, so
+        // neither the layout that the box gives back nor the document says that a font has not got the character. (The text is laid out in full
+        // first, to find the height of a line, and what that layout says is not what is kept.)
+        var cut = page.AddText(Box("first\n中", height: line * 1.5));
+
+        Assert.Equal(1, cut.LineCount);
+        Assert.True(cut.IsTruncated);
+        Assert.Empty(cut.Warnings);
+        Assert.Empty(document.Warnings);
+
+        // The same text with room for both lines draws the character, and says so (the box is not silent for the height, it is for what it leaves out).
+        var whole = page.AddText(Box("first\n中", height: line * 2.5));
+
+        Assert.Equal(2, whole.LineCount);
+        Assert.Contains("U+4E2D", Assert.Single(whole.Warnings).Message, StringComparison.Ordinal);
+        Assert.Contains("U+4E2D", Assert.Single(document.Warnings).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_character_that_a_height_cuts_off_still_counts_for_ThrowException()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var document = NewDocument(fonts, MissingGlyphBehavior.ThrowException);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        var line = LineHeight(fonts);
+
+        // The documented rule of TextBox.Height: the whole text is laid out once to find the height of a line, so a character that is missing in the
+        // part that is not printed is an error here, though the same text cut by MaxLines is not laid out in full.
+        Assert.Throws<HattatFontException>(() => page.AddText(Box("first\n中", height: line * 1.5)));
+
+        // Nothing of the box is left behind.
+        Assert.Empty(document.Warnings);
+        Assert.Empty(document.BuildDisplayLists()[0].Items);
+
+        // A text that has no missing character is as good as ever.
+        Assert.Equal(1, page.AddText(Box("first\nsecond", height: line * 1.5)).LineCount);
+    }
+
+    [Fact]
     public void A_disposed_collection_stops_the_next_box()
     {
         var fonts = TestFonts.Collection();
