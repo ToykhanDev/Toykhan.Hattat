@@ -27,6 +27,31 @@ internal static class InkDiff
     /// </summary>
     public static (double InkRatio, double MeanAbs) Compare(byte[] pngA, byte[] pngB, int x, int y, int width, int height)
     {
+        var (inkA, inkB, inkEither, difference) = Measure(pngA, pngB, x, y, width, height);
+        if (inkEither == 0)
+        {
+            return (1, 0);
+        }
+
+        if (inkA == 0 || inkB == 0)
+        {
+            return (0, (double)difference / inkEither);
+        }
+
+        var ratio = (double)Math.Min(inkA, inkB) / Math.Max(inkA, inkB);
+        return (ratio, (double)difference / inkEither);
+    }
+
+    /// <summary>
+    /// The total of the absolute grey differences over the pixels of a rectangle that are ink in either image: what <c>MeanAbs</c> of
+    /// <see cref="Compare(byte[], byte[], int, int, int, int)"/> is the mean of. The rectangle is the same. Unlike the mean, the total does not get
+    /// smaller when there is more ink around, so a small change in a long line of text (a lost dot) is as large as it is in a short one.
+    /// </summary>
+    public static long Difference(byte[] pngA, byte[] pngB, int x, int y, int width, int height) => Measure(pngA, pngB, x, y, width, height).Difference;
+
+    // The ink pixels of each image, the pixels that are ink in either, and the total of the grey differences of those.
+    private static (long InkA, long InkB, long InkEither, long Difference) Measure(byte[] pngA, byte[] pngB, int x, int y, int width, int height)
+    {
         using var a = SKBitmap.Decode(pngA) ?? throw new ArgumentException("The first image could not be decoded.", nameof(pngA));
         using var b = SKBitmap.Decode(pngB) ?? throw new ArgumentException("The second image could not be decoded.", nameof(pngB));
         if (a.Width != b.Width || a.Height != b.Height)
@@ -62,18 +87,7 @@ internal static class InkDiff
             }
         }
 
-        if (inkEither == 0)
-        {
-            return (1, 0);
-        }
-
-        if (inkA == 0 || inkB == 0)
-        {
-            return (0, (double)difference / inkEither);
-        }
-
-        var ratio = (double)Math.Min(inkA, inkB) / Math.Max(inkA, inkB);
-        return (ratio, (double)difference / inkEither);
+        return (inkA, inkB, inkEither, difference);
     }
 
     /// <summary>The number of ink pixels (grey value below 250) of the image in a rectangle: the same rectangle as in <see cref="Compare(byte[], byte[], int, int, int, int)"/>.</summary>

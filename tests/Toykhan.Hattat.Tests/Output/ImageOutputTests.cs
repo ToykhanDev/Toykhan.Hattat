@@ -14,6 +14,13 @@ public class ImageOutputTests
 {
     private static readonly Color Navy = Color.FromHex("#1F3A5F");
 
+    // What a region of a page may differ from its golden image by on Linux, as the total of the grey differences of its pixels (see InkDiff.Difference).
+    // The Linux systems give the same pixels as the golden image to within a few grey levels (the pages were measured as 1.0000 and 0.01 on all of
+    // them), so this is a few ones, and it is far under what the smallest mark of a letter makes (a dot of an i is about 400, the dots of an o with an
+    // umlaut about 700, the dot of an Arabic letter about 350). The ink ratio and the mean difference, which are the limits of the brief, do not see
+    // one such mark in a line of text.
+    private const long LinuxMaxDifference = 100;
+
     private static Document NewDocument(FontCollection fonts) => new(new DocumentOptions { Fonts = fonts });
 
     // The size, the bit depth and the colour type that the PNG header (the IHDR chunk, which comes first) says.
@@ -400,10 +407,11 @@ public class ImageOutputTests
             Golden.FailAfterUpdate(string.Join(" and ", names));
         }
 
-        // The golden images were made on Linux, where every supported system reproduces them almost exactly, so the Linux limits are tight enough
-        // to catch a dropped accent. Windows and macOS rasterize with their own font engines; their limits catch gross faults such as a missing
-        // or an unjoined line. Each part of a page is compared on its own (a box of text, the title, the line, the rectangle), so that a fault in one
-        // cannot hide in the ink of the others, and each part has to have something in it.
+        // The golden images were made on Linux, where every supported system reproduces them almost exactly. There a part of a page may also differ
+        // by only a few grey levels in all (LinuxMaxDifference), which a lost mark of a letter, such as the dot of an i, exceeds: the ink ratio and the
+        // mean difference alone let one such mark go by. Windows and macOS rasterize with their own font engines; their limits catch gross faults
+        // such as a missing or an unjoined line. Each part of a page is compared on its own (a box of text, the title, the line, the rectangle), so that
+        // a fault in one cannot hide in the ink of the others, and each part has to have something in it.
         var linux = OperatingSystem.IsLinux();
         var minInkRatio = linux ? 0.995 : 0.93;
         var maxMeanAbs = linux ? 1.0 : 25.0;
@@ -420,6 +428,11 @@ public class ImageOutputTests
             var (inkRatio, meanAbs) = InkDiff.Compare(images[region.Page], golden, x, y, width, height);
             Assert.True(inkRatio >= minInkRatio, $"{region.Name}: ink ratio {inkRatio}");
             Assert.True(meanAbs <= maxMeanAbs, $"{region.Name}: mean abs {meanAbs}");
+            if (linux)
+            {
+                var difference = InkDiff.Difference(images[region.Page], golden, x, y, width, height);
+                Assert.True(difference <= LinuxMaxDifference, $"{region.Name}: total difference {difference}, at most {LinuxMaxDifference}");
+            }
         }
 
         // And the whole of each page, so that nothing is drawn where it should not be.
@@ -428,6 +441,35 @@ public class ImageOutputTests
             var (inkRatio, meanAbs) = InkDiff.Compare(images[page], File.ReadAllBytes(Golden.OutputPath(names[page])));
             Assert.True(inkRatio >= minInkRatio, $"page {page + 1}: ink ratio {inkRatio}");
             Assert.True(meanAbs <= maxMeanAbs, $"page {page + 1}: mean abs {meanAbs}");
+        }
+    }
+
+    [Fact]
+    public void The_limit_of_the_difference_is_below_what_the_smallest_marks_of_the_sample_make()
+    {
+        // One box of text on a page, at 96 dpi: the same place and the same size for each text.
+        using var fonts = TestFonts.Collection();
+        byte[] Page(string text, string family)
+        {
+            var document = NewDocument(fonts);
+            document.AddPage(PageSize.A4.Landscape(), Length.Mm(10)).AddText(new TextBox { Y = Length.Mm(14), Width = Length.Mm(120), Text = text, Style = new TextStyle { FontFamily = family, Size = 12 } });
+            return document.RenderPage(0, 96);
+        }
+
+        // The smallest marks that the texts of the sample document have, each the only thing that is different between two pages: the dot of an i
+        // (the dotless letter takes its place), the dots of an o with an umlaut, and the dot of an Arabic letter (the same letter without it).
+        var marks = new (string Mark, string Family, string Text, string Without)[]
+        {
+            ("the dot of an i", TestCollections.LatinFamily, SampleDocument.English, SampleDocument.English.Replace("Container", "Conta\u0131ner", StringComparison.Ordinal)),
+            ("the dots of an o with an umlaut", TestCollections.LatinFamily, TestText.Turkish, TestText.Turkish.Replace("\u00f6", "o", StringComparison.Ordinal)),
+            ("the dot of an Arabic letter", TestCollections.ArabicFamily, TestText.ArabicNoLigature, TestText.ArabicNoLigature.Replace("\u0646", "\u06ba", StringComparison.Ordinal)),
+        };
+        foreach (var (mark, family, text, without) in marks)
+        {
+            Assert.NotEqual(text, without);
+            var difference = InkDiff.Difference(Page(text, family), Page(without, family), 0, 0, int.MaxValue, int.MaxValue);
+
+            Assert.True(difference > LinuxMaxDifference, $"{mark}: the total difference is {difference}, which the limit of {LinuxMaxDifference} lets through");
         }
     }
 
