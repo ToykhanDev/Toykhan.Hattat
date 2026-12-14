@@ -1220,12 +1220,13 @@ public class PdfOutputTests
         using var fonts = TestFonts.LatinOnlyCollection();
         var (document, _) = OneBox(fonts, "ab\tcd\u0001ef\u007Fgh\0ij");
 
-        var line = Assert.Single(PopplerText.PdfToText(Save(document)));
+        // The lines that the reader gives, as one text (a reader may break a line where there is a tab).
+        var text = string.Join("\n", PopplerText.PdfToText(Save(document)));
 
         // No NUL (U+0000 is not in the file), and the letters are all there in their order. The reader puts the tab where it was as white space (poppler 26.01
         // gives a space), and what it does with the control characters is its own: it keeps them or leaves them out. (The helper leaves out the format characters.)
-        Assert.DoesNotContain('\0', line);
-        Assert.Equal("abcdefghij", new string(line.Where(char.IsLetter).ToArray()));
-        Assert.True(char.IsWhiteSpace(line[line.IndexOf('b') + 1]), "the tab is read as white space");
+        Assert.DoesNotContain('\0', text);
+        Assert.Equal("abcdefghij", new string(text.Where(char.IsLetter).ToArray()));
+        Assert.True(char.IsWhiteSpace(text[text.IndexOf('b') + 1]) && text.IndexOf('c') > text.IndexOf('b') + 1, "the tab is read as white space");
     }
 }
