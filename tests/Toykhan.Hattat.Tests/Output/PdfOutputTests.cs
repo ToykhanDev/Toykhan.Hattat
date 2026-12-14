@@ -1092,6 +1092,11 @@ public class PdfOutputTests
         }
     }
 
+    // A known limit of the reference reader (decision K22): for this paragraph poppler (pdftotext 26.01) gives, for the same file, the parts in the order of the
+    // text at one time and in the order of sight at another, whichever its analysis of the page ends with. So both are accepted here, and what is pinned is what
+    // does not vary: the letters are all there (spaces left out, as the reader adds one beside an Arabic letter that the font draws as a base glyph and a
+    // mark) and the number is in one piece. The order of the text is what the records of the file say, and Rtl_paragraph_with_digits_reads_back_in_logical_order
+    // locks that from the records themselves, without a reader. The limit is written in docs/output.md.
     [RequiresPopplerFact]
     public void Poppler_reads_the_right_to_left_paragraph_with_digits()
     {

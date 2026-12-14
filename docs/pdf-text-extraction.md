@@ -60,10 +60,12 @@ Windows reads the ligature line correctly and places the extra spaces differentl
 | Arabic, font where every letter is a single glyph | Exact |
 | Arabic, lam-alef ligature (one glyph, two characters) | The two letters of each ligature come out swapped; all other letters are exact |
 | Arabic, font that draws dots as separate glyphs (several glyphs, one character) | All letters are exact and in order, but a space appears next to each such letter |
+| Arabic paragraph with a number in it | The parts (the Arabic before the number, the number, the Arabic after it) come out in the order of the text or in the order of sight, whichever the reader ends with for the same file; the letters are all there and the number is in one piece |
 
-Both deviations come from how this reader places the characters of an `ActualText` span that belongs to a
+The first two deviations come from how this reader places the characters of an `ActualText` span that belongs to a
 right-to-left run; the file content is the same in the exact and the deviating cases. Searching for a word that
-contains such a letter can fail in tools built on this reader.
+contains such a letter can fail in tools built on this reader. The order of the parts of a paragraph with a number in it is
+the reader's own: the records of the file are in the order of the text, and the tests read them back from the file, without a reader.
 
 If text extraction in such tools matters for your documents, the choice of Arabic font makes a difference:
 fonts that carry each dotted letter as a single glyph avoid the spacing deviation, and fonts without ligature

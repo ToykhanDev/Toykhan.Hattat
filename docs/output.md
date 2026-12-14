@@ -56,6 +56,14 @@ this method either.
 - The pages that are saved are those that the document had when the method was called.
 - The memory is that of one page and of what is written at the end of the file (see above), not that of the file.
 
+### Readers that show right-to-left text in the order of sight
+
+The text records of the file are in the order of the text (the order in which it is read), also for text that goes from right to left, and the tests
+read them back from the file itself, without a reader, to be sure of it. A reader does not have to use them as they are, and some put a run that goes
+from right to left, with a number in it, in the order of sight: an Arabic paragraph with "4821" in the middle may be copied with the parts in the other
+order. The reference reader of the tests, poppler (`pdftotext` 26.01), gives either order for the same file; its letters are all there and the number is
+in one piece in both. What a reader does with the file is its own: see [pdf-text-extraction.md](pdf-text-extraction.md) for what is known of it.
+
 ## Page images
 
 ```csharp
