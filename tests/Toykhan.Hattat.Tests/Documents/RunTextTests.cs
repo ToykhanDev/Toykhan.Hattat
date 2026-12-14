@@ -269,12 +269,13 @@ public class RunTextTests
 
     // ---- a layout, whatever the text --------------------------------------------------------------------------------------
 
-    // The pieces that texts are made of at random: letters of two scripts and one that is missing, the characters that are not drawn and those that end
-    // a paragraph, U+0000, characters of two and three bytes, a pair of surrogates and the two halves of one on their own, a mark that goes with the
-    // letter before it, a ligature of Arabic, and the mark of an ellipsis itself.
+    // The pieces that texts are made of at random: letters of two scripts and one that is missing, pairs that are kerned and letters that make a ligature (a
+    // line may end between them, and then the parts of the text are shaped again), the characters that are not drawn and those that end a paragraph,
+    // U+0000, characters of two and three bytes, a pair of surrogates and the two halves of one on their own, a mark that goes with the letter before it, a
+    // ligature of Arabic, and the mark of an ellipsis itself.
     private static readonly string[] Pieces =
     [
-        "a", "b", "c", "d", " ", " ", " ", "\t", "\n", "\r\n", "\0", "\0", "\u0001", "\u007F", "\u0085", "\u2028", "\u00E9", "\u0130", "\u0131", "\u20AC",
+        "a", "b", "c", "d", "AVATAR", "To", "fi", "ffi", "waffle", " ", " ", " ", "\t", "\n", "\r\n", "\0", "\0", "\u0001", "\u007F", "\u0085", "\u2028", "\u00E9", "\u0130", "\u0131", "\u20AC",
         "\u0645", "\u0631", "\u0628", "\u0644\u0627", "\u200C", "\u200B", "\u0301", "\u4E2D", "\U0001F600", "\uD800", "\uDC00", "\u2026", "\u00AD",
     ];
 
