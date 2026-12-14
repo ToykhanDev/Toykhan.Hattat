@@ -338,7 +338,7 @@ public class LineBuilderTests
         var width = Advance(face, text, 0, 11, script: LatinScript);
 
         Assert.Single(Lay(fonts, text, width).Lines);
-        Assert.Equal(["Mersin ", "Port"], Texts(Lay(fonts, text, width - 1)));
+        OrdinalAssert.Equal(["Mersin ", "Port"], Texts(Lay(fonts, text, width - 1)));
     }
 
     [Fact]
@@ -353,7 +353,7 @@ public class LineBuilderTests
         var width = Advance(face, text, 11, 22, script: LatinScript) + 1;
         var laid = Lay(fonts, text, width);
 
-        Assert.Equal(["alpha beta ", "gamma delta"], Texts(laid));
+        OrdinalAssert.Equal(["alpha beta ", "gamma delta"], Texts(laid));
         Assert.Equal(Advance(face, text, 0, 10, script: LatinScript), laid.Lines[0].WidthFixed);
         Assert.Equal(Advance(face, text, 10, 11, script: LatinScript), laid.Lines[0].TrailingWhitespaceFixed);
         Assert.False(laid.Lines[0].EndsWithMandatoryBreak);
@@ -370,11 +370,11 @@ public class LineBuilderTests
         const string text = "alpha beta gamma delta";
 
         var first = Advance(face, text, 0, 11, script: LatinScript) + 1;
-        Assert.Equal(["alpha beta ", "gamma ", "delta"], Texts(Lay(fonts, text, first)));
+        OrdinalAssert.Equal(["alpha beta ", "gamma ", "delta"], Texts(Lay(fonts, text, first)));
 
         var second = Advance(face, text, 11, 22, script: LatinScript);
-        Assert.Equal(["alpha beta ", "gamma delta"], Texts(Lay(fonts, text, second)));
-        Assert.Equal(["alpha beta ", "gamma ", "delta"], Texts(Lay(fonts, text, second - 1)));
+        OrdinalAssert.Equal(["alpha beta ", "gamma delta"], Texts(Lay(fonts, text, second)));
+        OrdinalAssert.Equal(["alpha beta ", "gamma ", "delta"], Texts(Lay(fonts, text, second - 1)));
     }
 
     [Fact]
@@ -387,7 +387,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, text, width);
 
-        Assert.Equal(["alpha   ", "beta"], Texts(laid));
+        OrdinalAssert.Equal(["alpha   ", "beta"], Texts(laid));
         Assert.Equal(width, laid.Lines[0].WidthFixed);
         Assert.Equal(Advance(face, text, 5, 8, script: LatinScript), laid.Lines[0].TrailingWhitespaceFixed);
         Assert.True(laid.Lines[0].TrailingWhitespaceFixed > 0);
@@ -449,7 +449,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, "abc", 1);
 
-        Assert.Equal(["a", "b", "c"], Texts(laid));
+        OrdinalAssert.Equal(["a", "b", "c"], Texts(laid));
         Assert.All(laid.Lines, line => Assert.Single(Assert.Single(line.Fragments).Run.GlyphIds));
     }
 
@@ -463,7 +463,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, "abc", width);
 
-        Assert.Equal(["a", "b", "c"], Texts(laid));
+        OrdinalAssert.Equal(["a", "b", "c"], Texts(laid));
     }
 
     // A cluster that is wider than the line gets a line of its own, and the spaces that follow it hang at the end of that line.
@@ -472,7 +472,7 @@ public class LineBuilderTests
     {
         using var fonts = TestCollections.LatinArabic();
 
-        Assert.Equal(["W ", "x", "y", "z"], Texts(Lay(fonts, "W xyz", 1)));
+        OrdinalAssert.Equal(["W ", "x", "y", "z"], Texts(Lay(fonts, "W xyz", 1)));
     }
 
     // A cluster that takes no room (here the line feed at the end of the paragraph) never starts a line of its own.
@@ -483,7 +483,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, "ab\n", 1);
 
-        Assert.Equal(["a", "b\n"], Texts(laid));
+        OrdinalAssert.Equal(["a", "b\n"], Texts(laid));
     }
 
     // A cluster that takes no room, and is not one of the characters that hang at the end of a line (the directional marks are not,
@@ -504,7 +504,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, "ab" + mark, 1);
 
-        Assert.Equal(["a", "b" + mark], Texts(laid));
+        OrdinalAssert.Equal(["a", "b" + mark], Texts(laid));
     }
 
     // A mark that is not drawn and takes no room (a directional mark, the Arabic letter mark, a control character that the shaper hides)
@@ -529,13 +529,13 @@ public class LineBuilderTests
         var laid = Lay(fonts, text, ink);
 
         var line = Assert.Single(laid.Lines);
-        Assert.Equal([text], Texts(laid));
+        OrdinalAssert.Equal([text], Texts(laid));
         Assert.Equal(ink, line.WidthFixed);
         Assert.Equal(space, line.TrailingWhitespaceFixed);
         Assert.True(line.EndsWithMandatoryBreak);
 
         // The letters do not fit by one unit: the word is broken, and the mark goes with the letter and the space before it.
-        Assert.Equal(["ab", "c " + mark], Texts(Lay(fonts, text, ink - 1)));
+        OrdinalAssert.Equal(["ab", "c " + mark], Texts(Lay(fonts, text, ink - 1)));
 
         // The letters, without the space, end at the right edge, or are in the middle.
         var right = Assert.Single(Lay(fonts, text, hundredPoints, TextAlign.Right).Lines);
@@ -560,7 +560,7 @@ public class LineBuilderTests
         var laid = Lay(fonts, text, ink);
 
         var line = Assert.Single(laid.Lines);
-        Assert.Equal([text], Texts(laid));
+        OrdinalAssert.Equal([text], Texts(laid));
         Assert.Equal(ink, line.WidthFixed);
         Assert.Equal(space, line.TrailingWhitespaceFixed);
 
@@ -633,12 +633,12 @@ public class LineBuilderTests
         using var fonts = TestCollections.LatinArabic();
         var mark = char.ConvertFromUtf32(codePoint);
 
-        Assert.Equal([mark + "a", "b"], Texts(Lay(fonts, mark + "ab", 1)));
-        Assert.Equal([mark + mark + "a", "b"], Texts(Lay(fonts, mark + mark + "ab", 1)));
+        OrdinalAssert.Equal([mark + "a", "b"], Texts(Lay(fonts, mark + "ab", 1)));
+        OrdinalAssert.Equal([mark + mark + "a", "b"], Texts(Lay(fonts, mark + mark + "ab", 1)));
 
         // A line that is only marks, because the text is nothing else, is the one line.
-        Assert.Equal([mark + mark], Texts(Lay(fonts, mark + mark, 1)));
-        Assert.Equal([mark], Texts(Lay(fonts, mark, 0)));
+        OrdinalAssert.Equal([mark + mark], Texts(Lay(fonts, mark + mark, 1)));
+        OrdinalAssert.Equal([mark], Texts(Lay(fonts, mark, 0)));
     }
 
     // The marks that are after a space do not make a line either: the space hangs on the line before, and the mark goes with the letter.
@@ -650,8 +650,8 @@ public class LineBuilderTests
         using var fonts = TestCollections.LatinArabic();
         var mark = char.ConvertFromUtf32(codePoint);
 
-        Assert.Equal([" ", mark + "a"], Texts(Lay(fonts, " " + mark + "a", 1)));
-        Assert.Equal(["x ", mark + "a"], Texts(Lay(fonts, "x " + mark + "a", 1)));
+        OrdinalAssert.Equal([" ", mark + "a"], Texts(Lay(fonts, " " + mark + "a", 1)));
+        OrdinalAssert.Equal(["x ", mark + "a"], Texts(Lay(fonts, "x " + mark + "a", 1)));
     }
 
     // The spaces before the line feed hang as well as those at the end of a line: the line feed has no width, and does not end them.
@@ -694,7 +694,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, text, width);
 
-        Assert.Equal(["a " + control + " ", "b"], Texts(laid));
+        OrdinalAssert.Equal(["a " + control + " ", "b"], Texts(laid));
         Assert.Equal(width, laid.Lines[0].WidthFixed);
         Assert.Equal(Advance(face, text, 1, 4, script: LatinScript), laid.Lines[0].TrailingWhitespaceFixed);
         Assert.True(laid.Lines[0].TrailingWhitespaceFixed > width / 4);
@@ -777,8 +777,8 @@ public class LineBuilderTests
     {
         using var fonts = TestCollections.LatinArabic();
 
-        Assert.Equal(["\U00000301", "a"], Texts(Lay(fonts, "\U00000301a", 1)));
-        Assert.Equal(["a", "\uD800", "b"], Texts(Lay(fonts, "a\uD800b", 1, missing: MissingGlyphBehavior.UsePlaceholderSilently)));
+        OrdinalAssert.Equal(["\U00000301", "a"], Texts(Lay(fonts, "\U00000301a", 1)));
+        OrdinalAssert.Equal(["a", "\uD800", "b"], Texts(Lay(fonts, "a\uD800b", 1, missing: MissingGlyphBehavior.UsePlaceholderSilently)));
     }
 
     // Only the spaces of the class WS hang. A tab (class S) is a space that is seen: it takes room, and a break is not allowed
@@ -796,7 +796,7 @@ public class LineBuilderTests
         Assert.Equal("ab", Texts(laid)[0]);
         Assert.Equal(width, laid.Lines[0].WidthFixed);
         Assert.Equal(0, laid.Lines[0].TrailingWhitespaceFixed);
-        Assert.StartsWith("\t", Texts(laid)[1]);
+        Assert.StartsWith("\t", Texts(laid)[1], StringComparison.Ordinal);
     }
 
     // The text of the paragraph that a break opportunity is a place in: the one inside a cluster is not used.
@@ -815,7 +815,7 @@ public class LineBuilderTests
         var laid = Lay(fonts, text, width);
 
         Assert.DoesNotContain(3, laid.Paragraph.Items.SelectMany(item => item.ClusterStarts));
-        Assert.Equal(["ab \U00000301c", "def"], Texts(laid));
+        OrdinalAssert.Equal(["ab \U00000301c", "def"], Texts(laid));
     }
 
     // A character of two code units is one cluster: no line starts between them.
@@ -826,7 +826,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, "a\U0001D4B3b", 1, missing: MissingGlyphBehavior.UsePlaceholderSilently);
 
-        Assert.Equal(["a", "\U0001D4B3", "b"], Texts(laid));
+        OrdinalAssert.Equal(["a", "\U0001D4B3", "b"], Texts(laid));
     }
 
     // A glyph that stands for two or more characters is one cluster: no line starts inside the ligature.
@@ -837,7 +837,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, "office", 1);
 
-        Assert.Equal(["o", "ffi", "c", "e"], Texts(laid));
+        OrdinalAssert.Equal(["o", "ffi", "c", "e"], Texts(laid));
     }
 
     [Fact]
@@ -848,7 +848,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, "ab\ncd", mandatoryInside: true);
 
-        Assert.Equal(["ab\n", "cd"], Texts(laid));
+        OrdinalAssert.Equal(["ab\n", "cd"], Texts(laid));
         Assert.All(laid.Lines, line => Assert.True(line.EndsWithMandatoryBreak));
         Assert.Equal(Advance(face, "ab\ncd", 0, 2, script: LatinScript), laid.Lines[0].WidthFixed);
     }
@@ -868,7 +868,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, KernedWord, alone);
 
-        Assert.Equal(["AVA", "TAR"], Texts(laid));
+        OrdinalAssert.Equal(["AVA", "TAR"], Texts(laid));
         Assert.Equal(alone, laid.Lines[0].WidthFixed);
         Assert.Equal(Advance(face, "TAR", 0, 3, script: LatinScript), laid.Lines[1].WidthFixed);
         var raw = RawShaping.Shape(face, "AVA", rightToLeft: false, script: LatinScript);
@@ -936,7 +936,7 @@ public class LineBuilderTests
         Assert.Equal("AV", Texts(Lay(fonts, KernedWord, width, attempts: 8))[0]);
         Assert.Equal("AV", Texts(Lay(fonts, KernedWord, width, attempts: 2))[0]);
         Assert.Equal("A", Texts(Lay(fonts, KernedWord, width, attempts: 1))[0]);
-        Assert.Equal(["A", "V", "A", "T", "A", "R"], Texts(Lay(fonts, KernedWord, width, attempts: 0)));
+        OrdinalAssert.Equal(["A", "V", "A", "T", "A", "R"], Texts(Lay(fonts, KernedWord, width, attempts: 0)));
     }
 
     // The same for rule 2, whose places are the break opportunities. Here they are after the zero width spaces, between the letters of
@@ -1016,7 +1016,7 @@ public class LineBuilderTests
 
         var line = Assert.Single(laid.Lines);
         var fragments = line.Fragments;
-        Assert.Equal(TestText.MixedPieces, fragments.Select(fragment => TestText.MixedParagraph.Substring(fragment.TextStart, fragment.TextLength)));
+        OrdinalAssert.Equal(TestText.MixedPieces, fragments.Select(fragment => TestText.MixedParagraph.Substring(fragment.TextStart, fragment.TextLength)));
         Assert.Equal([0, 1, 0], fragments.Select(fragment => (int)fragment.Level));
         Assert.Equal([RunDirection.LeftToRight, RunDirection.RightToLeft, RunDirection.LeftToRight], fragments.Select(fragment => fragment.Run.Direction));
 
@@ -1097,7 +1097,7 @@ public class LineBuilderTests
         var width = Advance(latin, "Go ", 0, 3, script: LatinScript) + Advance(arabic, arabicText, 0, 10, rightToLeft: true, script: ArabicScript);
         var laid = Lay(fonts, text, width);
 
-        Assert.Equal(["Go شركة النور ", "للتجارة"], Texts(laid));
+        OrdinalAssert.Equal(["Go شركة النور ", "للتجارة"], Texts(laid));
         var line = laid.Lines[0];
         Assert.Equal([0, 3, 13], line.Fragments.Select(fragment => fragment.TextStart));
         Assert.Equal([0, 1, 0], line.Fragments.Select(fragment => (int)fragment.Level)); // the space at the end is at level 0
@@ -1235,7 +1235,7 @@ public class LineBuilderTests
 
         // Seven ideographs wide: the comma after the seventh does not fit and may not start a line, so the seventh moves with it.
         var laid = Lay(fonts, text, 7 * ideograph);
-        Assert.Equal(["上海港货物舱", "单，中文货物舱", "单上海港。"], Texts(laid));
+        OrdinalAssert.Equal(["上海港货物舱", "单，中文货物舱", "单上海港。"], Texts(laid));
         Assert.Equal([(0, 6), (6, 7), (13, 5)], laid.Lines.Select(line => (line.TextStart, line.TextLength)));
 
         // Whatever the width, a line starts with a comma or a full stop only when nothing else can be done (a width of one ideograph).
@@ -1286,7 +1286,7 @@ public class LineBuilderTests
 
         var laid = Lay(fonts, text, width + 1, start: 11, length: 11);
 
-        Assert.Equal(["second ", "line"], Texts(laid));
+        OrdinalAssert.Equal(["second ", "line"], Texts(laid));
         Assert.Equal([(0, 7), (7, 4)], laid.Lines.Select(line => (line.TextStart, line.TextLength)));
         Assert.Equal([0, 7], laid.Lines.Select(line => line.Fragments.Min(fragment => fragment.TextStart)));
     }
@@ -1460,7 +1460,7 @@ public class LineBuilderTests
 
         Assert.True(lines.Count > 10);
         Assert.Single(warnings);
-        Assert.Equal(before, Snapshot());
+        OrdinalAssert.Equal(before, Snapshot());
     }
 
     private static string Describe(List<LayoutLine> lines) => string.Join(

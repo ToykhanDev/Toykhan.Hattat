@@ -55,7 +55,7 @@ internal static class GoldenTextLayout
         }
 
         var expected = Deserialize(File.ReadAllText(Golden.OutputPath(fileName)));
-        Assert.Equal(expected.Select(layout => layout.Name), actual.Select(layout => layout.Name));
+        OrdinalAssert.Equal(expected.Select(layout => layout.Name), actual.Select(layout => layout.Name));
         foreach (var (want, got) in expected.Zip(actual))
         {
             var label = want.Name;

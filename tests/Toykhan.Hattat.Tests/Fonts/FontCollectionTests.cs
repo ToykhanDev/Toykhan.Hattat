@@ -26,8 +26,8 @@ public class FontCollectionTests
     {
         using var fonts = new FontCollection();
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Add(TestFonts.Bytes(Regular)));
-        Assert.Equal(new[] { "DejaVu Sans" }, fonts.Add(TestFonts.Bytes(DejaVu)));
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Add(TestFonts.Bytes(Regular)));
+        OrdinalAssert.Equal(new[] { "DejaVu Sans" }, fonts.Add(TestFonts.Bytes(DejaVu)));
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class FontCollectionTests
         fonts.Add(TestFonts.Bytes(Bold)); // another face of a family that is already there
         fonts.Add(TestFonts.Bytes(DejaVu));
 
-        Assert.Equal(new[] { "Noto Sans", "Noto Sans Arabic", "DejaVu Sans" }, fonts.Families);
+        OrdinalAssert.Equal(new[] { "Noto Sans", "Noto Sans Arabic", "DejaVu Sans" }, fonts.Families);
     }
 
     [Fact]
@@ -176,11 +176,11 @@ public class FontCollectionTests
             using var fonts = new FontCollection();
             fonts.Add(TestFonts.Bytes(Arabic));
 
-            Assert.Equal(new[] { "Noto Sans Arabic" }, fonts.Add(arabicBold)); // named as the family is listed
-            Assert.Equal(new[] { "Noto Sans Arabic" }, fonts.Families);
+            OrdinalAssert.Equal(new[] { "Noto Sans Arabic" }, fonts.Add(arabicBold)); // named as the family is listed
+            OrdinalAssert.Equal(new[] { "Noto Sans Arabic" }, fonts.Families);
 
             fonts.SetFallback("NOTO SANS ARABIC");
-            Assert.Equal(new[] { "Noto Sans Arabic" }, fonts.Fallback);
+            OrdinalAssert.Equal(new[] { "Noto Sans Arabic" }, fonts.Fallback);
             Assert.Equal(700, Describe(fonts.Matcher.Match("noto sans arabic", 700, false, out _)).Weight);
         });
     }
@@ -261,7 +261,7 @@ public class FontCollectionTests
 
         fonts.SetFallback("noto sans cjk sc", "NOTO SANS ARABIC", "Noto Sans");
 
-        Assert.Equal(new[] { CjkFamily, "Noto Sans Arabic", "Noto Sans" }, fonts.Fallback);
+        OrdinalAssert.Equal(new[] { CjkFamily, "Noto Sans Arabic", "Noto Sans" }, fonts.Fallback);
     }
 
     [Fact]
@@ -269,10 +269,10 @@ public class FontCollectionTests
     {
         using var fonts = Collection(Regular, Arabic);
         fonts.SetFallback("Noto Sans", "NOTO SANS", "Noto Sans Arabic", "Noto Sans");
-        Assert.Equal(new[] { "Noto Sans", "Noto Sans Arabic" }, fonts.Fallback);
+        OrdinalAssert.Equal(new[] { "Noto Sans", "Noto Sans Arabic" }, fonts.Fallback);
 
         fonts.SetFallback("Noto Sans Arabic");
-        Assert.Equal(new[] { "Noto Sans Arabic" }, fonts.Fallback);
+        OrdinalAssert.Equal(new[] { "Noto Sans Arabic" }, fonts.Fallback);
 
         fonts.SetFallback();
         Assert.Empty(fonts.Fallback);
@@ -286,8 +286,8 @@ public class FontCollectionTests
 
         var ex = Assert.Throws<ArgumentException>(() => fonts.SetFallback("Noto Sans", "Inter Display"));
 
-        Assert.Contains("Inter Display", ex.Message);
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Fallback); // the chain that was set is still there
+        Assert.Contains("Inter Display", ex.Message, StringComparison.Ordinal);
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Fallback); // the chain that was set is still there
     }
 
     [Fact]
@@ -313,10 +313,10 @@ public class FontCollectionTests
 
         fonts.Add(TestFonts.Bytes(Arabic));
         fonts.SetFallback("Noto Sans", "Noto Sans Arabic");
-        Assert.Equal(new[] { "Noto Sans" }, families); // what was read earlier does not change under the reader
-        Assert.Equal(new[] { "Noto Sans" }, fallback);
-        Assert.Equal(new[] { "Noto Sans", "Noto Sans Arabic" }, fonts.Families);
-        Assert.Equal(new[] { "Noto Sans", "Noto Sans Arabic" }, fonts.Fallback);
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, families); // what was read earlier does not change under the reader
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fallback);
+        OrdinalAssert.Equal(new[] { "Noto Sans", "Noto Sans Arabic" }, fonts.Families);
+        OrdinalAssert.Equal(new[] { "Noto Sans", "Noto Sans Arabic" }, fonts.Fallback);
     }
 
     // ---- What Add accepts ----
@@ -329,9 +329,9 @@ public class FontCollectionTests
         using var fonts = new FontCollection();
         var bytes = TestFonts.Bytes(Regular);
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Add(bytes));
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Add(bytes));
         Assert.Empty(fonts.Add(bytes));
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Families);
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Families);
     }
 
     [Theory]
@@ -381,8 +381,8 @@ public class FontCollectionTests
         Assert.Throws<HattatFontException>(() => fonts.Add(data));
         Assert.Throws<HattatFontException>(() => fonts.Add(new MemoryStream(data)));
 
-        Assert.Equal(before, fonts.Families); // the collection is as it was
-        Assert.Equal(new[] { "DejaVu Sans" }, fonts.Add(TestFonts.Bytes(DejaVu))); // and still takes a font
+        OrdinalAssert.Equal(before, fonts.Families); // the collection is as it was
+        OrdinalAssert.Equal(new[] { "DejaVu Sans" }, fonts.Add(TestFonts.Bytes(DejaVu))); // and still takes a font
     }
 
     [Fact]
@@ -396,7 +396,7 @@ public class FontCollectionTests
         Assert.Throws<HattatFontException>(() => fonts.Add(collection));
 
         Assert.Empty(fonts.Families);
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Add(TestFonts.Bytes(Regular)));
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Add(TestFonts.Bytes(Regular)));
     }
 
     // Either every face of a file is loaded or none is kept: the faces that were loaded before a failure are released.
@@ -434,11 +434,11 @@ public class FontCollectionTests
         using var fonts = new FontCollection();
 
         var tooMany = Assert.Throws<HattatFontException>(() => fonts.Add(CollectionHeader(FontCollection.MaxFacesPerFile + 1, 12 + (4 * (FontCollection.MaxFacesPerFile + 1)))));
-        Assert.Contains("at most", tooMany.Message);
-        Assert.Contains((FontCollection.MaxFacesPerFile + 1).ToString(CultureInfo.InvariantCulture), tooMany.Message);
+        Assert.Contains("at most", tooMany.Message, StringComparison.Ordinal);
+        Assert.Contains((FontCollection.MaxFacesPerFile + 1).ToString(CultureInfo.InvariantCulture), tooMany.Message, StringComparison.Ordinal);
 
         var hostile = Assert.Throws<HattatFontException>(() => fonts.Add(CollectionHeader(uint.MaxValue, 64)));
-        Assert.Contains("at most", hostile.Message);
+        Assert.Contains("at most", hostile.Message, StringComparison.Ordinal);
 
         // The limit itself is allowed: the header is then too short for that many faces, which is another error.
         var cut = Assert.Throws<HattatFontException>(() => fonts.Add(CollectionHeader((uint)FontCollection.MaxFacesPerFile, 12)));
@@ -454,9 +454,9 @@ public class FontCollectionTests
         var collection = TestFonts.BuildTrueTypeCollection(TestFonts.Bytes(Regular), TestFonts.Bytes(DejaVu));
         using var fonts = new FontCollection();
 
-        Assert.Equal(new[] { "Noto Sans", "DejaVu Sans" }, fonts.Add(collection));
+        OrdinalAssert.Equal(new[] { "Noto Sans", "DejaVu Sans" }, fonts.Add(collection));
 
-        Assert.Equal(new[] { "Noto Sans", "DejaVu Sans" }, fonts.Families);
+        OrdinalAssert.Equal(new[] { "Noto Sans", "DejaVu Sans" }, fonts.Families);
         Assert.Equal(1000, fonts.Matcher.Match("Noto Sans", 400, false, out _)!.UnitsPerEm);
         Assert.Equal(2048, fonts.Matcher.Match("DejaVu Sans", 400, false, out _)!.UnitsPerEm);
     }
@@ -467,7 +467,7 @@ public class FontCollectionTests
         var collection = TestFonts.BuildTrueTypeCollection(TestFonts.Bytes(Regular), TestFonts.Bytes(Bold));
         using var fonts = new FontCollection();
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Add(collection));
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Add(collection));
 
         var regular = fonts.Matcher.Match("Noto Sans", 400, false, out _);
         var bold = fonts.Matcher.Match("Noto Sans", 700, false, out _);
@@ -496,7 +496,7 @@ public class FontCollectionTests
         using var stream = new MemoryStream(TestFonts.Bytes(Regular));
         using var fonts = new FontCollection();
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Add(stream));
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Add(stream));
 
         Assert.True(stream.CanRead);
         Assert.Equal(stream.Length, stream.Position);
@@ -512,7 +512,7 @@ public class FontCollectionTests
         stream.Position = 5;
         using var fonts = new FontCollection();
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Add(stream));
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Add(stream));
     }
 
     [Fact]
@@ -521,7 +521,7 @@ public class FontCollectionTests
         using var stream = new TrickleStream(TestFonts.Bytes(Bold));
         using var fonts = new FontCollection();
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Add(stream));
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Add(stream));
 
         Assert.Equal(700, Describe(fonts.Matcher.Match("Noto Sans", 700, false, out _)).Weight);
     }
@@ -542,9 +542,9 @@ public class FontCollectionTests
     {
         using var fonts = new FontCollection();
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.AddFile(TestFonts.FilePath(Regular)));
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.AddFile(TestFonts.FilePath(Regular)));
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Families);
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Families);
     }
 
     [Fact]
@@ -574,8 +574,8 @@ public class FontCollectionTests
         Assert.Throws<InvalidOperationException>(() => fonts.AddFile(TestFonts.FilePath(Bold)));
         Assert.Throws<InvalidOperationException>(() => fonts.SetFallback());
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Families);
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Fallback);
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Families);
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Fallback);
         Assert.Equal(400, Describe(fonts.Matcher.Match("Noto Sans", 700, false, out _)).Weight); // the Bold file did not get in
     }
 
@@ -587,10 +587,10 @@ public class FontCollectionTests
         _ = fonts.Families;
         _ = fonts.Fallback;
 
-        Assert.Equal(new[] { "Noto Sans" }, fonts.Families);
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Families);
         fonts.Add(TestFonts.Bytes(Arabic));
         fonts.SetFallback("Noto Sans Arabic");
-        Assert.Equal(new[] { "Noto Sans", "Noto Sans Arabic" }, fonts.Families);
+        OrdinalAssert.Equal(new[] { "Noto Sans", "Noto Sans Arabic" }, fonts.Families);
     }
 
     [Fact]
@@ -646,7 +646,7 @@ public class FontCollectionTests
 
             var weight = Describe(matcher!.Match("Noto Sans", 700, false, out _)).Weight;
             Assert.Equal(added ? 700 : 400, weight);
-            Assert.Equal(new[] { "Noto Sans" }, fonts.Families); // the Bold face belongs to the family that was there
+            OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Families); // the Bold face belongs to the family that was there
         }
     }
 

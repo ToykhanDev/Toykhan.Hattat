@@ -39,15 +39,15 @@ public class PixelDifferenceTests
         var second = Grey(bgra, 255);
         second[0] = 0; // the first byte of the first pixel
 
-        Assert.Contains("x=0 y=0 blue: 255 and 0", PixelDifference.Describe(Grey(bgra, 255), second, bgra));
-        Assert.Contains("x=0 y=0 red: 255 and 0", PixelDifference.Describe(Grey(rgba, 255), second, rgba));
+        Assert.Contains("x=0 y=0 blue: 255 and 0", PixelDifference.Describe(Grey(bgra, 255), second, bgra), StringComparison.Ordinal);
+        Assert.Contains("x=0 y=0 red: 255 and 0", PixelDifference.Describe(Grey(rgba, 255), second, rgba), StringComparison.Ordinal);
 
         // A format that is not one of those has its bytes called by number.
         var other = new SKImageInfo(5, 3, SKColorType.Rgb565);
         var bytes = Grey(other, 255);
         var changed = Grey(other, 255);
         changed[3] = 10; // the second byte of the second pixel (two bytes to the pixel)
-        Assert.Contains("x=1 y=0 byte 1: 255 and 10", PixelDifference.Describe(bytes, changed, other));
+        Assert.Contains("x=1 y=0 byte 1: 255 and 10", PixelDifference.Describe(bytes, changed, other), StringComparison.Ordinal);
     }
 
     [Fact]

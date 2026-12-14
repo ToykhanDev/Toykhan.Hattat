@@ -39,7 +39,7 @@ internal static class GoldenShapedItems
         }
 
         var expected = Deserialize(File.ReadAllText(Golden.OutputPath(fileName)));
-        Assert.Equal(expected.Select(sample => sample.Name), actual.Select(sample => sample.Name));
+        OrdinalAssert.Equal(expected.Select(sample => sample.Name), actual.Select(sample => sample.Name));
         foreach (var (want, got) in expected.Zip(actual))
         {
             Assert.True(

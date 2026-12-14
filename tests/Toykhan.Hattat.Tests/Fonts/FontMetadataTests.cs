@@ -111,7 +111,7 @@ public class FontMetadataTests
 
         var ex = Assert.Throws<HattatFontException>(() => Read(font));
 
-        Assert.Contains("family", ex.Message);
+        Assert.Contains("family", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,7 +122,7 @@ public class FontMetadataTests
 
         var ex = Assert.Throws<HattatFontException>(() => Read(font));
 
-        Assert.Contains("name", ex.Message);
+        Assert.Contains("name", ex.Message, StringComparison.Ordinal);
     }
 
     // The name table comes from the file and is not to be trusted: a damaged one is a font error, not an exception from

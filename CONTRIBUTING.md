@@ -52,6 +52,12 @@ bash tools/tests/hooks.test.sh
 Changes come with tests. Behaviour that must be identical on every platform is locked with golden files; a
 change that alters a golden file explains why in the pull request.
 
+Text is compared by code unit. Some overloads of xUnit's `Assert` compare strings by the current culture, which takes
+a control character, the zero width space or the soft hyphen for nothing, so that two strings that differ only in such a
+character are equal. In the tests, collections of strings are compared with `OrdinalAssert.Equal`, and
+`Assert.Contains`, `Assert.StartsWith` and `Assert.EndsWith` are given `StringComparison.Ordinal`; a test in
+`AssertOverloadsTests` fails for a call that is not.
+
 ## Unicode tables
 
 The files `src/Toykhan.Hattat/Unicode/*.g.cs` are generated from the data files of the Unicode Character Database

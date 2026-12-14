@@ -75,7 +75,7 @@ public class LinearTimeTests
             Assert.Equal(2, lines.Length);
             var fields = lines[0].Split('\t');
             Assert.Equal(12, fields.Length);
-            Assert.Equal(["written", "400000"], fields[..2]);
+            OrdinalAssert.Equal(["written", "400000"], fields[..2]);
 
             // Written to two decimal places: the number that is read is at most half of the last place away.
             static void AssertWritten(double expected, string written) =>
@@ -90,7 +90,7 @@ public class LinearTimeTests
             Assert.Equal(result.LargeRun.Collections.ToString(CultureInfo.InvariantCulture), fields[9]);
             Assert.InRange(double.Parse(fields[10], CultureInfo.InvariantCulture), (result.SmallRun.Allocated / 1048576.0) - 0.051, (result.SmallRun.Allocated / 1048576.0) + 0.051);
             Assert.InRange(double.Parse(fields[11], CultureInfo.InvariantCulture), (result.LargeRun.Allocated / 1048576.0) - 0.051, (result.LargeRun.Allocated / 1048576.0) + 0.051);
-            Assert.StartsWith("written again\t100000\t", lines[1]);
+            Assert.StartsWith("written again\t100000\t", lines[1], StringComparison.Ordinal);
         }
         finally
         {
@@ -108,8 +108,8 @@ public class LinearTimeTests
         // 25 times the floor, so the test does not depend on where the small time falls.
         var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear("test of the helper: quadratic", 30_000, Items, Quadratic));
 
-        Assert.Contains("test of the helper: quadratic: 30000 took", failure.Message);
-        Assert.Contains("the ratio is", failure.Message);
+        Assert.Contains("test of the helper: quadratic: 30000 took", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("the ratio is", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public class LinearTimeTests
             },
             hangLimit: TimeSpan.FromMilliseconds(200)));
 
-        Assert.Contains("was not finished after 0.2 s", failure.Message);
+        Assert.Contains("was not finished after 0.2 s", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class LinearTimeTests
         var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear("test of the helper: disturbed always", 10_000, size => size, work));
 
         Assert.Equal(7, largeCalls());
-        Assert.Contains("test of the helper: disturbed always: 10000 took", failure.Message);
+        Assert.Contains("test of the helper: disturbed always: 10000 took", failure.Message, StringComparison.Ordinal);
     }
 
     // ---- the pauses of the garbage collector --------------------------------------------------------------------------------------------

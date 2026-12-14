@@ -84,7 +84,7 @@ public class PdfOutputTests
             var lines = LogicalTextReader.ReadLines(pdf, page + 1).Select(line => line.TrimEnd()).ToList();
 
             Assert.Equal(whole.Count + cutLines, lines.Count);
-            Assert.Equal(whole, lines.Take(whole.Count));
+            OrdinalAssert.Equal(whole, lines.Take(whole.Count));
         }
     }
 
@@ -97,7 +97,7 @@ public class PdfOutputTests
         Assert.Equal(1, layout.LineCount);
         var pdf = Save(document);
         Assert.Equal(TestText.MixedParagraph, LogicalTextReader.Read(pdf));
-        Assert.Equal([TestText.MixedParagraph], LogicalTextReader.ReadLines(pdf));
+        OrdinalAssert.Equal([TestText.MixedParagraph], LogicalTextReader.ReadLines(pdf));
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public class PdfOutputTests
         var (document, layout) = OneBox(fonts, text, Latin, widthPt: 150, direction: direction);
 
         Assert.True(layout.LineCount >= 6);
-        Assert.Equal(SourceLines(layout), LogicalTextReader.ReadLines(Save(document)).Select(line => line.TrimEnd()));
+        OrdinalAssert.Equal(SourceLines(layout), LogicalTextReader.ReadLines(Save(document)).Select(line => line.TrimEnd()));
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public class PdfOutputTests
         var lines = LogicalTextReader.ReadLines(pdf);
 
         Assert.Equal(layout.LineCount, lines.Count);
-        Assert.Equal(SourceLines(layout).SkipLast(1), lines.SkipLast(1).Select(line => line.TrimEnd()));
+        OrdinalAssert.Equal(SourceLines(layout).SkipLast(1), lines.SkipLast(1).Select(line => line.TrimEnd()));
         Assert.Equal(layout.Text.Substring(last.TextStart, last.TextLength) + Ellipsis, lines[^1]); // the text that is kept, and the mark
         Assert.DoesNotContain("afternoon", LogicalTextReader.Read(pdf), StringComparison.Ordinal); // what was cut is not in the file
     }
@@ -1210,8 +1210,8 @@ public class PdfOutputTests
         var (cjkDocument, _) = OneBox(all, "\u4E0A\u1234\u6D77 \u1234\u1235", new TextStyle { FontFamily = TestCollections.CjkFamily, Size = 12 });
 
         // A missing character is drawn as the placeholder and is read as itself: TrueType outlines and the Type 3 font of CFF outlines both.
-        Assert.Equal(["A\u4E2DB \u4E2E\u4E2D tail"], PopplerText.PdfToText(Save(latinDocument)));
-        Assert.Equal(["\u4E0A\u1234\u6D77 \u1234\u1235"], PopplerText.PdfToText(Save(cjkDocument)));
+        OrdinalAssert.Equal(["A\u4E2DB \u4E2E\u4E2D tail"], PopplerText.PdfToText(Save(latinDocument)));
+        OrdinalAssert.Equal(["\u4E0A\u1234\u6D77 \u1234\u1235"], PopplerText.PdfToText(Save(cjkDocument)));
     }
 
     [RequiresPopplerFact]

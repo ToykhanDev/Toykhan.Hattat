@@ -310,7 +310,7 @@ public class UnicodePropertiesTests
         Assert.Contains("Han", names);
         Assert.Contains("Hiragana", names);
         Assert.Contains("Katakana", names);
-        Assert.Equal(
+        OrdinalAssert.Equal(
             new[] { "Bopomofo", "Hangul", "Han", "Hiragana", "Katakana", "Mongolian", "Yi" }.Order(StringComparer.Ordinal),
             names.Order(StringComparer.Ordinal));
         Assert.Equal(UnicodeScript.Common, UnicodeProperties.GetScript(0x3001));
@@ -335,7 +335,7 @@ public class UnicodePropertiesTests
     [InlineData(0x0378, "Unknown")]
     [InlineData(0x10FFFF, "Unknown")]
     public void Script_extensions_without_an_entry_are_the_script_itself(int codePoint, string expected) =>
-        Assert.Equal(new[] { expected }, ExtensionNames(codePoint));
+        OrdinalAssert.Equal(new[] { expected }, ExtensionNames(codePoint));
 
     [Fact]
     public void Script_extensions_of_a_devanagari_stress_sign_name_the_scripts_that_share_it()
@@ -572,7 +572,7 @@ public class UnicodePropertiesTests
     public void A_single_script_extension_that_differs_from_the_script_is_returned_as_given(int codePoint, string script, string extension)
     {
         Assert.Equal(Member<UnicodeScript>(script), UnicodeProperties.GetScript(codePoint));
-        Assert.Equal(new[] { extension }, ExtensionNames(codePoint));
+        OrdinalAssert.Equal(new[] { extension }, ExtensionNames(codePoint));
     }
 
     // The queries as they run once the process has warmed up. That they allocate nothing in code that the JIT has not
@@ -828,13 +828,13 @@ public class UnicodePropertiesTests
 
     [Fact]
     public void Bidi_classes_are_the_23_classes_in_the_documented_order() =>
-        Assert.Equal(
+        OrdinalAssert.Equal(
             new[] { "L", "R", "AL", "EN", "ES", "ET", "AN", "CS", "NSM", "BN", "B", "S", "WS", "ON", "LRE", "LRO", "RLE", "RLO", "PDF", "LRI", "RLI", "FSI", "PDI" },
             Enum.GetNames<BidiClass>());
 
     [Fact]
     public void Line_break_classes_are_all_the_49_values_of_the_data_file() =>
-        Assert.Equal(
+        OrdinalAssert.Equal(
             new[]
             {
                 "AI", "AK", "AL", "AP", "AS", "B2", "BA", "BB", "BK", "CB", "CJ", "CL", "CM", "CP", "CR", "EB", "EM", "EX", "GL",
@@ -859,9 +859,9 @@ public class UnicodePropertiesTests
     [Fact]
     public void Small_enums_have_the_documented_members()
     {
-        Assert.Equal(new[] { "None", "Open", "Close" }, Enum.GetNames<BracketType>());
-        Assert.Equal(new[] { "N", "A", "H", "W", "F", "Na" }, Enum.GetNames<EastAsianWidth>());
-        Assert.Equal(new[] { "None", "Linker", "Consonant", "Extend" }, Enum.GetNames<IndicConjunctBreak>());
+        OrdinalAssert.Equal(new[] { "None", "Open", "Close" }, Enum.GetNames<BracketType>());
+        OrdinalAssert.Equal(new[] { "N", "A", "H", "W", "F", "Na" }, Enum.GetNames<EastAsianWidth>());
+        OrdinalAssert.Equal(new[] { "None", "Linker", "Consonant", "Extend" }, Enum.GetNames<IndicConjunctBreak>());
     }
 
     [Fact]

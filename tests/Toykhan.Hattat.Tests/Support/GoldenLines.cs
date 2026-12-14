@@ -43,9 +43,9 @@ internal static class GoldenLines
         }
 
         var expected = Deserialize(File.ReadAllText(Golden.OutputPath(fileName)));
-        Assert.Equal(
-            expected.Select(layout => (layout.Name, layout.Align, layout.MaxWidth64)),
-            actual.Select(layout => (layout.Name, layout.Align, layout.MaxWidth64)));
+        OrdinalAssert.Equal(
+            expected.Select(layout => $"{layout.Name} {layout.Align} {layout.MaxWidth64}"),
+            actual.Select(layout => $"{layout.Name} {layout.Align} {layout.MaxWidth64}"));
         foreach (var (want, got) in expected.Zip(actual))
         {
             var label = $"{want.Name} at {want.MaxWidth64}";

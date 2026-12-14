@@ -242,6 +242,11 @@ public class TextLayoutTests
     private static LineFragment MarkOf(TextLayout layout, int line) =>
         layout.LayoutLines[line].Fragments.Single(fragment => fragment.TextLength == 0);
 
+    // A fragment as text: what it has of the source, where it is drawn, how far it advances and its glyphs (numbers and commas). Fragments are compared
+    // as the text, so that OrdinalAssert.Equal, which takes strings, tells two of them apart.
+    private static string KeyOf(LineFragment fragment) =>
+        string.Create(CultureInfo.InvariantCulture, $"{fragment.TextStart} {fragment.TextLength} {fragment.XFixed} {fragment.AdvanceFixed} {string.Join(',', fragment.Run.GlyphIds)}");
+
     // Everything about a layout that a test compares, as text, written with the invariant culture (the same layout is the same text
     // whatever the culture of the thread is).
     private static string Describe(TextLayout layout) =>
@@ -719,9 +724,7 @@ public class TextLayoutTests
 
         // The first line is the first line of the text that is not cut; the second starts where it does and keeps less of it.
         Assert.Equal((full.Lines[0].TextStart, full.Lines[0].TextLength), (layout.Lines[0].TextStart, layout.Lines[0].TextLength));
-        Assert.Equal(
-            full.LayoutLines[0].Fragments.Select(fragment => (fragment.TextStart, fragment.TextLength, fragment.XFixed, fragment.AdvanceFixed, string.Join(',', fragment.Run.GlyphIds))),
-            layout.LayoutLines[0].Fragments.Select(fragment => (fragment.TextStart, fragment.TextLength, fragment.XFixed, fragment.AdvanceFixed, string.Join(',', fragment.Run.GlyphIds))));
+        OrdinalAssert.Equal(full.LayoutLines[0].Fragments.Select(KeyOf), layout.LayoutLines[0].Fragments.Select(KeyOf));
         Assert.Equal(full.Lines[1].TextStart, layout.Lines[1].TextStart);
         Assert.True(layout.Lines[1].TextLength > 0 && layout.Lines[1].TextLength <= full.Lines[1].TextLength);
         Assert.StartsWith(LineText(layout, 1), LineText(full, 1), StringComparison.Ordinal);
@@ -780,9 +783,7 @@ public class TextLayoutTests
         for (var i = 0; i < 2; i++)
         {
             Assert.Equal((full.Lines[i].TextStart, full.Lines[i].TextLength, full.Lines[i].Width), (layout.Lines[i].TextStart, layout.Lines[i].TextLength, layout.Lines[i].Width));
-            Assert.Equal(
-                full.LayoutLines[i].Fragments.Select(fragment => (fragment.TextStart, fragment.TextLength, fragment.XFixed, fragment.AdvanceFixed, string.Join(',', fragment.Run.GlyphIds))),
-                layout.LayoutLines[i].Fragments.Select(fragment => (fragment.TextStart, fragment.TextLength, fragment.XFixed, fragment.AdvanceFixed, string.Join(',', fragment.Run.GlyphIds))));
+            OrdinalAssert.Equal(full.LayoutLines[i].Fragments.Select(KeyOf), layout.LayoutLines[i].Fragments.Select(KeyOf));
         }
 
         Assert.DoesNotContain(layout.LayoutLines[1].Fragments, fragment => fragment.Run.GlyphIds.Contains(EllipsisGlyph(latin)));
@@ -1148,7 +1149,7 @@ public class TextLayoutTests
 
         Assert.Equal(3, layout.LineCount);
         Assert.False(layout.IsTruncated);
-        Assert.Equal(["a", "b", "c"], Enumerable.Range(0, 3).Select(i => LineText(layout, i)));
+        OrdinalAssert.Equal(["a", "b", "c"], Enumerable.Range(0, 3).Select(i => LineText(layout, i)));
     }
 
     [Fact]
@@ -1318,7 +1319,7 @@ public class TextLayoutTests
 
         var warning = Assert.Single(layout.Warnings);
         Assert.Equal(HattatWarningKind.FontFamilyNotFound, warning.Kind);
-        Assert.Contains("No such family", warning.Message);
+        Assert.Contains("No such family", warning.Message, StringComparison.Ordinal);
         Assert.Equal(3, layout.LineCount);
 
         // No fallback chain: nothing to use instead.
@@ -1391,7 +1392,7 @@ public class TextLayoutTests
         // The same character in two places and in two paragraphs is reported once.
         var warning = Assert.Single(layout.Warnings);
         Assert.Equal(HattatWarningKind.MissingGlyph, warning.Kind);
-        Assert.Contains("U+1F600", warning.Message);
+        Assert.Contains("U+1F600", warning.Message, StringComparison.Ordinal);
         Assert.Equal(2, layout.LineCount);
     }
 
@@ -1404,7 +1405,7 @@ public class TextLayoutTests
         Assert.Empty(Create(fonts, text, options: new TextLayoutOptions { MissingGlyphs = MissingGlyphBehavior.UsePlaceholderSilently }).Warnings);
         Assert.Single(Create(fonts, text, options: new TextLayoutOptions { MissingGlyphs = MissingGlyphBehavior.WarnAndUsePlaceholder }).Warnings);
         var failure = Assert.Throws<HattatFontException>(() => TextLayout.Create(text, StyleOf(), fonts, new TextLayoutOptions { MissingGlyphs = MissingGlyphBehavior.ThrowException }));
-        Assert.Contains("U+1F600", failure.Message);
+        Assert.Contains("U+1F600", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1449,8 +1450,8 @@ public class TextLayoutTests
         Assert.True(layout.LineCount >= 6);
         Assert.Equal(2, layout.Warnings.Count);
         Assert.All(layout.Warnings, warning => Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind));
-        Assert.Contains($"'{Latin}'", layout.Warnings[0].Message);
-        Assert.Contains($"'{TestCollections.ArabicFamily}'", layout.Warnings[1].Message);
+        Assert.Contains($"'{Latin}'", layout.Warnings[0].Message, StringComparison.Ordinal);
+        Assert.Contains($"'{TestCollections.ArabicFamily}'", layout.Warnings[1].Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1463,7 +1464,7 @@ public class TextLayoutTests
 
         var warning = Assert.Single(layout.Warnings);
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
-        Assert.Contains($"'{TestCollections.ArabicFamily}'", warning.Message);
+        Assert.Contains($"'{TestCollections.ArabicFamily}'", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain($"'{Latin}'", warning.Message);
     }
 
@@ -1482,10 +1483,10 @@ public class TextLayoutTests
         Assert.True(withEllipsis.IsTruncated);
         Assert.True(without.IsTruncated);
         var only = Assert.Single(without.Warnings);
-        Assert.Contains($"'{TestCollections.ArabicFamily}'", only.Message);
+        Assert.Contains($"'{TestCollections.ArabicFamily}'", only.Message, StringComparison.Ordinal);
         Assert.Equal(2, withEllipsis.Warnings.Count);
-        Assert.Contains($"'{TestCollections.ArabicFamily}'", withEllipsis.Warnings[0].Message);
-        Assert.Contains($"'{Latin}'", withEllipsis.Warnings[1].Message);
+        Assert.Contains($"'{TestCollections.ArabicFamily}'", withEllipsis.Warnings[0].Message, StringComparison.Ordinal);
+        Assert.Contains($"'{Latin}'", withEllipsis.Warnings[1].Message, StringComparison.Ordinal);
     }
 
     [Fact]

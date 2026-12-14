@@ -1015,10 +1015,10 @@ public class EllipsizerTests
         AssertCut(whole, cut, ThreeDots);
         var warning = Assert.Single(warnings.Distinct());
         Assert.Equal(HattatWarningKind.MissingGlyph, warning.Kind);
-        Assert.Contains("U+002E", warning.Message);
+        Assert.Contains("U+002E", warning.Message, StringComparison.Ordinal);
 
         var thrown = Assert.Throws<HattatFontException>(() => Cut(fonts, whole, 20 * 64, family: family, missing: MissingGlyphBehavior.ThrowException));
-        Assert.Contains("U+002E", thrown.Message);
+        Assert.Contains("U+002E", thrown.Message, StringComparison.Ordinal);
 
         var silent = new List<HattatWarning>();
         Cut(fonts, whole, 20 * 64, family: family, missing: MissingGlyphBehavior.UsePlaceholderSilently, warnings: silent);
@@ -1337,7 +1337,7 @@ public class EllipsizerTests
 
         var failure = Assert.Throws<InvalidOperationException>(() => ellipsizer.Cut(whole.Paragraph, "abc\ndefgh", whole.Line, int.MaxValue, TextAlign.Start, true));
 
-        Assert.Contains("more than one line", failure.Message);
+        Assert.Contains("more than one line", failure.Message, StringComparison.Ordinal);
     }
 
     // ---- time -------------------------------------------------------------------------------------------------------

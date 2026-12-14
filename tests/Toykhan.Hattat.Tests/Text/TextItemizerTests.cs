@@ -253,8 +253,8 @@ public class TextItemizerTests
         Assert.False(FontMetadataReader.Read(Assert.Single(items).Face!).Italic);
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
-        Assert.Contains("italic", warning.Message);
-        Assert.Contains("upright", warning.Message);
+        Assert.Contains("italic", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("upright", warning.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -283,7 +283,7 @@ public class TextItemizerTests
         var chain = FaceChain.Create(fonts.Matcher, style, []);
 
         Assert.Equal(2, chain.Count);
-        Assert.Equal(new[] { Latin, ArabicFamily }, new[] { Family(chain[0]), Family(chain[1]) });
+        OrdinalAssert.Equal(new[] { Latin, ArabicFamily }, new[] { Family(chain[0]), Family(chain[1]) });
         Assert.Same(chain.Primary, chain[0]);
         Assert.Equal(1, chain.IndexOf(chain[1]));
         using var stranger = TestFonts.Cjk();
@@ -538,7 +538,7 @@ public class TextItemizerTests
 
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.FontFamilyNotFound, warning.Kind);
-        Assert.Contains("Nope", warning.Message);
+        Assert.Contains("Nope", warning.Message, StringComparison.Ordinal);
         Assert.Equal($"(0,5,Latin,0,{Latin})", Describe(items)); // the first family of the chain
     }
 
@@ -548,7 +548,7 @@ public class TextItemizerTests
         using var fonts = TestCollections.Of("NotoSans-Regular.ttf");
 
         var exception = Assert.Throws<HattatFontException>(() => Itemize(fonts, "Hello", family: "Nope"));
-        Assert.Contains("Nope", exception.Message);
+        Assert.Contains("Nope", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -575,9 +575,9 @@ public class TextItemizerTests
         Assert.True(items.Count >= 2);
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
-        Assert.Contains(Latin, warning.Message);
-        Assert.Contains("600", warning.Message);
-        Assert.Contains("700", warning.Message);
+        Assert.Contains(Latin, warning.Message, StringComparison.Ordinal);
+        Assert.Contains("600", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("700", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -604,7 +604,7 @@ public class TextItemizerTests
 
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
-        Assert.Contains(ArabicFamily, warning.Message);
+        Assert.Contains(ArabicFamily, warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -631,7 +631,7 @@ public class TextItemizerTests
 
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.VariableFontDefaultInstance, warning.Kind);
-        Assert.Contains(Latin, warning.Message);
+        Assert.Contains(Latin, warning.Message, StringComparison.Ordinal);
     }
 
     // ---- the warnings are made for the fonts that draw the text ----------------------------------------------------------
@@ -650,15 +650,15 @@ public class TextItemizerTests
         // Noto Sans (the family that is asked for) draws the Latin word, Noto Sans Arabic (the next of the chain) the Arabic one.
         var items = Itemize(fonts, "Hello شركة", weight: 700, warnings: warnings);
 
-        Assert.Equal([Latin, ArabicFamily], items.Select(item => Family(item.Face!)).Distinct());
+        OrdinalAssert.Equal([Latin, ArabicFamily], items.Select(item => Family(item.Face!)).Distinct());
         Assert.Equal(2, warnings.Count);
         Assert.All(warnings, warning => Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind));
-        Assert.Contains($"'{Latin}'", warnings[0].Message);
-        Assert.Contains($"'{ArabicFamily}'", warnings[1].Message);
+        Assert.Contains($"'{Latin}'", warnings[0].Message, StringComparison.Ordinal);
+        Assert.Contains($"'{ArabicFamily}'", warnings[1].Message, StringComparison.Ordinal);
         Assert.DoesNotContain($"'{ArabicFamily}'", warnings[0].Message);
         Assert.DoesNotContain($"'{Latin}'", warnings[1].Message);
-        Assert.All(warnings, warning => Assert.Contains("weight 700", warning.Message));
-        Assert.All(warnings, warning => Assert.Contains("weight 400", warning.Message));
+        Assert.All(warnings, warning => Assert.Contains("weight 700", warning.Message, StringComparison.Ordinal));
+        Assert.All(warnings, warning => Assert.Contains("weight 400", warning.Message, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -673,7 +673,7 @@ public class TextItemizerTests
         Assert.Equal(ArabicFamily, Family(Assert.Single(items).Face!));
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
-        Assert.Contains($"'{ArabicFamily}'", warning.Message);
+        Assert.Contains($"'{ArabicFamily}'", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain($"'{Latin}'", warning.Message);
     }
 
@@ -694,7 +694,7 @@ public class TextItemizerTests
         Itemize(fonts, "Hello شركة", warnings: warnings);
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.VariableFontDefaultInstance, warning.Kind);
-        Assert.Contains($"'{Latin}'", warning.Message);
+        Assert.Contains($"'{Latin}'", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -709,8 +709,8 @@ public class TextItemizerTests
         Assert.Equal(5, items.Count);
         Assert.Equal(2, warnings.Count);
         Assert.All(warnings, warning => Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind));
-        Assert.Contains($"'{Latin}'", warnings[0].Message);
-        Assert.Contains($"'{ArabicFamily}'", warnings[1].Message);
+        Assert.Contains($"'{Latin}'", warnings[0].Message, StringComparison.Ordinal);
+        Assert.Contains($"'{ArabicFamily}'", warnings[1].Message, StringComparison.Ordinal);
     }
 
     // ---- how much work the lookups are -------------------------------------------------------------------------------------

@@ -29,7 +29,7 @@ public class RequiresPopplerFactTests
     [Fact]
     public void The_skip_reason_says_how_to_run_the_test()
     {
-        Assert.Contains("HATTAT_REQUIRE_POPPLER=1", SkipReasonWith(null));
+        Assert.Contains("HATTAT_REQUIRE_POPPLER=1", SkipReasonWith(null), StringComparison.Ordinal);
     }
 
     // The attribute reads the variable when the test is discovered, before any test runs, and no test

@@ -132,7 +132,7 @@ public class ShapedParagraphTests
 
         var exception = Assert.Throws<HattatFontException>(() => Shape(fonts, "A中B", missing: MissingGlyphBehavior.ThrowException));
 
-        Assert.Contains("U+4E2D", exception.Message);
+        Assert.Contains("U+4E2D", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -152,7 +152,7 @@ public class ShapedParagraphTests
 
         var exception = Assert.Throws<HattatFontException>(() => Shape(fonts, "a文中", missing: MissingGlyphBehavior.ThrowException));
 
-        Assert.Contains("U+6587", exception.Message);
+        Assert.Contains("U+6587", exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("U+4E2D", exception.Message);
     }
 
@@ -166,8 +166,8 @@ public class ShapedParagraphTests
 
         Assert.Equal(2, warnings.Count);
         Assert.All(warnings, warning => Assert.Equal(HattatWarningKind.MissingGlyph, warning.Kind));
-        Assert.Contains("U+4E2D", warnings[0].Message);
-        Assert.Contains("U+6587", warnings[1].Message);
+        Assert.Contains("U+4E2D", warnings[0].Message, StringComparison.Ordinal);
+        Assert.Contains("U+6587", warnings[1].Message, StringComparison.Ordinal);
 
         // Three clusters, each of the glyph 0 of the font asked for.
         var item = Assert.Single(paragraph.Items);
@@ -244,11 +244,11 @@ public class ShapedParagraphTests
         var item = Assert.Single(paragraph.Items);
         Assert.Equal(Latin, Family(item.Run.Face));
         Assert.Equal(HattatWarningKind.MissingGlyph, Assert.Single(warnings).Kind);
-        Assert.Contains("U+064E", warnings[0].Message);
+        Assert.Contains("U+064E", warnings[0].Message, StringComparison.Ordinal);
         Assert.Single(item.ClusterStarts); // the mark goes with its base
 
         var exception = Assert.Throws<HattatFontException>(() => Shape(fonts, "a\u064E", missing: MissingGlyphBehavior.ThrowException));
-        Assert.Contains("U+064E", exception.Message);
+        Assert.Contains("U+064E", exception.Message, StringComparison.Ordinal);
     }
 
     // A character that is drawn although it is of the category of the format characters is not silently dropped.
@@ -261,7 +261,7 @@ public class ShapedParagraphTests
         Shape(fonts, "a\u0600b", warnings);
 
         Assert.Equal(HattatWarningKind.MissingGlyph, Assert.Single(warnings).Kind);
-        Assert.Contains("U+0600", warnings[0].Message);
+        Assert.Contains("U+0600", warnings[0].Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -433,7 +433,7 @@ public class ShapedParagraphTests
 
         Assert.Equal(new[] { 0, 1, 2 }, Clusters(paragraph).Select(cluster => cluster.Start));
         Assert.Equal(HattatWarningKind.MissingGlyph, Assert.Single(warnings).Kind);
-        Assert.Contains("U+D800", warnings[0].Message);
+        Assert.Contains("U+D800", warnings[0].Message, StringComparison.Ordinal);
         Assert.All(Clusters(paragraph), cluster => Assert.True(cluster.Advance > 0));
         // The text of the glyph run has U+FFFD for it, and no byte of an invalid sequence.
         var texts = paragraph.Items.Select(shaped => Encoding.UTF8.GetString(shaped.Run.Utf8Text)).ToArray();
@@ -450,11 +450,11 @@ public class ShapedParagraphTests
 
         // A valid pair is a character (U+10000, which Noto Sans does not have); the low surrogate alone is U+DC00.
         Assert.Equal(2, warnings.Count);
-        Assert.Contains("U+10000", warnings[0].Message);
-        Assert.Contains("U+DC00", warnings[1].Message);
+        Assert.Contains("U+10000", warnings[0].Message, StringComparison.Ordinal);
+        Assert.Contains("U+DC00", warnings[1].Message, StringComparison.Ordinal);
 
         var exception = Assert.Throws<HattatFontException>(() => Shape(fonts, "x\uD800", missing: MissingGlyphBehavior.ThrowException));
-        Assert.Contains("U+D800", exception.Message);
+        Assert.Contains("U+D800", exception.Message, StringComparison.Ordinal);
     }
 
     // A character beyond the plane 0 is one character, of two code units: one cluster, and the next one starts after both.
@@ -502,7 +502,7 @@ public class ShapedParagraphTests
         using var fonts = TestCollections.Of("NotoSans-Regular.ttf");
 
         var exception = Assert.Throws<HattatFontException>(() => Shape(fonts, "Hello", family: "Nope"));
-        Assert.Contains("Nope", exception.Message);
+        Assert.Contains("Nope", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -547,7 +547,7 @@ public class ShapedParagraphTests
 
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.MissingGlyph, warning.Kind);
-        Assert.Contains("U+4E2D", warning.Message);
+        Assert.Contains("U+4E2D", warning.Message, StringComparison.Ordinal);
     }
 
     // The language reaches HarfBuzz: with Romanian text the font's localized forms are used (Noto Sans has the s and the t with a
@@ -843,7 +843,7 @@ public class ShapedParagraphTests
 
         var paragraph = Shape(fonts, TestText.MixedParagraph);
 
-        Assert.Equal(
+        OrdinalAssert.Equal(
             new[] { Latin, ArabicFamily, Latin },
             paragraph.Items.Select(shaped => Family(shaped.Run.Face)).ToArray());
         Assert.All(paragraph.Items, shaped => Assert.Equal((float)Size, shaped.Run.SizePt));
@@ -985,7 +985,7 @@ public class ShapedParagraphTests
 
         foreach (var result in seen)
         {
-            Assert.Equal(expected, result);
+            OrdinalAssert.Equal(expected, result);
         }
     }
 

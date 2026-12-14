@@ -81,7 +81,7 @@ public class GoldenImagesTests
     {
         var kinds = Enum.GetValues<ImageSystem>();
 
-        Assert.Equal(["linux-x64", "linux-arm64", "windows", "macos"], kinds.Select(GoldenImages.NameOf));
+        OrdinalAssert.Equal(["linux-x64", "linux-arm64", "windows", "macos"], kinds.Select(GoldenImages.NameOf));
         Assert.Throws<ArgumentOutOfRangeException>(() => GoldenImages.NameOf((ImageSystem)99));
     }
 
@@ -93,10 +93,10 @@ public class GoldenImagesTests
         // A box added to the sample document, or a page, has to be given its row (and its numbers from CI) before the build is green on every system.
         var parts = PartsOfTheSample();
 
-        Assert.Equal(parts, GoldenImages.Parts.Order(StringComparer.Ordinal).ToArray());
+        OrdinalAssert.Equal(parts, GoldenImages.Parts.Order(StringComparer.Ordinal).ToArray());
         foreach (var system in Enum.GetValues<ImageSystem>())
         {
-            Assert.Equal(parts, GoldenImages.Calibrations(system).Keys.Order(StringComparer.Ordinal).ToArray());
+            OrdinalAssert.Equal(parts, GoldenImages.Calibrations(system).Keys.Order(StringComparer.Ordinal).ToArray());
             foreach (var part in parts)
             {
                 Assert.True(GoldenImages.LimitsOf(system, part) is not null, $"{GoldenImages.NameOf(system)}: {part}");
@@ -292,13 +292,13 @@ public class GoldenImagesTests
     {
         var limits = new ImageLimits(0.995, 1.0, 100);
 
-        Assert.Equal(["ink ratio 0.99, at least 0.995 is needed"], GoldenImages.FailuresOf(Judged("ink", 0.99, 0.2, 20, limits)));
-        Assert.Equal(["mean abs 30.5, at most 1 is allowed"], GoldenImages.FailuresOf(Judged("mean", 0.999, 30.5, 20, limits)));
-        Assert.Equal(["total difference 351, at most 100 is allowed"], GoldenImages.FailuresOf(Judged("difference", 0.999, 0.2, 351, limits)));
-        Assert.Equal(["the golden image has nothing in it"], GoldenImages.FailuresOf(new JudgedPart(Measured("nothing", 1.0, 0.0, 0, goldenInk: 0), limits)));
+        OrdinalAssert.Equal(["ink ratio 0.99, at least 0.995 is needed"], GoldenImages.FailuresOf(Judged("ink", 0.99, 0.2, 20, limits)));
+        OrdinalAssert.Equal(["mean abs 30.5, at most 1 is allowed"], GoldenImages.FailuresOf(Judged("mean", 0.999, 30.5, 20, limits)));
+        OrdinalAssert.Equal(["total difference 351, at most 100 is allowed"], GoldenImages.FailuresOf(Judged("difference", 0.999, 0.2, 351, limits)));
+        OrdinalAssert.Equal(["the golden image has nothing in it"], GoldenImages.FailuresOf(new JudgedPart(Measured("nothing", 1.0, 0.0, 0, goldenInk: 0), limits)));
 
         // All that it is beyond, not the first only, in a fixed order.
-        Assert.Equal(
+        OrdinalAssert.Equal(
             ["ink ratio 0.5, at least 0.995 is needed", "mean abs 30.5, at most 1 is allowed", "total difference 351, at most 100 is allowed"],
             GoldenImages.FailuresOf(Judged("all", 0.5, 30.5, 351, limits)));
     }
@@ -317,7 +317,7 @@ public class GoldenImagesTests
         // A part that the table has no row for is not let through: what it gives is in the log, for the row to be made from.
         var part = Judged("a new box", 1.0, 0.0, 0, limits: null);
 
-        Assert.Equal(["no limits are set for it (add a row to the table of GoldenImages; the log has what it gives)"], GoldenImages.FailuresOf(part));
+        OrdinalAssert.Equal(["no limits are set for it (add a row to the table of GoldenImages; the log has what it gives)"], GoldenImages.FailuresOf(part));
         Assert.Equal(
             "1 of 1 parts differ from the golden images by more than the limits of macos:\n" +
             "  a new box: no limits are set for it (add a row to the table of GoldenImages; the log has what it gives)",
@@ -385,7 +385,7 @@ public class GoldenImagesTests
             Assert.Equal(
                 "macos\tarabic\t0.99714\t0.457\t351\t0.9882\t5.5\t3750\tok\t.NET 8.0.34\n",
                 GoldenImages.LogLine(ImageSystem.MacOS, Judged("arabic", 0.99714159, 0.4567891, 351, new ImageLimits(0.9882, 5.5, 3750)), ".NET 8.0.34"));
-            Assert.Equal(
+            OrdinalAssert.Equal(
                 ["ink ratio 0.5, at least 0.995 is needed"],
                 GoldenImages.FailuresOf(Judged("x", 0.5, 0.5, 0, new ImageLimits(0.995, 1.0, 100))));
         }
@@ -410,7 +410,7 @@ public class GoldenImagesTests
             GoldenImages.Append(path, ImageSystem.LinuxX64, parts, ".NET 8");
             GoldenImages.Append(path, ImageSystem.LinuxArm64, parts.Take(1).ToArray(), ".NET 10"); // a second test run adds to the file
 
-            Assert.Equal(
+            OrdinalAssert.Equal(
                 [
                     "linux-x64\ttitle\t0.99900\t0.400\t351\t0.995\t1\t100\tFAIL\t.NET 8",
                     "linux-x64\tpage 1\t0.99900\t0.100\t400\t0.995\t1\t100\tFAIL\t.NET 8",
@@ -442,20 +442,20 @@ public class GoldenImagesTests
             // Set: the failure is given all the same (the limits are those of the table), and every part is in the file, the one that failed and the one that did not.
             Environment.SetEnvironmentVariable(GoldenImages.LogVariable, path);
             var failure = GoldenImages.Judge(ImageSystem.LinuxX64, measurements);
-            Assert.Contains("title: total difference 351, at most 100 is allowed", failure);
+            Assert.Contains("title: total difference 351, at most 100 is allowed", failure, StringComparison.Ordinal);
 
             var lines = File.ReadAllLines(path);
             Assert.Equal(2, lines.Length);
-            Assert.StartsWith("linux-x64\ttitle\t0.99900\t0.400\t351\t0.995\t1\t100\tFAIL\t", lines[0]);
-            Assert.StartsWith("linux-x64\trule\t1.00000\t0.000\t0\t0.995\t1\t100\tok\t", lines[1]);
-            Assert.EndsWith(RuntimeInformation.FrameworkDescription, lines[0]); // the runtime is in each line: the tests of both target frameworks write to the one file
+            Assert.StartsWith("linux-x64\ttitle\t0.99900\t0.400\t351\t0.995\t1\t100\tFAIL\t", lines[0], StringComparison.Ordinal);
+            Assert.StartsWith("linux-x64\trule\t1.00000\t0.000\t0\t0.995\t1\t100\tok\t", lines[1], StringComparison.Ordinal);
+            Assert.EndsWith(RuntimeInformation.FrameworkDescription, lines[0], StringComparison.Ordinal); // the runtime is in each line: the tests of both target frameworks write to the one file
 
             // Nothing beyond its limits: no failure, and the lines are written too. The limits of a part are those of its kind of system: what is a failure on
             // Linux x64 (351) is not on Windows, whose limits for the title are wide.
             Assert.Null(GoldenImages.Judge(ImageSystem.LinuxX64, [measurements[1]]));
             Assert.Equal(3, File.ReadAllLines(path).Length);
             Assert.Null(GoldenImages.Judge(ImageSystem.Windows, [measurements[0]]));
-            Assert.StartsWith("windows\ttitle\t0.99900\t0.400\t351\t0.9642\t6\t16950\tok\t", File.ReadAllLines(path)[3]);
+            Assert.StartsWith("windows\ttitle\t0.99900\t0.400\t351\t0.9642\t6\t16950\tok\t", File.ReadAllLines(path)[3], StringComparison.Ordinal);
         }
         finally
         {
@@ -475,8 +475,8 @@ public class GoldenImagesTests
 
             var failure = GoldenImages.Judge(ImageSystem.Windows, [Measured("a new box", 0.97, 5.0, 4000)]);
 
-            Assert.Contains("a new box: no limits are set for it", failure);
-            Assert.StartsWith("windows\ta new box\t0.97000\t5.000\t4000\t-\t-\t-\tFAIL\t", Assert.Single(File.ReadAllLines(path)));
+            Assert.Contains("a new box: no limits are set for it", failure, StringComparison.Ordinal);
+            Assert.StartsWith("windows\ta new box\t0.97000\t5.000\t4000\t-\t-\t-\tFAIL\t", Assert.Single(File.ReadAllLines(path)), StringComparison.Ordinal);
         }
         finally
         {

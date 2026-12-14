@@ -65,7 +65,7 @@ public class FontFaceTests
         var font = WithUnitsPerEm(unitsPerEm);
         var ex = Assert.Throws<HattatFontException>(() => FontFace.Load(font));
         Assert.Null(ex.InnerException);
-        Assert.Contains($"it is {unitsPerEm};", ex.Message); // the message names the value, it is not a general one
+        Assert.Contains($"it is {unitsPerEm};", ex.Message, StringComparison.Ordinal); // the message names the value, it is not a general one
     }
 
     [Theory]
@@ -129,7 +129,7 @@ public class FontFaceTests
 
         var ex = Assert.Throws<HattatFontException>(() => FontFace.Load(font));
         Assert.Null(ex.InnerException);
-        Assert.Contains("2048", ex.Message);
+        Assert.Contains("2048", ex.Message, StringComparison.Ordinal);
     }
 
     // HarfBuzz finds a table by binary search, which needs the directory sorted by tag. In a directory that is not, it
@@ -146,7 +146,7 @@ public class FontFaceTests
 
         var ex = Assert.Throws<HattatFontException>(() => FontFace.Load(font));
         Assert.Null(ex.InnerException);
-        Assert.Contains("2048", ex.Message);
+        Assert.Contains("2048", ex.Message, StringComparison.Ordinal);
     }
 
     // A failure raised inside Load's try block (here HarfBuzz reporting no glyphs) is the loader's own and reaches

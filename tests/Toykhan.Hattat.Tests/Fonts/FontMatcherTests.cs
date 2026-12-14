@@ -66,7 +66,7 @@ public class FontMatcherTests
 
         var ex = Assert.Throws<HattatFontException>(() => matcher.MatchPrimary("No such family", 400, false, out _, out _));
 
-        Assert.Contains("No such family", ex.Message);
+        Assert.Contains("No such family", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -88,7 +88,7 @@ public class FontMatcherTests
         withChain.SetFallback("noto sans arabic", "Noto Sans");
 
         Assert.Empty(withoutChain.Matcher.Fallback);
-        Assert.Equal(new[] { "Noto Sans Arabic", "Noto Sans" }, withChain.Matcher.Fallback);
+        OrdinalAssert.Equal(new[] { "Noto Sans Arabic", "Noto Sans" }, withChain.Matcher.Fallback);
     }
 
     [Fact]
