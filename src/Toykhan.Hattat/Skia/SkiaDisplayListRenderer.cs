@@ -114,30 +114,27 @@ internal static class SkiaDisplayListRenderer
 
     // The parts of a run that are drawn one after the other, each with where it starts in the run, in the order of the text. The glyphs of a run that
     // goes from right to left are in the order of sight, the reverse of the order of the text, so its parts are drawn from the last to the first: the
-    // glyphs of the file then read in the order of the text, as those of a run that is drawn whole. A run whose clusters are not in the order that a part
-    // can be cut from is one part.
-    private static IReadOnlyList<(GlyphRun Part, float Offset)> InParts(GlyphRun run)
+    // glyphs of the file then read in the order of the text, as those of a run that is drawn whole. A run that cannot be cut (see CanBeCut) is one part.
+    internal static IReadOnlyList<(GlyphRun Part, float Offset)> InParts(GlyphRun run)
     {
-        var count = run.GlyphIds.Length;
-        var parts = new List<(GlyphRun, float)>((count / MaxGlyphsPerDraw) + 1);
-        try
-        {
-            var start = 0;
-            while (start < count)
-            {
-                var end = Math.Min(count, start + MaxGlyphsPerDraw);
-                while (end < count && run.Clusters[end] == run.Clusters[end - 1])
-                {
-                    end++; // not in the middle of a cluster
-                }
-
-                parts.Add((run.Slice(start, end - start), run.PenX[start]));
-                start = end;
-            }
-        }
-        catch (ArgumentException)
+        if (!CanBeCut(run))
         {
             return [(run, 0f)];
+        }
+
+        var count = run.GlyphIds.Length;
+        var parts = new List<(GlyphRun, float)>((count / MaxGlyphsPerDraw) + 1);
+        var start = 0;
+        while (start < count)
+        {
+            var end = Math.Min(count, start + MaxGlyphsPerDraw);
+            while (end < count && run.Clusters[end] == run.Clusters[end - 1])
+            {
+                end++; // not in the middle of a cluster
+            }
+
+            parts.Add((run.Slice(start, end - start), run.PenX[start]));
+            start = end;
         }
 
         if (run.Direction == RunDirection.RightToLeft)
@@ -146,6 +143,31 @@ internal static class SkiaDisplayListRenderer
         }
 
         return parts;
+    }
+
+    // Whether a part can be cut from the run wherever a cluster begins. That is so when the arrays of the run are as long as one another, and its
+    // clusters are places in its text that are in the order of its direction (up in a run that goes from left to right, down in a run that goes from
+    // right to left, a cluster of more than one glyph being the same place for each of them), which is how the shaper gives them. In another order
+    // the clusters do not say where a cluster begins, and the run is drawn whole: slowly where it is very long, and right.
+    private static bool CanBeCut(GlyphRun run)
+    {
+        var count = run.GlyphIds.Length;
+        if (run.X.Length != count || run.Y.Length != count || run.Clusters.Length != count || run.PenX.Length != count
+            || run.AdvancesFixed.Length != count || run.UnsafeToBreak.Length != count)
+        {
+            return false;
+        }
+
+        var goesDown = run.Direction == RunDirection.RightToLeft;
+        for (var i = 0; i < count; i++)
+        {
+            if (run.Clusters[i] >= (uint)run.Utf8Text.Length || (i > 0 && (goesDown ? run.Clusters[i] > run.Clusters[i - 1] : run.Clusters[i] < run.Clusters[i - 1])))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static float Points(int fixedPoints) => Fixed.ToPoints(fixedPoints);

@@ -378,6 +378,151 @@ public class SkiaBackendTests
         Assert.True(whole.Count(value => value != 255) > 1000); // there is ink: the comparison is not of two white pages
     }
 
+    // ---- a run whose clusters are out of order ------------------------------------------------------------------------------
+
+    // The run in the order of the other direction: its glyphs and what goes with them the other way round, its clusters going down as those of a run
+    // that goes from right to left do.
+    private static GlyphRun AsRightToLeft(GlyphRun run) => run with
+    {
+        Direction = RunDirection.RightToLeft,
+        GlyphIds = Backwards(run.GlyphIds),
+        X = Backwards(run.X),
+        Y = Backwards(run.Y),
+        Clusters = Backwards(run.Clusters),
+        AdvancesFixed = Backwards(run.AdvancesFixed),
+        UnsafeToBreak = Backwards(run.UnsafeToBreak),
+        PenX = Backwards(run.PenX),
+    };
+
+    private static T[] Backwards<T>(T[] values)
+    {
+        var copy = (T[])values.Clone();
+        Array.Reverse(copy);
+        return copy;
+    }
+
+    // The clusters of two glyphs next to each other the wrong way round.
+    private static GlyphRun WithClustersSwapped(GlyphRun run, int at)
+    {
+        var clusters = (uint[])run.Clusters.Clone();
+        (clusters[at - 1], clusters[at]) = (clusters[at], clusters[at - 1]);
+        return run with { Clusters = clusters };
+    }
+
+    // A PDF of one page that the draw is made on.
+    private static byte[] PdfOf(float width, float height, Action<SKCanvas> draw)
+    {
+        using var stream = new MemoryStream();
+        using (var document = SKDocument.CreatePdf(stream, SKDocumentPdfMetadata.Default))
+        {
+            draw(document.BeginPage(width, height));
+            document.EndPage();
+            document.Close();
+        }
+
+        return stream.ToArray();
+    }
+
+    // A run is cut into parts at the places where a cluster begins, which the clusters say where they are only if they are in the order that the
+    // shaper gives them in: up in a run that goes from left to right, down in one that goes from right to left. A run in another order has no place
+    // that is known to be one, wherever the disorder is (also inside what would be a part), and is drawn whole, however long it is: slowly, and right.
+    [Theory]
+    [InlineData(false, 100)] // the disorder is inside what would be the first part
+    [InlineData(false, 256)] // it is where the first part would end
+    [InlineData(false, 400)]
+    [InlineData(true, 100)]
+    [InlineData(true, 256)]
+    [InlineData(true, 400)]
+    public void A_long_run_with_two_clusters_the_wrong_way_round_is_drawn_whole(bool rightToLeft, int at)
+    {
+        using var face = TestFonts.Latin();
+        var inOrder = LongRun(face, rightToLeft);
+        var run = WithClustersSwapped(inOrder, at);
+
+        // The control: the same run with its clusters in order is cut into parts.
+        Assert.True(SkiaDisplayListRenderer.InParts(inOrder).Count > 2);
+
+        // The run is one part, as it is, where it is.
+        var only = Assert.Single(SkiaDisplayListRenderer.InParts(run));
+        Assert.Same(run, only.Part);
+        Assert.Equal(0f, only.Offset);
+
+        // What the drawing of the display list makes of it is what the painter makes of the whole run, to the byte.
+        Assert.Equal(DrawnWhole(face, run), DrawnInTheList(face, run));
+    }
+
+    // The clusters of a run all go against its direction (up in a run that is to go from right to left, down in one that is to go from left to right):
+    // the run is not cut, and what Skia reads in the clusters is a text that goes the other way, which it writes so that it is read back in order.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_long_run_whose_clusters_go_against_its_direction_is_drawn_whole_and_reads_back_in_order(bool clustersGoDown)
+    {
+        using var face = TestFonts.Latin();
+        var text = string.Concat(Enumerable.Repeat("abcdefghij", 60));
+        var inOrder = LongRun(face, rightToLeft: clustersGoDown);
+
+        // The glyphs and the clusters are those of a run that goes one way; the run says that it goes the other.
+        var run = inOrder with { Direction = clustersGoDown ? RunDirection.LeftToRight : RunDirection.RightToLeft };
+
+        var only = Assert.Single(SkiaDisplayListRenderer.InParts(run));
+        Assert.Same(run, only.Part);
+        var drawn = DrawnInTheList(face, run);
+        Assert.Equal(DrawnWhole(face, run), drawn);
+        Assert.Equal(text, LogicalTextReader.Read(drawn));
+        Assert.Equal(text, LogicalTextReader.Read(DrawnInTheList(face, inOrder))); // as that of the run in order is, which is drawn in parts
+    }
+
+    [Fact]
+    public void A_run_whose_arrays_do_not_agree_is_not_cut()
+    {
+        using var face = TestFonts.Latin();
+        var run = LongRun(face, rightToLeft: false);
+
+        // The painter says what is wrong with such a run; cutting it is not the place to find out, and not a place to fail with a message about parts.
+        foreach (var broken in new[]
+        {
+            run with { X = run.X[1..] },
+            run with { Y = run.Y[1..] },
+            run with { PenX = run.PenX[1..] },
+            run with { AdvancesFixed = run.AdvancesFixed[1..] },
+            run with { UnsafeToBreak = run.UnsafeToBreak[1..] },
+            run with { Clusters = run.Clusters[1..] },
+        })
+        {
+            Assert.Same(broken, Assert.Single(SkiaDisplayListRenderer.InParts(broken)).Part);
+        }
+
+        // A cluster outside the text is as little a place to cut (the last one is, so the order of the clusters is not what is wrong with it).
+        var clusters = (uint[])run.Clusters.Clone();
+        clusters[^1] = (uint)run.Utf8Text.Length;
+        var outside = run with { Clusters = clusters };
+        Assert.Same(outside, Assert.Single(SkiaDisplayListRenderer.InParts(outside)).Part);
+    }
+
+    // The run of "abcdefghij" 60 times: 600 glyphs, one for each character, each its own cluster, in 6 pt so that the page of 4000 pt holds them all;
+    // for a run that goes from right to left the glyphs are the other way round and the clusters go down.
+    private static GlyphRun LongRun(FontFace face, bool rightToLeft)
+    {
+        var run = HarfBuzzShaper.Shape(face, string.Concat(Enumerable.Repeat("abcdefghij", 60)), 6, RunDirection.LeftToRight);
+        Assert.Equal(600, run.GlyphIds.Length);
+        return rightToLeft ? AsRightToLeft(run) : run;
+    }
+
+    private static byte[] DrawnInTheList(FontFace face, GlyphRun run)
+    {
+        var list = new DisplayList(4000 * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
+        using var cache = new SkiaTypefaceCache([list], subset: true);
+        return PdfOf(4000, 40, canvas => SkiaDisplayListRenderer.Draw(canvas, list, cache));
+    }
+
+    private static byte[] DrawnWhole(FontFace face, GlyphRun run)
+    {
+        var list = new DisplayList(4000 * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
+        using var cache = new SkiaTypefaceCache([list], subset: true);
+        return PdfOf(4000, 40, canvas => SkiaGlyphRunPainter.Draw(canvas, run, cache.Get(face), 10, 25, SKColors.Black, cache.BlankGlyph(face)));
+    }
+
     [Fact]
     public void Draw_refuses_unknown_items_and_missing_arguments()
     {
