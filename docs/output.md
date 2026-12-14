@@ -52,7 +52,9 @@ byte[] png = document.RenderPage(pageIndex: 0, dpi: 144);   // or: document.Rend
 
 - The image is a PNG with 8 bits for each of red, green, blue and alpha, on a white page.
 - `pageIndex` counts from 0. `dpi` is from 1 to 2400 and is 96 when it is not given.
-- The image is `ceil(width in points x dpi / 72)` pixels wide and as high by the same rule: A4 portrait is 596 x 842 pixels at 72 dpi.
+- The image is `ceil(width in points x dpi / 72)` pixels wide and as high by the same rule: A4 portrait is 596 x 842 pixels at 72 dpi. The size of
+  the page is the one that was given (210 x 297 mm for A4), and a page that is a whole number of pixels is not given one more: A4 is 2100 x 2970 pixels
+  at 254 dpi, which is 10 pixels to the millimetre.
 - An image has at most 100 megapixels (400 MB of memory for the pixels, and the encoded file besides). A page and a dpi that would give more is an
   `ArgumentOutOfRangeException`, and its message says the highest dpi that the page can have.
 - Fonts are drawn whole in an image, not as subsets.

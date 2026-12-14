@@ -199,7 +199,7 @@ public sealed class Document
 
     /// <summary>Draws a page as an image and gives the PNG file.</summary>
     /// <param name="pageIndex">The index of the page, from 0.</param>
-    /// <param name="dpi">The resolution, from 1 to 2400 dots per inch (96, which is what <see cref="RenderPage(int)"/> takes, is a page of the size that it has on a screen of 96 dpi). The image is <c>ceil(width in points x dpi / 72)</c> pixels wide, and as high by the same rule.</param>
+    /// <param name="dpi">The resolution, from 1 to 2400 dots per inch (96, which is what <see cref="RenderPage(int)"/> takes, is a page of the size that it has on a screen of 96 dpi). The image is <c>ceil(width in points x dpi / 72)</c> pixels wide, and as high by the same rule: A4 is 2100 x 2970 pixels at 254 dpi, which is 10 pixels to the millimetre (a page that is a whole number of pixels is not given one more).</param>
     /// <returns>A PNG file: 8 bits for each of red, green, blue and alpha, on a white page.</returns>
     /// <remarks>
     /// The image is drawn with the same code as the PDF, so it shows what the file shows. The fonts are not subset for it. An image has at most 100 megapixels
@@ -213,7 +213,7 @@ public sealed class Document
     {
         var page = PageAt(pageIndex);
         SkiaImageRenderer.CheckDpi(dpi);
-        return SkiaImageRenderer.RenderPng(page.BuildDisplayList(), dpi);
+        return SkiaImageRenderer.RenderPng(page.BuildDisplayList(), page.Size, dpi);
     }
 
     /// <summary>Draws a page as an image of 96 dpi and writes the PNG file to a stream. See <see cref="RenderPage(int, Stream, double)"/>.</summary>
@@ -245,7 +245,7 @@ public sealed class Document
         ArgumentNullException.ThrowIfNull(stream);
         CheckWritable(stream);
         SkiaImageRenderer.CheckDpi(dpi);
-        SkiaImageRenderer.RenderPng(page.BuildDisplayList(), dpi, stream);
+        SkiaImageRenderer.RenderPng(page.BuildDisplayList(), page.Size, dpi, stream);
     }
 
     /// <summary>

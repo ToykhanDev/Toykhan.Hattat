@@ -51,7 +51,7 @@ public class ImageOutputTests
         static (int, int) Expected(double widthPt, double heightPt, double dpi) => ((int)Math.Ceiling(widthPt * dpi / 72), (int)Math.Ceiling(heightPt * dpi / 72));
 
         Assert.Equal((596, 842), Expected(widthPt, heightPt, 72)); // the rule, for a page that is 595.28 x 841.89 pt: not 595 x 841
-        foreach (var dpi in new[] { 1.0, 72, 96, 100.5, 144, 300 })
+        foreach (var dpi in new[] { 1.0, 72, 96, 100.5, 127, 144, 254, 300 })
         {
             var png = document.RenderPage(0, dpi);
             var (width, height, _, _) = Header(png);
@@ -65,6 +65,47 @@ public class ImageOutputTests
         Assert.Equal((int)Math.Ceiling(heightPt * 2), h144);
         Assert.InRange(w144, (2 * w72) - 1, 2 * w72);
         Assert.InRange(h144, (2 * h72) - 1, 2 * h72);
+    }
+
+    [Fact]
+    public void Images_of_A4_and_A5_have_no_extra_pixel_where_the_page_is_a_whole_number_of_pixels()
+    {
+        // 210 x 297 mm at 127, 254 and 508 dpi is 5, 10 and 20 pixels to the millimetre: 1050 x 1485, 2100 x 2970 and 4200 x 5940 pixels, worked
+        // out by hand, and the rule (taken up to a whole pixel) adds nothing to a whole number. The size of the page in whole 1/64 of a point,
+        // which the display list has, is 0.006 pt wider than the page and would give one pixel more each way. A5 is 148 x 210 mm: 1480 x 2100
+        // pixels at 254 dpi (the length of 148 mm, taken as a number with a fraction, is what the next test is about).
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A4, Length.Mm(10));
+        document.AddPage(PageSize.A5, Length.Mm(10));
+
+        Assert.Equal((1050, 1485), SizeOf(document.RenderPage(0, 127)));
+        Assert.Equal((2100, 2970), SizeOf(document.RenderPage(0, 254)));
+        Assert.Equal((4200, 5940), SkiaImageRenderer.PixelSize(document.Pages[0].Size, 508)); // 25 megapixels: the size alone, no image
+        Assert.Equal((1480, 2100), SizeOf(document.RenderPage(1, 254)));
+    }
+
+    [Fact]
+    public void The_pixel_size_of_an_A_series_page_is_the_exact_one_at_every_whole_dpi()
+    {
+        // A page of whole millimetres at a dpi that makes a whole number of pixels of it (148 mm at 127 dpi is 740 pixels) is not given one more. The
+        // length of such a page is a number with a fraction (148 mm is 419.52755905511814 pt), and what is made of it can come out a few parts in
+        // 10^12 above the whole number. The expected sizes are worked out with decimal numbers, which hold the millimetres and 25.4 without an error.
+        foreach (var (widthMm, heightMm) in new[] { (297m, 420m), (210m, 297m), (148m, 210m) })
+        {
+            var size = new PageSize(Length.Mm((double)widthMm), Length.Mm((double)heightMm));
+            for (var dpi = 1; dpi <= 2400; dpi++)
+            {
+                var expected = ((int)Math.Ceiling(widthMm * dpi / 25.4m), (int)Math.Ceiling(heightMm * dpi / 25.4m));
+                if ((long)expected.Item1 * expected.Item2 > 100_000_000)
+                {
+                    continue; // more than 100 megapixels is refused (see the test of that)
+                }
+
+                var actual = SkiaImageRenderer.PixelSize(size, dpi);
+                Assert.True(actual == expected, $"{widthMm} x {heightMm} mm at {dpi} dpi: {actual} where {expected} is the size");
+            }
+        }
     }
 
     [Fact]
@@ -197,10 +238,10 @@ public class ImageOutputTests
         Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(0, new MemoryStream(), highest + 1));
 
         // The size that is allowed is allowed, and the first that is not, is not (the sizes are worked out and no image is made).
-        var list = document.BuildDisplayLists()[0];
-        var allowed = SkiaImageRenderer.PixelSize(list, highest);
+        var size = document.Pages[0].Size;
+        var allowed = SkiaImageRenderer.PixelSize(size, highest);
         Assert.True((long)allowed.Width * allowed.Height <= 100_000_000);
-        Assert.Equal(highest, SkiaImageRenderer.HighestDpi(list));
+        Assert.Equal(highest, SkiaImageRenderer.HighestDpi(size));
     }
 
     [Fact]
@@ -210,16 +251,16 @@ public class ImageOutputTests
         using var fonts = TestFonts.Collection();
         var document = NewDocument(fonts);
         document.AddPage(new PageSize(Length.Pt(14400), Length.Pt(14400)), Length.Zero);
-        var list = document.BuildDisplayLists()[0];
+        var size = document.Pages[0].Size;
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => SkiaImageRenderer.PixelSize(list, 2400));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SkiaImageRenderer.PixelSize(size, 2400));
         Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(0, 2400));
-        Assert.Equal((200, 200), SkiaImageRenderer.PixelSize(list, 1)); // 14400 / 72 pixels a side at 1 dpi
+        Assert.Equal((200, 200), SkiaImageRenderer.PixelSize(size, 1)); // 14400 / 72 pixels a side at 1 dpi
 
         // 100 megapixels on 14400 pt: 10,000 pixels a side, which is 50 dpi; at 51 dpi it is 10,200.
-        Assert.Equal(50, SkiaImageRenderer.HighestDpi(list));
-        Assert.Equal((10_000, 10_000), SkiaImageRenderer.PixelSize(list, 50));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SkiaImageRenderer.PixelSize(list, 51));
+        Assert.Equal(50, SkiaImageRenderer.HighestDpi(size));
+        Assert.Equal((10_000, 10_000), SkiaImageRenderer.PixelSize(size, 50));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SkiaImageRenderer.PixelSize(size, 51));
     }
 
     [Fact]
