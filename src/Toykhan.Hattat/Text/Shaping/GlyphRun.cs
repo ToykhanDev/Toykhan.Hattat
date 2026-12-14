@@ -13,7 +13,11 @@ namespace Toykhan.Hattat.Text.Shaping;
 /// <param name="X">Start x of each glyph in points, relative to the start of the run.</param>
 /// <param name="Y">Vertical offset of each glyph from the baseline in points; up is positive.</param>
 /// <param name="Clusters">For each glyph, the byte position in <paramref name="Utf8Text"/> of the text it stands for.</param>
-/// <param name="Utf8Text">The source text as UTF-8.</param>
+/// <param name="Utf8Text">
+/// The text of the run as UTF-8. A run that the shaper makes has the text that the shaper was given for it (the layout gives it a space for a tab and the
+/// zero width space for a control character: see <see cref="Layout.ShapedItem"/>); the run of an item of a display list has the text of the source that it stands
+/// for, which is what the file carries (see <see cref="Documents.RunText"/>), and its clusters are places in that text.
+/// </param>
 /// <param name="Advance">Total advance of the run in points.</param>
 /// <param name="AdvancesFixed">
 /// For each glyph, its advance in 1/64 of a point: the advance in font units that HarfBuzz gives, converted by
