@@ -1,4 +1,6 @@
 using System.Runtime;
+using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Skia;
 using Toykhan.Hattat.Tests.Support;
 using Xunit.Sdk;
 
@@ -140,6 +142,58 @@ public class NativeObjectTests
             Assert.Throws<InvalidOperationException>(() => new Document(new DocumentOptions { Fonts = fonts }).SavePdf(new MemoryStream()));
         });
     }
+
+    [Fact]
+    public void A_pdf_whose_last_write_fails_after_the_document_is_closed_leaves_no_native_object_alive()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        int length;
+        using (var whole = new MemoryStream())
+        {
+            document.SavePdf(whole);
+            length = (int)whole.Length;
+        }
+
+        // The stream takes all but the last byte: what the pages give is written, and the write of what the PDF writer puts at the end of the file
+        // (made when the document has been closed, in one piece) is the one that fails. The writer then handles the failure with a document that is closed.
+        AssertNoneLeft("the last write of SavePdfAsync fails", () =>
+        {
+            var stream = new FailingStream(length - 1);
+            var progress = new InlineProgress();
+
+            Assert.Throws<IOException>(() => document.SavePdfAsync(stream, CancellationToken.None, progress).GetAwaiter().GetResult());
+
+            Assert.Equal([1, 2], progress.Values); // every page was written and reported: the write that failed is the one after the document was closed
+            Assert.Equal(1, stream.FailedWrites);
+            Assert.InRange(stream.Taken, 1, length - 1);
+        });
+    }
+
+    [Fact]
+    public void A_page_that_cannot_be_drawn_leaves_no_native_object_alive()
+    {
+        // The last page has an item that the drawing does not know, so the writer fails inside the page, with the typefaces made, the document open
+        // and pages already drawn: once in the writer that makes the file in one go, and once in the one that goes page by page.
+        using var fonts = TestFonts.Collection();
+        var pages = SampleDocument.Build(fonts).BuildDisplayLists().Append(new DisplayList(300 * 64, 100 * 64, [new StrangeItem()])).ToList();
+
+        AssertNoneLeft("Write: a page cannot be drawn", () =>
+        {
+            using var stream = new MemoryStream();
+            Assert.Throws<NotSupportedException>(() => SkiaPdfWriter.Write(pages, stream));
+            Assert.Equal(0, stream.Length);
+        });
+        AssertNoneLeft("WriteAsync: a page cannot be drawn", () =>
+        {
+            using var stream = new MemoryStream();
+            var progress = new InlineProgress();
+            Assert.Throws<NotSupportedException>(() => SkiaPdfWriter.WriteAsync(pages, stream, CancellationToken.None, progress).GetAwaiter().GetResult());
+            Assert.Equal([1, 2], progress.Values); // the two pages before the strange one were done
+        });
+    }
+
+    private sealed record StrangeItem : DisplayItem;
 
     [Fact]
     public void A_page_image_that_is_rendered_leaves_no_native_object_alive()
