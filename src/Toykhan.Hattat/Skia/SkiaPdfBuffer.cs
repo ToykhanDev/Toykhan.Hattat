@@ -42,13 +42,14 @@ internal sealed class SkiaPdfBuffer : MemoryStream
 
     /// <summary>
     /// Where in the file Skia is: the number of bytes that it has written in all, those that are held and those that were let go. It is the place of the
-    /// next byte, and the only thing that Skia asks of the stream. It is not set: the file is written from its first byte to its last.
+    /// next byte, and the only thing that Skia asks of the stream. It is not set: the file is written from its first byte to its last, so a move of the
+    /// position is a failure, which is kept like that of a write (it is not thrown, as it could be asked from native code) and is given by
+    /// <see cref="ThrowIfFailed"/>; the position stays where it is.
     /// </summary>
-    /// <exception cref="NotSupportedException">The position is set.</exception>
     public override long Position
     {
         get => _released + base.Position;
-        set => throw new NotSupportedException("The file is written from its first byte to its last: the position of the buffer is not moved.");
+        set => _failure ??= ExceptionDispatchInfo.Capture(new NotSupportedException("The file is written from its first byte to its last: the position of the buffer is not moved."));
     }
 
     /// <summary>

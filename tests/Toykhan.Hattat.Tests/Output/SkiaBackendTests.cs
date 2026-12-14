@@ -341,8 +341,22 @@ public class SkiaBackendTests
         buffer.Release();
         buffer.Release(); // nothing is held, nothing is let go, and the place is where it was
         Assert.Equal(7, buffer.Position);
-        Assert.Throws<NotSupportedException>(() => buffer.Position = 0);
-        Assert.Equal(7, buffer.Position);
+    }
+
+    [Fact]
+    public void A_move_of_the_position_of_the_buffer_is_a_failure_that_is_kept_and_not_thrown()
+    {
+        // The position is the one thing that Skia asks of the stream, and it only reads it. If a later version of the library moved it, the call
+        // would come from native code, where an exception ends the process: the buffer keeps it, as it keeps the failure of a write.
+        using var buffer = new SkiaPdfBuffer();
+        buffer.Write(new byte[] { 1, 2, 3 }, 0, 3);
+
+        buffer.Position = 0; // not thrown
+
+        Assert.Equal(3, buffer.Position); // and not moved
+        Assert.Throws<NotSupportedException>(buffer.ThrowIfFailed);
+        buffer.Write(new byte[] { 4 }, 0, 1); // what comes after a failure is not taken
+        Assert.Equal(3, buffer.Length);
     }
 
     [Fact]
