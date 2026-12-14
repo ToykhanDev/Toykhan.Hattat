@@ -579,7 +579,7 @@ public class PdfOutputTests
     // ---- arguments ------------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Save_rejects_bad_arguments()
+    public void Save_rejects_bad_arguments()
     {
         using var fonts = TestFonts.Collection();
         var document = ManyPages(fonts, 1);
@@ -592,9 +592,11 @@ public class PdfOutputTests
         var noPages = Assert.Throws<InvalidOperationException>(() => empty.SavePdf(writable));
         Assert.Equal("A document needs at least one page.", noPages.Message);
 
-        await Assert.ThrowsAsync<ArgumentNullException>(() => document.SavePdfAsync(null!));
-        await Assert.ThrowsAsync<ArgumentException>(() => document.SavePdfAsync(readOnly));
-        var noPagesAsync = await Assert.ThrowsAsync<InvalidOperationException>(() => empty.SavePdfAsync(writable));
+        // SavePdfAsync throws these three from the call, as it is documented to, and does not give back a task that has failed. The assertions are
+        // the ones that take no task: ThrowsAsync catches a failed task as well as an exception from the call, so it could not tell the two apart.
+        Assert.Throws<ArgumentNullException>(() => { _ = document.SavePdfAsync(null!); });
+        Assert.Throws<ArgumentException>(() => { _ = document.SavePdfAsync(readOnly); });
+        var noPagesAsync = Assert.Throws<InvalidOperationException>(() => { _ = empty.SavePdfAsync(writable); });
         Assert.Equal("A document needs at least one page.", noPagesAsync.Message);
 
         Assert.Equal(0, writable.Length); // none of them wrote anything
