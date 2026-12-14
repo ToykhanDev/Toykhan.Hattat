@@ -62,6 +62,7 @@ jobs:
         env:
           HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
           HATTAT_LINEAR_TIME_LOG: ${{ runner.temp }}/linear-time.log
+          HATTAT_IMAGE_DIFF_LOG: ${{ runner.temp }}/image-diff.log
         run: >
           dotnet test -c Release --no-build
           --blame-crash --blame-hang-timeout 10m
@@ -75,7 +76,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       # The log of the timing tests has a line for each measurement, whether the test passed or not. The lines that begin with "test of
-      # the helper" are the helper's own tests, two of which measure slow work on purpose.
+      # the helper" are the helper's own tests, two of which measure slow work on purpose. The log of the golden images has a line for each
+      # part of the sample pages and each whole page, whether the test passed or not: what this system gives, and the limits that it was
+      # judged by (the limits of each kind of system are set from these lines).
       - name: Gate measurements
         if: always()
         shell: bash
@@ -83,6 +86,8 @@ jobs:
           cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
           echo "linear time: work, size, ratio (at most 25), small ms, large ms, runtime, then for the small and the large input the GC pause ms (not in the times), the collections and the MB allocated"
           if [ -f "$RUNNER_TEMP/linear-time.log" ]; then cat "$RUNNER_TEMP/linear-time.log"; fi
+          echo "image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime"
+          if [ -f "$RUNNER_TEMP/image-diff.log" ]; then cat "$RUNNER_TEMP/image-diff.log"; fi
 
   # Alpine is run with "docker run" instead of a job container: JavaScript actions
   # do not start inside Alpine containers on arm64 runners.
@@ -111,6 +116,8 @@ jobs:
           key: ucd-tests-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
       - name: Fetch the Unicode conformance test files
         run: bash tools/unicode/fetch.sh --tests
+      # The measurements are printed also when the tests fail (the exit status of the tests is kept), as the "Gate measurements" step of the
+      # other jobs does.
       - name: Test on Alpine (musl)
         # The image is pinned by digest, like the actions above: the digest is that of the tag's manifest list, which
         # covers both runners (linux/amd64 and linux/arm64). To move to a newer image, take the digest from
@@ -120,8 +127,9 @@ jobs:
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
           -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
+          -e HATTAT_IMAGE_DIFF_LOG=/tmp/image-diff.log
           mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7
-          sh -c "dotnet test -c Release -f net10.0 --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt /tmp/linear-time.log"
+          sh -c "dotnet test -c Release -f net10.0 --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
       # The container runs as root, so what it leaves in the checkout belongs to root: the runner takes it over, to read it.
       - name: Take over the crash and hang data of the tests
         if: failure()
