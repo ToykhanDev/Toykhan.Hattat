@@ -210,10 +210,11 @@ public sealed class Page
         return new DisplayList(_widthFixed, _heightFixed, items);
     }
 
-    // The layout of the box. Without a height it is the layout in the width with the options of the box. With one, the text is laid out
-    // once without a limit of lines to see how high its first line is; the box prints as many lines as that height fits in it (at least
-    // one, and at most MaxLines), and if the text has more lines than that it is laid out again with that limit, so that the last line is
-    // cut. The numbers are whole 1/64 of a point.
+    // The layout of the box. Without a height it is the layout in the width with the options of the box. With one, the height of the first
+    // line is found with a layout of one line (the one line that the box prints at least, with no ellipsis: what that layout says is not kept),
+    // and the box is laid out with as many lines as that height fits in it (at least one, and at most MaxLines). So it is the box that MaxLines
+    // cuts to that number of lines, and its warnings and its errors are those of the lines that it prints, not of the text that it cuts off.
+    // The numbers are whole 1/64 of a point.
     private TextLayout LayOut(TextBox box)
     {
         var fonts = _document.Fonts;
@@ -232,12 +233,12 @@ public sealed class Page
             return TextLayout.Create(box.Text, box.Style, fonts, options);
         }
 
-        var full = TextLayout.Create(box.Text, box.Style, fonts, options with { MaxLines = null });
-        var lineFixed = Math.Round(full.Lines[0].Height.Points * Fixed.One, MidpointRounding.AwayFromZero);
+        var first = TextLayout.Create(box.Text, box.Style, fonts, options with { MaxLines = 1, Ellipsis = false });
+        var lineFixed = Math.Round(first.Lines[0].Height.Points * Fixed.One, MidpointRounding.AwayFromZero);
         var heightFixed = Math.Round(height.Points * Fixed.One, MidpointRounding.AwayFromZero);
         var fits = lineFixed <= 0 ? int.MaxValue : (int)Math.Clamp(Math.Floor(heightFixed / lineFixed), 1, int.MaxValue);
         var lines = Math.Min(fits, box.MaxLines ?? int.MaxValue);
-        return full.LineCount <= lines ? full : TextLayout.Create(box.Text, box.Style, fonts, options with { MaxLines = lines });
+        return TextLayout.Create(box.Text, box.Style, fonts, options with { MaxLines = lines });
     }
 
     // The glyph runs of the lines of a text, line by line; the runs of a line in the order of the text (see DisplayList).

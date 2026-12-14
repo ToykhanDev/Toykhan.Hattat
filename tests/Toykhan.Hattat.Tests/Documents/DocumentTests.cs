@@ -1,4 +1,5 @@
 using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Fonts;
 using Toykhan.Hattat.Tests.Support;
 using Toykhan.Hattat.Text.Layout;
 
@@ -440,8 +441,8 @@ public class DocumentTests
         var line = LineHeight(fonts);
 
         // The Chinese character is in the second line, and the height has room for one line and a half: the line that has it is not printed, so
-        // neither the layout that the box gives back nor the document says that a font has not got the character. (The text is laid out in full
-        // first, to find the height of a line, and what that layout says is not what is kept.)
+        // neither the layout that the box gives back nor the document says that a font has not got the character. (The height of a line is found
+        // with a layout of one line, and what that layout says is not what is kept.)
         var cut = page.AddText(Box("first\n中", height: line * 1.5));
 
         Assert.Equal(1, cut.LineCount);
@@ -458,23 +459,125 @@ public class DocumentTests
     }
 
     [Fact]
-    public void A_character_that_a_height_cuts_off_still_counts_for_ThrowException()
+    public void A_character_that_a_height_cuts_off_does_not_count_for_ThrowException()
     {
         using var fonts = TestFonts.LatinOnlyCollection();
         var document = NewDocument(fonts, MissingGlyphBehavior.ThrowException);
         var page = document.AddPage(PageSize.A4, Length.Mm(10));
         var line = LineHeight(fonts);
 
-        // The documented rule of TextBox.Height: the whole text is laid out once to find the height of a line, so a character that is missing in the
-        // part that is not printed is an error here, though the same text cut by MaxLines is not laid out in full.
-        Assert.Throws<HattatFontException>(() => page.AddText(Box("first\n中", height: line * 1.5)));
-
-        // Nothing of the box is left behind.
+        // The rule of TextBox.Height is that of MaxLines: only the lines that are printed can be an error. The character is in the second line and
+        // the box has room for one line and a half, so it is not printed and is no error.
+        var cut = page.AddText(Box("first\n中", height: line * 1.5));
+        Assert.Equal(1, cut.LineCount);
+        Assert.True(cut.IsTruncated);
         Assert.Empty(document.Warnings);
-        Assert.Empty(document.BuildDisplayLists()[0].Items);
+        var drawn = document.BuildDisplayLists()[0].Items.Count;
+
+        // With room for both lines the character is printed, and is an error; nothing of that box is left behind.
+        Assert.Throws<HattatFontException>(() => page.AddText(Box("first\n中", height: line * 2.5)));
+        Assert.Empty(document.Warnings);
+        Assert.Equal(drawn, document.BuildDisplayLists()[0].Items.Count);
 
         // A text that has no missing character is as good as ever.
         Assert.Equal(1, page.AddText(Box("first\nsecond", height: line * 1.5)).LineCount);
+    }
+
+    [Fact]
+    public void A_character_in_the_one_line_that_a_height_prints_is_an_error_for_ThrowException()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var document = NewDocument(fonts, MissingGlyphBehavior.ThrowException);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+
+        // A box that is lower than a line prints one line, and the character is in it.
+        Assert.Throws<HattatFontException>(() => page.AddText(Box("中\nsecond", height: Length.Pt(1))));
+        Assert.Throws<HattatFontException>(() => page.AddText(Box("中", height: Length.Zero)));
+        Assert.Empty(document.Warnings);
+        Assert.Empty(document.BuildDisplayLists()[0].Items);
+    }
+
+    [Fact]
+    public void A_box_that_a_height_does_not_cut_needs_no_ellipsis_for_ThrowException()
+    {
+        // A font that has the letters of the text and nothing else: no ellipsis, and no full stop to be put in its place.
+        using var source = TestFonts.Latin();
+        using var fonts = new FontCollection();
+        fonts.Add(FontSubsetter.Subset(source, TestFonts.GlyphIds(source, "abcd")));
+        var family = Assert.Single(fonts.Families);
+        fonts.SetFallback(family);
+        var style = Style with { FontFamily = family };
+        var document = NewDocument(fonts, MissingGlyphBehavior.ThrowException);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        var line = TextLayout.Create("a", style, fonts).Lines[0].Height;
+
+        // The height finds the height of a line with a layout of one line, which is cut where the text goes on, and needs no mark for that: the
+        // text fits the box, nothing is cut, and so no mark is wanted.
+        var whole = page.AddText(new TextBox { Width = Length.Pt(200), Height = line * 5, Text = "ab\ncd", Style = style });
+        Assert.Equal(2, whole.LineCount);
+        Assert.False(whole.IsTruncated);
+
+        // Where the text is cut the mark is wanted, and there is none to be had: the error that a box cut by MaxLines has.
+        Assert.Throws<HattatFontException>(() => page.AddText(new TextBox { Width = Length.Pt(200), MaxLines = 1, Text = "ab\ncd", Style = style }));
+        Assert.Throws<HattatFontException>(() => page.AddText(new TextBox { Width = Length.Pt(200), Height = line * 1.5, Text = "ab\ncd", Style = style }));
+    }
+
+    // What a box that a height cuts gives is what a box that MaxLines cuts to the same number of lines gives: the same layout, the same lines
+    // drawn, the same warnings of the document, whatever is missing and wherever it is.
+    [Theory]
+    [InlineData("one\ntwo\nthree\nfour", 2)]
+    [InlineData("one\n中\nthree\nfour", 1)] // the missing character is cut off
+    [InlineData("one\n中\nthree\nfour", 2)] // and now it is printed
+    [InlineData("one\ntwo\n中\nfour", 2)]
+    [InlineData("中 one\ntwo\nthree", 1)]
+    [InlineData("a long first paragraph that wraps over several lines of a box that is not wide, with 中 in it\nsecond", 2)]
+    [InlineData("a long first paragraph that wraps over several lines of a box that is not wide, with the end of it cut\nsecond", 3)]
+    public void A_box_cut_by_a_height_is_the_box_cut_by_the_lines_that_fit(string text, int lines)
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var line = LineHeight(fonts);
+
+        foreach (var missing in new[] { MissingGlyphBehavior.WarnAndUsePlaceholder, MissingGlyphBehavior.ThrowException, MissingGlyphBehavior.UsePlaceholderSilently })
+        {
+            var byHeight = NewDocument(fonts, missing);
+            var byLines = NewDocument(fonts, missing);
+            var heightPage = byHeight.AddPage(PageSize.A4, Length.Mm(10));
+            var linesPage = byLines.AddPage(PageSize.A4, Length.Mm(10));
+
+            TextLayout? cutByHeight = null, cutByLines = null;
+            Exception? heightFailure = null, linesFailure = null;
+            try
+            {
+                cutByHeight = heightPage.AddText(Box(text, widthPt: 90, height: line * (lines + 0.5)));
+            }
+            catch (HattatFontException ex)
+            {
+                heightFailure = ex;
+            }
+
+            try
+            {
+                cutByLines = linesPage.AddText(Box(text, widthPt: 90, maxLines: lines));
+            }
+            catch (HattatFontException ex)
+            {
+                linesFailure = ex;
+            }
+
+            var label = $"{missing}, {lines} lines of \"{text}\"";
+            Assert.True((heightFailure is null) == (linesFailure is null), $"{label}: one box failed and the other did not ({heightFailure?.Message} / {linesFailure?.Message})");
+            Assert.Equal(linesFailure?.Message, heightFailure?.Message);
+            if (cutByHeight is null || cutByLines is null)
+            {
+                continue;
+            }
+
+            Assert.Equal(cutByLines.LineCount, cutByHeight.LineCount);
+            Assert.Equal(cutByLines.IsTruncated, cutByHeight.IsTruncated);
+            Assert.Equal(cutByLines.Warnings, cutByHeight.Warnings);
+            Assert.Equal(byLines.Warnings, byHeight.Warnings);
+            Assert.Equal(DisplayListWriter.Write(byLines.BuildDisplayLists()), DisplayListWriter.Write(byHeight.BuildDisplayLists()));
+        }
     }
 
     [Fact]

@@ -22,8 +22,10 @@ public sealed record TextBox
     /// <see cref="MaxLines"/> is also set, the smaller number counts. The height must not be negative.
     /// </summary>
     /// <remarks>
-    /// To find the height of a line the whole text is laid out once without the limit, so the cost does not depend on the height, and
-    /// a character that is missing in the part that is not printed counts for <see cref="MissingGlyphBehavior.ThrowException"/>.
+    /// A box that a height cuts is a box that <see cref="MaxLines"/> cuts, to the number of lines that the height fits: a character that no font
+    /// has is reported (the warning of the document, or the error of <see cref="MissingGlyphBehavior.ThrowException"/>) only if it is in a
+    /// paragraph that has a line that is printed, and not if it is in a paragraph that starts after the last printed line. The height of a line is
+    /// found with a layout of one line, so the paragraphs that are cut off are not laid out.
     /// </remarks>
     public Length? Height { get; init; }
 
