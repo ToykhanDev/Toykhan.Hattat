@@ -16,9 +16,10 @@ public class ImageOutputTests
 
     // What a region of a page may differ from its golden image by on Linux, as the total of the grey differences of its pixels (see InkDiff.Difference).
     // The Linux systems give the same pixels as the golden image to within a few grey levels (the pages were measured as 1.0000 and 0.01 on all of
-    // them), so this is a few ones, and it is far under what the smallest mark of a letter makes (a dot of an i is about 400, the dots of an o with an
-    // umlaut about 700, the dot of an Arabic letter about 350). The ink ratio and the mean difference, which are the limits of the brief, do not see
-    // one such mark in a line of text.
+    // them), so this is a few ones, and it is far under what the smallest mark of a letter makes (the dot of an Arabic letter is about 350, a dot of
+    // an i about 400, the dot of a capital I with a dot about 450, the dots of an o with an umlaut about 700). The ink ratio and the mean difference,
+    // which are the limits of the brief, do not always see one such mark in a line of text: the dot of an i, the dot of a capital I with a dot and the
+    // umlaut of a capital O are let go by (ratios of 0.996 to 0.998, where 0.995 is the limit).
     private const long LinuxMaxDifference = 100;
 
     private static Document NewDocument(FontCollection fonts) => new(new DocumentOptions { Fonts = fonts });
@@ -457,11 +458,15 @@ public class ImageOutputTests
         }
 
         // The smallest marks that the texts of the sample document have, each the only thing that is different between two pages: the dot of an i
-        // (the dotless letter takes its place), the dots of an o with an umlaut, and the dot of an Arabic letter (the same letter without it).
+        // (the dotless letter takes its place), the dot of the first capital I with a dot of the Turkish text (the same letter without it), the dots
+        // of an o with an umlaut, the umlaut of the capital O, and the dot of an Arabic letter.
+        static string WithoutFirst(string text, char letter, char plain) => text.Remove(text.IndexOf(letter, StringComparison.Ordinal), 1).Insert(text.IndexOf(letter, StringComparison.Ordinal), plain.ToString());
         var marks = new (string Mark, string Family, string Text, string Without)[]
         {
             ("the dot of an i", TestCollections.LatinFamily, SampleDocument.English, SampleDocument.English.Replace("Container", "Conta\u0131ner", StringComparison.Ordinal)),
+            ("the dot of a capital I with a dot", TestCollections.LatinFamily, TestText.Turkish, WithoutFirst(TestText.Turkish, '\u0130', 'I')),
             ("the dots of an o with an umlaut", TestCollections.LatinFamily, TestText.Turkish, TestText.Turkish.Replace("\u00f6", "o", StringComparison.Ordinal)),
+            ("the umlaut of a capital O", TestCollections.LatinFamily, TestText.Turkish, WithoutFirst(TestText.Turkish, '\u00d6', 'O')),
             ("the dot of an Arabic letter", TestCollections.ArabicFamily, TestText.ArabicNoLigature, TestText.ArabicNoLigature.Replace("\u0646", "\u06ba", StringComparison.Ordinal)),
         };
         foreach (var (mark, family, text, without) in marks)
