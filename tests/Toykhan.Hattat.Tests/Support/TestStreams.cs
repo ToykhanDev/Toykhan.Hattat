@@ -244,6 +244,63 @@ internal sealed class WatchedStream(Action<int>? onWrite = null) : Stream
     }
 }
 
+/// <summary>
+/// A stream as the body of a response is in ASP.NET Core, where the server does not allow synchronous input and output unless it is told to: a
+/// synchronous write, and a synchronous flush, throw an <see cref="InvalidOperationException"/>, and the asynchronous write works. It cannot seek, and has
+/// no length.
+/// </summary>
+internal sealed class AsynchronousOnlyStream : Stream
+{
+    private readonly MemoryStream _written = new();
+
+    public byte[] ToArray() => _written.ToArray();
+
+    /// <summary>How many synchronous writes and flushes were tried, and refused.</summary>
+    public int Refusals { get; private set; }
+
+    public override bool CanRead => false;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => true;
+
+    public override long Length => throw new NotSupportedException();
+
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
+
+    public override void Flush() => Refuse();
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => Refuse();
+
+    public override void Write(ReadOnlySpan<byte> buffer) => Refuse();
+
+    public override void WriteByte(byte value) => Refuse();
+
+    public override Task FlushAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        _written.Write(buffer.Span);
+        return ValueTask.CompletedTask;
+    }
+
+    private void Refuse()
+    {
+        Refusals++;
+        throw new InvalidOperationException("Synchronous operations are disallowed. Call WriteAsync or set AllowSynchronousIO to true instead.");
+    }
+}
+
 /// <summary>An <see cref="IProgress{T}"/> that is called in the place of the call, as the plan of <c>SavePdfAsync</c> has it, and lets the test act on each value.</summary>
 internal sealed class InlineProgress(Action<int>? onReport = null) : IProgress<int>
 {

@@ -809,6 +809,38 @@ public class PdfOutputTests
         Assert.Equal(expected, async.ToArray());
     }
 
+    // The body of a response in ASP.NET Core refuses synchronous writes, so that docs/output.md tells a web application to use SavePdfAsync, and to write
+    // the bytes of an image with WriteAsync: what is said there is what these calls do.
+    [Fact]
+    public async Task A_stream_that_refuses_synchronous_writes_takes_SavePdfAsync_and_the_bytes_of_an_image()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        var expected = Save(document);
+
+        var response = new AsynchronousOnlyStream();
+        await document.SavePdfAsync(response);
+
+        Assert.Equal(expected, response.ToArray());
+        Assert.Equal(0, response.Refusals); // not a synchronous write, and not a flush, was tried
+
+        var image = new AsynchronousOnlyStream();
+        await image.WriteAsync(document.RenderPage(0));
+        Assert.Equal(document.RenderPage(0), image.ToArray());
+
+        // The calls that write with a synchronous write meet the refusal of the stream, which they let through as it is, with nothing of the file in it.
+        var save = new AsynchronousOnlyStream();
+        var saveRefusal = Assert.Throws<InvalidOperationException>(() => document.SavePdf(save));
+        Assert.Contains("Synchronous operations are disallowed", saveRefusal.Message, StringComparison.Ordinal);
+        Assert.Equal(1, save.Refusals);
+        Assert.Empty(save.ToArray());
+
+        var render = new AsynchronousOnlyStream();
+        Assert.Throws<InvalidOperationException>(() => document.RenderPage(0, render));
+        Assert.True(render.Refusals >= 1);
+        Assert.Empty(render.ToArray());
+    }
+
     [Fact]
     public async Task Stream_that_throws_on_write_surfaces_a_managed_IOException()
     {

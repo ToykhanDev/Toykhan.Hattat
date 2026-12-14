@@ -499,6 +499,33 @@ public class SkiaBackendTests
         return stream.ToArray();
     }
 
+    // A run that is longer than the page: the drawing library leaves out the glyphs that are not on the page, one by one, whether it is given the run whole or
+    // in parts, so the text that is read back from the file is the same, and is not the whole text of the run. (The picture is the same too, which is
+    // checked above; the bytes of the file are not: a part is a piece of text of its own, so the content has another grouping.)
+    [Theory]
+    [InlineData(false, 1000)] // the parts that begin after the edge of the page are wholly off it
+    [InlineData(false, 2500)] // the edge is in the second part
+    [InlineData(true, 1000)]
+    [InlineData(true, 2500)]
+    public void A_run_that_goes_past_the_edge_of_the_page_has_the_same_text_in_the_file_in_parts_and_whole(bool rightToLeft, int pageWidth)
+    {
+        using var face = rightToLeft ? TestFonts.Arabic() : TestFonts.Latin();
+        var text = rightToLeft
+            ? string.Concat(Enumerable.Repeat("\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631 ", 600)).TrimEnd()
+            : string.Concat(Enumerable.Repeat("abcdefghij", 60));
+        var run = HarfBuzzShaper.Shape(face, text, 14, rightToLeft ? RunDirection.RightToLeft : RunDirection.LeftToRight);
+        Assert.True(run.Advance > pageWidth + (2 * SkiaDisplayListRenderer.MaxGlyphsPerDraw)); // well over the edge, by more than a part
+        Assert.True(run.GlyphIds.Length > 2 * SkiaDisplayListRenderer.MaxGlyphsPerDraw);
+        Assert.True(SkiaDisplayListRenderer.InParts(run).Count > 2);
+
+        var whole = LogicalTextReader.Read(DrawnWhole(face, run, pageWidth));
+        var inParts = LogicalTextReader.Read(DrawnInTheList(face, run, pageWidth));
+
+        Assert.Equal(whole, inParts);
+        Assert.NotEqual(text, inParts); // what is not on the page is not in the file, in either way
+        Assert.True(inParts.Length > 20, "what is on the page is");
+    }
+
     // A run is cut into parts at the places where a cluster begins, which the clusters say where they are only if they are in the order that the
     // shaper gives them in: up in a run that goes from left to right, down in one that goes from right to left. A run in another order has no place
     // that is known to be one, wherever the disorder is (also inside what would be a part), and is drawn whole, however long it is: slowly, and right.
@@ -585,18 +612,20 @@ public class SkiaBackendTests
         return rightToLeft ? AsRightToLeft(run) : run;
     }
 
-    private static byte[] DrawnInTheList(FontFace face, GlyphRun run)
+    // The run on a page of the given width (4000 pt holds the runs of the tests above), drawn as the display list is drawn, which cuts it into parts if it can be.
+    private static byte[] DrawnInTheList(FontFace face, GlyphRun run, int pageWidth = 4000)
     {
-        var list = new DisplayList(4000 * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
+        var list = new DisplayList(pageWidth * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
         using var cache = new SkiaTypefaceCache([list], subset: true);
-        return PdfOf(4000, 40, canvas => SkiaDisplayListRenderer.Draw(canvas, list, cache));
+        return PdfOf(pageWidth, 40, canvas => SkiaDisplayListRenderer.Draw(canvas, list, cache));
     }
 
-    private static byte[] DrawnWhole(FontFace face, GlyphRun run)
+    // The same run drawn whole by the painter.
+    private static byte[] DrawnWhole(FontFace face, GlyphRun run, int pageWidth = 4000)
     {
-        var list = new DisplayList(4000 * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
+        var list = new DisplayList(pageWidth * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
         using var cache = new SkiaTypefaceCache([list], subset: true);
-        return PdfOf(4000, 40, canvas => SkiaGlyphRunPainter.Draw(canvas, run, cache.Get(face), 10, 25, SKColors.Black, cache.BlankGlyph(face)));
+        return PdfOf(pageWidth, 40, canvas => SkiaGlyphRunPainter.Draw(canvas, run, cache.Get(face), 10, 25, SKColors.Black, cache.BlankGlyph(face)));
     }
 
     [Fact]

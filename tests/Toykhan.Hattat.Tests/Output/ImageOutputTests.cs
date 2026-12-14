@@ -15,11 +15,15 @@ public class ImageOutputTests
     private static readonly Color Navy = Color.FromHex("#1F3A5F");
 
     // What a region of a page may differ from its golden image by on Linux, as the total of the grey differences of its pixels (see InkDiff.Difference).
-    // The Linux systems give the same pixels as the golden image to within a few grey levels (the pages were measured as 1.0000 and 0.01 on all of
-    // them), so this is a few ones, and it is far under what the smallest mark of a letter makes (the dot of an Arabic letter is about 350, a dot of
-    // an i about 400, the dot of a capital I with a dot about 450, the dots of an o with an umlaut about 700). The ink ratio and the mean difference,
-    // which are the limits of the brief, do not always see one such mark in a line of text: the dot of an i, the dot of a capital I with a dot and the
-    // umlaut of a capital O are let go by (ratios of 0.996 to 0.998, where 0.995 is the limit).
+    // The Linux systems were measured to give the pixels of the golden image to within 0.01 of a grey level on average over the ink (in Plan 1, for the lines
+    // of the gate page, on every Linux system: an ink ratio of 1.0000 and a mean difference of at most 0.01). A region of this page has from 570 to 2,060
+    // pixels of ink, so that noise is up to about 20 in all, which the limit has to let through (it is not "a few ones"); 100 is five times that. It is
+    // far under what the smallest mark of a letter makes (the dot of an Arabic letter is about 350, a dot of an i about 400, the dot of a capital I with a
+    // dot about 450, the dots of an o with an umlaut about 700). The ink ratio and the mean difference, which are the limits of the brief, do not always
+    // see one such mark in a line of text: the dot of an i, the dot of a capital I with a dot and the umlaut of a capital O are let go by (ratios of 0.996
+    // to 0.998, where 0.995 is the limit). That noise was measured for the lines of the gate page; the pages of the sample document have been run on
+    // linux-x64 only so far, and what they give on the other Linux systems (arm64, musl) is seen when they run: the message of a failure has the total
+    // difference.
     private const long LinuxMaxDifference = 100;
 
     private static Document NewDocument(FontCollection fonts) => new(new DocumentOptions { Fonts = fonts });

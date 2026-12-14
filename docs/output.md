@@ -11,7 +11,9 @@ document.SavePdf(stream);                                   // or: await documen
 ```
 
 - **The stream** is written from the position it is at. It is neither flushed nor closed, and it does not have to support seeking or have a
-  length: the body of a web response is fine. A document with no page cannot be saved (`InvalidOperationException`).
+  length. `SavePdf` writes to it with synchronous writes, which the body of a web response in ASP.NET Core does not allow (it throws an
+  `InvalidOperationException` unless the server is told to allow synchronous input and output): **for a web response use `SavePdfAsync`.** A document
+  with no page cannot be saved (`InvalidOperationException`); the same exception is thrown if the drawing library fails to start the file or a page.
 - **What is in the file.** One page for each page of the document. The text is real text (it can be selected, searched and copied), in the order in
   which it is read. Each font that is used is embedded once, as a subset that has the glyphs of all the pages; a font with CFF outlines
   (usually an `.otf` file) is written as a Type 3 font (see [pdf-text-extraction.md](pdf-text-extraction.md)).
@@ -49,7 +51,9 @@ this method either.
 `SavePdfAsync(stream, cancellationToken, progress)` writes the pages to the stream as they are made.
 
 - The pages are drawn where the method is called, not on another thread. After a write that does not finish at once the work goes on in the
-  synchronization context of the caller.
+  synchronization context of the caller, as after any `await`. So **do not wait for the task with `.Wait()` or `.Result`** where that context does
+  one thing at a time (the thread of a user interface, or ASP.NET before Core): the work cannot go on while the context waits for it, and the two
+  wait for each other for good. `await` the task, or call `SavePdf` in code that is not asynchronous.
 - `progress` is told the number of pages that are done (1, 2, and on to the number of pages) after each page has been written to the stream. It is called
   synchronously, in that context; `Progress<T>` passes the value on to the context that it was made in.
 - The token is looked at before each page. After a cancellation, or after a write that failed, **the stream holds the part of the file that was
@@ -79,6 +83,8 @@ byte[] png = document.RenderPage(pageIndex: 0, dpi: 144);   // or: document.Rend
   at 254 dpi, which is 10 pixels to the millimetre.
 - An image has at most 100 megapixels (400 MB of memory for the pixels, and the encoded file besides). A page and a dpi that would give more is an
   `ArgumentOutOfRangeException`, and its message says the highest dpi that the page can have.
+- `RenderPage(pageIndex, stream, dpi)` writes to the stream with synchronous writes, as `SavePdf` does. For a web response take the bytes
+  (`RenderPage(pageIndex, dpi)`) and write them with `await stream.WriteAsync(png)`.
 - Fonts are drawn whole in an image, not as subsets.
 - On every supported system the image is the same to within the small differences that the font engine of the system makes in the edges of letters; the
   tests compare the pages of a sample document with golden images made on Linux, with limits that are tight on Linux and wider elsewhere.
@@ -86,5 +92,7 @@ byte[] png = document.RenderPage(pageIndex: 0, dpi: 144);   // or: document.Rend
 ## Long lines
 
 A line of text can be as long as the box is wide, which is not limited by the page. The drawing library takes time in proportion to the square of
-the number of glyphs that it is given at once for a PDF, so a long run of glyphs is given to it in parts of at most 256 glyphs. The file and the image
-are the same as with one part; only the time is different.
+the number of glyphs that it is given at once for a PDF, so a long run of glyphs is given to it in parts of at most 256 glyphs. The image is the same
+as with one part, and so is the text that is read back from the file: the drawing library leaves out the glyphs that are not on the page one by one,
+whether it is given a run whole or in parts, so what lies past the edge of the page is in the file in neither way. The bytes of the file are not the same,
+though (each part is a piece of text of its own), and neither is the time.

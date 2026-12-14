@@ -139,13 +139,17 @@ public sealed class Document
     /// failure reaches the caller as an exception. The file is written to the stream when it is whole, so a document that cannot be made is not in the stream at all.
     /// </para>
     /// <para>
+    /// <b>Synchronous writes.</b> The file is written with a synchronous write. A stream that does not allow one (the body of a response in ASP.NET Core
+    /// refuses synchronous input and output unless the server is told to allow it) takes the file from <see cref="SavePdfAsync"/>.
+    /// </para>
+    /// <para>
     /// <b>Threads.</b> A document whose setting up is done may be saved from many threads at once, and every save gives the same bytes as one that is
     /// alone (see <see cref="Document"/>); so may documents that are saved at the same time, one on each thread, with one <see cref="FontCollection"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
-    /// <exception cref="InvalidOperationException">The document has no page ("A document needs at least one page.").</exception>
+    /// <exception cref="InvalidOperationException">The document has no page ("A document needs at least one page."), or the drawing backend failed (it could not start the file or a page).</exception>
     /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
     /// <exception cref="HattatFontException">A font cannot be subset or read by the drawing library.</exception>
     /// <exception cref="IOException">The stream failed (whatever the stream throws is thrown as it is).</exception>
@@ -167,7 +171,10 @@ public sealed class Document
     /// <b>Where it runs.</b> The pages are not drawn on another thread: each is drawn where the method was called, and what comes after a write to the stream that
     /// does not finish at once continues in the synchronization context of the caller, as it does after any <c>await</c>. <paramref name="progress"/> is
     /// called there, synchronously, one value after the other, as the method goes on; a <see cref="Progress{T}"/> sends what it is told to the
-    /// context that it was made in.
+    /// context that it was made in. Because the work goes on in the context of the caller, a caller whose context does one thing at a time (the thread of a user
+    /// interface, or a context of ASP.NET before Core) has to <c>await</c> the task and must not wait for it with <c>.Wait()</c> or <c>.Result</c>: the work
+    /// that is to go on in the context cannot while the context waits for it, and the two wait for each other for good. Code that is not asynchronous takes
+    /// <see cref="SavePdf"/>.
     /// </para>
     /// <para>
     /// <b>What is written when.</b> The pages are written to the stream as they are made, and what the PDF writer puts at the end of a file (the fonts and the table of the
@@ -185,6 +192,7 @@ public sealed class Document
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
     /// <exception cref="InvalidOperationException">The document has no page ("A document needs at least one page."). These three are thrown by the call, not by the task.</exception>
+    /// <exception cref="InvalidOperationException">The drawing backend failed (it could not start the file or a page). This one is thrown by the task.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; no more pages are made after the one that was under way when it was.</exception>
     /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
     /// <exception cref="HattatFontException">A font cannot be subset or read by the drawing library.</exception>
@@ -201,6 +209,7 @@ public sealed class Document
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> is not the index of a page, or the image would have more than 100 megapixels.</exception>
     /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
     /// <exception cref="HattatFontException">A font cannot be read by the drawing library.</exception>
+    /// <exception cref="InvalidOperationException">The drawing backend failed (it could not encode the image).</exception>
     /// <exception cref="OutOfMemoryException">The memory for the image is not there.</exception>
     public byte[] RenderPage(int pageIndex) => RenderPage(pageIndex, DefaultDpi);
 
@@ -215,6 +224,7 @@ public sealed class Document
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> is not the index of a page, <paramref name="dpi"/> is below 1, above 2400 or not a number, or the image would have more than 100 megapixels.</exception>
     /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
     /// <exception cref="HattatFontException">A font cannot be read by the drawing library.</exception>
+    /// <exception cref="InvalidOperationException">The drawing backend failed (it could not encode the image).</exception>
     /// <exception cref="OutOfMemoryException">The memory for the image is not there.</exception>
     public byte[] RenderPage(int pageIndex, double dpi)
     {
@@ -231,19 +241,21 @@ public sealed class Document
     /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
     /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
     /// <exception cref="HattatFontException">A font cannot be read by the drawing library.</exception>
+    /// <exception cref="InvalidOperationException">The drawing backend failed (it could not encode the image).</exception>
     /// <exception cref="OutOfMemoryException">The memory for the image is not there.</exception>
     /// <exception cref="IOException">The stream failed (whatever the stream throws is thrown as it is).</exception>
     public void RenderPage(int pageIndex, Stream stream) => RenderPage(pageIndex, stream, DefaultDpi);
 
     /// <summary>Draws a page as an image and writes the PNG file to a stream. See <see cref="RenderPage(int, double)"/> for the image.</summary>
     /// <param name="pageIndex">The index of the page, from 0.</param>
-    /// <param name="stream">The stream to write to, from the position that it is at. It is neither flushed nor closed, and it need not be able to seek. The file is written when the image is done, and nothing is written if it cannot be made.</param>
+    /// <param name="stream">The stream to write to, from the position that it is at. It is neither flushed nor closed, and it need not be able to seek. The file is written when the image is done, and nothing is written if it cannot be made. It is written with a synchronous write: for a stream that does not allow one (the body of a response in ASP.NET Core) take the bytes from <see cref="RenderPage(int, double)"/> and write them with <c>WriteAsync</c>.</param>
     /// <param name="dpi">The resolution, from 1 to 2400 dots per inch.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> is not the index of a page, <paramref name="dpi"/> is below 1, above 2400 or not a number, or the image would have more than 100 megapixels.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
     /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
     /// <exception cref="HattatFontException">A font cannot be read by the drawing library.</exception>
+    /// <exception cref="InvalidOperationException">The drawing backend failed (it could not encode the image).</exception>
     /// <exception cref="OutOfMemoryException">The memory for the image is not there.</exception>
     /// <exception cref="IOException">The stream failed (whatever the stream throws is thrown as it is).</exception>
     public void RenderPage(int pageIndex, Stream stream, double dpi)
