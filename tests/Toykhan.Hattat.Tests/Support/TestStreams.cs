@@ -191,6 +191,59 @@ internal sealed class GatedStream : Stream
     }
 }
 
+/// <summary>
+/// A stream that keeps what is written to it and tells the test about each write when it is made: its size, in a list, and through a call that the
+/// test may give (to look at the writer at the moment of the write). It can seek as little as the body of a web response.
+/// </summary>
+internal sealed class WatchedStream(Action<int>? onWrite = null) : Stream
+{
+    private readonly MemoryStream _written = new();
+
+    /// <summary>The number of bytes of each write, in the order in which the writes were made.</summary>
+    public List<int> Writes { get; } = [];
+
+    public byte[] ToArray() => _written.ToArray();
+
+    public override bool CanRead => false;
+
+    public override bool CanSeek => false;
+
+    public override bool CanWrite => true;
+
+    public override long Length => _written.Length;
+
+    public override long Position
+    {
+        get => _written.Position;
+        set => throw new NotSupportedException();
+    }
+
+    public override void Flush()
+    {
+    }
+
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+    public override void SetLength(long value) => throw new NotSupportedException();
+
+    public override void Write(byte[] buffer, int offset, int count) => Take(buffer.AsSpan(offset, count));
+
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        Take(buffer.Span);
+        return ValueTask.CompletedTask;
+    }
+
+    private void Take(ReadOnlySpan<byte> bytes)
+    {
+        Writes.Add(bytes.Length);
+        onWrite?.Invoke(bytes.Length);
+        _written.Write(bytes);
+    }
+}
+
 /// <summary>An <see cref="IProgress{T}"/> that is called in the place of the call, as the plan of <c>SavePdfAsync</c> has it, and lets the test act on each value.</summary>
 internal sealed class InlineProgress(Action<int>? onReport = null) : IProgress<int>
 {

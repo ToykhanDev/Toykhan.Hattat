@@ -319,6 +319,52 @@ public class SkiaBackendTests
     }
 
     [Fact]
+    public void The_buffer_lets_go_of_what_has_been_taken_and_keeps_the_place_in_the_file()
+    {
+        using var buffer = new SkiaPdfBuffer();
+
+        buffer.Write(new byte[] { 1, 2, 3, 4, 5 }, 0, 5);
+        Assert.Equal(5, buffer.Position);
+        Assert.Equal(new byte[] { 1, 2, 3, 4, 5 }, buffer.Pending.ToArray());
+
+        // What was taken is gone from the buffer, and Skia, who asks where it is in the file, is told what it was told: the place does not go back.
+        buffer.Release();
+        Assert.Equal(0, buffer.Length);
+        Assert.Empty(buffer.Pending.ToArray());
+        Assert.Equal(5, buffer.Position);
+
+        buffer.Write(new byte[] { 6, 7 }, 0, 2);
+        Assert.Equal(7, buffer.Position);
+        Assert.Equal(new byte[] { 6, 7 }, buffer.Pending.ToArray());
+        Assert.Equal(2, buffer.Length);
+
+        buffer.Release();
+        buffer.Release(); // nothing is held, nothing is let go, and the place is where it was
+        Assert.Equal(7, buffer.Position);
+        Assert.Throws<NotSupportedException>(() => buffer.Position = 0);
+        Assert.Equal(7, buffer.Position);
+    }
+
+    [Fact]
+    public void A_buffer_that_is_never_let_go_of_has_the_whole_file()
+    {
+        // The writer that makes the whole file before it writes any of it: the buffer holds what Skia writes, and its place is its length.
+        using var buffer = new SkiaPdfBuffer();
+        using (var document = SKDocument.CreatePdf(buffer, SKDocumentPdfMetadata.Default))
+        {
+            using var paint = new SKPaint { Color = SKColors.Black };
+            document.BeginPage(100, 100).DrawRect(0, 0, 10, 10, paint);
+            document.EndPage();
+            document.Close();
+        }
+
+        buffer.ThrowIfFailed();
+        Assert.Equal(buffer.Length, buffer.Position);
+        Assert.Equal(buffer.ToArray(), buffer.Pending.ToArray());
+        Assert.Equal("%PDF-", System.Text.Encoding.Latin1.GetString(buffer.Pending.Span[..5]));
+    }
+
+    [Fact]
     public void A_buffer_that_cannot_take_what_Skia_writes_does_not_throw_into_Skia()
     {
         // Skia calls the buffer from native code, where an exception ends the process. The buffer holds the first failure and gives it when asked.

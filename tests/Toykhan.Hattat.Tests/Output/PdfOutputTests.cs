@@ -705,6 +705,75 @@ public class PdfOutputTests
         Assert.Equal(expected, next.ToArray());
     }
 
+    // ---- the memory that a save holds -------------------------------------------------------------------------------------------
+
+    // The given number of A5 pages with 30 lines of text on each (each page has its own text).
+    private static Document FullPages(FontCollection fonts, int pages)
+    {
+        var document = NewDocument(fonts);
+        for (var i = 1; i <= pages; i++)
+        {
+            var text = string.Join("\n", Enumerable.Range(1, 30).Select(n => $"Page {i}, line {n}: Mersin Port 24.300 kg, AVATAR To fi ffi waffle"));
+            document.AddPage(PageSize.A5, Length.Mm(10)).AddText(new TextBox { Width = Length.Pt(380), Text = text, Style = Latin with { Size = 6 } });
+        }
+
+        return document;
+    }
+
+    [Fact]
+    public async Task SavePdfAsync_lets_go_of_the_bytes_that_it_has_copied_to_the_stream()
+    {
+        using var fonts = TestFonts.Collection();
+        const int pageCount = 60;
+        var document = FullPages(fonts, pageCount);
+        var pages = document.BuildDisplayLists();
+
+        // The buffer that Skia writes to, seen from outside: what it holds at each write of Skia, when its bytes are copied to the stream, and after each page.
+        SkiaPdfBuffer? buffer = null;
+        long heldAtMost = 0;
+        var heldWhenCopied = new List<long>();
+        var heldAfterPage = new List<long>();
+        Func<SkiaPdfBuffer> newBuffer = () => buffer = new SkiaPdfBuffer(beforeWrite: () => heldAtMost = Math.Max(heldAtMost, buffer!.Length));
+        var stream = new WatchedStream(_ => heldWhenCopied.Add(buffer!.Length));
+        var progress = new InlineProgress(_ => heldAfterPage.Add(buffer!.Length));
+
+        await SkiaPdfWriter.WriteAsync(pages, stream, CancellationToken.None, progress, newBuffer);
+
+        var file = stream.ToArray();
+        Assert.Equal(Save(document), file);
+
+        // A copy after each page and one when the file is closed (what is then written is the fonts and the table of the file).
+        Assert.Equal(pageCount + 1, stream.Writes.Count);
+        Assert.All(stream.Writes, count => Assert.True(count > 0));
+        Assert.Equal(file.Length, stream.Writes.Sum(count => (long)count));
+
+        // What the buffer holds when a copy is made is what is copied and no more: the bytes of that page, not those of the pages before it too.
+        Assert.Equal(stream.Writes.Select(count => (long)count), heldWhenCopied);
+
+        // And once it has been copied it is let go.
+        Assert.Equal(Enumerable.Repeat(0L, pageCount), heldAfterPage);
+
+        // So the most that the buffer held at any time is the largest of the parts of the file, and not the file: not a third of it, where all the
+        // pages together are most of it.
+        heldAtMost = Math.Max(heldAtMost, stream.Writes.Max());
+        Assert.Equal(stream.Writes.Max(), heldAtMost);
+        Assert.True(heldAtMost * 3 < file.Length, $"The buffer held {heldAtMost} bytes at most, and the file has {file.Length}.");
+    }
+
+    [Fact]
+    public void SavePdf_gives_the_whole_file_to_the_stream_in_one_write_when_it_is_made()
+    {
+        using var fonts = TestFonts.Collection();
+        var pages = FullPages(fonts, 5).BuildDisplayLists();
+        var stream = new WatchedStream();
+
+        SkiaPdfWriter.Write(pages, stream);
+
+        // Nothing is written before the file is whole (the failure of a buffer leaves the stream as it was: see the tests of that).
+        Assert.Equal(stream.Length, Assert.Single(stream.Writes));
+        Assert.StartsWith("%PDF-", Encoding.Latin1.GetString(stream.ToArray(), 0, 5), StringComparison.Ordinal);
+    }
+
     // ---- a buffer that fails ----------------------------------------------------------------------------------------------
 
     // The writes that Skia makes to the buffer of a save, counted. The buffer that is made fails at the write whose number is `failAt` (counted from

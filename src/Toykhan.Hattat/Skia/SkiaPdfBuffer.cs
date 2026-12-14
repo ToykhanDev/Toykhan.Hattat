@@ -8,13 +8,23 @@ namespace Toykhan.Hattat.Skia;
 /// what Skia writes after it is not taken, and <see cref="ThrowIfFailed"/> gives the failure to managed code when the writer is done with Skia.
 /// </summary>
 /// <remarks>
+/// <para>
 /// The stream of the caller is never given to Skia for the same reason: it is any <see cref="Stream"/>, and the exceptions that it throws (a position
 /// that it does not have, a write that fails) would go through native frames. The bytes of the file are copied to it by managed code.
+/// </para>
+/// <para>
+/// <b>What is held.</b> A buffer holds what Skia has written until it is told that it has been taken (<see cref="Release"/>): the writer that makes the whole
+/// file before it writes anything never says so and the buffer has the whole file, and the writer that goes page by page copies <see cref="Pending"/> to the
+/// stream after each page and then lets it go, so that the buffer holds one page and not all of them. <see cref="Stream.Length"/> and the array of the
+/// buffer are what is held. <see cref="Position"/> is where in the file Skia is, as it asks (it asks for nothing else of the stream: the table of the file
+/// holds the places of its objects), so it counts what was let go too.
+/// </para>
 /// </remarks>
 internal sealed class SkiaPdfBuffer : MemoryStream
 {
     private readonly Action? _beforeWrite;
     private ExceptionDispatchInfo? _failure;
+    private long _released;
 
     /// <summary>Makes a buffer that takes everything that is written to it.</summary>
     public SkiaPdfBuffer()
@@ -30,15 +40,31 @@ internal sealed class SkiaPdfBuffer : MemoryStream
     /// <summary>Throws the failure of the first write that could not be taken, if there was one.</summary>
     public void ThrowIfFailed() => _failure?.Throw();
 
-    /// <summary>The bytes from <paramref name="from"/> to the end, which is what has been written since the first <paramref name="from"/> bytes were taken. The memory is the buffer's own and is valid until the next write.</summary>
-    public ReadOnlyMemory<byte> Since(int from)
+    /// <summary>
+    /// Where in the file Skia is: the number of bytes that it has written in all, those that are held and those that were let go. It is the place of the
+    /// next byte, and the only thing that Skia asks of the stream. It is not set: the file is written from its first byte to its last.
+    /// </summary>
+    /// <exception cref="NotSupportedException">The position is set.</exception>
+    public override long Position
     {
-        if (!TryGetBuffer(out var buffer))
-        {
-            return ReadOnlyMemory<byte>.Empty;
-        }
+        get => _released + base.Position;
+        set => throw new NotSupportedException("The file is written from its first byte to its last: the position of the buffer is not moved.");
+    }
 
-        return new ReadOnlyMemory<byte>(buffer.Array, buffer.Offset + from, buffer.Count - from);
+    /// <summary>
+    /// What Skia has written and has not been let go: the bytes that are held. The memory is the buffer's own, and is valid until the next write or the
+    /// next <see cref="Release"/>.
+    /// </summary>
+    public ReadOnlyMemory<byte> Pending => TryGetBuffer(out var segment) ? segment.AsMemory() : ReadOnlyMemory<byte>.Empty;
+
+    /// <summary>
+    /// Lets go of the bytes that are held, which have been taken (written to the stream of the caller): the buffer keeps nothing of them, and
+    /// <see cref="Position"/> goes on from where it was. What Skia writes next is held from the start of the memory that is kept for the buffer.
+    /// </summary>
+    public void Release()
+    {
+        _released += base.Length;
+        SetLength(0);
     }
 
     public override void Write(byte[] buffer, int offset, int count)

@@ -170,8 +170,10 @@ public sealed class Document
     /// opened</b>; the stream is not cleaned up. <see cref="SavePdf"/> writes nothing unless the file is made whole.
     /// </para>
     /// <para>
-    /// <b>Memory.</b> The file is made in memory and its new bytes are copied to the stream after each page; the memory is held until the save is done
-    /// (a file of 100 MB takes more than 100 MB while it is made). The document is read when the method is called: pages and items that are added to it
+    /// <b>Memory.</b> The file is made in memory and the bytes of each page are copied to the stream as soon as the page is made, and are then let go: what is
+    /// held is the bytes of one page, and not the file. At the end, when the file is closed, the fonts and the table of the file are written, and those
+    /// are held until they are copied (the fonts are most of a file of a few pages). The stream is never given to the drawing library, so a stream that
+    /// fails or cannot seek is no danger to the process. The document is read when the method is called: pages and items that are added to it
     /// afterwards are not in the file.
     /// </para>
     /// </remarks>

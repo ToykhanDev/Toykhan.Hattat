@@ -25,10 +25,16 @@ document.SavePdf(stream);                                   // or: await documen
 
 ### Memory
 
-The file is made in memory and then copied to the stream, so while a document is saved the whole file is held in memory. A file of 100 MB needs more than
-100 MB until the save is done. This is the price of never giving the stream of the application to the drawing library: that library calls the stream
-from native code, where the exception of a stream that fails, or that cannot seek, would end the process. With the file in memory, a failing stream is an
-ordinary `IOException` that reaches the caller, and the application can go on.
+`SavePdf` makes the file in memory and then copies it to the stream, so while a document is saved the whole file is held in memory. A file of 100 MB
+needs more than 100 MB until the save is done. This is the price of never giving the stream of the application to the drawing library: that library
+calls the stream from native code, where the exception of a stream that fails, or that cannot seek, would end the process. With the file in memory, a
+failing stream is an ordinary `IOException` that reaches the caller, and the application can go on. It also means that a document that cannot be made
+leaves nothing in the stream.
+
+`SavePdfAsync` makes the file in memory too, but it copies the bytes of each page to the stream as soon as the page is made and then lets them go. What
+it holds is the bytes of one page, not the file, so a file of 100 MB of pages does not need 100 MB. At the end the fonts and the table of the file are
+written, and those are held until they are copied (the fonts are most of a file of a few pages). The stream is not given to the drawing library by
+this method either.
 
 ### Saving page by page
 
@@ -42,7 +48,7 @@ ordinary `IOException` that reaches the caller, and the application can go on.
   written: a PDF that is not complete and cannot be opened.** The library does not clean the stream up; that is for the caller (a temporary file, for
   one). `SavePdf` writes nothing unless the whole file is made.
 - The pages that are saved are those that the document had when the method was called.
-- The memory is held until the end, as for `SavePdf`.
+- The memory is that of one page and of what is written at the end of the file (see above), not that of the file.
 
 ## Page images
 

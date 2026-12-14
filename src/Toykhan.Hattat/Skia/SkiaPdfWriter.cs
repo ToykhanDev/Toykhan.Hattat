@@ -6,8 +6,9 @@ namespace Toykhan.Hattat.Skia;
 /// <summary>
 /// Writes display lists as a PDF with Skia. Skia writes to a <see cref="SkiaPdfBuffer"/>, never to the stream of the caller: a stream that cannot
 /// seek, or that fails, would end the process from inside a native call. The bytes are copied to the stream by managed code, all at the end for
-/// <see cref="Write(IReadOnlyList{DisplayList}, Stream)"/> and after each page for
-/// <see cref="WriteAsync(IReadOnlyList{DisplayList}, Stream, CancellationToken, IProgress{int}?)"/>.
+/// <see cref="Write(IReadOnlyList{DisplayList}, Stream)"/>, which holds the whole file until then, and after each page for
+/// <see cref="WriteAsync(IReadOnlyList{DisplayList}, Stream, CancellationToken, IProgress{int}?)"/>, which lets go of the bytes that it has copied, so that
+/// it holds one page (and at the end the fonts and the table of the file) and not the file.
 /// </summary>
 /// <remarks>
 /// The file is made without metadata: not a title, an author, a producer or a date, so the same pages give the same bytes each time. (With no
@@ -79,7 +80,6 @@ internal static class SkiaPdfWriter
         using var typefaces = new SkiaTypefaceCache(pages, subset: true);
         using var buffer = newBuffer();
         using var document = CreateDocument(buffer);
-        var written = 0;
         try
         {
             for (var i = 0; i < pages.Count; i++)
@@ -87,13 +87,13 @@ internal static class SkiaPdfWriter
                 cancellationToken.ThrowIfCancellationRequested();
                 DrawPage(document, pages[i], typefaces);
                 buffer.ThrowIfFailed();
-                written = await CopyNewBytes(buffer, stream, written, cancellationToken);
+                await CopyPending(buffer, stream, cancellationToken);
                 progress?.Report(i + 1);
             }
 
             document.Close();
             buffer.ThrowIfFailed();
-            await CopyNewBytes(buffer, stream, written, cancellationToken);
+            await CopyPending(buffer, stream, cancellationToken);
         }
         catch
         {
@@ -102,16 +102,16 @@ internal static class SkiaPdfWriter
         }
     }
 
-    // Writes what the buffer has got since the first <written> bytes, and gives the number of bytes that are written now.
-    private static async ValueTask<int> CopyNewBytes(SkiaPdfBuffer buffer, Stream stream, int written, CancellationToken cancellationToken)
+    // Writes what the buffer holds to the stream, and lets it go: the buffer keeps nothing that the stream has.
+    private static async ValueTask CopyPending(SkiaPdfBuffer buffer, Stream stream, CancellationToken cancellationToken)
     {
-        var news = buffer.Since(written);
-        if (news.Length > 0)
+        var pending = buffer.Pending;
+        if (pending.Length > 0)
         {
-            await stream.WriteAsync(news, cancellationToken);
+            await stream.WriteAsync(pending, cancellationToken);
         }
 
-        return written + news.Length;
+        buffer.Release();
     }
 
     private static SKDocument CreateDocument(SkiaPdfBuffer buffer) =>
