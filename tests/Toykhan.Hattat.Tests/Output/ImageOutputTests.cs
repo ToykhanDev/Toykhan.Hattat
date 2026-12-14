@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using SkiaSharp;
 using Toykhan.Hattat.Documents;
 using Toykhan.Hattat.Skia;
@@ -13,18 +14,6 @@ namespace Toykhan.Hattat.Tests.Output;
 public class ImageOutputTests
 {
     private static readonly Color Navy = Color.FromHex("#1F3A5F");
-
-    // What a region of a page may differ from its golden image by on Linux, as the total of the grey differences of its pixels (see InkDiff.Difference).
-    // The Linux systems were measured to give the pixels of the golden image to within 0.01 of a grey level on average over the ink (in Plan 1, for the lines
-    // of the gate page, on every Linux system: an ink ratio of 1.0000 and a mean difference of at most 0.01). A region of this page has from 570 to 2,060
-    // pixels of ink, so that noise is up to about 20 in all, which the limit has to let through (it is not "a few ones"); 100 is five times that. It is
-    // far under what the smallest mark of a letter makes (the dot of an Arabic letter is about 350, a dot of an i about 400, the dot of a capital I with a
-    // dot about 450, the dots of an o with an umlaut about 700). The ink ratio and the mean difference, which are the limits of the brief, do not always
-    // see one such mark in a line of text: the dot of an i, the dot of a capital I with a dot and the umlaut of a capital O are let go by (ratios of 0.996
-    // to 0.998, where 0.995 is the limit). That noise was measured for the lines of the gate page; the pages of the sample document have been run on
-    // linux-x64 only so far, and what they give on the other Linux systems (arm64, musl) is seen when they run: the message of a failure has the total
-    // difference.
-    private const long LinuxMaxDifference = 100;
 
     private static Document NewDocument(FontCollection fonts) => new(new DocumentOptions { Fonts = fonts });
 
@@ -412,15 +401,20 @@ public class ImageOutputTests
             Golden.FailAfterUpdate(string.Join(" and ", names));
         }
 
-        // The golden images were made on Linux, where every supported system reproduces them almost exactly. There a part of a page may also differ
-        // by only a few grey levels in all (LinuxMaxDifference), which a lost mark of a letter, such as the dot of an i, exceeds: the ink ratio and the
-        // mean difference alone let one such mark go by. Windows and macOS rasterize with their own font engines; their limits catch gross faults
-        // such as a missing or an unjoined line. Each part of a page is compared on its own (a box of text, the title, the line, the rectangle), so that
-        // a fault in one cannot hide in the ink of the others, and each part has to have something in it.
-        var linux = OperatingSystem.IsLinux();
-        var minInkRatio = linux ? 0.995 : 0.93;
-        var maxMeanAbs = linux ? 1.0 : 25.0;
+        // The golden images are made on Linux x64, and that is where they are reproduced to within a few grey levels. Each other kind of system rasterizes
+        // with its own engine, and puts the edges of the letters a little differently, so each kind of system has limits of its own, set from what it gives
+        // (GoldenImages, decision K26); Linux x64 keeps the strict ones, which see a lost mark of a letter, such as the dot of an i. Each part of a page is
+        // compared on its own (a box of text, the title, the line, the rectangle), so that a fault in one cannot hide in the ink of the others, and each
+        // part has to have something in it. Every part and every page is measured, and written to the log, before the first is judged, so that one run says
+        // what each of them gives on this system, and the failure says all that are beyond their limits, not the first.
+        var system = GoldenImages.Current;
+        Assert.True(
+            system is not null,
+            $"No limits are set for golden images on this system ({RuntimeInformation.OSDescription}, {RuntimeInformation.ProcessArchitecture}): add it to GoldenImages.Classify.");
+        var limits = GoldenImages.LimitsOf(system.Value);
+
         var scale = Dpi / 72;
+        var measurements = new List<ImageMeasurement>();
         foreach (var region in regions)
         {
             var golden = File.ReadAllBytes(Golden.OutputPath(names[region.Page]));
@@ -428,25 +422,17 @@ public class ImageOutputTests
             var y = (int)Math.Floor(region.Y * scale) - 2;
             var width = (int)Math.Ceiling(region.Width * scale) + 4;
             var height = (int)Math.Ceiling(region.Height * scale) + 4;
-
-            Assert.True(InkDiff.InkPixels(golden, x, y, width, height) > 0, $"{region.Name}: the golden image has nothing in the region");
-            var (inkRatio, meanAbs) = InkDiff.Compare(images[region.Page], golden, x, y, width, height);
-            Assert.True(inkRatio >= minInkRatio, $"{region.Name}: ink ratio {inkRatio}");
-            Assert.True(meanAbs <= maxMeanAbs, $"{region.Name}: mean abs {meanAbs}");
-            if (linux)
-            {
-                var difference = InkDiff.Difference(images[region.Page], golden, x, y, width, height);
-                Assert.True(difference <= LinuxMaxDifference, $"{region.Name}: total difference {difference}, at most {LinuxMaxDifference}");
-            }
+            measurements.Add(GoldenImages.Measure(region.Name, images[region.Page], golden, x, y, width, height));
         }
 
         // And the whole of each page, so that nothing is drawn where it should not be.
         for (var page = 0; page < images.Length; page++)
         {
-            var (inkRatio, meanAbs) = InkDiff.Compare(images[page], File.ReadAllBytes(Golden.OutputPath(names[page])));
-            Assert.True(inkRatio >= minInkRatio, $"page {page + 1}: ink ratio {inkRatio}");
-            Assert.True(meanAbs <= maxMeanAbs, $"page {page + 1}: mean abs {meanAbs}");
+            measurements.Add(GoldenImages.MeasurePage($"page {page + 1}", images[page], File.ReadAllBytes(Golden.OutputPath(names[page]))));
         }
+
+        var failure = GoldenImages.Judge(system.Value, limits, measurements);
+        Assert.True(failure is null, failure);
     }
 
     [Fact]
@@ -478,7 +464,7 @@ public class ImageOutputTests
             Assert.NotEqual(text, without);
             var difference = InkDiff.Difference(Page(text, family), Page(without, family), 0, 0, int.MaxValue, int.MaxValue);
 
-            Assert.True(difference > LinuxMaxDifference, $"{mark}: the total difference is {difference}, which the limit of {LinuxMaxDifference} lets through");
+            Assert.True(difference > GoldenImages.StrictMaxDifference, $"{mark}: the total difference is {difference}, which the limit of {GoldenImages.StrictMaxDifference} lets through");
         }
     }
 

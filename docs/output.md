@@ -87,7 +87,8 @@ byte[] png = document.RenderPage(pageIndex: 0, dpi: 144);   // or: document.Rend
   (`RenderPage(pageIndex, dpi)`) and write them with `await stream.WriteAsync(png)`.
 - Fonts are drawn whole in an image, not as subsets.
 - On every supported system the image is the same to within the small differences that the font engine of the system makes in the edges of letters; the
-  tests compare the pages of a sample document with golden images made on Linux, with limits that are tight on Linux and wider elsewhere.
+  tests compare the pages of a sample document with golden images made on Linux x64. The limits are tight on Linux x64 (a lost dot of an i is seen);
+  each other kind of system (Linux arm64, Windows, macOS) has limits of its own, set from what it gives.
 
 ## Long lines
 
