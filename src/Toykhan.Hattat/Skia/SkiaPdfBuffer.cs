@@ -13,10 +13,19 @@ namespace Toykhan.Hattat.Skia;
 /// </remarks>
 internal sealed class SkiaPdfBuffer : MemoryStream
 {
+    private readonly Action? _beforeWrite;
     private ExceptionDispatchInfo? _failure;
 
-    /// <summary>Called before each write that is taken, and may throw: the failure of a write, for tests.</summary>
-    public Action? BeforeWrite { get; set; }
+    /// <summary>Makes a buffer that takes everything that is written to it.</summary>
+    public SkiaPdfBuffer()
+        : this(beforeWrite: null)
+    {
+    }
+
+    /// <summary>
+    /// The same, and <paramref name="beforeWrite"/> is called before each write that is taken, and may throw: that is the failure of a write (for tests).
+    /// </summary>
+    internal SkiaPdfBuffer(Action? beforeWrite) => _beforeWrite = beforeWrite;
 
     /// <summary>Throws the failure of the first write that could not be taken, if there was one.</summary>
     public void ThrowIfFailed() => _failure?.Throw();
@@ -41,7 +50,7 @@ internal sealed class SkiaPdfBuffer : MemoryStream
 
         try
         {
-            BeforeWrite?.Invoke();
+            _beforeWrite?.Invoke();
             base.Write(buffer, offset, count);
         }
         catch (Exception ex)
@@ -50,39 +59,13 @@ internal sealed class SkiaPdfBuffer : MemoryStream
         }
     }
 
+    // Skia writes arrays. The other kinds of write that a stream has come to the one above (the write of a span of a class that is derived from
+    // MemoryStream would come to it too, and ask the hook twice), so that each keeps a failure to itself and the hook is asked once for each write.
     public override void Write(ReadOnlySpan<byte> buffer)
     {
-        if (_failure is not null)
-        {
-            return;
-        }
-
-        try
-        {
-            BeforeWrite?.Invoke();
-            base.Write(buffer);
-        }
-        catch (Exception ex)
-        {
-            _failure = ExceptionDispatchInfo.Capture(ex);
-        }
+        var array = buffer.ToArray();
+        Write(array, 0, array.Length);
     }
 
-    public override void WriteByte(byte value)
-    {
-        if (_failure is not null)
-        {
-            return;
-        }
-
-        try
-        {
-            BeforeWrite?.Invoke();
-            base.WriteByte(value);
-        }
-        catch (Exception ex)
-        {
-            _failure = ExceptionDispatchInfo.Capture(ex);
-        }
-    }
+    public override void WriteByte(byte value) => Write([value], 0, 1);
 }

@@ -714,16 +714,13 @@ public class PdfOutputTests
         public int Count { get; private set; }
 
         public Func<SkiaPdfBuffer> Buffer(int failAt = int.MaxValue) =>
-            () => new SkiaPdfBuffer
+            () => new SkiaPdfBuffer(beforeWrite: () =>
             {
-                BeforeWrite = () =>
+                if (++Count == failAt)
                 {
-                    if (++Count == failAt)
-                    {
-                        throw new IOException("The buffer is full.");
-                    }
-                },
-            };
+                    throw new IOException("The buffer is full.");
+                }
+            });
     }
 
     [Fact]

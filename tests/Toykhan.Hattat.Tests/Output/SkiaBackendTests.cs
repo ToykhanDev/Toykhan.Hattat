@@ -322,15 +322,14 @@ public class SkiaBackendTests
     public void A_buffer_that_cannot_take_what_Skia_writes_does_not_throw_into_Skia()
     {
         // Skia calls the buffer from native code, where an exception ends the process. The buffer holds the first failure and gives it when asked.
-        using var buffer = new SkiaPdfBuffer();
         var writes = 0;
-        buffer.BeforeWrite = () =>
+        using var buffer = new SkiaPdfBuffer(beforeWrite: () =>
         {
             if (++writes == 3)
             {
                 throw new IOException("There is no more room.");
             }
-        };
+        });
 
         using (var document = SKDocument.CreatePdf(buffer, SKDocumentPdfMetadata.Default))
         {
@@ -344,6 +343,37 @@ public class SkiaBackendTests
         var failure = Assert.Throws<IOException>(buffer.ThrowIfFailed);
         Assert.Equal("There is no more room.", failure.Message);
         Assert.Throws<IOException>(buffer.ThrowIfFailed); // as often as it is asked
+    }
+
+    [Fact]
+    public void Every_kind_of_write_that_fails_is_held_and_not_thrown()
+    {
+        // Skia calls the write of an array, but the buffer is a stream, and any kind of write that a caller makes must keep the failure to itself.
+        var kinds = new (string Name, Action<SkiaPdfBuffer> Write)[]
+        {
+            ("array", buffer => buffer.Write(new byte[] { 1, 2, 3 }, 0, 3)),
+            ("span", buffer => buffer.Write(new byte[] { 1, 2, 3 }.AsSpan())),
+            ("byte", buffer => buffer.WriteByte(1)),
+        };
+        foreach (var (name, write) in kinds)
+        {
+            var calls = 0;
+            using var buffer = new SkiaPdfBuffer(beforeWrite: () =>
+            {
+                if (++calls == 2)
+                {
+                    throw new IOException($"The {name} write failed.");
+                }
+            });
+
+            write(buffer); // the first is taken
+            write(buffer); // the second fails, and the failure is not thrown here
+            write(buffer); // what comes after it is not taken
+
+            Assert.Equal(2, calls); // the hook is not asked again
+            Assert.Equal(write == kinds[2].Write ? 1 : 3, buffer.Length); // only the first write is in the buffer
+            Assert.Equal($"The {name} write failed.", Assert.Throws<IOException>(buffer.ThrowIfFailed).Message);
+        }
     }
 
     // ---- the drawing of a display list --------------------------------------------------------------------------------------
