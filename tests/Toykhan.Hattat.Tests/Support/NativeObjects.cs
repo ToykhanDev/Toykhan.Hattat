@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Reflection;
+using System.Runtime;
 using SkiaSharp;
 
 namespace Toykhan.Hattat.Tests.Support;
@@ -19,6 +20,9 @@ namespace Toykhan.Hattat.Tests.Support;
 internal static class NativeObjects
 {
     public const string CollectionName = "Native objects";
+
+    /// <summary>The memory of the region in which the collector does not run while the work is measured: more than any path of the library takes (a few megabytes).</summary>
+    public const long RegionBytes = 64 * 1024 * 1024;
 
     private static readonly IDictionary Table = FindTable();
 
@@ -49,6 +53,8 @@ internal static class NativeObjects
     /// Runs the work, and gives what was alive before it and after it. The work is run once first, to bring up what Skia keeps for
     /// good (the font manager, the default typeface); then the objects are counted, the work is run, and they are counted again,
     /// with no collection of garbage in between (a collection would finalize an object that the work left behind, and hide it).
+    /// The measurement fails if the collector could not be held back for the whole of the work (see <see cref="RegionBytes"/>): a count
+    /// that a collection may have changed would be a green that proves nothing.
     /// </summary>
     public static (IReadOnlyDictionary<string, int> Before, IReadOnlyDictionary<string, int> After) Measure(Action work)
     {
@@ -58,33 +64,46 @@ internal static class NativeObjects
         GC.Collect();
 
         var before = Count();
-        var noCollections = TryStopCollections();
+        StopCollections();
+        var collections = GC.CollectionCount(0); // after the start: the start itself may collect, to make room
         try
         {
             work();
-            return (before, Count());
+            var after = Count();
+
+            // A region ends by itself when the work takes more memory than the region has; the collection that comes then finalizes the objects that
+            // the work left behind, and the count above would be of what the finalizer left. The work may also have ended the region.
+            Assert.True(
+                GCSettings.LatencyMode == GCLatencyMode.NoGCRegion,
+                $"The region in which the garbage collector does not run ended before the work did (the work took more than {RegionBytes / (1024 * 1024)} MB, or ended the region): a collection may have finalized the objects that it left behind, so the count means nothing.");
+            Assert.True(
+                GC.CollectionCount(0) == collections,
+                "The garbage collector ran while the work did: a collection may have finalized the objects that the work left behind, so the count means nothing.");
+            return (before, after);
         }
         finally
         {
-            if (noCollections && System.Runtime.GCSettings.LatencyMode == System.Runtime.GCLatencyMode.NoGCRegion)
+            if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion)
             {
                 GC.EndNoGCRegion();
             }
         }
     }
 
-    // A region in which the garbage collector does not run, as large as the work needs (a few megabytes). Where the runtime does not give one (a very small heap limit) the
-    // work is measured without it, which can only hide a leak, never make one up.
-    private static bool TryStopCollections()
+    // Starts a region in which the garbage collector does not run. Where the runtime does not give one (a heap limit that is too small) the measurement
+    // fails: the work would be measured without protection, and what that can hide is a leak.
+    private static void StopCollections()
     {
+        var started = false;
         try
         {
-            return GC.TryStartNoGCRegion(64 * 1024 * 1024);
+            started = GC.TryStartNoGCRegion(RegionBytes);
         }
         catch (ArgumentOutOfRangeException)
         {
-            return false;
         }
+
+        Assert.True(started, $"The runtime did not give a region of {RegionBytes / (1024 * 1024)} MB in which the garbage collector does not run, so the native objects cannot be counted without a collection changing the count.");
     }
 
     /// <summary>The types of which there are more alive after than before, with how many more.</summary>

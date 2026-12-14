@@ -1,4 +1,6 @@
+using System.Runtime;
 using Toykhan.Hattat.Tests.Support;
+using Xunit.Sdk;
 
 namespace Toykhan.Hattat.Tests.Output;
 
@@ -40,6 +42,48 @@ public class NativeObjectTests
         kept.ForEach(data => data.Dispose());
 
         AssertNoneLeft("an object that is disposed", () => SkiaSharp.SKData.CreateCopy(new byte[] { 1, 2, 3 }).Dispose());
+    }
+
+    [Fact]
+    public void The_measurement_fails_when_the_work_takes_more_memory_than_the_region_has()
+    {
+        // A region in which the collector does not run ends by itself when the work takes more than it has. The collection that comes then finalizes the
+        // objects that the work left behind, and the count would be of what the finalizer left: a green that proves nothing. So the measurement fails.
+        var failure = Assert.ThrowsAny<XunitException>(() => NativeObjects.Measure(() => TakeMemory(NativeObjects.RegionBytes + (16 * 1024 * 1024))));
+
+        Assert.Contains("garbage collector", failure.Message, StringComparison.Ordinal);
+        Assert.NotEqual(GCLatencyMode.NoGCRegion, GCSettings.LatencyMode); // the collector is let go again
+
+        AssertNoneLeft("a measurement after the one that failed", () => SkiaSharp.SKData.CreateCopy(new byte[] { 1, 2, 3 }).Dispose());
+    }
+
+    [Fact]
+    public void The_measurement_fails_when_the_work_ends_the_region_without_a_collection()
+    {
+        // Nothing is collected here, so only the state of the collector says that it was let go during the work.
+        var failure = Assert.ThrowsAny<XunitException>(() => NativeObjects.Measure(() =>
+        {
+            if (GCSettings.LatencyMode == GCLatencyMode.NoGCRegion)
+            {
+                GC.EndNoGCRegion();
+            }
+        }));
+
+        Assert.Contains("garbage collector", failure.Message, StringComparison.Ordinal);
+        Assert.NotEqual(GCLatencyMode.NoGCRegion, GCSettings.LatencyMode);
+    }
+
+    // Takes the given number of bytes of managed memory in large blocks and lets them go again.
+    private static void TakeMemory(long bytes)
+    {
+        const int Block = 4 * 1024 * 1024;
+        var blocks = new List<byte[]>();
+        for (long taken = 0; taken < bytes; taken += Block)
+        {
+            blocks.Add(new byte[Block]);
+        }
+
+        GC.KeepAlive(blocks);
     }
 
     [Fact]
