@@ -53,11 +53,12 @@ public class SampleDataTests
         Assert.True(found.Count == 0, "A container owner code is in: " + string.Join("; ", found));
     }
 
-    // A text file of the repository that is written by hand (not a build output, not a table that is generated).
+    // A text file of the repository that is written by hand: not a build output, not a table that is generated, and not a folder that git ignores
+    // (the data of unicode.org that the tests fetch is in artifacts, the results of a test run in TestResults).
     private static bool IsText(string relative)
     {
         var segments = relative.Split('/');
-        if (segments.Any(segment => segment is "bin" or "obj" or ".git" or ".vs" or ".idea" or "node_modules"))
+        if (segments.Any(segment => segment is "bin" or "obj" or ".git" or ".vs" or ".idea" or ".vscode" or "node_modules" or "artifacts" or "TestResults"))
         {
             return false;
         }
