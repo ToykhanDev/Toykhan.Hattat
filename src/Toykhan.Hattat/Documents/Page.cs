@@ -9,7 +9,8 @@ namespace Toykhan.Hattat;
 /// </summary>
 /// <remarks>
 /// Items lie over each other in the order in which they are added. An item that is partly or all outside the content area or the page is
-/// kept as it is: nothing is cut. A page does not support two threads that use it at the same time.
+/// kept as it is: nothing is cut. A page does not support two threads that add to it at the same time, nor one that adds to it while the document
+/// is written or drawn; a page that is done is read by any number of threads (see <see cref="Document"/>).
 /// </remarks>
 public sealed class Page
 {

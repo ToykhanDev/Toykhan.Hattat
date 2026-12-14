@@ -23,8 +23,11 @@ namespace Toykhan.Hattat;
 /// <b>Warnings.</b> What the library has to say about the fonts of the texts of all pages is in <see cref="Warnings"/>, each once.
 /// </para>
 /// <para>
-/// <b>Threads.</b> A document is set up by one thread and does not support two threads that add to it or read it at the same time.
-/// Different documents are independent: they may be built and drawn at the same time, also with one <see cref="FontCollection"/>.
+/// <b>Threads.</b> A document is set up by one thread: adding pages, and text, lines and rectangles to them, is not supported on two threads at
+/// once, nor while the document is written or drawn. A document whose setting up is done may be written (<see cref="SavePdf"/>,
+/// <see cref="SavePdfAsync"/>) and drawn (<see cref="RenderPage(int)"/>) from any number of threads at the same time, and each call gives the same
+/// bytes as a call that is alone. Different documents are independent: they may be built and drawn at the same time, also with one
+/// <see cref="FontCollection"/>, which is not disposed while they are.
 /// </para>
 /// </remarks>
 public sealed class Document
@@ -136,8 +139,8 @@ public sealed class Document
     /// failure reaches the caller as an exception. The file is written to the stream when it is whole, so a document that cannot be made is not in the stream at all.
     /// </para>
     /// <para>
-    /// <b>Threads.</b> A document is not read by two threads at once (see <see cref="Document"/>); documents that are saved at the same time, one on each
-    /// thread, may share one <see cref="FontCollection"/>.
+    /// <b>Threads.</b> A document whose setting up is done may be saved from many threads at once, and every save gives the same bytes as one that is
+    /// alone (see <see cref="Document"/>); so may documents that are saved at the same time, one on each thread, with one <see cref="FontCollection"/>.
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>

@@ -1035,6 +1035,57 @@ public class PdfOutputTests
 
     // ---- several threads --------------------------------------------------------------------------------------------------
 
+    // A document whose setting up is done may be written and drawn from any number of threads at the same time (decision K25), and each call gives
+    // what a call that is alone gives, to the byte. The eight threads begin each round together, and each does another of the five kinds of output
+    // than the one next to it, so that the saves of one document, the saves page by page and the images of its two pages are all under way at once.
+    [Fact]
+    public void Output_of_one_finished_document_from_many_threads_gives_what_a_call_of_its_own_gives()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+
+        static byte[] ToArray(Action<MemoryStream> write)
+        {
+            using var stream = new MemoryStream();
+            write(stream);
+            return stream.ToArray();
+        }
+
+        var operations = new (string Name, Func<byte[]> Run)[]
+        {
+            ("SavePdf", () => Save(document)),
+            ("SavePdfAsync", () => ToArray(stream => document.SavePdfAsync(stream).GetAwaiter().GetResult())),
+            ("RenderPage(0)", () => document.RenderPage(0)),
+            ("RenderPage(1, 144)", () => document.RenderPage(1, 144)),
+            ("RenderPage(0, stream, 72)", () => ToArray(stream => document.RenderPage(0, stream, 72))),
+        };
+        var alone = operations.Select(operation => operation.Run()).ToArray(); // each of them, with nothing else going on
+        Assert.Equal(alone[0], alone[1]); // the two saves give one file
+        Assert.NotEqual(alone[2], alone[3]);
+
+        const int workers = 8;
+        using var together = new Barrier(workers);
+        ConcurrentWork.Run(workers, worker =>
+        {
+            try
+            {
+                for (var round = 0; round < operations.Length; round++)
+                {
+                    Assert.True(together.SignalAndWait(TimeSpan.FromSeconds(60)), "The other workers did not come to the round.");
+                    var which = (worker + round) % operations.Length;
+
+                    var bytes = operations[which].Run();
+
+                    Assert.True(alone[which].AsSpan().SequenceEqual(bytes), $"{operations[which].Name}, by worker {worker} in round {round}: not the bytes of a call that is alone");
+                }
+            }
+            finally
+            {
+                together.RemoveParticipant(); // a worker that fails, or is done, does not keep the others waiting for a round that it will not come to
+            }
+        });
+    }
+
     [Fact]
     public void Concurrent_saves_of_separate_documents()
     {

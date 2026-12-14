@@ -26,8 +26,10 @@ document.SavePdf(stream);                                   // or: await documen
   would be.
 - **No metadata and no time.** No title, author, producer or date is written, so the same document gives the same bytes every time it is saved
   (also in another process). Metadata and a creation time are planned for a later version.
-- **Threads.** Different documents can be saved at the same time on different threads, with one `FontCollection`. One document is not read by two
-  threads at once.
+- **Threads.** A document that is finished (no more pages, and no more text, lines or rectangles are added to it) can be saved with `SavePdf` and
+  `SavePdfAsync`, and drawn with `RenderPage`, from many threads at the same time, and every call gives the same bytes as a call that is alone.
+  Adding pages or items while the document is saved or drawn is not supported. Different documents can also be built and saved at the same time on
+  different threads, with one `FontCollection` that is not disposed meanwhile.
 
 ### Memory
 
