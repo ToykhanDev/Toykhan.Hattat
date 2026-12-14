@@ -60,12 +60,18 @@ internal sealed record GlyphRun(
     /// </remarks>
     /// <param name="firstGlyph">The index of the first glyph of the part.</param>
     /// <param name="glyphCount">The number of glyphs; 0 gives an empty run.</param>
+    /// <param name="keepPositions">
+    /// Whether the positions (<see cref="X"/> and <see cref="PenX"/>) stay as the run has them, counted from the start of the run and not from where the part
+    /// starts. A part that is drawn where the run is drawn is then where the run puts it, to the bit: a position that is counted from the start of the part
+    /// and added to where the part starts can differ from that of the run in the last bit of a float, which moves a glyph that is at the edge of a quarter of
+    /// a pixel to the next one.
+    /// </param>
     /// <exception cref="ArgumentOutOfRangeException">The glyphs are not all in the run.</exception>
     /// <exception cref="ArgumentException">
     /// The part starts or ends inside a cluster (the neighbouring glyph is of the same cluster), or the clusters of the run are not
     /// in the order of the direction of the run: a part has to be cut between two clusters.
     /// </exception>
-    public GlyphRun Slice(int firstGlyph, int glyphCount)
+    public GlyphRun Slice(int firstGlyph, int glyphCount, bool keepPositions = false)
     {
         var total = GlyphIds.Length;
         if ((uint)firstGlyph > (uint)total)
@@ -122,8 +128,8 @@ internal sealed record GlyphRun(
                 throw new ArgumentException("A cluster of the part is outside the text that it would have.", nameof(firstGlyph));
             }
 
-            x[i] = X[firstGlyph + i] - origin;
-            pen[i] = PenX[firstGlyph + i] - origin;
+            x[i] = keepPositions ? X[firstGlyph + i] : X[firstGlyph + i] - origin;
+            pen[i] = keepPositions ? PenX[firstGlyph + i] : PenX[firstGlyph + i] - origin;
             clusters[i] = cluster - (uint)byteStart;
         }
 

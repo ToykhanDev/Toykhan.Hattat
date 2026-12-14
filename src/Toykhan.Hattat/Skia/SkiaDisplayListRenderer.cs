@@ -130,23 +130,22 @@ internal static class SkiaDisplayListRenderer
         var lastToFirst = partOrder == PartOrder.Text && run.Direction == RunDirection.RightToLeft;
         for (var i = 0; i < parts.Count; i++)
         {
-            var (part, offset) = parts[lastToFirst ? parts.Count - 1 - i : i];
-            SkiaGlyphRunPainter.Draw(canvas, part, typeface, x + offset, baseline, color, blankGlyph);
+            SkiaGlyphRunPainter.Draw(canvas, parts[lastToFirst ? parts.Count - 1 - i : i], typeface, x, baseline, color, blankGlyph);
         }
     }
 
-    // The parts of a run that are drawn one after the other, each with where it starts in the run, in the order of its glyphs (for a run that goes from right
-    // to left that is the order of sight, the reverse of the order of the text: see DrawGlyphs for the order in which they are drawn). A run that cannot be cut
-    // (see CanBeCut) is one part.
-    internal static IReadOnlyList<(GlyphRun Part, float Offset)> InParts(GlyphRun run)
+    // The parts of a run that are drawn one after the other, in the order of its glyphs (for a run that goes from right to left that is the order of sight,
+    // the reverse of the order of the text: see DrawGlyphs for the order in which they are drawn). Each part keeps the positions of the run, so that it is
+    // drawn where the run is drawn and each glyph is where the run has it, to the bit (see GlyphRun.Slice). A run that cannot be cut (see CanBeCut) is one part.
+    internal static IReadOnlyList<GlyphRun> InParts(GlyphRun run)
     {
         if (!CanBeCut(run))
         {
-            return [(run, 0f)];
+            return [run];
         }
 
         var count = run.GlyphIds.Length;
-        var parts = new List<(GlyphRun, float)>((count / MaxGlyphsPerDraw) + 1);
+        var parts = new List<GlyphRun>((count / MaxGlyphsPerDraw) + 1);
         var start = 0;
         while (start < count)
         {
@@ -156,7 +155,7 @@ internal static class SkiaDisplayListRenderer
                 end++; // not in the middle of a cluster
             }
 
-            parts.Add((run.Slice(start, end - start), run.PenX[start]));
+            parts.Add(run.Slice(start, end - start, keepPositions: true));
             start = end;
         }
 

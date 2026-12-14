@@ -472,7 +472,7 @@ public class SkiaBackendTests
         var whole = PictureOf(canvas => SkiaGlyphRunPainter.Draw(canvas, run, cache.Get(face), 10, 25, SKColors.Black, cache.BlankGlyph(face)));
 
         var difference = PixelDifference.Describe(whole, inParts, PictureInfo);
-        Assert.True(difference is null, $"{difference}\nthe parts begin at x = {string.Join(", ", SkiaDisplayListRenderer.InParts(run).Select(part => 10 + part.Offset).Order())}");
+        Assert.True(difference is null, $"{difference}\nthe parts begin at x = {string.Join(", ", SkiaDisplayListRenderer.InParts(run).Select(part => 10 + part.PenX[0]).Order())}");
         Assert.True(whole.Count(value => value != 255) > 1000); // there is ink: the comparison is not of two white pages
     }
 
@@ -514,6 +514,19 @@ public class SkiaBackendTests
         // as written, with nothing pulled together.
         using var face = TestFonts.Arabic();
         var run = HarfBuzzShaper.Shape(face, new string('\u0628', 600), 6, RunDirection.RightToLeft);
+
+        AssertPartsAreTheWhole(face, run);
+    }
+
+    // A part that is cut from a run and drawn where it begins has the positions of its glyphs counted from there, and the sum of that and where it begins can
+    // differ from the position that the run has by the last bit of a float. Skia puts a glyph at a quarter of a pixel (the positions of 4 to a pixel are the
+    // ones that it has pictures of), and a glyph whose position is at the edge of one goes to the next with that bit: at 16.19 pt the glyph 313 of this run is
+    // such a glyph, and sits a quarter of a pixel off where the whole run puts it (a difference of up to 94 grey levels in the pixels of that glyph).
+    [Fact]
+    public void A_glyph_that_the_cut_would_move_by_a_quarter_of_a_pixel_is_where_the_whole_run_has_it()
+    {
+        using var face = TestFonts.Latin();
+        var run = HarfBuzzShaper.Shape(face, string.Concat(Enumerable.Repeat("abcdefghij", 60)), 16.19f, RunDirection.LeftToRight);
 
         AssertPartsAreTheWhole(face, run);
     }
@@ -572,9 +585,29 @@ public class SkiaBackendTests
         var parts = SkiaDisplayListRenderer.InParts(run);
 
         Assert.True(parts.Count > 2);
-        Assert.Equal(0f, parts[0].Offset); // the part that has the first glyph is the first
-        Assert.Equal(parts.Select(part => part.Offset).Order(), parts.Select(part => part.Offset)); // and each starts further on than the one before it
-        Assert.Equal(run.GlyphIds.Length, parts.Sum(part => part.Part.GlyphIds.Length));
+        Assert.Equal(0f, parts[0].PenX[0]); // the part that has the first glyph is the first
+        Assert.Equal(parts.Select(part => part.PenX[0]).Order(), parts.Select(part => part.PenX[0])); // and each starts further on than the one before it
+        Assert.Equal(run.GlyphIds, parts.SelectMany(part => part.GlyphIds));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_parts_of_a_run_have_the_positions_that_the_run_has_to_the_bit(bool rightToLeft)
+    {
+        using var face = rightToLeft ? TestFonts.Arabic() : TestFonts.Latin();
+        var text = rightToLeft ? string.Concat(Enumerable.Repeat(ArabicWords, 40)) : string.Concat(Enumerable.Repeat("abcdefghij", 60));
+        var run = HarfBuzzShaper.Shape(face, text, 16.19f, rightToLeft ? RunDirection.RightToLeft : RunDirection.LeftToRight);
+
+        var parts = SkiaDisplayListRenderer.InParts(run);
+
+        // Put together, the parts are the run: what a part is drawn at is where the run is drawn, with no sum of a position and where the part begins between.
+        Assert.True(parts.Count > 2);
+        Assert.Equal(run.X.Select(BitConverter.SingleToInt32Bits), parts.SelectMany(part => part.X).Select(BitConverter.SingleToInt32Bits));
+        Assert.Equal(run.Y.Select(BitConverter.SingleToInt32Bits), parts.SelectMany(part => part.Y).Select(BitConverter.SingleToInt32Bits));
+        Assert.Equal(run.PenX.Select(BitConverter.SingleToInt32Bits), parts.SelectMany(part => part.PenX).Select(BitConverter.SingleToInt32Bits));
+        Assert.Equal(run.GlyphIds, parts.SelectMany(part => part.GlyphIds));
+        Assert.Equal(run.Clusters.Length, parts.Sum(part => part.Clusters.Length));
     }
 
     // ---- a run whose clusters are out of order ------------------------------------------------------------------------------
@@ -669,9 +702,7 @@ public class SkiaBackendTests
         Assert.True(SkiaDisplayListRenderer.InParts(inOrder).Count > 2);
 
         // The run is one part, as it is, where it is.
-        var only = Assert.Single(SkiaDisplayListRenderer.InParts(run));
-        Assert.Same(run, only.Part);
-        Assert.Equal(0f, only.Offset);
+        Assert.Same(run, Assert.Single(SkiaDisplayListRenderer.InParts(run)));
 
         // What the drawing of the display list makes of it is what the painter makes of the whole run, to the byte.
         Assert.Equal(DrawnWhole(face, run), DrawnInTheList(face, run));
@@ -691,8 +722,7 @@ public class SkiaBackendTests
         // The glyphs and the clusters are those of a run that goes one way; the run says that it goes the other.
         var run = inOrder with { Direction = clustersGoDown ? RunDirection.LeftToRight : RunDirection.RightToLeft };
 
-        var only = Assert.Single(SkiaDisplayListRenderer.InParts(run));
-        Assert.Same(run, only.Part);
+        Assert.Same(run, Assert.Single(SkiaDisplayListRenderer.InParts(run)));
         var drawn = DrawnInTheList(face, run);
         Assert.Equal(DrawnWhole(face, run), drawn);
         Assert.Equal(text, LogicalTextReader.Read(drawn));
@@ -716,14 +746,14 @@ public class SkiaBackendTests
             run with { Clusters = run.Clusters[1..] },
         })
         {
-            Assert.Same(broken, Assert.Single(SkiaDisplayListRenderer.InParts(broken)).Part);
+            Assert.Same(broken, Assert.Single(SkiaDisplayListRenderer.InParts(broken)));
         }
 
         // A cluster outside the text is as little a place to cut (the last one is, so the order of the clusters is not what is wrong with it).
         var clusters = (uint[])run.Clusters.Clone();
         clusters[^1] = (uint)run.Utf8Text.Length;
         var outside = run with { Clusters = clusters };
-        Assert.Same(outside, Assert.Single(SkiaDisplayListRenderer.InParts(outside)).Part);
+        Assert.Same(outside, Assert.Single(SkiaDisplayListRenderer.InParts(outside)));
     }
 
     // The run of "abcdefghij" 60 times: 600 glyphs, one for each character, each its own cluster, in 6 pt so that the page of 4000 pt holds them all;

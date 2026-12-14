@@ -119,6 +119,43 @@ public class GlyphRunTests
 
     [Theory]
     [MemberData(nameof(Runs))]
+    public void A_part_can_keep_the_positions_of_the_run_and_is_the_same_part_in_all_else(string file, string text, bool rightToLeft)
+    {
+        using var face = Load(file);
+        var run = Shape(face, text, rightToLeft);
+
+        foreach (var step in new[] { 1, 2, 3 })
+        {
+            var cuts = Boundaries(run).Where((_, index) => index % step == 0).Append(run.GlyphIds.Length).Distinct().OrderBy(cut => cut).ToList();
+            for (var i = 0; i + 1 < cuts.Count; i++)
+            {
+                var (first, count) = (cuts[i], cuts[i + 1] - cuts[i]);
+                var counted = run.Slice(first, count);
+                var kept = run.Slice(first, count, keepPositions: true);
+
+                // The positions are those of the run, to the bit, from the start of the run and not of the part...
+                Assert.Equal(run.X.Skip(first).Take(count).Select(BitConverter.SingleToInt32Bits), kept.X.Select(BitConverter.SingleToInt32Bits));
+                Assert.Equal(run.PenX.Skip(first).Take(count).Select(BitConverter.SingleToInt32Bits), kept.PenX.Select(BitConverter.SingleToInt32Bits));
+
+                // ...and the part is the same in all else, as one whose positions are counted from its start.
+                Assert.Equal(counted.GlyphIds, kept.GlyphIds);
+                Assert.Equal(counted.Y, kept.Y);
+                Assert.Equal(counted.Clusters, kept.Clusters);
+                Assert.Equal(counted.Utf8Text, kept.Utf8Text);
+                Assert.Equal(counted.AdvancesFixed, kept.AdvancesFixed);
+                Assert.Equal(counted.UnsafeToBreak, kept.UnsafeToBreak);
+                Assert.Equal(counted.Advance, kept.Advance);
+                Assert.Equal(run.Direction, kept.Direction);
+                Assert.Same(run.Face, kept.Face);
+            }
+        }
+
+        // Where the part starts at the start of the run, the two are the same.
+        Assert.Equal(run.Slice(0, run.GlyphIds.Length).X, run.Slice(0, run.GlyphIds.Length, keepPositions: true).X);
+    }
+
+    [Theory]
+    [MemberData(nameof(Runs))]
     public void The_whole_run_is_a_part_of_itself(string file, string text, bool rightToLeft)
     {
         using var face = Load(file);
