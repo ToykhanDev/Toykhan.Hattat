@@ -5,6 +5,16 @@ using Toykhan.Hattat.Text.Shaping;
 
 namespace Toykhan.Hattat.Skia;
 
+/// <summary>The order in which the parts of a long run that goes from right to left are drawn, one after the other (a run that goes from left to right has no choice).</summary>
+internal enum PartOrder
+{
+    /// <summary>The order of the text: the last part of the glyphs first, so that the glyphs of a file read in the order of the text, as those of a run that is drawn whole do.</summary>
+    Text,
+
+    /// <summary>The order of the glyphs: the first part first, as the glyphs of a run that is drawn whole are painted, so that a picture of the parts is the picture of the whole.</summary>
+    Glyphs,
+}
+
 /// <summary>
 /// Draws the display list of a page on a Skia canvas whose unit is the point: the PDF page and the raster of a page image are drawn by this
 /// one method, so what the file and the image show is one picture.
@@ -23,12 +33,18 @@ internal static class SkiaDisplayListRenderer
     /// <param name="canvas">The canvas; one unit of it is a point.</param>
     /// <param name="page">The display list of the page.</param>
     /// <param name="typefaces">The typefaces of the fonts of all the glyph runs of the page.</param>
+    /// <param name="partOrder">The order in which the parts of a long run are drawn.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="partOrder"/> is not one of the orders.</exception>
     /// <exception cref="NotSupportedException">The page has an item of a kind that is not known.</exception>
-    public static void Draw(SKCanvas canvas, DisplayList page, SkiaTypefaceCache typefaces)
+    public static void Draw(SKCanvas canvas, DisplayList page, SkiaTypefaceCache typefaces, PartOrder partOrder)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(typefaces);
+        if (!Enum.IsDefined(partOrder))
+        {
+            throw new ArgumentOutOfRangeException(nameof(partOrder), partOrder, "The order of the parts is not one that is known.");
+        }
 
         foreach (var item in page.Items)
         {
@@ -41,7 +57,7 @@ internal static class SkiaDisplayListRenderer
                     DrawLine(canvas, line);
                     break;
                 case GlyphRunItem glyphs:
-                    DrawGlyphs(canvas, glyphs, typefaces);
+                    DrawGlyphs(canvas, glyphs, typefaces, partOrder);
                     break;
                 default:
                     throw new NotSupportedException($"An item of the type {item.GetType().Name} cannot be drawn.");
@@ -92,7 +108,7 @@ internal static class SkiaDisplayListRenderer
         canvas.DrawLine(Points(item.X1Fixed), Points(item.Y1Fixed), Points(item.X2Fixed), Points(item.Y2Fixed), paint);
     }
 
-    private static void DrawGlyphs(SKCanvas canvas, GlyphRunItem item, SkiaTypefaceCache typefaces)
+    private static void DrawGlyphs(SKCanvas canvas, GlyphRunItem item, SkiaTypefaceCache typefaces, PartOrder partOrder)
     {
         var run = item.Run;
         var typeface = typefaces.Get(run.Face);
@@ -106,15 +122,22 @@ internal static class SkiaDisplayListRenderer
             return;
         }
 
-        foreach (var (part, offset) in InParts(run))
+        // A file reads in the order of the text, so the parts of a run that goes from right to left, whose glyphs are in the order of sight, the reverse of
+        // that of the text, are drawn from the last to the first for it. A picture has no text to read, and what the order changes in it is how the edges of
+        // glyphs that overlap are blended (in 8 bits, one over the other is not the other over the one, to the last grey level): its parts are drawn in the
+        // order of the glyphs, as the glyphs of a run that is drawn whole are, so that the picture of the parts is the picture of the whole.
+        var parts = InParts(run);
+        var lastToFirst = partOrder == PartOrder.Text && run.Direction == RunDirection.RightToLeft;
+        for (var i = 0; i < parts.Count; i++)
         {
+            var (part, offset) = parts[lastToFirst ? parts.Count - 1 - i : i];
             SkiaGlyphRunPainter.Draw(canvas, part, typeface, x + offset, baseline, color, blankGlyph);
         }
     }
 
-    // The parts of a run that are drawn one after the other, each with where it starts in the run, in the order of the text. The glyphs of a run that
-    // goes from right to left are in the order of sight, the reverse of the order of the text, so its parts are drawn from the last to the first: the
-    // glyphs of the file then read in the order of the text, as those of a run that is drawn whole. A run that cannot be cut (see CanBeCut) is one part.
+    // The parts of a run that are drawn one after the other, each with where it starts in the run, in the order of its glyphs (for a run that goes from right
+    // to left that is the order of sight, the reverse of the order of the text: see DrawGlyphs for the order in which they are drawn). A run that cannot be cut
+    // (see CanBeCut) is one part.
     internal static IReadOnlyList<(GlyphRun Part, float Offset)> InParts(GlyphRun run)
     {
         if (!CanBeCut(run))
@@ -135,11 +158,6 @@ internal static class SkiaDisplayListRenderer
 
             parts.Add((run.Slice(start, end - start), run.PenX[start]));
             start = end;
-        }
-
-        if (run.Direction == RunDirection.RightToLeft)
-        {
-            parts.Reverse();
         }
 
         return parts;

@@ -94,6 +94,9 @@ byte[] png = document.RenderPage(pageIndex: 0, dpi: 144);   // or: document.Rend
 
 A line of text can be as long as the box is wide, which is not limited by the page. The drawing library takes time in proportion to the square of
 the number of glyphs that it is given at once for a PDF, so a long run of glyphs is given to it in parts of at most 256 glyphs. The image is the same
-as with one part, and so is the text that is read back from the file: the drawing library leaves out the glyphs that are not on the page one by one,
-whether it is given a run whole or in parts, so what lies past the edge of the page is in the file in neither way. The bytes of the file are not the same,
+as with one part, to the pixel: the parts of an image are drawn in the order of the glyphs, as a run that is drawn whole is, also for text that goes from
+right to left (where the edges of two glyphs overlap, one glyph over the other is not the other over the one to the last grey level, so the order is
+part of the picture). The text that is read back from the file is the same too: the drawing library leaves out the glyphs that are not on the page one by
+one, whether it is given a run whole or in parts, so what lies past the edge of the page is in the file in neither way; the parts of a run that goes from
+right to left are drawn from the last to the first for a file, so that its glyphs read in the order of the text. The bytes of the file are not the same,
 though (each part is a piece of text of its own), and neither is the time.

@@ -121,7 +121,7 @@ internal static class SkiaPdfWriter
     {
         var canvas = document.BeginPage(page.WidthFixed / 64f, page.HeightFixed / 64f)
             ?? throw new InvalidOperationException("The drawing backend could not start a page.");
-        SkiaDisplayListRenderer.Draw(canvas, page, typefaces);
+        SkiaDisplayListRenderer.Draw(canvas, page, typefaces, PartOrder.Text);
         document.EndPage();
     }
 }

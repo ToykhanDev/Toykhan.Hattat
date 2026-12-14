@@ -127,7 +127,7 @@ internal static class SkiaImageRenderer
         canvas.Clear(SKColors.White);
         var scale = (float)(dpi / 72.0);
         canvas.Scale(scale, scale);
-        SkiaDisplayListRenderer.Draw(canvas, page, typefaces);
+        SkiaDisplayListRenderer.Draw(canvas, page, typefaces, PartOrder.Glyphs);
 
         using var image = surface.Snapshot();
         return image.Encode(SKEncodedImageFormat.Png, 100) ?? throw new InvalidOperationException("The drawing backend could not encode the image.");

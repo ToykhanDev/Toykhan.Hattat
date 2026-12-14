@@ -41,7 +41,7 @@ public class SkiaBackendTests
         using var bitmap = new SKBitmap(300, 100);
         using var canvas = new SKCanvas(bitmap);
         canvas.Clear(SKColors.White);
-        SkiaDisplayListRenderer.Draw(canvas, list, typefaces);
+        SkiaDisplayListRenderer.Draw(canvas, list, typefaces, PartOrder.Glyphs);
         return bitmap.Bytes;
     }
 
@@ -438,36 +438,143 @@ public class SkiaBackendTests
 
     // ---- the drawing of a display list --------------------------------------------------------------------------------------
 
+    // The picture that the tests of long runs are drawn on: 4000 pt wide at a pixel to the point, in the format that a bitmap of that size alone has.
+    private static readonly SKImageInfo PictureInfo = new(4000, 40);
+
+    private static byte[] PictureOf(Action<SKCanvas> draw)
+    {
+        using var bitmap = new SKBitmap(PictureInfo);
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.White);
+        draw(canvas);
+        return bitmap.Bytes;
+    }
+
+    private const string ArabicWords = "\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631 ";
+
+    // The run with its glyphs pulled together to a fraction of the distance between them, so that each overlaps the next, as the letters of a joined script do.
+    private static GlyphRun Squeezed(GlyphRun run, float factor) => run with
+    {
+        X = run.X.Select(x => x * factor).ToArray(),
+        PenX = run.PenX.Select(x => x * factor).ToArray(),
+        Advance = run.Advance * factor,
+    };
+
+    // The run drawn in parts, as the page image draws it, and drawn whole: the two pictures are to be the same, to the byte. If they are not, the message says
+    // which bytes differ, and where the parts begin, so that a difference can be put next to the places where two parts meet.
+    private static void AssertPartsAreTheWhole(FontFace face, GlyphRun run)
+    {
+        Assert.True(run.GlyphIds.Length > 2 * SkiaDisplayListRenderer.MaxGlyphsPerDraw); // three parts at least
+        var list = new DisplayList(4000 * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
+        using var cache = new SkiaTypefaceCache([list], subset: false);
+
+        var inParts = PictureOf(canvas => SkiaDisplayListRenderer.Draw(canvas, list, cache, PartOrder.Glyphs));
+        var whole = PictureOf(canvas => SkiaGlyphRunPainter.Draw(canvas, run, cache.Get(face), 10, 25, SKColors.Black, cache.BlankGlyph(face)));
+
+        var difference = PixelDifference.Describe(whole, inParts, PictureInfo);
+        Assert.True(difference is null, $"{difference}\nthe parts begin at x = {string.Join(", ", SkiaDisplayListRenderer.InParts(run).Select(part => 10 + part.Offset).Order())}");
+        Assert.True(whole.Count(value => value != 255) > 1000); // there is ink: the comparison is not of two white pages
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void A_long_run_drawn_in_parts_is_the_same_picture_as_one_drawn_whole(bool rightToLeft)
     {
         using var face = rightToLeft ? TestFonts.Arabic() : TestFonts.Latin();
-        var text = rightToLeft ? string.Concat(Enumerable.Repeat("\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631 ", 40)) : string.Concat(Enumerable.Repeat("abcdefghij", 60));
+        var text = rightToLeft ? string.Concat(Enumerable.Repeat(ArabicWords, 40)) : string.Concat(Enumerable.Repeat("abcdefghij", 60));
         var run = HarfBuzzShaper.Shape(face, text, 6, rightToLeft ? RunDirection.RightToLeft : RunDirection.LeftToRight);
-        Assert.True(run.GlyphIds.Length > 2 * SkiaDisplayListRenderer.MaxGlyphsPerDraw); // three parts at least
+
+        // The parts are cut from the run where a cluster begins and drawn where the run has them, so the pixels are the same ones.
+        AssertPartsAreTheWhole(face, run);
+    }
+
+    // Skia blends in 8 bits, where one glyph over another is not the other over the one to the last grey level (that is the case wherever the edges of two
+    // glyphs, each covering only a part of a pixel, share a pixel). So the picture of a run is not only where its glyphs are, but in which order they are
+    // drawn: and the glyphs of the parts of a run have to be drawn in the order that those of the whole run are, which is that of the glyphs, also for a
+    // run that goes from right to left (its parts are drawn from the last to the first only for a file, which has to read in the order of the text).
+    [Theory]
+    [InlineData(false, 0.5f)]
+    [InlineData(true, 0.9f)]
+    [InlineData(true, 0.7f)]
+    [InlineData(true, 0.5f)]
+    public void Glyphs_that_overlap_are_blended_in_the_same_order_in_parts_and_whole(bool rightToLeft, float factor)
+    {
+        using var face = rightToLeft ? TestFonts.Arabic() : TestFonts.Latin();
+        var text = rightToLeft ? string.Concat(Enumerable.Repeat(ArabicWords, 40)) : string.Concat(Enumerable.Repeat("abcdefghij", 60));
+        var run = Squeezed(HarfBuzzShaper.Shape(face, text, 6, rightToLeft ? RunDirection.RightToLeft : RunDirection.LeftToRight), factor);
+
+        AssertPartsAreTheWhole(face, run);
+    }
+
+    [Fact]
+    public void Joined_letters_of_a_long_run_are_the_same_picture_in_parts_and_whole()
+    {
+        // The letters of a word of Arabic are joined, and so a glyph meets the next one where it ends: this run is of one letter that joins to the next,
+        // as written, with nothing pulled together.
+        using var face = TestFonts.Arabic();
+        var run = HarfBuzzShaper.Shape(face, new string('\u0628', 600), 6, RunDirection.RightToLeft);
+
+        AssertPartsAreTheWhole(face, run);
+    }
+
+    [Fact]
+    public void The_image_of_a_page_is_the_picture_of_a_long_run_drawn_whole()
+    {
+        // The page image draws the display list: the picture that it makes of a long run is that of the run drawn whole, on a surface that has the format of
+        // the image, as the PNG that it gives (the glyphs overlap, so that a part drawn in the wrong order would show).
+        using var face = TestFonts.Arabic();
+        var run = Squeezed(HarfBuzzShaper.Shape(face, string.Concat(Enumerable.Repeat(ArabicWords, 40)), 6, RunDirection.RightToLeft), 0.5f);
         var list = new DisplayList(4000 * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
         using var cache = new SkiaTypefaceCache([list], subset: false);
 
-        var info = new SKImageInfo(4000, 40); // the format that a bitmap of this size alone has
-        byte[] Draw(Action<SKCanvas> draw)
-        {
-            using var bitmap = new SKBitmap(info);
-            using var canvas = new SKCanvas(bitmap);
-            canvas.Clear(SKColors.White);
-            draw(canvas);
-            return bitmap.Bytes;
-        }
+        var png = SkiaImageRenderer.RenderPng(list, new PageSize(Length.Pt(4000), Length.Pt(40)), 72);
 
-        var inParts = Draw(canvas => SkiaDisplayListRenderer.Draw(canvas, list, cache));
-        var whole = Draw(canvas => SkiaGlyphRunPainter.Draw(canvas, run, cache.Get(face), 10, 25, SKColors.Black, cache.BlankGlyph(face)));
+        using var surface = SKSurface.Create(new SKImageInfo(4000, 40, SKColorType.Rgba8888, SKAlphaType.Premul))!;
+        surface.Canvas.Clear(SKColors.White);
+        SkiaGlyphRunPainter.Draw(surface.Canvas, run, cache.Get(face), 10, 25, SKColors.Black, cache.BlankGlyph(face));
+        using var snapshot = surface.Snapshot();
+        using var encoded = snapshot.Encode(SKEncodedImageFormat.Png, 100);
 
-        // The parts are cut from the run where a cluster begins and drawn where the run has them, so the pixels are the same ones. If they are not, the
-        // message says which, and where the parts begin, so that a difference can be put next to the places where two parts meet.
-        var difference = PixelDifference.Describe(whole, inParts, info);
-        Assert.True(difference is null, $"{difference}\nthe parts begin at x = {string.Join(", ", SkiaDisplayListRenderer.InParts(run).Select(part => 10 + part.Offset).Order())}");
-        Assert.True(whole.Count(value => value != 255) > 1000); // there is ink: the comparison is not of two white pages
+        using var fromImage = SKBitmap.Decode(png)!;
+        using var fromWhole = SKBitmap.Decode(encoded)!;
+        Assert.Equal(fromWhole.Info, fromImage.Info);
+        var difference = PixelDifference.Describe(fromWhole.Bytes, fromImage.Bytes, fromImage.Info);
+        Assert.True(difference is null, difference);
+        Assert.True(fromWhole.Bytes.Count(value => value != 255) > 1000);
+    }
+
+    [Fact]
+    public void The_parts_of_a_run_that_goes_from_right_to_left_are_in_a_file_in_the_order_of_the_text_and_in_a_picture_in_the_order_of_the_glyphs()
+    {
+        using var face = TestFonts.Arabic();
+        var run = HarfBuzzShaper.Shape(face, string.Concat(Enumerable.Repeat(ArabicWords, 40)).TrimEnd(), 6, RunDirection.RightToLeft);
+        Assert.True(SkiaDisplayListRenderer.InParts(run).Count > 2);
+        var whole = LogicalTextReader.Read(DrawnWhole(face, run));
+        Assert.True(whole.Length > 300);
+
+        // For a file the parts are drawn from the last to the first, so that the text reads in order, as that of the run drawn whole does.
+        Assert.Equal(whole, LogicalTextReader.Read(DrawnInTheList(face, run, order: PartOrder.Text)));
+
+        // In the order of the glyphs the first part is the one that is on the left, which has the end of the text: the file reads in another order.
+        Assert.NotEqual(whole, LogicalTextReader.Read(DrawnInTheList(face, run, order: PartOrder.Glyphs)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_parts_of_a_run_are_cut_in_the_order_of_its_glyphs_whichever_way_it_goes(bool rightToLeft)
+    {
+        using var face = rightToLeft ? TestFonts.Arabic() : TestFonts.Latin();
+        var text = rightToLeft ? string.Concat(Enumerable.Repeat(ArabicWords, 40)) : string.Concat(Enumerable.Repeat("abcdefghij", 60));
+        var run = HarfBuzzShaper.Shape(face, text, 6, rightToLeft ? RunDirection.RightToLeft : RunDirection.LeftToRight);
+
+        var parts = SkiaDisplayListRenderer.InParts(run);
+
+        Assert.True(parts.Count > 2);
+        Assert.Equal(0f, parts[0].Offset); // the part that has the first glyph is the first
+        Assert.Equal(parts.Select(part => part.Offset).Order(), parts.Select(part => part.Offset)); // and each starts further on than the one before it
+        Assert.Equal(run.GlyphIds.Length, parts.Sum(part => part.Part.GlyphIds.Length));
     }
 
     // ---- a run whose clusters are out of order ------------------------------------------------------------------------------
@@ -629,11 +736,12 @@ public class SkiaBackendTests
     }
 
     // The run on a page of the given width (4000 pt holds the runs of the tests above), drawn as the display list is drawn, which cuts it into parts if it can be.
-    private static byte[] DrawnInTheList(FontFace face, GlyphRun run, int pageWidth = 4000)
+    // The parts of the page of a file are in the order of the text, as the PDF writer draws them.
+    private static byte[] DrawnInTheList(FontFace face, GlyphRun run, int pageWidth = 4000, PartOrder order = PartOrder.Text)
     {
         var list = new DisplayList(pageWidth * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
         using var cache = new SkiaTypefaceCache([list], subset: true);
-        return PdfOf(pageWidth, 40, canvas => SkiaDisplayListRenderer.Draw(canvas, list, cache));
+        return PdfOf(pageWidth, 40, canvas => SkiaDisplayListRenderer.Draw(canvas, list, cache, order));
     }
 
     // The same run drawn whole by the painter.
@@ -653,10 +761,11 @@ public class SkiaBackendTests
         using var bitmap = new SKBitmap(300, 100);
         using var canvas = new SKCanvas(bitmap);
 
-        Assert.Throws<ArgumentNullException>(() => SkiaDisplayListRenderer.Draw(null!, list, cache));
-        Assert.Throws<ArgumentNullException>(() => SkiaDisplayListRenderer.Draw(canvas, null!, cache));
-        Assert.Throws<ArgumentNullException>(() => SkiaDisplayListRenderer.Draw(canvas, list, null!));
-        Assert.Throws<NotSupportedException>(() => SkiaDisplayListRenderer.Draw(canvas, new DisplayList(64, 64, [new StrangeItem()]), cache));
+        Assert.Throws<ArgumentNullException>(() => SkiaDisplayListRenderer.Draw(null!, list, cache, PartOrder.Glyphs));
+        Assert.Throws<ArgumentNullException>(() => SkiaDisplayListRenderer.Draw(canvas, null!, cache, PartOrder.Glyphs));
+        Assert.Throws<ArgumentNullException>(() => SkiaDisplayListRenderer.Draw(canvas, list, null!, PartOrder.Glyphs));
+        Assert.Throws<NotSupportedException>(() => SkiaDisplayListRenderer.Draw(canvas, new DisplayList(64, 64, [new StrangeItem()]), cache, PartOrder.Glyphs));
+        Assert.Equal("partOrder", Assert.Throws<ArgumentOutOfRangeException>(() => SkiaDisplayListRenderer.Draw(canvas, list, cache, (PartOrder)99)).ParamName);
     }
 
     private sealed record StrangeItem : DisplayItem;
