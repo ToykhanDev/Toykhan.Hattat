@@ -251,6 +251,9 @@ public class PdfOutputTests
     [InlineData("\u009F", "\u009F")]
     [InlineData("\n", "\n")] // the end of a paragraph, a character that the layout does not draw
     [InlineData("\r\n", "\r\n")]
+    [InlineData("\r", "\r")]
+    [InlineData("\u000B", "\u000B")] // the line tabulation and the form feed end a paragraph too
+    [InlineData("\u000C", "\u000C")]
     [InlineData("\u2028", "\u2028")] // a line separator, which is three bytes as the zero width space is
     [InlineData("\u2029", "\u2029")]
     [InlineData("\u200B", "\u200B")]
@@ -325,6 +328,7 @@ public class PdfOutputTests
     [InlineData("\0\u0628\u0627", "\u0628\u0627")]
     [InlineData("\u0628\u0627\0", "\u0628\u0627")]
     [InlineData("\0\u0628\0\u0627\0", "\u0628\u0627")]
+    [InlineData("\u0645\u0631\n\u0645\0\u0631\r\n\t\u0645", "\u0645\u0631\n\u0645\u0631\r\n\t\u0645")] // paragraph ends, and U+0000, between lines that go from right to left
     [InlineData("\u0628\u0627 \t\u0628\u0627 \u0001 \u0628\u0627\0", "\u0628\u0627 \t\u0628\u0627 \u0001 \u0628\u0627")]
     [InlineData("\u0634\u0631\u0643\u0629\t\u0627\u0644\u0646\u0648\u0631\0 \u0644\u0644\u062A\u062C\u0627\u0631\u0629", "\u0634\u0631\u0643\u0629\t\u0627\u0644\u0646\u0648\u0631 \u0644\u0644\u062A\u062C\u0627\u0631\u0629")]
     public void Characters_that_are_not_drawn_read_back_in_a_run_that_goes_from_right_to_left(string text, string expected)
