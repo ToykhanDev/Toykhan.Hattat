@@ -1,11 +1,12 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Toykhan.Hattat.Skia;
 using UglyToad.PdfPig;
 
 namespace Toykhan.Hattat.Tests.Docs;
 
 /// <summary>
-/// Locks the code of the documents to code that compiles and runs. Each block of C# in the README and in the documents under docs/ is
+/// Locks the code of the documents to code that compiles and runs. Each block of C# in the README, in the documents under docs/ and in the readme of the package is
 /// announced by a line <c>&lt;!-- sample: NAME --&gt;</c> just before its fence, and must be, byte for byte, the region
 /// <c>// &lt;sample NAME&gt;</c> ... <c>// &lt;/sample&gt;</c> of a method of this file. The region is taken without the indentation of its
 /// first line (the body of a method is indented, a block of a document is not). The block is read from its document as it is: the
@@ -22,6 +23,7 @@ public sealed class DocumentationSamplesTests
         "docs/text-layout.md",
         "docs/output.md",
         "docs/pdf-text-extraction.md",
+        "src/Toykhan.Hattat/PACKAGE-README.md",
     ];
 
     // The samples by name. A sample is a method of this file with a region of the same name; it is given the folder of the font files
@@ -35,6 +37,7 @@ public sealed class DocumentationSamplesTests
         ["save-and-render"] = SaveAndRender,
         ["threads"] = Threads,
         ["register-fonts"] = RegisterFonts,
+        ["package-readme"] = PackageReadme,
     };
 
     public static TheoryData<string> SampleNames()
@@ -167,6 +170,27 @@ public sealed class DocumentationSamplesTests
         }
     }
 
+    // The readme of the package is shown on the page of the package on nuget.org, far from the repository: a link that is relative would lead nowhere there.
+    // Each link is absolute, and one into the repository names a file that is in it.
+    [Fact]
+    public void The_readme_of_the_package_links_only_by_absolute_addresses_and_to_files_that_exist()
+    {
+        const string Repository = "https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/";
+        var text = File.ReadAllText(Path.Combine(RepositoryRoot, "src", "Toykhan.Hattat", "PACKAGE-README.md"));
+        var targets = Regex.Matches(text, @"\]\(([^)\s]+)\)").Select(match => match.Groups[1].Value).ToList();
+
+        Assert.NotEmpty(targets);
+        foreach (var target in targets)
+        {
+            Assert.True(target.StartsWith("https://", StringComparison.Ordinal), $"The link '{target}' is not absolute: on nuget.org it leads nowhere.");
+            if (target.StartsWith(Repository, StringComparison.Ordinal))
+            {
+                var file = target[Repository.Length..].Split('#')[0];
+                Assert.True(File.Exists(Path.Combine(RepositoryRoot, file.Replace('/', Path.DirectorySeparatorChar))), $"The link '{target}' names a file that the repository does not have.");
+            }
+        }
+    }
+
     private static string RepositoryRoot { get; } = FindRepositoryRoot();
 
     // The folder of Toykhan.Hattat.slnx, above the test assembly.
@@ -274,6 +298,30 @@ public sealed class DocumentationSamplesTests
         }
 
         File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
+        // </sample>
+        return Task.CompletedTask;
+    }
+
+    private static Task PackageReadme(string fontFolder, string outputFolder)
+    {
+        // <sample package-readme>
+        // fontFolder is the folder that holds the font files, and outputFolder is where the file is written.
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSansArabic-Regular.ttf"));
+        fonts.SetFallback("Noto Sans", "Noto Sans Arabic");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A4, Length.Mm(20));
+        page.AddText(new TextBox
+        {
+            Width = page.ContentWidth,
+            Text = "Hello, Hattat (مرحبا)",
+            Style = new TextStyle { FontFamily = "Noto Sans", Size = 20 },
+        });
+
+        using var pdf = File.Create(Path.Combine(outputFolder, "hello.pdf"));
+        document.SavePdf(pdf);
         // </sample>
         return Task.CompletedTask;
     }

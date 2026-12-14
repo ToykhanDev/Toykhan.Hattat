@@ -5,14 +5,30 @@
     <RootNamespace>Toykhan.Hattat</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- The package. The version comes from version.json (Nerdbank.GitVersioning): a build of a tag that matches publicReleaseRefSpec has exactly
+       that version, and any other build has a suffix with the commit, so that it is not taken for a release. -->
+  <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>Toykhan.Hattat</PackageId>
     <Authors>Toykhan</Authors>
-    <Description>MIT-licensed multilingual PDF and banded report engine for .NET.</Description>
+    <Copyright>Copyright (c) 2026 Toykhan</Copyright>
+    <Description>An MIT-licensed .NET library that lays out multilingual text itself and writes PDF documents and page images.</Description>
+    <PackageTags>pdf;text-layout;unicode;bidi;rtl;arabic;multilingual;skia;harfbuzz</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>PACKAGE-README.md</PackageReadmeFile>
     <PackageProjectUrl>https://github.com/ToykhanDev/Toykhan.Hattat</PackageProjectUrl>
     <RepositoryUrl>https://github.com/ToykhanDev/Toykhan.Hattat</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <!-- Source Link is in the SDK: the repository and the commit are written to the package, and the symbols package (snupkg) lets a debugger fetch
+         the sources from GitHub. Files that git does not track (those that the build generates) are embedded in the symbols. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <!-- The packing checks that the assets of the package fit together. -->
+    <EnablePackageValidation>true</EnablePackageValidation>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,6 +38,16 @@
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
     <PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- What goes into the package besides the libraries: the readme that nuget.org shows, the license and the notices of the third-party components
+       (the Unicode tables are compiled into the library, and the license of the data asks that its text goes with it). tools/check-package.sh
+       fails for anything else. -->
+  <ItemGroup>
+    <None Include="PACKAGE-README.md" Pack="true" PackagePath="/" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="/" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <None Include="..\..\LICENSES\*" Pack="true" PackagePath="LICENSES/" />
   </ItemGroup>
 
   <ItemGroup>

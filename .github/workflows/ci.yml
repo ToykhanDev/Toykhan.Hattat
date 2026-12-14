@@ -152,6 +152,98 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The package: what "dotnet pack" makes of the library, looked through by tools/check-package.sh (the files that are in it, its license, its
+  # dependencies, nothing in it that must not be published). It is kept as an artifact so that what a pull request would publish can be looked
+  # at. Nothing is published from here; that is done by release.yml, for a tag, after the approval of a person.
+  # The history is fetched in full because Nerdbank.GitVersioning counts commits, and no credentials are kept in the checkout.
+  pack:
+    name: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Pack
+        run: dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages
+      # The pattern list is given to this step only, and not to a pull request from a fork, which cannot have it (as in the job policy).
+      - name: Check the package
+        env:
+          HATTAT_FORBIDDEN_PATTERNS: ${{ secrets.HATTAT_FORBIDDEN_PATTERNS }}
+        run: |
+          if [ "$IS_FORK" = "true" ]; then
+            echo "Pull request from a fork: the pattern list is not available here, so the check of the package is skipped."
+            echo "A maintainer runs it before merging."
+            exit 0
+          fi
+          bash tools/check-package.sh artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
+      - name: What is in the package
+        run: |
+          unzip -l artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
+          unzip -p artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg Toykhan.Hattat.nuspec
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+          if-no-files-found: error
+          retention-days: 14
+
+  # The smoke test of the package (tools/smoke-test-package.sh): what a person who installs it does. A console project outside the repository takes
+  # the package from a local source with a PackageReference, restores the dependencies from nuget.org, makes a one-page document and writes it as a
+  # PDF and as a PNG image. It runs on one system of each kind (Linux, Windows, macOS here, Alpine below), on both frameworks, and does not wait for
+  # the jobs build-test and musl. Each job packs the library for itself, so that the package that is tried is built on the system that tries it.
+  package-smoke:
+    name: package-smoke (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, runner: ubuntu-24.04 }
+          - { name: windows-x64, runner: windows-2025 }
+          - { name: macos-arm64, runner: macos-15 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: global.json
+      - name: Pack
+        run: dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages
+      - name: Smoke test of the package
+        shell: bash
+        run: bash tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
+
+  # The same on Alpine (musl), in the image of the musl job and run with "docker run" for the reason that is given there. The image has the
+  # runtime of .NET 10 only, so the project runs on net10.0.
+  package-smoke-musl:
+    name: package-smoke (alpine-x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pack and smoke test on Alpine (musl)
+        run: >
+          docker run --rm
+          -v "$PWD:/work" -w /work
+          -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
+          mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7
+          sh -c "dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages && sh tools/smoke-test-package.sh artifacts/packages net10.0"
+
   # The Unicode tables in src/Toykhan.Hattat/Unicode are generated from the Unicode data files, which are pinned by
   # SHA-256 digest. This job fetches the files, generates the tables again and fails if the committed ones differ.
   unicode-tables:
@@ -245,3 +337,6 @@ jobs:
           bash tools/check-licenses.sh
       - name: Hook tests
         run: bash tools/tests/hooks.test.sh
+      # The tests of the package checker and of the script of the release notes. They build packages by hand (zip and unzip are on the runner).
+      - name: Package tests
+        run: bash tools/tests/package.test.sh

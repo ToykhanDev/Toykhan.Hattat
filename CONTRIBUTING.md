@@ -47,6 +47,7 @@ type(scope): subject
 bash tools/unicode/fetch.sh --tests   # the Unicode conformance test files; the tests that read them fail without them
 dotnet test -c Release
 bash tools/tests/hooks.test.sh
+bash tools/tests/package.test.sh      # the package checker and the notes of a release; needs zip and unzip
 ```
 
 Changes come with tests. Behaviour that must be identical on every platform is locked with golden files; a
@@ -70,6 +71,20 @@ bash tools/unicode/fetch.sh          # add --tests for the conformance test file
 bash tools/unicode/generate.sh       # after a change to the generator; --check only compares
 bash tools/tests/unicode.test.sh     # tests of the two scripts; needs the data files from fetch.sh
 ```
+
+## Packages and releases
+
+`dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages` makes the NuGet package and a symbols package. Two scripts look at
+the result:
+
+```bash
+bash tools/check-package.sh artifacts/packages/Toykhan.Hattat.<version>.nupkg      # what is in the package, its license and dependencies
+bash tools/smoke-test-package.sh artifacts/packages net10.0                        # installs it in a project of its own and makes a PDF
+```
+
+The version comes from `version.json`; a build of a tag `vX.Y.Z` has exactly that version, and any other build has a suffix with the
+commit. A release is made by a maintainer who pushes such a tag on a commit of `main`: `.github/workflows/release.yml` builds, tests and
+packs it, and publishes the package to nuget.org only after a maintainer has approved the job. Nothing is published from a pull request.
 
 ## Dependencies
 

@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+# Checks what is inside a NuGet package before it is published.
+#
+# Usage: check-package.sh [--tag <tag>] <package.nupkg>
+#   --tag  the version of the package must be the tag without its leading "v" (the release workflow gives the tag that
+#          it was started by, so a tag that does not name the version that was built stops the release)
+#
+# What is checked (the package is a zip file; it is opened in a temporary folder):
+#   1. lib/net8.0/Toykhan.Hattat.dll and lib/net10.0/Toykhan.Hattat.dll are there.
+#   2. LICENSE, THIRD-PARTY-NOTICES.md, LICENSES/Unicode-3.0.txt (the Unicode tables are compiled into the library, and the
+#      license asks that its text goes with the copies) and the file that the nuspec names as the readme are there.
+#   3. The id is Toykhan.Hattat and the license expression of the nuspec is MIT.
+#   4. The dependencies are exactly the packages of tools/allowed-packages.txt, and so are those of every target framework.
+#   5. Nothing else is in the package: tests, samples, the tools that generate the Unicode tables, debug symbols (they go
+#      in the symbols package) and the like are not part of what is published.
+#   6. No file name and no file content has a forbidden pattern (binary files too, read as bytes, and the libraries also with
+#      the zero bytes of their UTF-16 strings taken out, so that a string of the code is read as well).
+#   7. No library has the path of a machine in it (/home/, /Users/, C:\Users\).
+# A symbols package that sits beside the package (the same name with .snupkg) is checked for 6 and 7 as well.
+#
+# Pattern source, first one that is set, as for tools/check-forbidden.sh (the list is kept outside the repository):
+#   1. HATTAT_FORBIDDEN_PATTERNS  one extended regular expression per line
+#   2. HATTAT_FORBIDDEN_FILE      path of a file with one expression per line
+#   3. git config hattat.forbiddenFile
+#
+# Exit: 0 clean, 1 something is wrong with the package, 2 no pattern source, usage error, or a check that could not be
+# carried out (a pattern list that grep cannot use is an error, never a clean result).
+# What was matched is never printed, only where it was found. Nor is the pattern list: grep and git grep name the pattern in
+# the message of a pattern that they cannot use, and what this script prints reaches the log of CI, which is public while the
+# list is private. So the error output of every command that reads the list is thrown away.
+set -u
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+allowed_file="$root/tools/allowed-packages.txt"
+
+usage() {
+    echo "usage: check-package.sh [--tag <tag>] <package.nupkg>" >&2
+    exit 2
+}
+
+tag=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --tag) [ $# -ge 2 ] || usage; tag=$2; shift 2 ;;
+        --) shift; break ;;
+        -*) usage ;;
+        *) break ;;
+    esac
+done
+[ $# -eq 1 ] || usage
+package=$1
+
+if [ ! -f "$package" ]; then
+    echo "check-package: $package is not a file" >&2
+    exit 2
+fi
+if ! command -v unzip > /dev/null 2>&1; then
+    echo "check-package: unzip is needed to open the package" >&2
+    exit 2
+fi
+if [ ! -r "$allowed_file" ]; then
+    echo "check-package: cannot read $allowed_file" >&2
+    exit 2
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+patterns="$work/patterns"
+if [ -n "${HATTAT_FORBIDDEN_PATTERNS:-}" ]; then
+    printf '%s\n' "$HATTAT_FORBIDDEN_PATTERNS"
+else
+    file=${HATTAT_FORBIDDEN_FILE:-$(git config --get hattat.forbiddenFile 2> /dev/null)}
+    if [ -n "$file" ] && [ -r "$file" ]; then cat "$file"; fi
+fi | tr -d '\r' | grep -v '^[[:space:]]*$' > "$patterns"
+
+if [ ! -s "$patterns" ]; then
+    echo "check-package: no pattern source. Set HATTAT_FORBIDDEN_PATTERNS, HATTAT_FORBIDDEN_FILE or 'git config hattat.forbiddenFile <path>'." >&2
+    exit 2
+fi
+
+bad=0
+
+# A violation: the package must not be published.
+fail() {
+    echo "check-package: $1"
+    bad=1
+}
+
+# grep exits 0 for a match, 1 for none and above 1 when it failed (a pattern it cannot use, for one). A failure must not be
+# read as "no match". The message names the exit status and nothing else (see the top of this file).
+# grep_failed <exit status>
+grep_failed() {
+    echo "check-package: grep failed with exit status $1; the pattern list cannot be applied. Check that every pattern is a valid extended regular expression (the patterns are never printed)." >&2
+    exit 2
+}
+
+pkg="$work/package"
+mkdir -p "$pkg"
+if ! unzip -q -o "$package" -d "$pkg" > /dev/null 2>&1; then
+    echo "check-package: $package cannot be opened as a zip file" >&2
+    exit 2
+fi
+
+# The names of the files of the package, relative to its root, one in each line.
+files=$(cd "$pkg" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
+if [ -z "$files" ]; then
+    echo "check-package: $package has no files" >&2
+    exit 2
+fi
+
+has() { printf '%s\n' "$files" | grep -x -F -- "$1" > /dev/null; }
+
+# ---- 1 and 2: what has to be there -------------------------------------------------------------------------------------
+
+for required in lib/net8.0/Toykhan.Hattat.dll lib/net10.0/Toykhan.Hattat.dll LICENSE THIRD-PARTY-NOTICES.md LICENSES/Unicode-3.0.txt; do
+    has "$required" || fail "the package has no $required"
+done
+
+nuspecs=$(printf '%s\n' "$files" | grep -E '^[^/]+\.nuspec$')
+if [ "$(printf '%s\n' "$nuspecs" | grep -c .)" -ne 1 ]; then
+    fail "the package must have one .nuspec file at its root"
+    nuspec=""
+else
+    nuspec="$pkg/$nuspecs"
+fi
+
+# ---- 3: id, version, license, readme -------------------------------------------------------------------------------------
+
+version=""
+if [ -n "$nuspec" ]; then
+    id=$(tr -d '\r' < "$nuspec" | sed -n 's|.*<id>\(.*\)</id>.*|\1|p' | head -1)
+    [ "$id" = "Toykhan.Hattat" ] || fail "the id of the package is '$id', not Toykhan.Hattat"
+
+    version=$(tr -d '\r' < "$nuspec" | sed -n 's|.*<version>\(.*\)</version>.*|\1|p' | head -1)
+    [ -n "$version" ] || fail "the nuspec has no version"
+
+    grep -q '<license type="expression">MIT</license>' "$nuspec" || fail "the license expression of the nuspec is not MIT"
+
+    readme=$(tr -d '\r' < "$nuspec" | sed -n 's|.*<readme>\(.*\)</readme>.*|\1|p' | head -1)
+    if [ -z "$readme" ]; then
+        fail "the nuspec names no readme"
+    else
+        has "$readme" || fail "the readme that the nuspec names ($readme) is not in the package"
+    fi
+
+    if [ -n "$tag" ]; then
+        if [ "$tag" != "v$version" ]; then
+            fail "the tag is '$tag' and the version of the package is '$version': the tag must be v followed by the version"
+        fi
+    fi
+fi
+
+# ---- 4: dependencies ---------------------------------------------------------------------------------------------------
+
+expected=$(tr -d '\r' < "$allowed_file" | grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' | LC_ALL=C sort -u)
+if [ -n "$nuspec" ]; then
+    # "<target framework><TAB><package id>" for each dependency of the nuspec; "(none)" is a dependency that is in no group.
+    dependencies=$(tr -d '\r' < "$nuspec" | awk '
+        /<group[ >]/ { group = $0; sub(/.*targetFramework="/, "", group); sub(/".*/, "", group); if (group == $0) { group = "(any)" } next }
+        /<\/group>/ { group = ""; next }
+        /<dependency / { id = $0; sub(/.*<dependency id="/, "", id); sub(/".*/, "", id); print (group == "" ? "(none)" : group) "\t" id }')
+
+    actual=$(printf '%s\n' "$dependencies" | cut -f2 | grep -v '^$' | LC_ALL=C sort -u)
+    if [ "$actual" != "$expected" ]; then
+        for extra in $(LC_ALL=C comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")); do
+            fail "the package depends on $extra, which tools/allowed-packages.txt does not list"
+        done
+        for missing in $(LC_ALL=C comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")); do
+            fail "the package does not depend on $missing, which tools/allowed-packages.txt lists"
+        done
+    fi
+
+    for framework in net8.0 net10.0; do
+        in_group=$(printf '%s\n' "$dependencies" | awk -F '\t' -v group="$framework" '$1 == group { print $2 }' | LC_ALL=C sort -u)
+        if [ -z "$in_group" ]; then
+            fail "the nuspec has no dependencies for $framework"
+        elif [ "$in_group" != "$expected" ]; then
+            fail "the dependencies of $framework are not those of tools/allowed-packages.txt"
+        fi
+    done
+    for other in $(printf '%s\n' "$dependencies" | cut -f1 | LC_ALL=C sort -u | grep -v -x -e net8.0 -e net10.0 -e ''); do
+        fail "the nuspec has dependencies for '$other', which is not a target framework of the library"
+    done
+fi
+
+# ---- 5: nothing else ----------------------------------------------------------------------------------------------------
+
+while IFS= read -r each; do
+    case "$each" in
+        '[Content_Types].xml' | _rels/.rels | package/services/metadata/core-properties/*.psmdcp) ;;
+        *.nuspec) [ "$each" = "$nuspecs" ] || fail "unexpected file in the package: $each" ;;
+        lib/net8.0/Toykhan.Hattat.dll | lib/net8.0/Toykhan.Hattat.xml | lib/net10.0/Toykhan.Hattat.dll | lib/net10.0/Toykhan.Hattat.xml) ;;
+        LICENSE | THIRD-PARTY-NOTICES.md) ;;
+        LICENSES/*) case "${each#LICENSES/}" in */*) fail "unexpected file in the package: $each" ;; esac ;;
+        *)
+            if [ -n "${readme:-}" ] && [ "$each" = "$readme" ]; then continue; fi
+            fail "unexpected file in the package: $each"
+            ;;
+    esac
+done <<EOT
+$files
+EOT
+
+# ---- 6 and 7: forbidden patterns and paths of a machine, in the package and in the symbols package that goes with it ---------
+
+# scan <label> <folder>
+scan() {
+    label=$1
+    folder=$2
+    names=$(cd "$folder" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
+
+    hits=$(printf '%s\n' "$names" | grep -i -E -f "$patterns" 2> /dev/null)
+    status=$?
+    [ "$status" -le 1 ] || grep_failed "$status"
+    if [ -n "$hits" ]; then
+        printf '%s\n' "$hits" | while IFS= read -r each; do echo "check-package: forbidden pattern in the name of a file of $label: $each"; done
+        bad=1
+    fi
+
+    hits=$(cd "$folder" && grep -r -a -l -i -E -f "$patterns" . 2> /dev/null)
+    status=$?
+    [ "$status" -le 1 ] || grep_failed "$status"
+    if [ -n "$hits" ]; then
+        printf '%s\n' "$hits" | sed 's|^\./||' | while IFS= read -r each; do echo "check-package: forbidden pattern in the content of $label: $each"; done
+        bad=1
+    fi
+
+    while IFS= read -r each; do
+        case "$each" in
+            *.dll | *.pdb | *.exe)
+                # The strings of the code are UTF-16. Without the zero bytes, the letters of a string stand side by side, and what is
+                # looked for is found whether the string is in UTF-8 or in UTF-16.
+                tr -d '\000' < "$folder/$each" | grep -a -q -i -E -f "$patterns" 2> /dev/null
+                status=$?
+                [ "$status" -le 1 ] || grep_failed "$status"
+                if [ "$status" -eq 0 ]; then
+                    echo "check-package: forbidden pattern in the strings of $label: $each"
+                    bad=1
+                fi
+
+                for path in '/home/' '/Users/' 'C:\Users\'; do
+                    if grep -a -q -F -e "$path" "$folder/$each" || tr -d '\000' < "$folder/$each" | grep -a -q -F -e "$path"; then
+                        echo "check-package: $label: $each has a path of a machine in it ($path)"
+                        bad=1
+                    fi
+                done
+                ;;
+        esac
+    done <<EOT
+$names
+EOT
+}
+
+scan "the package" "$pkg"
+
+symbols="${package%.nupkg}.snupkg"
+if [ "$symbols" != "$package" ] && [ -f "$symbols" ]; then
+    mkdir -p "$work/symbols"
+    if ! unzip -q -o "$symbols" -d "$work/symbols" > /dev/null 2>&1; then
+        echo "check-package: $symbols cannot be opened as a zip file" >&2
+        exit 2
+    fi
+    scan "the symbols package" "$work/symbols"
+fi
+
+exit "$bad"

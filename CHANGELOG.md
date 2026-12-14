@@ -33,6 +33,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   a variable font, a family that is not registered; the choice of an exception or of silence for missing characters.
 - Documentation (`README.md`, `docs/getting-started.md`, `docs/text-layout.md`, `docs/fonts.md`, `docs/output.md`) and a
   runnable sample (`samples/HelloHattat`). The code in the README and in the guides is compiled and run by the tests.
+- The NuGet package `Toykhan.Hattat` for .NET 8 and .NET 10, with a symbols package and Source Link. It carries the license
+  and the notices of the components that it redistributes, and depends on SkiaSharp and HarfBuzzSharp (MIT) only.
 
 ### Not in this version
 
