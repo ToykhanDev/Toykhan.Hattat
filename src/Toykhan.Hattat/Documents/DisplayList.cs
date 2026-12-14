@@ -10,7 +10,8 @@ namespace Toykhan.Hattat.Documents;
 /// because the positions of the items are absolute, so what is seen does not depend on the order. The order makes the text of a PDF
 /// that is made from the list come out in the order of reading, for a search and for a selection. The ellipsis of a line that is cut
 /// has no text of the source and is the last of its line. The items of a line follow the lines before it, and the items of a box
-/// follow those that were added before the box.
+/// follow those that were added before the box. The text of a glyph run is the text of the source, which is what a PDF made from the list is read
+/// back as (a tab is a tab, and U+0000 is left out): see <see cref="GlyphRunItem"/>.
 /// </remarks>
 internal sealed class DisplayList
 {

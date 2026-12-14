@@ -18,8 +18,10 @@ namespace Toykhan.Hattat.Documents;
 /// <c>glyphs x= y= color= family="…" size= dir=ltr|rtl ids=[…] gx=[…] gy=[…] clusters=[…] text="…"</c>: the run starts at x on the baseline y; the
 /// family is the name that the font of the run has; the size, the positions of the glyphs (gx, from the start of the run; gy, up is
 /// positive) and the other numbers are in 1/64 of a point, with the numbers of the glyphs in the order in which they are seen; the
-/// clusters are positions in the UTF-8 bytes of the text, and the text is that of the run (what the shaper was given: a tab as a space and a
-/// control character as the zero width space), written as a string of JSON.
+/// clusters are positions in the UTF-8 bytes of the text, and the text is that of the run as the file has it (see <see cref="RunText"/>): the
+/// text of the source, so a tab is a tab and a control character is itself, and U+0000, which the file does not have, is not in it (the shaper
+/// is given a space for the tab and the zero width space for a control character, and its text is not written here); it is written as a string of
+/// JSON.
 /// </description></item>
 /// </list>
 /// The numbers are integers (1/64 of a point), colours are <c>#RRGGBBAA</c>, and no number is written with the rules of a culture.

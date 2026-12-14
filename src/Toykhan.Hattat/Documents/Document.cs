@@ -122,11 +122,13 @@ public sealed class Document
     /// <remarks>
     /// <para>
     /// <b>What is in the file.</b> The text is text, in the order in which it is read, so that it can be selected, searched and copied, and what is read back
-    /// is what was put in. Three kinds of character are the exception: a tab is read as the space that it is drawn as, a control character as the zero width
-    /// space that the layout gives for it, and a character that no font has is drawn as the placeholder glyph of its font and is read as itself. Each font that
-    /// is used is in the file once, as a subset that has the glyphs of all the pages; a font with CFF outlines (usually an <c>.otf</c> file) is written as a
-    /// Type 3 font. The size of a page is written in whole points, to the nearest (A4 is 595 x 842 pt), with what is drawn on it hanging from its top edge. No
-    /// title, author, producer or date is written, so a document gives the same bytes every time it is saved.
+    /// is what was put in: the text of the source, character for character. A tab is read as a tab and a control character as itself (though they are drawn
+    /// as a space and as nothing), and a character that no font has is drawn as the placeholder glyph of its font and is read as itself. The one exception is
+    /// U+0000, which is not in the file: most readers take it for the end of a string, so the text is read back without it. A surrogate that has no pair
+    /// is read back as U+FFFD, the replacement character, as it is not text. Each font that is used is in the file once, as a subset that has the glyphs of
+    /// all the pages; a font with CFF outlines (usually an <c>.otf</c> file) is written as a Type 3 font. The size of a page is written in whole points, to
+    /// the nearest (A4 is 595 x 842 pt), with what is drawn on it hanging from its top edge. No title, author, producer or date is written, so a document
+    /// gives the same bytes every time it is saved.
     /// </para>
     /// <para>
     /// <b>Memory.</b> The file is made in memory and then written to the stream, so while it is made it is held whole: a file of 100 MB takes more than 100 MB

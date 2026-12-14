@@ -11,7 +11,10 @@ internal abstract record DisplayItem;
 
 /// <summary>
 /// The glyphs of one run of a line, drawn with the left end of the run at <paramref name="XFixed"/> on the baseline at
-/// <paramref name="BaselineYFixed"/>; the positions of the glyphs inside the run are those of <paramref name="Run"/>.
+/// <paramref name="BaselineYFixed"/>; the positions of the glyphs inside the run are those of <paramref name="Run"/>. The text of the run
+/// (<see cref="GlyphRun.Utf8Text"/>, with the clusters that are places in it) is the text that the file carries for the glyphs: the text of the
+/// source that the run stands for, without U+0000, and not the text that the shaper was given (see <see cref="RunText"/>). An item of the ellipsis
+/// has the mark, which is in the text of no source.
 /// </summary>
 internal sealed record GlyphRunItem(GlyphRun Run, int XFixed, int BaselineYFixed, Color Color) : DisplayItem;
 

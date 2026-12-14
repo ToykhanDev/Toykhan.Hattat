@@ -7,8 +7,10 @@ This page describes what Hattat writes, what is verified, and where readers are 
 ## What Hattat writes
 
 Text is shaped before it is drawn, so a line reaches the PDF as glyph ids and positions. Hattat hands every
-glyph run to the backend together with its source text and the map between glyphs and text (the clusters).
-With that, the PDF records:
+glyph run to the backend together with its source text and the map between glyphs and text (the clusters). The
+source text is the text that was put in, not what the shaper is given for it: a tab is a tab (the shaper is given a
+space), and a control character is itself (the shaper is given a zero width space). The one character that is left
+out is U+0000, which many readers take for the end of a string. With that, the PDF records:
 
 - **A Unicode value per glyph** (the font's `ToUnicode` map) where one glyph stands for exactly one character.
 - **`ActualText` on a marked-content span** for every cluster where that simple relation does not hold: one
@@ -26,7 +28,7 @@ as look-alike code points. This is why glyph runs always carry their text.
 The tests rebuild the logical text from these records alone, without any reader heuristics: glyphs are taken
 in content order; a span with `ActualText` counts as one unit with that text; every other glyph is a unit with
 its Unicode value; inside `ReversedChars` the units are reversed as whole units. The result must equal the
-source text exactly.
+source text exactly (without U+0000, which the file does not have).
 
 This holds, on every supported system, for:
 

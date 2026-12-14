@@ -241,7 +241,8 @@ public sealed class Page
         return TextLayout.Create(box.Text, box.Style, fonts, options with { MaxLines = lines });
     }
 
-    // The glyph runs of the lines of a text, line by line; the runs of a line in the order of the text (see DisplayList).
+    // The glyph runs of the lines of a text, line by line; the runs of a line in the order of the text (see DisplayList). The run of an item has the text of the
+    // source that its fragment stands for, and not the text that the shaper was given (see RunText): the file is read for the text that was put in.
     private void AddGlyphRuns(List<DisplayItem> items, TextEntry entry)
     {
         var layout = entry.Layout;
@@ -252,9 +253,15 @@ public sealed class Page
             foreach (var index in LogicalOrder(fragments))
             {
                 var fragment = fragments[index];
-                if (fragment.Run.GlyphIds.Length > 0)
+                if (fragment.Run.GlyphIds.Length == 0)
                 {
-                    items.Add(new GlyphRunItem(fragment.Run, X(entry.X + fragment.XFixed), baseline, entry.Color));
+                    continue;
+                }
+
+                var run = RunText.OfSource(fragment.Run, layout.Text.AsSpan(fragment.TextStart, fragment.TextLength));
+                if (run is not null)
+                {
+                    items.Add(new GlyphRunItem(run, X(entry.X + fragment.XFixed), baseline, entry.Color));
                 }
             }
         }

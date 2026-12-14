@@ -54,6 +54,18 @@ public class PdfOutputTests
     private static IEnumerable<string> SourceLines(TextLayout layout) =>
         layout.Lines.Select(line => layout.Text.Substring(line.TextStart, line.TextLength).TrimEnd());
 
+    // The lines are the same, character for character. (Assert.Equal on two collections of strings compares the strings by the rules of a culture, and
+    // in those a control character, such as U+0001, counts for nothing: "ab" and "a" + U+0001 + "b" are the same.)
+    private static void AssertSameLines(IEnumerable<string> expected, IEnumerable<string> actual)
+    {
+        var (want, got) = (expected.ToList(), actual.ToList());
+        Assert.Equal(want.Count, got.Count);
+        for (var i = 0; i < want.Count; i++)
+        {
+            Assert.Equal(want[i], got[i]);
+        }
+    }
+
     // ---- the text that is read back -----------------------------------------------------------------------------------
 
     [Fact]
@@ -227,13 +239,20 @@ public class PdfOutputTests
         Assert.True(a >= 0 && a < b && b < c, $"a, b and c in this order in \"{text}\"");
     }
 
-    // What each kind of character that is not drawn reads back as: the tab as the space that the shaper is given for it, a control character as
-    // the zero width space that the shaper is given for that, a format character that HarfBuzz hides as itself. None of them is U+0000.
+    // What each kind of character that is not drawn reads back as: the character that was put in, whatever the shaper was given for it (a space for the tab,
+    // the zero width space for a control character). U+0000 is the one that the file does not have: most readers take it for the end of a string.
     [Theory]
-    [InlineData("\t", " ")]
-    [InlineData("\0", "\u200B")]
-    [InlineData("\u0001", "\u200B")]
-    [InlineData("\u007F", "\u200B")]
+    [InlineData("\t", "\t")]
+    [InlineData("\0", "")]
+    [InlineData("\u0001", "\u0001")]
+    [InlineData("\u001F", "\u001F")]
+    [InlineData("\u007F", "\u007F")]
+    [InlineData("\u0080", "\u0080")] // a control character of the second block, of two bytes in UTF-8
+    [InlineData("\u009F", "\u009F")]
+    [InlineData("\n", "\n")] // the end of a paragraph, a character that the layout does not draw
+    [InlineData("\r\n", "\r\n")]
+    [InlineData("\u2028", "\u2028")] // a line separator, which is three bytes as the zero width space is
+    [InlineData("\u2029", "\u2029")]
     [InlineData("\u200B", "\u200B")]
     [InlineData("\u200C", "\u200C")]
     [InlineData("\u200D", "\u200D")]
@@ -242,7 +261,7 @@ public class PdfOutputTests
     [InlineData("\u2060", "\u2060")]
     [InlineData("\uFEFF", "\uFEFF")]
     [InlineData("\u00AD", "\u00AD")]
-    public void Characters_that_are_not_drawn_read_back_without_a_nul(string character, string expected)
+    public void Characters_that_are_not_drawn_read_back_as_themselves_and_U0000_is_left_out(string character, string expected)
     {
         using var fonts = TestFonts.Collection();
         var (document, _) = OneBox(fonts, $"ab{character}cd");
@@ -251,6 +270,117 @@ public class PdfOutputTests
 
         Assert.DoesNotContain('\0', text);
         Assert.Equal($"ab{expected}cd", text);
+    }
+
+    [Fact]
+    public void A_space_reads_back_as_a_space_beside_the_characters_that_are_drawn_as_a_space_or_not_drawn()
+    {
+        // The tab is drawn with the glyph of the space, and a control character with the glyph of the zero width space, which is the glyph of the space too:
+        // a space of the text, with the glyph that it is drawn with, has to read back as a space still.
+        using var fonts = TestFonts.Collection();
+        const string text = "a b\tc d\u0001e f\u007Fg h\u0000i j";
+        var (document, _) = OneBox(fonts, text);
+
+        Assert.Equal(text.Replace("\0", string.Empty, StringComparison.Ordinal), LogicalTextReader.Read(Save(document)));
+    }
+
+    // The place of U+0000 in a text: the file has what is around it, and the characters that are around it keep what they stand for (the glyph of a
+    // missing character is the one that has no text of its own, which is a thing that a glyph next to it, taking the place of U+0000, could disturb).
+    [Theory]
+    [InlineData("\0", "")]
+    [InlineData("\0\0\0", "")]
+    [InlineData("a\0", "a")]
+    [InlineData("\0a", "a")]
+    [InlineData("a\0b", "ab")]
+    [InlineData("a\0\0b", "ab")]
+    [InlineData("\0a\0b\0", "ab")]
+    [InlineData("ab\0\0", "ab")]
+    [InlineData("\0\0ab", "ab")]
+    [InlineData("a\0 \0b", "a b")]
+    [InlineData("\u00E9\0\u00E9", "\u00E9\u00E9")] // a character of two bytes on both sides
+    [InlineData("\u0130\0\u0131", "\u0130\u0131")]
+    [InlineData("\u4E2D\0", "\u4E2D")] // a missing character, and U+0000 after it, before it, between two, and in the middle of letters
+    [InlineData("\0\u4E2D", "\u4E2D")]
+    [InlineData("\u4E2D\0\u4E2D", "\u4E2D\u4E2D")]
+    [InlineData("A\u4E2D\0B", "A\u4E2DB")]
+    [InlineData("A\0\u4E2DB", "A\u4E2DB")]
+    [InlineData("\0\u4E2D\0\u4E2E\0\u4E2D\0", "\u4E2D\u4E2E\u4E2D")]
+    public void U0000_is_left_out_of_the_text_of_the_file_wherever_it_is(string text, string expected)
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var (document, _) = OneBox(fonts, text);
+
+        var read = LogicalTextReader.Read(Save(document));
+
+        Assert.DoesNotContain('\0', read);
+        Assert.Equal(expected, read);
+    }
+
+    // The same in a run that goes from right to left, where the glyphs are in the file in the order of sight and the text in the order of reading.
+    [Theory]
+    [InlineData("\u0628\t\u0627", "\u0628\t\u0627")]
+    [InlineData("\u0628\u0001\u0627", "\u0628\u0001\u0627")]
+    [InlineData("\u0628\u007F\u0627", "\u0628\u007F\u0627")]
+    [InlineData("\u0628\0\u0627", "\u0628\u0627")]
+    [InlineData("\0\u0628\u0627", "\u0628\u0627")]
+    [InlineData("\u0628\u0627\0", "\u0628\u0627")]
+    [InlineData("\0\u0628\0\u0627\0", "\u0628\u0627")]
+    [InlineData("\u0628\u0627 \t\u0628\u0627 \u0001 \u0628\u0627\0", "\u0628\u0627 \t\u0628\u0627 \u0001 \u0628\u0627")]
+    [InlineData("\u0634\u0631\u0643\u0629\t\u0627\u0644\u0646\u0648\u0631\0 \u0644\u0644\u062A\u062C\u0627\u0631\u0629", "\u0634\u0631\u0643\u0629\t\u0627\u0644\u0646\u0648\u0631 \u0644\u0644\u062A\u062C\u0627\u0631\u0629")]
+    public void Characters_that_are_not_drawn_read_back_in_a_run_that_goes_from_right_to_left(string text, string expected)
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, layout) = OneBox(fonts, text, Arabic, direction: TextDirection.RightToLeft);
+
+        Assert.True(layout.Lines[0].IsRightToLeft);
+        Assert.Equal(expected, LogicalTextReader.Read(Save(document)));
+    }
+
+    // A line that ends the paragraph keeps the character that ends it in the file, as a line of the text does, and the lines that follow come after it.
+    [Fact]
+    public void The_end_of_a_paragraph_is_in_the_file_as_it_is_in_the_text()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, layout) = OneBox(fonts, "first\nsecond\r\nthird\u2029fourth");
+
+        var pdf = Save(document);
+
+        Assert.Equal(4, layout.LineCount);
+        Assert.Equal("first\nsecond\r\nthird\u2029fourth", LogicalTextReader.Read(pdf));
+        AssertSameLines(["first\n", "second\r\n", "third\u2029", "fourth"], LogicalTextReader.ReadLines(pdf));
+    }
+
+    // Skia cannot write half of a pair of surrogates: the file has the replacement character for it, as the shaper is given it, and a pair is kept.
+    [Fact]
+    public void A_surrogate_without_its_pair_is_the_replacement_character_and_a_pair_is_kept()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var (document, _) = OneBox(fonts, "a\uD800b\uDC00c\U0001F600d");
+
+        Assert.Equal("a\uFFFDb\uFFFDc\U0001F600d", LogicalTextReader.Read(Save(document)));
+    }
+
+    // The text of a line that is cut is the text that is kept, with the characters in it as they are in the source, and the mark.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_line_that_is_cut_has_the_kept_text_as_it_is_in_the_source_and_the_ellipsis(bool rightToLeft)
+    {
+        using var fonts = TestFonts.Collection();
+        var word = rightToLeft ? TestText.ArabicNoLigature : "alpha";
+        var text = string.Join("\t", Enumerable.Repeat(word, 12));
+        var (document, layout) = OneBox(fonts, text, rightToLeft ? Arabic : Latin, widthPt: 110, maxLines: 2);
+
+        Assert.True(layout.IsTruncated);
+        var last = layout.Lines[^1];
+        var kept = layout.Text.Substring(last.TextStart, last.TextLength);
+        Assert.Contains('\t', kept); // the tab is in what is kept
+        var lines = LogicalTextReader.ReadLines(Save(document));
+
+        Assert.Equal(layout.LineCount, lines.Count);
+        Assert.Equal(kept + Ellipsis, lines[^1]);
+        AssertSameLines(SourceLines(layout).SkipLast(1), lines.SkipLast(1).Select(line => line.TrimEnd()));
+        Assert.DoesNotContain('\0', string.Concat(lines));
     }
 
     [Fact]
@@ -996,9 +1126,14 @@ public class PdfOutputTests
     public void Poppler_reads_characters_that_are_not_drawn_without_a_nul()
     {
         using var fonts = TestFonts.LatinOnlyCollection();
-        var (document, _) = OneBox(fonts, "ab\tcd\u0001ef\u200Bgh");
+        var (document, _) = OneBox(fonts, "ab\tcd\u0001ef\u007Fgh\0ij");
 
-        // The tab is a space; the others are format characters, which the helper of the tests leaves out of what it gives back.
-        Assert.Equal(["ab cdefgh"], PopplerText.PdfToText(Save(document)));
+        var line = Assert.Single(PopplerText.PdfToText(Save(document)));
+
+        // No NUL (U+0000 is not in the file), and the letters are all there in their order. The reader puts the tab where it was as white space (poppler 26.01
+        // gives a space), and what it does with the control characters is its own: it keeps them or leaves them out. (The helper leaves out the format characters.)
+        Assert.DoesNotContain('\0', line);
+        Assert.Equal("abcdefghij", new string(line.Where(char.IsLetter).ToArray()));
+        Assert.True(char.IsWhiteSpace(line[line.IndexOf('b') + 1]), "the tab is read as white space");
     }
 }

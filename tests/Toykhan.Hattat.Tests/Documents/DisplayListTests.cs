@@ -29,6 +29,11 @@ public class DisplayListTests
 
     private static string Joined(IEnumerable<DisplayItem> items) => string.Concat(items.OfType<GlyphRunItem>().Select(TextOf));
 
+    // What the shaper is given for a text of a run (the text of the source): a space for a tab, and the zero width space for any other control
+    // character and for the line and paragraph separators. Written out here, not taken from the library, for the checks that shape the text again.
+    private static string ShapingText(string text) => string.Concat(text.Select(c =>
+        c == '\t' ? ' ' : c < ' ' || c is >= '\u007F' and <= '\u009F' || c is '\u2028' or '\u2029' ? '\u200B' : c));
+
     private static TextBox TextBoxOf(string text, TextStyle? style = null, double width = 400) =>
         new() { Width = Length.Pt(width), Text = text, Style = style ?? Style };
 
@@ -445,13 +450,14 @@ public class DisplayListTests
         var document = NewDocument(fonts);
         var page = document.AddPage(PageSize.A4, Length.Pt(10));
 
-        // A quote, a backslash, a letter beyond ASCII, a character of a plane above 0 (two escapes), a tab and a control character: the
-        // shaper is given the tab as a space and the control character as the zero width space, and the run has that text.
+        // A quote, a backslash, a letter beyond ASCII, a character of a plane above 0 (two escapes), a tab and a control character: the text of
+        // a run is the text of the source (the shaper is given a space for the tab and the zero width space for the control character, which the file
+        // does not have for them: see RunText), so the tab and the control character are written as they are in the text, with the escapes of JSON.
         page.AddText(TextBoxOf("a\"b\\c\td\u00E9\U0001F600\u0001e"));
 
         var dump = DisplayListWriter.Write(document.BuildDisplayLists());
         var texts = dump.Split('\n').Where(line => line.StartsWith("glyphs ", StringComparison.Ordinal)).Select(line => line[(line.IndexOf(" text=\"", StringComparison.Ordinal) + 7)..^1]);
-        Assert.Equal("a\\\"b\\\\c d\\u00e9\\ud83d\\ude00\\u200be", string.Concat(texts));
+        Assert.Equal("a\\\"b\\\\c\\td\\u00e9\\ud83d\\ude00\\u0001e", string.Concat(texts));
         Assert.DoesNotContain('\t', dump);
         Assert.DoesNotContain('\r', dump);
     }
@@ -539,6 +545,7 @@ public class DisplayListTests
         {
             var run = item.Run;
             var text = TextOf(item);
+            Assert.Equal(text, ShapingText(text)); // the sample has no tab and no control character: what is shaped is the text of the run, and so are its clusters
             var raw = RawShaping.Shape(run.Face, text, run.Direction == RunDirection.RightToLeft);
             var scale = (double)run.SizePt / run.Face.UnitsPerEm;
             var label = $"run \"{text}\" of {run.Face.FaceIndex}";
@@ -553,6 +560,49 @@ public class DisplayListTests
                 pen += raw[i].XAdvance;
             }
         }
+    }
+
+    // The same check for a text that has the characters that the shaper is given other characters for: the glyphs and their places are what HarfBuzz
+    // gives for the text that was shaped, and the clusters are places in the text of the run (the text of the source), which are those of HarfBuzz moved
+    // by what the text has in place of what the shaper had. (No U+0000 here: it is not in the text of the run, so the text could not be shaped again.)
+    [Fact]
+    public void Glyph_runs_of_a_text_with_a_tab_and_control_characters_are_what_HarfBuzz_gives_for_the_text_that_is_shaped()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        page.AddText(TextBoxOf("Port\tof Mersin\u0001 24.300\u007F kg\u0085 and a line end\nsecond \u0645\u0001\u0631\t\u0645\u0631 line\u2028end"));
+
+        var runs = Assert.Single(document.BuildDisplayLists()).Items.OfType<GlyphRunItem>().ToArray();
+
+        Assert.True(runs.Length >= 6);
+        var changed = 0;
+        foreach (var item in runs)
+        {
+            var run = item.Run;
+            var text = TextOf(item);
+            var shaped = ShapingText(text);
+            changed += shaped != text ? 1 : 0;
+            var raw = RawShaping.Shape(run.Face, shaped, run.Direction == RunDirection.RightToLeft);
+            var scale = (double)run.SizePt / run.Face.UnitsPerEm;
+            var label = $"run \"{text}\"";
+
+            Assert.True(raw.Select(glyph => (ushort)glyph.Id).SequenceEqual(run.GlyphIds), $"{label}: the glyph ids differ");
+            var pen = 0L;
+            for (var i = 0; i < raw.Length; i++)
+            {
+                Assert.True(F((pen + raw[i].XOffset) * scale) == F(run.X[i]), $"{label}: the x of glyph {i} differs");
+                Assert.True(F(raw[i].YOffset * scale) == F(run.Y[i]), $"{label}: the y of glyph {i} differs");
+                pen += raw[i].XAdvance;
+
+                // The characters of the text that the shaper had before the one of the glyph, and the bytes that the text of the run has for them.
+                var before = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(shaped), 0, (int)raw[i].Cluster).Length;
+                Assert.True((uint)Encoding.UTF8.GetByteCount(text[..before]) == run.Clusters[i], $"{label}: the cluster of glyph {i} is {run.Clusters[i]}");
+            }
+        }
+
+        Assert.True(changed >= 4, $"{changed} runs have a tab or a control character");
+        Assert.Equal("Port", TextOf(runs[0])[..4]);
     }
 
     [Fact]
