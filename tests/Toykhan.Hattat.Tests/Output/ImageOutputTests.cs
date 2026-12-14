@@ -1,0 +1,402 @@
+using System.Buffers.Binary;
+using SkiaSharp;
+using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Skia;
+using Toykhan.Hattat.Tests.Support;
+
+namespace Toykhan.Hattat.Tests.Output;
+
+/// <summary>
+/// The page image of a document: its size from the size of the page and the dpi, the checks of what is asked for, the colours and the shapes
+/// that are drawn, and the pages of the sample document against the golden images.
+/// </summary>
+public class ImageOutputTests
+{
+    private static readonly Color Navy = Color.FromHex("#1F3A5F");
+
+    private static Document NewDocument(FontCollection fonts) => new(new DocumentOptions { Fonts = fonts });
+
+    // The size, the bit depth and the colour type that the PNG header (the IHDR chunk, which comes first) says.
+    private static (int Width, int Height, int BitDepth, int ColorType) Header(byte[] png)
+    {
+        Assert.True(png.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }), "the PNG signature");
+        Assert.Equal("IHDR", System.Text.Encoding.ASCII.GetString(png, 12, 4));
+        return (BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)), BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)), png[24], png[25]);
+    }
+
+    private static SKBitmap Decode(byte[] png) => SKBitmap.Decode(png) ?? throw new InvalidOperationException("The PNG could not be decoded.");
+
+    private static (int R, int G, int B, int A) Pixel(SKBitmap bitmap, int x, int y)
+    {
+        var color = bitmap.GetPixel(x, y);
+        return (color.Red, color.Green, color.Blue, color.Alpha);
+    }
+
+    private static (int Width, int Height) SizeOf(byte[] png)
+    {
+        var header = Header(png);
+        return (header.Width, header.Height);
+    }
+
+    // ---- size ------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Render_page_size_follows_dpi()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A4, Length.Mm(10));
+        var (widthPt, heightPt) = (PageSize.A4.Width.Points, PageSize.A4.Height.Points);
+
+        static (int, int) Expected(double widthPt, double heightPt, double dpi) => ((int)Math.Ceiling(widthPt * dpi / 72), (int)Math.Ceiling(heightPt * dpi / 72));
+
+        Assert.Equal((596, 842), Expected(widthPt, heightPt, 72)); // the rule, for a page that is 595.28 x 841.89 pt: not 595 x 841
+        foreach (var dpi in new[] { 1.0, 72, 96, 100.5, 144, 300 })
+        {
+            var png = document.RenderPage(0, dpi);
+            var (width, height, _, _) = Header(png);
+            Assert.Equal(Expected(widthPt, heightPt, dpi), (width, height));
+        }
+
+        // The image of twice the dpi is twice as big, to the pixel that the rule adds.
+        var (w72, h72, _, _) = Header(document.RenderPage(0, 72));
+        var (w144, h144, _, _) = Header(document.RenderPage(0, 144));
+        Assert.Equal((int)Math.Ceiling(widthPt * 2), w144);
+        Assert.Equal((int)Math.Ceiling(heightPt * 2), h144);
+        Assert.InRange(w144, (2 * w72) - 1, 2 * w72);
+        Assert.InRange(h144, (2 * h72) - 1, 2 * h72);
+    }
+
+    [Fact]
+    public void A_page_of_whole_points_is_not_given_an_extra_pixel()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(new PageSize(Length.Pt(100), Length.Pt(50)), Length.Zero);
+
+        Assert.Equal((100, 50), SizeOf(document.RenderPage(0, 72)));
+        Assert.Equal((200, 100), SizeOf(document.RenderPage(0, 144)));
+        Assert.Equal((134, 67), SizeOf(document.RenderPage(0, 96))); // 133.33 and 66.67
+        Assert.Equal((2, 1), SizeOf(document.RenderPage(0, 1))); // 1.39 and 0.69
+    }
+
+    [Fact]
+    public void The_largest_dpi_of_a_small_page_is_allowed()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(new PageSize(Length.Pt(10), Length.Pt(5)), Length.Zero);
+
+        var (width, height, _, _) = Header(document.RenderPage(0, 2400));
+
+        Assert.Equal(((int)Math.Ceiling(10 * 2400 / 72.0), (int)Math.Ceiling(5 * 2400 / 72.0)), (width, height)); // 334 x 167
+    }
+
+    [Fact]
+    public void Png_is_8_bit_RGBA_with_a_white_page()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(new PageSize(Length.Pt(40), Length.Pt(30)), Length.Zero);
+
+        var png = document.RenderPage(0, 72);
+
+        var (width, height, bitDepth, colorType) = Header(png);
+        Assert.Equal((8, 6), (bitDepth, colorType)); // colour type 6: red, green, blue and alpha
+        using var bitmap = Decode(png);
+        Assert.Equal((40, 30), (width, height));
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                Assert.Equal((255, 255, 255, 255), Pixel(bitmap, x, y));
+            }
+        }
+    }
+
+    [Fact]
+    public void The_image_is_the_same_bytes_each_time_and_to_a_stream_as_to_an_array()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+
+        var first = document.RenderPage(0, 96);
+
+        Assert.Equal(first, document.RenderPage(0, 96));
+        using var stream = new MemoryStream();
+        document.RenderPage(0, stream, 96);
+        Assert.Equal(first, stream.ToArray()); // to a stream: the same bytes as the array
+        Assert.Equal(first, SampleDocument.Build(fonts).RenderPage(0, 96));
+    }
+
+    [Fact]
+    public void Saving_and_rendering_do_not_change_the_document()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        var before = DisplayListWriter.Write(document.BuildDisplayLists());
+
+        document.RenderPage(0, 96);
+        document.RenderPage(1, 144);
+
+        Assert.Equal(before, DisplayListWriter.Write(document.BuildDisplayLists()));
+        Assert.Empty(document.Warnings);
+    }
+
+    // ---- arguments -------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Render_rejects_bad_arguments()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A4.Landscape(), Length.Mm(10));
+        document.AddPage(PageSize.A5, Length.Mm(10));
+        using var stream = new MemoryStream();
+
+        foreach (var dpi in new[] { 0, -1, double.NaN, 2401, 0.999, double.PositiveInfinity, double.NegativeInfinity, double.MaxValue, double.Epsilon })
+        {
+            Assert.Equal("dpi", Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(0, dpi)).ParamName);
+            Assert.Equal("dpi", Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(0, stream, dpi)).ParamName);
+        }
+
+        foreach (var index in new[] { -1, document.Pages.Count, int.MinValue, int.MaxValue })
+        {
+            Assert.Equal("pageIndex", Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(index)).ParamName);
+            Assert.Equal("pageIndex", Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(index, stream)).ParamName);
+        }
+
+        Assert.Throws<ArgumentNullException>(() => document.RenderPage(0, null!));
+        using var readOnly = new MemoryStream(new byte[4], writable: false);
+        Assert.Throws<ArgumentException>(() => document.RenderPage(0, readOnly));
+        Assert.Equal(0, stream.Length); // none of them wrote anything
+        Assert.Throws<ArgumentOutOfRangeException>(() => NewDocument(fonts).RenderPage(0)); // a document without pages has no page 0
+    }
+
+    [Fact]
+    public void An_image_of_more_than_100_megapixels_is_rejected_with_the_dpi_that_would_be_allowed()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A4.Landscape(), Length.Mm(10));
+        var (widthPt, heightPt) = (PageSize.A4.Landscape().Width.Points, PageSize.A4.Landscape().Height.Points);
+
+        // The highest whole dpi at which the image is no more than 100 megapixels, looked for here from above, not worked out as the code does.
+        var highest = 2400;
+        while ((long)Math.Ceiling(widthPt * highest / 72) * (long)Math.Ceiling(heightPt * highest / 72) > 100_000_000)
+        {
+            highest--;
+        }
+
+        var exception = Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(0, 2400));
+
+        Assert.Equal("dpi", exception.ParamName);
+        Assert.Contains($"highest dpi for this page is {highest}", exception.Message, StringComparison.Ordinal);
+        Assert.InRange(highest, 900, 1100); // about 1017
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(0, highest + 1)); // and one more is too many
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(0, new MemoryStream(), highest + 1));
+
+        // The size that is allowed is allowed, and the first that is not, is not (the sizes are worked out and no image is made).
+        var list = document.BuildDisplayLists()[0];
+        var allowed = SkiaImageRenderer.PixelSize(list, highest);
+        Assert.True((long)allowed.Width * allowed.Height <= 100_000_000);
+        Assert.Equal(highest, SkiaImageRenderer.HighestDpi(list));
+    }
+
+    [Fact]
+    public void The_size_of_an_image_of_the_largest_page_does_not_overflow()
+    {
+        // 14400 pt at 2400 dpi is 480,000 pixels a side: the product is more than an int holds.
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(new PageSize(Length.Pt(14400), Length.Pt(14400)), Length.Zero);
+        var list = document.BuildDisplayLists()[0];
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => SkiaImageRenderer.PixelSize(list, 2400));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.RenderPage(0, 2400));
+        Assert.Equal((200, 200), SkiaImageRenderer.PixelSize(list, 1)); // 14400 / 72 pixels a side at 1 dpi
+
+        // 100 megapixels on 14400 pt: 10,000 pixels a side, which is 50 dpi; at 51 dpi it is 10,200.
+        Assert.Equal(50, SkiaImageRenderer.HighestDpi(list));
+        Assert.Equal((10_000, 10_000), SkiaImageRenderer.PixelSize(list, 50));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SkiaImageRenderer.PixelSize(list, 51));
+    }
+
+    [Fact]
+    public void A_document_whose_fonts_are_disposed_cannot_be_rendered()
+    {
+        var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        fonts.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => document.RenderPage(0));
+    }
+
+    // ---- what is drawn -----------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Colors_and_shapes_are_drawn()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(new PageSize(Length.Pt(100), Length.Pt(100)), Length.Zero);
+        page.AddLine(Length.Pt(10), Length.Pt(20), Length.Pt(90), Length.Pt(20), Length.Pt(10), Navy); // 10 pt thick: the rows 15 to 24
+        page.AddRectangle(new Rectangle { X = Length.Pt(10), Y = Length.Pt(40), Width = Length.Pt(40), Height = Length.Pt(20), Fill = SampleDocument.LightGrey, Stroke = Color.FromHex("#B8B8B8"), StrokeWidth = Length.Pt(2) });
+        page.AddRectangle(new Rectangle { X = Length.Pt(60), Y = Length.Pt(40), Width = Length.Pt(30), Height = Length.Pt(20), Fill = Color.FromRgb(255, 0, 0, 128) });
+        page.AddRectangle(new Rectangle { X = Length.Pt(10), Y = Length.Pt(70), Width = Length.Pt(30), Height = Length.Pt(20), Stroke = Color.FromHex("#0000FF"), StrokeWidth = Length.Pt(4) });
+
+        using var bitmap = Decode(document.RenderPage(0, 72)); // one pixel for one point
+
+        // The line: the middle of it is the colour of the line, and the ends are flat.
+        Assert.Equal((0x1F, 0x3A, 0x5F, 255), Pixel(bitmap, 50, 20));
+        Assert.Equal((0x1F, 0x3A, 0x5F, 255), Pixel(bitmap, 10, 15));
+        Assert.Equal((0x1F, 0x3A, 0x5F, 255), Pixel(bitmap, 89, 24));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 9, 20));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 90, 20));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 50, 14));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 50, 25));
+
+        // The grey rectangle: grey inside, with an outline of 2 pt inside its edge.
+        Assert.Equal((0xF2, 0xF2, 0xF2, 255), Pixel(bitmap, 30, 50));
+        Assert.Equal((0xB8, 0xB8, 0xB8, 255), Pixel(bitmap, 10, 50));
+        Assert.Equal((0xB8, 0xB8, 0xB8, 255), Pixel(bitmap, 11, 50));
+        Assert.Equal((0xF2, 0xF2, 0xF2, 255), Pixel(bitmap, 12, 50));
+        Assert.Equal((0xB8, 0xB8, 0xB8, 255), Pixel(bitmap, 30, 40));
+        Assert.Equal((0xB8, 0xB8, 0xB8, 255), Pixel(bitmap, 49, 59));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 9, 50)); // nothing outside: the outline does not grow the rectangle
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 50, 50));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 30, 60));
+
+        // The fill that lets the page through: red at half strength over white. Premultiplied, as Skia does it: 128 + 255 * 127 / 255.
+        var (r, g, b, a) = Pixel(bitmap, 75, 50);
+        Assert.Equal(255, a);
+        Assert.InRange(r, 254, 255);
+        Assert.InRange(g, 126, 128);
+        Assert.InRange(b, 126, 128);
+
+        // An outline and no fill: the inside is the page, the outline is inside the rectangle and 4 pt wide.
+        Assert.Equal((0, 0, 255, 255), Pixel(bitmap, 10, 80));
+        Assert.Equal((0, 0, 255, 255), Pixel(bitmap, 13, 80));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 14, 80));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 25, 80));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 9, 80));
+        Assert.Equal((0, 0, 255, 255), Pixel(bitmap, 25, 70));
+        Assert.Equal((0, 0, 255, 255), Pixel(bitmap, 25, 89));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 25, 90));
+    }
+
+    [Fact]
+    public void An_outline_wider_than_half_of_the_rectangle_fills_it()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(new PageSize(Length.Pt(60), Length.Pt(60)), Length.Zero);
+        page.AddRectangle(new Rectangle { X = Length.Pt(10), Y = Length.Pt(10), Width = Length.Pt(40), Height = Length.Pt(8), Fill = Color.FromHex("#00FF00"), Stroke = Color.FromHex("#FF0000"), StrokeWidth = Length.Pt(10) });
+
+        using var bitmap = Decode(document.RenderPage(0, 72));
+
+        // The outline is 10 pt and the rectangle 8 pt high: all of the rectangle is outline, and it does not leave the rectangle.
+        Assert.Equal((255, 0, 0, 255), Pixel(bitmap, 30, 14));
+        Assert.Equal((255, 0, 0, 255), Pixel(bitmap, 10, 10));
+        Assert.Equal((255, 0, 0, 255), Pixel(bitmap, 49, 17));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 30, 9));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 30, 18));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 9, 14));
+        Assert.Equal((255, 255, 255, 255), Pixel(bitmap, 50, 14));
+    }
+
+    [Fact]
+    public void Later_items_are_drawn_over_earlier_ones()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(new PageSize(Length.Pt(40), Length.Pt(40)), Length.Zero);
+        page.AddRectangle(new Rectangle { Width = Length.Pt(30), Height = Length.Pt(30), Fill = Color.FromHex("#FF0000") });
+        page.AddRectangle(new Rectangle { X = Length.Pt(10), Y = Length.Pt(10), Width = Length.Pt(30), Height = Length.Pt(30), Fill = Color.FromHex("#00FF00") });
+        page.AddLine(Length.Zero, Length.Pt(15), Length.Pt(40), Length.Pt(15), Length.Pt(2), Color.FromHex("#0000FF"));
+
+        using var bitmap = Decode(document.RenderPage(0, 72));
+
+        Assert.Equal((255, 0, 0, 255), Pixel(bitmap, 5, 5));
+        Assert.Equal((0, 255, 0, 255), Pixel(bitmap, 20, 20)); // the green over the red
+        Assert.Equal((0, 0, 255, 255), Pixel(bitmap, 20, 15)); // the line over both
+        Assert.Equal((0, 0, 255, 255), Pixel(bitmap, 5, 14));
+    }
+
+    [Fact]
+    public void Items_outside_the_page_are_not_an_error_and_are_not_seen()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(new PageSize(Length.Pt(40), Length.Pt(40)), Length.Pt(5));
+        page.AddRectangle(new Rectangle { X = Length.Pt(-100), Y = Length.Pt(-100), Width = Length.Pt(1e9), Height = Length.Pt(1e9), Fill = Color.FromHex("#112233") }); // all of the page
+        page.AddLine(Length.Pt(1e12), Length.Pt(-1e12), Length.Pt(1e12), Length.Pt(1e12), Length.Pt(1e12), Color.FromHex("#FF0000"));
+        page.AddText(new TextBox { X = Length.Pt(1e6), Y = Length.Pt(1e6), Width = Length.Pt(100), Text = "Away", Style = new TextStyle { FontFamily = TestCollections.LatinFamily, Size = 12 } });
+
+        using var bitmap = Decode(document.RenderPage(0, 72));
+
+        Assert.Equal((0x11, 0x22, 0x33, 255), Pixel(bitmap, 20, 20));
+        Assert.Equal((0x11, 0x22, 0x33, 255), Pixel(bitmap, 0, 0));
+    }
+
+    // ---- the golden images ------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Rendered_pages_match_golden_images()
+    {
+        const double Dpi = 96;
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = SampleDocument.BuildWithRegions(fonts);
+        var images = new[] { document.RenderPage(0, Dpi), document.RenderPage(1, Dpi) };
+        var names = new[] { "page-sample-1.png", "page-sample-2.png" };
+        if (Golden.UpdateRequested)
+        {
+            for (var page = 0; page < images.Length; page++)
+            {
+                File.WriteAllBytes(Golden.SourcePath(names[page]), images[page]);
+            }
+
+            Golden.FailAfterUpdate(string.Join(" and ", names));
+        }
+
+        // The golden images were made on Linux, where every supported system reproduces them almost exactly, so the Linux limits are tight enough
+        // to catch a dropped accent. Windows and macOS rasterize with their own font engines; their limits catch gross faults such as a missing
+        // or an unjoined line. Each part of a page is compared on its own (a box of text, the title, the line, the rectangle), so that a fault in one
+        // cannot hide in the ink of the others, and each part has to have something in it.
+        var linux = OperatingSystem.IsLinux();
+        var minInkRatio = linux ? 0.995 : 0.93;
+        var maxMeanAbs = linux ? 1.0 : 25.0;
+        var scale = Dpi / 72;
+        foreach (var region in regions)
+        {
+            var golden = File.ReadAllBytes(Golden.OutputPath(names[region.Page]));
+            var x = (int)Math.Floor(region.X * scale) - 2;
+            var y = (int)Math.Floor(region.Y * scale) - 2;
+            var width = (int)Math.Ceiling(region.Width * scale) + 4;
+            var height = (int)Math.Ceiling(region.Height * scale) + 4;
+
+            Assert.True(InkDiff.InkPixels(golden, x, y, width, height) > 0, $"{region.Name}: the golden image has nothing in the region");
+            var (inkRatio, meanAbs) = InkDiff.Compare(images[region.Page], golden, x, y, width, height);
+            Assert.True(inkRatio >= minInkRatio, $"{region.Name}: ink ratio {inkRatio}");
+            Assert.True(meanAbs <= maxMeanAbs, $"{region.Name}: mean abs {meanAbs}");
+        }
+
+        // And the whole of each page, so that nothing is drawn where it should not be.
+        for (var page = 0; page < images.Length; page++)
+        {
+            var (inkRatio, meanAbs) = InkDiff.Compare(images[page], File.ReadAllBytes(Golden.OutputPath(names[page])));
+            Assert.True(inkRatio >= minInkRatio, $"page {page + 1}: ink ratio {inkRatio}");
+            Assert.True(meanAbs <= maxMeanAbs, $"page {page + 1}: mean abs {meanAbs}");
+        }
+    }
+
+    [Fact]
+    public void The_golden_images_have_the_size_of_the_pages_at_96_dpi()
+    {
+        foreach (var (name, widthPt, heightPt) in new[] { ("page-sample-1.png", PageSize.A4.Landscape().Width.Points, PageSize.A4.Landscape().Height.Points), ("page-sample-2.png", PageSize.A5.Width.Points, PageSize.A5.Height.Points) })
+        {
+            var (width, height, bitDepth, colorType) = Header(File.ReadAllBytes(Golden.OutputPath(name)));
+            Assert.Equal(((int)Math.Ceiling(widthPt * 96 / 72), (int)Math.Ceiling(heightPt * 96 / 72), 8, 6), (width, height, bitDepth, colorType));
+        }
+    }
+}

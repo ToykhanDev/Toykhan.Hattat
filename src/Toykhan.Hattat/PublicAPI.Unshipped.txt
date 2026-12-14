@@ -49,6 +49,12 @@ Toykhan.Hattat.Document.AddPage(Toykhan.Hattat.PageSize size, Toykhan.Hattat.Len
 Toykhan.Hattat.Document.AddPage(Toykhan.Hattat.PageSize size, Toykhan.Hattat.Length margin) -> Toykhan.Hattat.Page!
 Toykhan.Hattat.Document.Document(Toykhan.Hattat.DocumentOptions! options) -> void
 Toykhan.Hattat.Document.Pages.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.Page!>!
+Toykhan.Hattat.Document.RenderPage(int pageIndex) -> byte[]!
+Toykhan.Hattat.Document.RenderPage(int pageIndex, double dpi) -> byte[]!
+Toykhan.Hattat.Document.RenderPage(int pageIndex, System.IO.Stream! stream) -> void
+Toykhan.Hattat.Document.RenderPage(int pageIndex, System.IO.Stream! stream, double dpi) -> void
+Toykhan.Hattat.Document.SavePdf(System.IO.Stream! stream) -> void
+Toykhan.Hattat.Document.SavePdfAsync(System.IO.Stream! stream, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken), System.IProgress<int>? progress = null) -> System.Threading.Tasks.Task!
 Toykhan.Hattat.Document.Warnings.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.HattatWarning!>!
 Toykhan.Hattat.DocumentOptions
 Toykhan.Hattat.DocumentOptions.Fonts.get -> Toykhan.Hattat.FontCollection!

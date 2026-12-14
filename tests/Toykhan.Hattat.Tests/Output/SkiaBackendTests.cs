@@ -1,0 +1,397 @@
+using System.Runtime;
+using SkiaSharp;
+using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Fonts;
+using Toykhan.Hattat.Skia;
+using Toykhan.Hattat.Tests.Support;
+using Toykhan.Hattat.Text.Shaping;
+
+namespace Toykhan.Hattat.Tests.Output;
+
+/// <summary>
+/// The parts of the Skia back end that the PDF and the page image are made of: the typefaces of a document (one subset of each font for the whole
+/// of it, or the whole font), the drawing of a glyph run with the blank glyph that makes Skia write the text of a missing character, the buffer
+/// that takes what Skia writes, and the drawing of a display list. Each is released on every path.
+/// </summary>
+public class SkiaBackendTests
+{
+    private static readonly Color Black = Color.Black;
+
+    private static GlyphRun Shape(FontFace face, string text, RunDirection direction = RunDirection.LeftToRight) =>
+        HarfBuzzShaper.Shape(face, text, 14, direction);
+
+    // A display list of a page of 300 x 100 pt with one glyph run for each text given, one under the other.
+    private static DisplayList ListOf(params (FontFace Face, string Text)[] runs)
+    {
+        var items = runs.Select((run, i) => (DisplayItem)new GlyphRunItem(Shape(run.Face, run.Text), 10 * 64, (20 + (20 * i)) * 64, Black)).ToList();
+        return new DisplayList(300 * 64, 100 * 64, items);
+    }
+
+    private static bool HasOutline(SKTypeface typeface, FontFace face, char character)
+    {
+        Assert.True(face.TryGetGlyph(character, out var glyph));
+        using var font = new SKFont(typeface, 100);
+        using var path = font.GetGlyphPath((ushort)glyph);
+        return path is not null && path.PointCount > 0;
+    }
+
+    // What a display list is drawn as, as the pixels of a bitmap.
+    private static byte[] Pixels(DisplayList list, SkiaTypefaceCache typefaces)
+    {
+        using var bitmap = new SKBitmap(300, 100);
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.White);
+        SkiaDisplayListRenderer.Draw(canvas, list, typefaces);
+        return bitmap.Bytes;
+    }
+
+    // ---- the typefaces of a document --------------------------------------------------------------------------------------
+
+    [Fact]
+    public void One_subset_of_a_font_has_the_glyphs_of_every_page()
+    {
+        using var face = TestFonts.Latin();
+        var pages = new[] { ListOf((face, "Alpha")), ListOf((face, "Zulu")), ListOf((face, "Alpha Zulu Alpha")) };
+        using var cache = new SkiaTypefaceCache(pages, subset: true);
+
+        var typeface = cache.Get(face);
+
+        Assert.Same(typeface, cache.Get(face)); // one for the font, whatever the number of pages and runs
+        foreach (var character in "AlphZu")
+        {
+            Assert.True(HasOutline(typeface, face, character), $"the subset has no outline for {character}");
+        }
+
+        foreach (var character in "QWXYB")
+        {
+            Assert.False(HasOutline(typeface, face, character), $"the subset has {character}, which no page uses"); // a subset, not the font
+        }
+    }
+
+    [Fact]
+    public void Without_subsetting_the_typeface_has_the_whole_font()
+    {
+        using var face = TestFonts.Latin();
+        using var cache = new SkiaTypefaceCache([ListOf((face, "Alpha"))], subset: false);
+
+        var typeface = cache.Get(face);
+
+        foreach (var character in "AlphQWXYZB")
+        {
+            Assert.True(HasOutline(typeface, face, character), $"the typeface has no outline for {character}");
+        }
+
+        Assert.Equal(face.GlyphCount, typeface.GlyphCount);
+    }
+
+    [Fact]
+    public void Each_face_has_its_own_typeface_and_a_face_that_is_not_in_the_pages_has_none()
+    {
+        using var latin = TestFonts.Latin();
+        using var arabic = TestFonts.Arabic();
+        using var stranger = TestFonts.Cjk();
+        using var cache = new SkiaTypefaceCache([ListOf((latin, "Alpha"), (arabic, TestText.ArabicNoLigature), (latin, "Beta"))], subset: true);
+
+        Assert.NotSame(cache.Get(latin), cache.Get(arabic));
+        Assert.Throws<ArgumentException>(() => cache.Get(stranger));
+        Assert.Throws<ArgumentNullException>(() => cache.Get(null!));
+        Assert.Throws<ArgumentNullException>(() => new SkiaTypefaceCache(null!, subset: true));
+    }
+
+    [Fact]
+    public void A_page_without_text_needs_no_typeface()
+    {
+        using var cache = new SkiaTypefaceCache([new DisplayList(300 * 64, 100 * 64, [])], subset: true);
+
+        using var face = TestFonts.Latin();
+        Assert.Throws<ArgumentException>(() => cache.Get(face));
+    }
+
+    [Fact]
+    public void Disposing_the_cache_releases_its_typefaces_once_and_for_all()
+    {
+        using var latin = TestFonts.Latin();
+        using var arabic = TestFonts.Arabic();
+        var made = new List<SKTypeface>();
+        var cache = new SkiaTypefaceCache([ListOf((latin, "Alpha"), (arabic, TestText.ArabicNoLigature))], subset: true, made.Add);
+
+        Assert.Equal(2, made.Count);
+        Assert.All(made, typeface => Assert.NotEqual(IntPtr.Zero, typeface.Handle));
+
+        cache.Dispose();
+        cache.Dispose(); // as often as it is called
+
+        Assert.All(made, typeface => Assert.Equal(IntPtr.Zero, typeface.Handle));
+        Assert.Throws<ObjectDisposedException>(() => cache.Get(latin));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_cache_that_cannot_be_made_releases_the_typefaces_that_it_made(bool subset)
+    {
+        using var latin = TestFonts.Latin();
+        var arabic = TestFonts.Arabic();
+        var pages = new[] { ListOf((latin, "Alpha"), (arabic, TestText.ArabicNoLigature)) };
+        arabic.Dispose(); // the second font is no longer there when the cache comes to it
+        var made = new List<SKTypeface>();
+
+        Assert.Throws<ObjectDisposedException>(() => new SkiaTypefaceCache(pages, subset, made.Add));
+
+        Assert.Single(made); // the first was made, the second could not be
+        Assert.All(made, typeface => Assert.Equal(IntPtr.Zero, typeface.Handle));
+    }
+
+    [Fact]
+    public void A_typeface_does_not_depend_on_the_managed_bytes_that_it_was_made_from()
+    {
+        // The bytes of a subset are an array of the garbage collector's, which is let go of when the typeface is made; the collector may then
+        // move it, free it and give its place to other arrays. Skia has to have its own copy.
+        using var face = TestFonts.Latin();
+        var list = ListOf((face, "Alpha Beta"));
+        using var reference = new SkiaTypefaceCache([list], subset: true);
+        var expected = Pixels(list, reference);
+
+        using var cache = new SkiaTypefaceCache([list], subset: true);
+        var reused = new List<byte[]>();
+        CollectAndReuseMemory(face.Data.Length, reused);
+
+        Assert.Equal(expected, Pixels(list, cache));
+        GC.KeepAlive(reused);
+    }
+
+    // What the garbage collector may do to a heap at any time, done at once: a collection of every generation that compacts the large object heap
+    // too (it moves what is not pinned and frees what nothing refers to), then arrays that are written over, put where the freed and the moved
+    // arrays were: some of the given size (the large object heap) and 2 MB of small ones.
+    private static void CollectAndReuseMemory(int size, List<byte[]> reused)
+    {
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        for (var i = 0; i < 4; i++)
+        {
+            var array = new byte[size];
+            Array.Fill(array, (byte)0xAB);
+            reused.Add(array);
+        }
+
+        for (var i = 0; i < 512; i++)
+        {
+            var array = new byte[4096];
+            Array.Fill(array, (byte)0xAB);
+            reused.Add(array);
+        }
+    }
+
+    // ---- the blank glyph that goes with a missing character ----------------------------------------------------------------
+
+    [Fact]
+    public void The_blank_glyph_of_a_face_is_its_space_or_glyph_0_when_it_has_none()
+    {
+        using var latin = TestFonts.Latin();
+        Assert.True(latin.TryGetGlyph(0x20, out var space));
+        Assert.Equal((int)space, SkiaGlyphRunPainter.BlankGlyphOf(latin));
+
+        using var bare = FontFace.Load(FontSubsetter.Subset(latin, TestFonts.GlyphIds(latin, "A")));
+        Assert.False(bare.TryGetGlyph(0x20, out _));
+        Assert.Equal(0, SkiaGlyphRunPainter.BlankGlyphOf(bare));
+    }
+
+    [Fact]
+    public void A_glyph_0_that_is_alone_in_its_cluster_gets_a_blank_glyph_before_it()
+    {
+        using var face = TestFonts.Latin();
+        var run = Shape(face, "A\u4E2DB\u4E2E\u4E2DC");
+        Assert.Equal([36, 0, 37, 0, 0, 38], run.GlyphIds.Select(id => (int)id));
+
+        var glyphs = SkiaGlyphRunPainter.Expand(run, blankGlyph: 3);
+
+        Assert.Equal([36, 3, 0, 37, 3, 0, 3, 0, 38], glyphs.GlyphIds.Select(id => (int)id));
+        Assert.Equal([0u, 1, 1, 4, 5, 5, 8, 8, 11], glyphs.Clusters);
+        Assert.Equal([run.X[0], run.X[1], run.X[1], run.X[2], run.X[3], run.X[3], run.X[4], run.X[4], run.X[5]], glyphs.X); // the blank glyph is where the glyph 0 is
+        Assert.Equal(Enumerable.Repeat(0f, 9), glyphs.Y);
+    }
+
+    [Fact]
+    public void A_glyph_0_that_has_company_in_its_cluster_gets_no_blank_glyph()
+    {
+        using var face = TestFonts.Latin();
+        var run = Shape(face, "AB") with { GlyphIds = [0, 40, 41, 0], Clusters = [0, 1, 1, 1], X = [0, 5, 6, 7], Y = [0, 0, 0, 0], Utf8Text = "A\u4E2D"u8.ToArray() };
+
+        var glyphs = SkiaGlyphRunPainter.Expand(run, blankGlyph: 3);
+
+        // The first is alone in its cluster (cluster 0) and gets one; the last is in a cluster of three glyphs, which Skia gives the text to
+        // without help, and gets none.
+        Assert.Equal([3, 0, 40, 41, 0], glyphs.GlyphIds.Select(id => (int)id));
+        Assert.Equal([0u, 0, 1, 1, 1], glyphs.Clusters);
+        Assert.Equal([0f, 0, 5, 6, 7], glyphs.X);
+    }
+
+    [Fact]
+    public void Without_a_blank_glyph_the_run_is_drawn_as_it_is()
+    {
+        using var face = TestFonts.Latin();
+        var run = Shape(face, "A\u4E2DB");
+
+        var glyphs = SkiaGlyphRunPainter.Expand(run, blankGlyph: -1);
+
+        Assert.Equal(run.GlyphIds, glyphs.GlyphIds);
+        Assert.Equal(run.Clusters, glyphs.Clusters);
+        Assert.Equal(run.X, glyphs.X);
+    }
+
+    [Fact]
+    public void A_blank_glyph_draws_nothing_and_a_run_without_glyph_0_does_not_change()
+    {
+        using var face = TestFonts.Latin();
+        using var typeface = SkiaTypefaceFactory.Create(face.Data, 0);
+        Assert.True(face.TryGetGlyph(0x20, out var space));
+
+        byte[] Render(string text, int blank)
+        {
+            using var bitmap = new SKBitmap(200, 40);
+            using var canvas = new SKCanvas(bitmap);
+            canvas.Clear(SKColors.White);
+            SkiaGlyphRunPainter.Draw(canvas, Shape(face, text), typeface, 5, 25, SKColors.Black, blank);
+            return bitmap.Bytes;
+        }
+
+        // Alongside a glyph 0 the glyph of the space adds no ink; the ink of the glyph 0 (a box) is there.
+        Assert.Equal(Render("A\u4E2DB", -1), Render("A\u4E2DB", (int)space));
+        Assert.NotEqual(Render("AB", -1), Render("A\u4E2DB", (int)space));
+        Assert.Equal(Render("Alpha Beta", -1), Render("Alpha Beta", (int)space));
+
+        // Where the face has no space the glyph 0 is drawn twice, in the same place: the box is the same shape, and only the edges that Skia
+        // smooths are a little darker.
+        var once = Render("A\u4E2DB", -1);
+        var twice = Render("A\u4E2DB", 0);
+        Assert.Equal(once.Length, twice.Length);
+        Assert.Equal(0, Enumerable.Range(0, once.Length).Count(i => once[i] == 255 && twice[i] != 255)); // nothing is inked that was white
+    }
+
+    [Fact]
+    public void The_painter_without_a_blank_glyph_given_looks_for_the_one_of_the_face()
+    {
+        using var face = TestFonts.Latin();
+        using var typeface = SkiaTypefaceFactory.Create(face.Data, 0);
+        Assert.True(face.TryGetGlyph(0x20, out var space));
+        var run = Shape(face, "A\u4E2DB");
+
+        byte[] Render(Action<SKCanvas> draw)
+        {
+            using var stream = new MemoryStream();
+            using (var document = SKDocument.CreatePdf(stream, SKDocumentPdfMetadata.Default))
+            {
+                draw(document.BeginPage(200, 40));
+                document.EndPage();
+                document.Close();
+            }
+
+            return stream.ToArray();
+        }
+
+        var legacy = Render(canvas => SkiaGlyphRunPainter.Draw(canvas, run, typeface, 5, 25, SKColors.Black));
+        var explicitBlank = Render(canvas => SkiaGlyphRunPainter.Draw(canvas, run, typeface, 5, 25, SKColors.Black, (int)space));
+
+        Assert.Equal(explicitBlank, legacy);
+        Assert.Equal("A\u4E2DB", LogicalTextReader.Read(legacy));
+    }
+
+    // ---- the buffer that takes what Skia writes ----------------------------------------------------------------------------
+
+    [Fact]
+    public void The_buffer_keeps_what_Skia_writes_and_Skia_writes_a_file()
+    {
+        using var buffer = new SkiaPdfBuffer();
+        using (var document = SKDocument.CreatePdf(buffer, SKDocumentPdfMetadata.Default))
+        {
+            using var paint = new SKPaint { Color = SKColors.Black };
+            document.BeginPage(100, 100).DrawRect(0, 0, 10, 10, paint);
+            document.EndPage();
+            document.Close();
+        }
+
+        buffer.ThrowIfFailed();
+        var bytes = buffer.ToArray();
+        Assert.StartsWith("%PDF-", System.Text.Encoding.Latin1.GetString(bytes, 0, 5), StringComparison.Ordinal);
+        Assert.Contains("%%EOF", System.Text.Encoding.Latin1.GetString(bytes), StringComparison.Ordinal);
+        Assert.Equal(bytes.Length, buffer.Length);
+    }
+
+    [Fact]
+    public void A_buffer_that_cannot_take_what_Skia_writes_does_not_throw_into_Skia()
+    {
+        // Skia calls the buffer from native code, where an exception ends the process. The buffer holds the first failure and gives it when asked.
+        using var buffer = new SkiaPdfBuffer();
+        var writes = 0;
+        buffer.BeforeWrite = () =>
+        {
+            if (++writes == 3)
+            {
+                throw new IOException("There is no more room.");
+            }
+        };
+
+        using (var document = SKDocument.CreatePdf(buffer, SKDocumentPdfMetadata.Default))
+        {
+            using var paint = new SKPaint { Color = SKColors.Black };
+            document.BeginPage(100, 100).DrawRect(0, 0, 10, 10, paint);
+            document.EndPage();
+            document.Close(); // the process is here still
+        }
+
+        Assert.Equal(3, writes); // what Skia writes after the failure is not taken, and the hook is not asked for it
+        var failure = Assert.Throws<IOException>(buffer.ThrowIfFailed);
+        Assert.Equal("There is no more room.", failure.Message);
+        Assert.Throws<IOException>(buffer.ThrowIfFailed); // as often as it is asked
+    }
+
+    // ---- the drawing of a display list --------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_long_run_drawn_in_parts_is_the_same_picture_as_one_drawn_whole(bool rightToLeft)
+    {
+        using var face = rightToLeft ? TestFonts.Arabic() : TestFonts.Latin();
+        var text = rightToLeft ? string.Concat(Enumerable.Repeat("\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631 ", 40)) : string.Concat(Enumerable.Repeat("abcdefghij", 60));
+        var run = HarfBuzzShaper.Shape(face, text, 6, rightToLeft ? RunDirection.RightToLeft : RunDirection.LeftToRight);
+        Assert.True(run.GlyphIds.Length > 2 * SkiaDisplayListRenderer.MaxGlyphsPerDraw); // three parts at least
+        var list = new DisplayList(4000 * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
+        using var cache = new SkiaTypefaceCache([list], subset: false);
+
+        byte[] Draw(Action<SKCanvas> draw)
+        {
+            using var bitmap = new SKBitmap(4000, 40);
+            using var canvas = new SKCanvas(bitmap);
+            canvas.Clear(SKColors.White);
+            draw(canvas);
+            return bitmap.Bytes;
+        }
+
+        var inParts = Draw(canvas => SkiaDisplayListRenderer.Draw(canvas, list, cache));
+        var whole = Draw(canvas => SkiaGlyphRunPainter.Draw(canvas, run, cache.Get(face), 10, 25, SKColors.Black, cache.BlankGlyph(face)));
+
+        // The parts are cut from the run where a cluster begins and drawn where the run has them, so the pixels are the same ones.
+        Assert.Equal(whole.Length, inParts.Length);
+        Assert.Equal(0, whole.Zip(inParts, (a, b) => Math.Abs(a - b)).Max());
+        Assert.True(whole.Count(value => value != 255) > 1000); // there is ink: the comparison is not of two white pages
+    }
+
+    [Fact]
+    public void Draw_refuses_unknown_items_and_missing_arguments()
+    {
+        using var face = TestFonts.Latin();
+        var list = ListOf((face, "Alpha"));
+        using var cache = new SkiaTypefaceCache([list], subset: false);
+        using var bitmap = new SKBitmap(300, 100);
+        using var canvas = new SKCanvas(bitmap);
+
+        Assert.Throws<ArgumentNullException>(() => SkiaDisplayListRenderer.Draw(null!, list, cache));
+        Assert.Throws<ArgumentNullException>(() => SkiaDisplayListRenderer.Draw(canvas, null!, cache));
+        Assert.Throws<ArgumentNullException>(() => SkiaDisplayListRenderer.Draw(canvas, list, null!));
+        Assert.Throws<NotSupportedException>(() => SkiaDisplayListRenderer.Draw(canvas, new DisplayList(64, 64, [new StrangeItem()]), cache));
+    }
+
+    private sealed record StrangeItem : DisplayItem;
+}

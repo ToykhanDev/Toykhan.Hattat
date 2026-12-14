@@ -1,0 +1,114 @@
+using SkiaSharp;
+using Toykhan.Hattat.Documents;
+
+namespace Toykhan.Hattat.Skia;
+
+/// <summary>
+/// Writes display lists as a PDF with Skia. Skia writes to a <see cref="SkiaPdfBuffer"/>, never to the stream of the caller: a stream that cannot
+/// seek, or that fails, would end the process from inside a native call. The bytes are copied to the stream by managed code, all at the end for
+/// <see cref="Write"/> and after each page for <see cref="WriteAsync"/>.
+/// </summary>
+/// <remarks>
+/// The file is made without metadata: not a title, an author, a producer or a date, so the same pages give the same bytes each time. (With no
+/// metadata given, Skia writes its own name as the producer; the default metadata, which is empty and has no date, writes nothing.)
+/// </remarks>
+internal static class SkiaPdfWriter
+{
+    /// <summary>Writes the pages as a PDF to the stream, in one write when the file is done. Nothing is written if a page cannot be made.</summary>
+    /// <exception cref="ObjectDisposedException">The font collection of a font has been disposed.</exception>
+    public static void Write(IReadOnlyList<DisplayList> pages, Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        ArgumentNullException.ThrowIfNull(stream);
+
+        using var typefaces = new SkiaTypefaceCache(pages, subset: true);
+        using var buffer = new SkiaPdfBuffer();
+        using (var document = CreateDocument(buffer))
+        {
+            try
+            {
+                foreach (var page in pages)
+                {
+                    DrawPage(document, page, typefaces);
+                }
+
+                document.Close();
+            }
+            catch
+            {
+                document.Abort();
+                throw;
+            }
+        }
+
+        // The array of the buffer is written as it is, so that no copy of the file is made for a stream that takes arrays.
+        buffer.ThrowIfFailed();
+        if (buffer.Length > 0)
+        {
+            stream.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
+        }
+    }
+
+    /// <summary>
+    /// Writes the pages as a PDF to the stream, page by page: each page is drawn in the context of the caller, its bytes are written to the stream
+    /// (and awaited), and then <paramref name="progress"/> is told how many pages are done. The token is looked at before each page.
+    /// </summary>
+    public static Task WriteAsync(IReadOnlyList<DisplayList> pages, Stream stream, CancellationToken cancellationToken, IProgress<int>? progress)
+    {
+        ArgumentNullException.ThrowIfNull(pages);
+        ArgumentNullException.ThrowIfNull(stream);
+        return WritePagesAsync(pages, stream, cancellationToken, progress);
+    }
+
+    private static async Task WritePagesAsync(IReadOnlyList<DisplayList> pages, Stream stream, CancellationToken cancellationToken, IProgress<int>? progress)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var typefaces = new SkiaTypefaceCache(pages, subset: true);
+        using var buffer = new SkiaPdfBuffer();
+        using var document = CreateDocument(buffer);
+        var written = 0;
+        try
+        {
+            for (var i = 0; i < pages.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                DrawPage(document, pages[i], typefaces);
+                buffer.ThrowIfFailed();
+                written = await CopyNewBytes(buffer, stream, written, cancellationToken);
+                progress?.Report(i + 1);
+            }
+
+            document.Close();
+            buffer.ThrowIfFailed();
+            await CopyNewBytes(buffer, stream, written, cancellationToken);
+        }
+        catch
+        {
+            document.Abort();
+            throw;
+        }
+    }
+
+    // Writes what the buffer has got since the first <written> bytes, and gives the number of bytes that are written now.
+    private static async ValueTask<int> CopyNewBytes(SkiaPdfBuffer buffer, Stream stream, int written, CancellationToken cancellationToken)
+    {
+        var news = buffer.Since(written);
+        if (news.Length > 0)
+        {
+            await stream.WriteAsync(news, cancellationToken);
+        }
+
+        return written + news.Length;
+    }
+
+    private static SKDocument CreateDocument(SkiaPdfBuffer buffer) =>
+        SKDocument.CreatePdf(buffer, SKDocumentPdfMetadata.Default) ?? throw new InvalidOperationException("The drawing backend could not start a PDF document.");
+
+    private static void DrawPage(SKDocument document, DisplayList page, SkiaTypefaceCache typefaces)
+    {
+        var canvas = document.BeginPage(page.WidthFixed / 64f, page.HeightFixed / 64f)
+            ?? throw new InvalidOperationException("The drawing backend could not start a page.");
+        SkiaDisplayListRenderer.Draw(canvas, page, typefaces);
+        document.EndPage();
+    }
+}

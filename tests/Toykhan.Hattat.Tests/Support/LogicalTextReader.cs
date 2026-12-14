@@ -14,7 +14,51 @@ namespace Toykhan.Hattat.Tests.Support;
 /// </summary>
 internal static class LogicalTextReader
 {
-    public static string Read(byte[] pdf, int pageNumber = 1)
+    /// <summary>
+    /// Units whose baselines differ by no more than this (in points) are on the same line. The baseline of a unit is that of its first glyph, and
+    /// a glyph that is a mark (the dots and the vowel signs of Arabic) is put by its font a few points above or below the line: for the text of 12 pt
+    /// that the tests set, up to 3 pt; and the lines of such text are 14 pt or more apart. So the limit is between the two.
+    /// </summary>
+    private const double SameLine = 5;
+
+    public static string Read(byte[] pdf, int pageNumber = 1) => string.Concat(ReadUnits(pdf, pageNumber).Select(u => u.Text));
+
+    /// <summary>
+    /// The text of the page as lines: the units of <see cref="Read"/> in content order, a new line starting where the baseline of the
+    /// unit (that of its first glyph) is not that of the line before it, to 5 pt. The text of a line is as <see cref="Read"/> gives
+    /// it (a line is made of whole units, and a right-to-left run is reversed inside its unit only), and a line is not trimmed.
+    /// </summary>
+    public static IReadOnlyList<string> ReadLines(byte[] pdf, int pageNumber = 1)
+    {
+        var lines = new List<string>();
+        StringBuilder? line = null;
+        var lineBaseline = 0.0;
+        foreach (var unit in ReadUnits(pdf, pageNumber))
+        {
+            if (line is not null && Math.Abs(unit.BaselineY - lineBaseline) > SameLine)
+            {
+                lines.Add(line.ToString());
+                line = null;
+            }
+
+            if (line is null)
+            {
+                line = new StringBuilder();
+                lineBaseline = unit.BaselineY;
+            }
+
+            line.Append(unit.Text);
+        }
+
+        if (line is not null)
+        {
+            lines.Add(line.ToString());
+        }
+
+        return lines;
+    }
+
+    private static List<Unit> ReadUnits(byte[] pdf, int pageNumber)
     {
         using var document = PdfDocument.Open(pdf);
         var page = document.GetPage(pageNumber);
@@ -40,11 +84,11 @@ internal static class LogicalTextReader
         {
             if (!claimed.Contains(letter))
             {
-                units.Add(new Unit(order[letter], letter.Value));
+                units.Add(new Unit(order[letter], letter.Value, letter.StartBaseLine.Y));
             }
         }
 
-        return string.Concat(units.OrderBy(u => u.Position).Select(u => u.Text));
+        return units.OrderBy(u => u.Position).ToList();
     }
 
     private static Unit? ReadElement(MarkedContentElement element, Dictionary<Letter, int> order, HashSet<Letter> claimed)
@@ -55,11 +99,12 @@ internal static class LogicalTextReader
             return null;
         }
 
-        var position = letters.Min(l => order[l]);
+        var first = letters.MinBy(l => order[l])!;
+        var position = order[first];
         if (element.ActualText is not null)
         {
             claimed.UnionWith(letters);
-            return new Unit(position, element.ActualText.TrimStart('\uFEFF'));
+            return new Unit(position, element.ActualText, first.StartBaseLine.Y);
         }
 
         var units = new List<Unit>();
@@ -76,7 +121,7 @@ internal static class LogicalTextReader
         {
             if (order.ContainsKey(letter) && claimed.Add(letter))
             {
-                units.Add(new Unit(order[letter], letter.Value));
+                units.Add(new Unit(order[letter], letter.Value, letter.StartBaseLine.Y));
             }
         }
 
@@ -92,11 +137,11 @@ internal static class LogicalTextReader
             text.Append(unit.Text);
         }
 
-        return new Unit(position, text.ToString());
+        return new Unit(position, text.ToString(), first.StartBaseLine.Y);
     }
 
     private static IEnumerable<Letter> AllLetters(MarkedContentElement element) =>
         element.Letters.Concat(element.Children.SelectMany(AllLetters));
 
-    private sealed record Unit(int Position, string Text);
+    private sealed record Unit(int Position, string Text, double BaselineY);
 }

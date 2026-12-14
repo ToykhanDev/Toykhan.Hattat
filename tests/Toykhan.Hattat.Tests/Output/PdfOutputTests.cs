@@ -1,0 +1,841 @@
+using System.Text;
+using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Fonts;
+using Toykhan.Hattat.Skia;
+using Toykhan.Hattat.Tests.Support;
+using UglyToad.PdfPig;
+
+namespace Toykhan.Hattat.Tests.Output;
+
+/// <summary>
+/// The PDF of a document: what is read back from it (the text of every box, in its own order and line by line), its pages, the fonts that
+/// it embeds, that it is the same bytes each time and has no time in it, the progress and the cancellation of a save, what a save does with a
+/// stream that cannot be seeked or that fails, and that saves of different documents at the same time do not disturb each other.
+/// </summary>
+public class PdfOutputTests
+{
+    private const string Ellipsis = "\u2026";
+
+    private static readonly TextStyle Latin = new() { FontFamily = TestCollections.LatinFamily, Size = 12 };
+    private static readonly TextStyle Arabic = new() { FontFamily = TestCollections.ArabicFamily, Size = 12 };
+
+    private static Document NewDocument(FontCollection fonts) => new(new DocumentOptions { Fonts = fonts });
+
+    private static byte[] Save(Document document)
+    {
+        using var stream = new MemoryStream();
+        document.SavePdf(stream);
+        return stream.ToArray();
+    }
+
+    // A document of one A4 page with one box of text of the given width.
+    private static (Document Document, TextLayout Layout) OneBox(
+        FontCollection fonts, string text, TextStyle? style = null, double widthPt = 500, int? maxLines = null, TextDirection direction = TextDirection.Auto)
+    {
+        var document = NewDocument(fonts);
+        var layout = document.AddPage(PageSize.A4, Length.Mm(10)).AddText(new TextBox { Width = Length.Pt(widthPt), Text = text, Style = style ?? Latin, MaxLines = maxLines, Direction = direction });
+        return (document, layout);
+    }
+
+    // A document of the given number of A5 pages with a short text on each.
+    private static Document ManyPages(FontCollection fonts, int pages)
+    {
+        var document = NewDocument(fonts);
+        for (var i = 1; i <= pages; i++)
+        {
+            document.AddPage(PageSize.A5, Length.Mm(10)).AddText(new TextBox { Width = Length.Pt(200), Text = $"Page number {i}", Style = Latin });
+        }
+
+        return document;
+    }
+
+    // The text of each line of a layout as the source has it: its range, without the spaces and the line end that end it.
+    private static IEnumerable<string> SourceLines(TextLayout layout) =>
+        layout.Lines.Select(line => layout.Text.Substring(line.TextStart, line.TextLength).TrimEnd());
+
+    // ---- the text that is read back -----------------------------------------------------------------------------------
+
+    [Fact]
+    public void Sample_document_text_reads_back_line_by_line()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = SampleDocument.BuildWithRegions(fonts);
+        var pdf = Save(document);
+
+        foreach (var page in new[] { 0, 1 })
+        {
+            // The box that is cut is the last of its page (it has a test of its own), so its lines come after those of the others.
+            var boxes = regions.Where(region => region.Page == page && region.Layout is not null).ToList();
+            var whole = boxes.Where(region => !region.Layout!.IsTruncated).SelectMany(region => SourceLines(region.Layout!)).ToList();
+            var cutLines = boxes.Where(region => region.Layout!.IsTruncated).Sum(region => region.Layout!.LineCount);
+            var lines = LogicalTextReader.ReadLines(pdf, page + 1).Select(line => line.TrimEnd()).ToList();
+
+            Assert.Equal(whole.Count + cutLines, lines.Count);
+            Assert.Equal(whole, lines.Take(whole.Count));
+        }
+    }
+
+    [Fact]
+    public void Mixed_paragraph_reads_back_in_logical_order()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, layout) = OneBox(fonts, TestText.MixedParagraph);
+
+        Assert.Equal(1, layout.LineCount);
+        var pdf = Save(document);
+        Assert.Equal(TestText.MixedParagraph, LogicalTextReader.Read(pdf));
+        Assert.Equal([TestText.MixedParagraph], LogicalTextReader.ReadLines(pdf));
+    }
+
+    [Fact]
+    public void Rtl_paragraph_with_digits_reads_back_in_logical_order()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, layout) = OneBox(fonts, TestText.RtlParagraph, Arabic);
+
+        Assert.Equal(1, layout.LineCount);
+        Assert.True(layout.Lines[0].IsRightToLeft);
+        Assert.Equal(TestText.RtlParagraph, LogicalTextReader.Read(Save(document)));
+    }
+
+    [Theory]
+    [InlineData(TextDirection.LeftToRight)]
+    [InlineData(TextDirection.RightToLeft)]
+    public void Wrapped_paragraphs_read_back_line_by_line_in_both_directions(TextDirection direction)
+    {
+        using var fonts = TestFonts.Collection();
+        var text = string.Join(" ", TestText.MixedParagraph, TestText.RtlParagraph, TestText.Turkish, TestText.ArabicNoLigature, TestText.Chinese, TestText.ArabicLamAlef);
+        var (document, layout) = OneBox(fonts, text, Latin, widthPt: 150, direction: direction);
+
+        Assert.True(layout.LineCount >= 6);
+        Assert.Equal(SourceLines(layout), LogicalTextReader.ReadLines(Save(document)).Select(line => line.TrimEnd()));
+    }
+
+    [Fact]
+    public void Ellipsized_line_reads_back_with_the_ellipsis()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, layout) = OneBox(fonts, SampleDocument.LongEnglish, widthPt: 100, maxLines: 2);
+
+        Assert.True(layout.IsTruncated);
+        var last = layout.Lines[^1];
+        Assert.True(last.TextStart + last.TextLength < layout.Text.Length); // there is text after the last line
+
+        var pdf = Save(document);
+        var lines = LogicalTextReader.ReadLines(pdf);
+
+        Assert.Equal(layout.LineCount, lines.Count);
+        Assert.Equal(SourceLines(layout).SkipLast(1), lines.SkipLast(1).Select(line => line.TrimEnd()));
+        Assert.Equal(layout.Text.Substring(last.TextStart, last.TextLength) + Ellipsis, lines[^1]); // the text that is kept, and the mark
+        Assert.DoesNotContain("afternoon", LogicalTextReader.Read(pdf), StringComparison.Ordinal); // what was cut is not in the file
+    }
+
+    [Fact]
+    public void Ellipsized_right_to_left_line_reads_back_with_the_ellipsis_at_the_end_of_the_text()
+    {
+        using var fonts = TestFonts.Collection();
+        var text = string.Join(" ", Enumerable.Repeat(TestText.ArabicNoLigature, 3));
+        var (document, layout) = OneBox(fonts, text, Arabic, widthPt: 90, maxLines: 2);
+
+        Assert.True(layout.IsTruncated);
+        Assert.True(layout.Lines[0].IsRightToLeft);
+        var last = layout.Lines[^1];
+        var lines = LogicalTextReader.ReadLines(Save(document));
+
+        Assert.Equal(layout.Text.Substring(last.TextStart, last.TextLength) + Ellipsis, lines[^1]);
+    }
+
+    [Fact]
+    public void Missing_character_reads_back_as_itself()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var (document, _) = OneBox(fonts, "A\u4E2DB");
+
+        var text = LogicalTextReader.Read(Save(document));
+
+        Assert.Equal("A\u4E2DB", text);
+        Assert.DoesNotContain('\0', text);
+        Assert.Single(document.Warnings); // and it is said that the character is missing
+    }
+
+    // Skia writes what a glyph stands for only where it does not know that already, and for glyph 0 (the glyph of a character that no font has) it never
+    // knows it, but takes the first text that is drawn with that glyph for its text and writes nothing for it: the first missing character of a font is read
+    // back as U+0000. What is read back from a cluster that is the first, the same text again, and another text, in a run of either direction, in
+    // a font with TrueType outlines and in one with CFF outlines (a Type 3 font in the file), is checked here. U+263A, U+263B, U+1234 and U+1235 are
+    // in none of the fonts of the collection, and U+4E2D is in the CJK font only.
+    [Theory]
+    [InlineData("Noto Sans", "A\u4E2DB")]
+    [InlineData("Noto Sans", "\u4E2D\u4E2D\u4E2E\u4E2D")] // the same text twice, another, the first again
+    [InlineData("Noto Sans", "\u4E2D")] // a line that is one missing character
+    [InlineData("Noto Sans", "\u4E2D\u4E2E\u4E2D\u4E2E")]
+    [InlineData("Noto Sans Arabic", "\u0628\u263A\u0627")] // a symbol between two Arabic letters: a missing character in the middle of a right-to-left run
+    [InlineData("Noto Sans Arabic", "\u263A\u0628")] // at the start of it
+    [InlineData("Noto Sans Arabic", "\u0628\u263A")] // at the end
+    [InlineData("Noto Sans Arabic", "\u0628\u263A\u263B\u263A\u0627")] // several, one of them twice
+    [InlineData("Noto Sans CJK SC", "\u4E0A\u1234\u6D77")]
+    [InlineData("Noto Sans CJK SC", "\u1234\u1234\u1235")]
+    public void Missing_characters_read_back_as_themselves_in_every_kind_of_run(string family, string text)
+    {
+        // The collection has the fonts of the family and the fallback chain that these characters are missing in: for Latin, Noto Sans alone (the CJK font has U+4E2D).
+        using var fonts = family switch
+        {
+            TestCollections.LatinFamily => TestFonts.LatinOnlyCollection(),
+            TestCollections.ArabicFamily => TestCollections.LatinArabic(),
+            _ => TestFonts.Collection(),
+        };
+        var (document, layout) = OneBox(fonts, text, new TextStyle { FontFamily = family, Size = 12 });
+
+        var read = LogicalTextReader.Read(Save(document));
+
+        Assert.Equal(text, read);
+        Assert.DoesNotContain('\0', read);
+        Assert.Equal(1, layout.LineCount);
+        Assert.NotEmpty(document.Warnings);
+    }
+
+    [Fact]
+    public void Missing_characters_read_back_when_the_font_has_no_space_to_draw_beside_them()
+    {
+        // A font made from Noto Sans that has the glyph of "A" and no other: no space, so the glyph that goes with the glyph 0 is glyph 0 again.
+        using var source = TestFonts.Latin();
+        var bare = FontSubsetter.Subset(source, TestFonts.GlyphIds(source, "A"));
+        using (var face = FontFace.Load(bare))
+        {
+            Assert.False(face.TryGetGlyph(0x20, out _));
+        }
+
+        using var fonts = new FontCollection();
+        fonts.Add(bare);
+        var family = Assert.Single(fonts.Families);
+        fonts.SetFallback(family);
+        var (document, _) = OneBox(fonts, "A\u4E2DA\u4E2EA\u4E2D", new TextStyle { FontFamily = family, Size = 12 });
+
+        Assert.Equal("A\u4E2DA\u4E2EA\u4E2D", LogicalTextReader.Read(Save(document)));
+    }
+
+    [Fact]
+    public void Tab_and_control_characters_do_not_become_nul()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, _) = OneBox(fonts, "a\tb\u200Bc");
+
+        var text = LogicalTextReader.Read(Save(document));
+
+        Assert.DoesNotContain('\0', text);
+        var (a, b, c) = (text.IndexOf('a'), text.IndexOf('b'), text.IndexOf('c'));
+        Assert.True(a >= 0 && a < b && b < c, $"a, b and c in this order in \"{text}\"");
+    }
+
+    // What each kind of character that is not drawn reads back as: the tab as the space that the shaper is given for it, a control character as
+    // the zero width space that the shaper is given for that, a format character that HarfBuzz hides as itself. None of them is U+0000.
+    [Theory]
+    [InlineData("\t", " ")]
+    [InlineData("\0", "\u200B")]
+    [InlineData("\u0001", "\u200B")]
+    [InlineData("\u007F", "\u200B")]
+    [InlineData("\u200B", "\u200B")]
+    [InlineData("\u200C", "\u200C")]
+    [InlineData("\u200D", "\u200D")]
+    [InlineData("\u200E", "\u200E")]
+    [InlineData("\u202A", "\u202A")]
+    [InlineData("\u2060", "\u2060")]
+    [InlineData("\uFEFF", "\uFEFF")]
+    [InlineData("\u00AD", "\u00AD")]
+    public void Characters_that_are_not_drawn_read_back_without_a_nul(string character, string expected)
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, _) = OneBox(fonts, $"ab{character}cd");
+
+        var text = LogicalTextReader.Read(Save(document));
+
+        Assert.DoesNotContain('\0', text);
+        Assert.Equal($"ab{expected}cd", text);
+    }
+
+    [Fact]
+    public void Transparent_text_stays_in_the_file_where_it_can_be_read()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A4, Length.Mm(10)).AddText(new TextBox { Width = Length.Pt(300), Text = "Invisible but there", Style = Latin with { Color = Color.Transparent } });
+
+        Assert.Equal("Invisible but there", LogicalTextReader.Read(Save(document)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_long_line_is_drawn_in_parts_and_is_read_back_in_order_and_where_it_was_put(bool rightToLeft)
+    {
+        // 14400 pt, the widest page, holds the line; 2000 glyphs are more than a run is drawn with at once.
+        using var fonts = TestFonts.Collection();
+        var text = rightToLeft ? string.Concat(Enumerable.Repeat("\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631 ", 160)).TrimEnd() : string.Concat(Enumerable.Repeat("abcdefghij", 200));
+        var document = NewDocument(fonts);
+        var page = document.AddPage(new PageSize(Length.Pt(14400), Length.Pt(100)), Length.Zero);
+        var layout = page.AddText(new TextBox { Width = Length.Pt(14000), Text = text, Style = rightToLeft ? Arabic : Latin });
+
+        Assert.Equal(1, layout.LineCount);
+        var item = Assert.Single(document.BuildDisplayLists()[0].Items.OfType<GlyphRunItem>(), i => i.Run.GlyphIds.Length > 1000);
+        Assert.True(item.Run.GlyphIds.Length > 1000);
+
+        var pdf = Save(document);
+
+        Assert.Equal(text, LogicalTextReader.Read(pdf));
+        using var read = PdfDocument.Open(pdf);
+        var letters = read.GetPage(1).Letters.ToList();
+        var run = item.Run;
+        Assert.Equal(run.GlyphIds.Length, letters.Count);
+        var heightPt = read.GetPage(1).Height; // the height of the page in the file: whole points; the drawing hangs from the top of it
+
+        // The parts of a run are drawn in the order of the text, so for a run that goes from right to left the glyphs are not in the file in
+        // the order of the run: the positions are compared as sets.
+        var expectedX = Enumerable.Range(0, run.GlyphIds.Length).Select(i => item.XFixed / 64.0 + run.X[i]).Order().ToList();
+        var actualX = letters.Select(letter => letter.StartBaseLine.X).Order().ToList();
+        for (var i = 0; i < actualX.Count; i++)
+        {
+            Assert.True(Math.Abs(actualX[i] - expectedX[i]) <= 0.05, $"glyph {i} in the order of x: {actualX[i]} against {expectedX[i]}");
+        }
+
+        var expectedY = Enumerable.Range(0, run.GlyphIds.Length).Select(i => heightPt - (item.BaselineYFixed / 64.0 - run.Y[i])).Order().ToList();
+        var actualY = letters.Select(letter => letter.StartBaseLine.Y).Order().ToList();
+        for (var i = 0; i < actualY.Count; i++)
+        {
+            Assert.True(Math.Abs(actualY[i] - expectedY[i]) <= 0.05, $"glyph {i} in the order of y: {actualY[i]} against {expectedY[i]}");
+        }
+    }
+
+    [Fact]
+    public void Saving_does_not_change_the_document()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        var before = DisplayListWriter.Write(document.BuildDisplayLists());
+        var warnings = document.Warnings.ToList();
+
+        Save(document);
+
+        Assert.Equal(before, DisplayListWriter.Write(document.BuildDisplayLists()));
+        Assert.Equal(warnings, document.Warnings);
+        Assert.Equal(2, document.Pages.Count);
+    }
+
+    // ---- pages --------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Page_count_and_sizes()
+    {
+        using var fonts = TestFonts.Collection();
+        using var pdf = PdfDocument.Open(Save(SampleDocument.Build(fonts)));
+
+        Assert.Equal(2, pdf.NumberOfPages);
+        var (first, second) = (pdf.GetPage(1), pdf.GetPage(2));
+        Assert.Equal(842, first.Width, 1);
+        Assert.Equal(595, first.Height, 1);
+        Assert.Equal(420, second.Width, 1);
+        Assert.Equal(595, second.Height, 1);
+
+        // The drawing library writes the size of a page in whole points, to the nearest: A4 landscape is 841.89 x 595.28 pt, and 842 x 595 in the file.
+        Assert.Equal(Math.Round(PageSize.A4.Landscape().Width.Points), first.Width);
+        Assert.Equal(Math.Round(PageSize.A4.Landscape().Height.Points), first.Height);
+        Assert.Equal(Math.Round(PageSize.A5.Width.Points), second.Width);
+        Assert.Equal(Math.Round(PageSize.A5.Height.Points), second.Height);
+    }
+
+    [Fact]
+    public void A_page_without_content_is_a_page()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.Letter, Length.Mm(10));
+        document.AddPage(PageSize.A3, Length.Zero);
+
+        using var pdf = PdfDocument.Open(Save(document));
+
+        Assert.Equal(2, pdf.NumberOfPages);
+        Assert.Equal(612, pdf.GetPage(1).Width);
+        Assert.Equal(792, pdf.GetPage(1).Height);
+        Assert.Empty(pdf.GetPage(1).Letters);
+        Assert.Equal(Math.Round(PageSize.A3.Width.Points), pdf.GetPage(2).Width);
+        Assert.Equal(Math.Round(PageSize.A3.Height.Points), pdf.GetPage(2).Height);
+    }
+
+    // ---- fonts --------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Each_truetype_font_is_embedded_once_as_a_subset()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        var faces = document.BuildDisplayLists().SelectMany(list => list.Items).OfType<GlyphRunItem>().Select(item => item.Run.Face).Distinct().ToList();
+        var truetype = faces.Where(face => face.HasTrueTypeOutlines).ToList();
+        Assert.Equal(3, truetype.Count); // Noto Sans (regular and bold) and Noto Sans Arabic, which the two pages and many runs use
+        Assert.Equal(4, faces.Count); // and the CFF font, which is not a font program in the file
+
+        var pdf = Save(document);
+        var lengths = PdfBytes.EmbeddedFontLengths(pdf);
+
+        Assert.Equal(truetype.Count, lengths.Count);
+        foreach (var (embedded, original) in lengths.Order().Zip(truetype.Select(face => face.Data.Length).Order()))
+        {
+            Assert.True(embedded < original / 4, $"{embedded} bytes of font program for a font file of {original} bytes");
+        }
+
+        Assert.True(PdfBytes.ContainsType3Font(pdf)); // the CFF font
+    }
+
+    [Fact]
+    public void A_font_that_is_used_on_two_pages_is_one_subset_with_the_glyphs_of_both()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A5, Length.Mm(10)).AddText(new TextBox { Width = Length.Pt(300), Text = "Alpha", Style = Latin });
+        document.AddPage(PageSize.A5, Length.Mm(10)).AddText(new TextBox { Width = Length.Pt(300), Text = "Zulu", Style = Latin });
+
+        var pdf = Save(document);
+
+        Assert.Single(PdfBytes.EmbeddedFontLengths(pdf));
+        Assert.Equal("Alpha", LogicalTextReader.Read(pdf, 1));
+        Assert.Equal("Zulu", LogicalTextReader.Read(pdf, 2));
+    }
+
+    // ---- the same file each time ----------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Pdf_is_identical_when_saved_twice()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+
+        var first = Save(document);
+        var second = Save(document);
+
+        Assert.Equal(first, second);
+        Assert.Equal(first, Save(SampleDocument.Build(fonts))); // and of a document that is built again
+    }
+
+    [Fact]
+    public void Pdf_is_identical_whatever_Skia_has_made_before()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        var first = Save(document);
+
+        // Skia numbers its typefaces in the order in which they are made, and a table of them could change the order of what it writes.
+        var others = new List<SkiaSharp.SKTypeface>();
+        try
+        {
+            for (var i = 0; i < 7; i++)
+            {
+                using var data = SkiaSharp.SKData.CreateCopy(TestFonts.Bytes("NotoSans-Italic.ttf"));
+                others.Add(SkiaSharp.SKTypeface.FromData(data, 0));
+            }
+
+            Assert.Equal(first, Save(document));
+        }
+        finally
+        {
+            others.ForEach(typeface => typeface.Dispose());
+        }
+    }
+
+    [Fact]
+    public void Pdf_has_no_timestamps()
+    {
+        using var fonts = TestFonts.Collection();
+        var text = Encoding.Latin1.GetString(Save(SampleDocument.Build(fonts)));
+
+        foreach (var key in new[] { "/CreationDate", "/ModDate", "/Producer", "/Creator", "/Title", "/Author", "/Subject", "/Keywords" })
+        {
+            Assert.DoesNotContain(key, text, StringComparison.Ordinal);
+        }
+    }
+
+    // ---- progress and cancellation --------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Progress_reports_every_page()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = ManyPages(fonts, 7);
+        var progress = new InlineProgress();
+        using var stream = new MemoryStream();
+
+        await document.SavePdfAsync(stream, CancellationToken.None, progress);
+
+        Assert.Equal(Enumerable.Range(1, 7), progress.Values);
+        Assert.Equal(7, PdfDocument.Open(stream.ToArray()).NumberOfPages);
+    }
+
+    [Fact]
+    public async Task Async_save_gives_the_same_bytes_as_save()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        using var stream = new MemoryStream();
+
+        await document.SavePdfAsync(stream);
+
+        Assert.Equal(Save(document), stream.ToArray());
+    }
+
+    [Fact]
+    public async Task Cancellation_stops_between_pages()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = ManyPages(fonts, 50);
+        using var cancellation = new CancellationTokenSource();
+        var progress = new InlineProgress(value =>
+        {
+            if (value == 3)
+            {
+                cancellation.Cancel();
+            }
+        });
+        using var stream = new MemoryStream();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => document.SavePdfAsync(stream, cancellation.Token, progress));
+
+        Assert.Equal([1, 2, 3], progress.Values); // no fourth page after the one that cancelled
+        Assert.True(stream.Length > 0); // the pages that were done are in the stream: a part of a file
+        Assert.DoesNotContain("%%EOF", Encoding.Latin1.GetString(stream.ToArray()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_token_that_is_cancelled_before_the_save_writes_nothing()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = ManyPages(fonts, 3);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        var progress = new InlineProgress();
+        using var stream = new MemoryStream();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => document.SavePdfAsync(stream, cancellation.Token, progress));
+
+        Assert.Empty(progress.Values);
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
+    public void Progress_is_reported_where_the_save_was_called_even_when_the_stream_is_slow()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = ManyPages(fonts, 4);
+        using var context = new SingleThreadContext();
+        var stream = new YieldingStream();
+        var progress = new InlineProgress();
+
+        context.Run(() => document.SavePdfAsync(stream, CancellationToken.None, progress));
+
+        Assert.Equal([1, 2, 3, 4], progress.Values);
+        Assert.All(progress.Threads, thread => Assert.Equal(context.ThreadId, thread)); // each in the context of the caller, none on the pool
+        Assert.True(context.Posts >= 1); // the work did go back to the context after a write
+        Assert.Equal(Save(document), stream.ToArray());
+    }
+
+    [Fact]
+    public async Task Pages_added_after_the_call_are_not_in_the_file()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = ManyPages(fonts, 3);
+        var stream = new GatedStream();
+
+        // The first page is drawn in the call, and the write of its bytes waits for the gate: the call returns with the save under way.
+        var save = document.SavePdfAsync(stream);
+        Assert.False(save.IsCompleted);
+        Assert.Equal(1, stream.WritesBegun);
+        document.AddPage(PageSize.A5, Length.Mm(10)).AddText(new TextBox { Width = Length.Pt(200), Text = "Too late", Style = Latin });
+        stream.Open();
+        await save;
+
+        using var pdf = PdfDocument.Open(stream.ToArray());
+        Assert.Equal(3, pdf.NumberOfPages); // the document had three pages when the save was called
+        Assert.Equal(4, document.Pages.Count);
+    }
+
+    [Fact]
+    public async Task Output_is_written_from_the_position_of_the_stream_and_leaves_it_open()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        var pdf = Save(document);
+        using var stream = new MemoryStream();
+        stream.Write(new byte[10]);
+
+        document.SavePdf(stream);
+        await document.SavePdfAsync(stream);
+        document.RenderPage(0, stream, 72);
+
+        // After the ten bytes that were there: the file, the file again, and the image. The stream is still there to be written to.
+        var bytes = stream.ToArray();
+        Assert.Equal(pdf, bytes[10..(10 + pdf.Length)]);
+        Assert.Equal(pdf, bytes[(10 + pdf.Length)..(10 + (2 * pdf.Length))]);
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, bytes[(10 + (2 * pdf.Length))..(14 + (2 * pdf.Length))]);
+        Assert.True(stream.CanWrite);
+        stream.WriteByte(1);
+    }
+
+    // ---- arguments ------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Save_rejects_bad_arguments()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = ManyPages(fonts, 1);
+        var empty = NewDocument(fonts);
+        using var writable = new MemoryStream();
+        using var readOnly = new MemoryStream(new byte[16], writable: false);
+
+        Assert.Throws<ArgumentNullException>(() => document.SavePdf(null!));
+        Assert.Throws<ArgumentException>(() => document.SavePdf(readOnly));
+        var noPages = Assert.Throws<InvalidOperationException>(() => empty.SavePdf(writable));
+        Assert.Equal("A document needs at least one page.", noPages.Message);
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() => document.SavePdfAsync(null!));
+        await Assert.ThrowsAsync<ArgumentException>(() => document.SavePdfAsync(readOnly));
+        var noPagesAsync = await Assert.ThrowsAsync<InvalidOperationException>(() => empty.SavePdfAsync(writable));
+        Assert.Equal("A document needs at least one page.", noPagesAsync.Message);
+
+        Assert.Equal(0, writable.Length); // none of them wrote anything
+    }
+
+    [Fact]
+    public void A_document_whose_fonts_are_disposed_cannot_be_saved()
+    {
+        var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        fonts.Dispose();
+        using var stream = new MemoryStream();
+
+        Assert.Throws<ObjectDisposedException>(() => document.SavePdf(stream));
+        Assert.Equal(0, stream.Length);
+    }
+
+    [Fact]
+    public void Disposing_the_fonts_while_documents_are_saved_ends_the_saves_and_not_the_process()
+    {
+        using var fonts = TestFonts.Collection();
+        var expected = Save(SampleDocument.Build(fonts));
+        var documents = Enumerable.Range(0, 4).Select(_ => SampleDocument.Build(fonts)).ToList();
+        using var oneSaved = new CountdownEvent(documents.Count);
+        using var disposed = new ManualResetEventSlim();
+        var outcomes = new string[documents.Count];
+
+        ConcurrentWork.Run(documents.Count + 1, worker =>
+        {
+            if (worker == documents.Count)
+            {
+                Assert.True(oneSaved.Wait(TimeSpan.FromSeconds(30)));
+                fonts.Dispose(); // while the others are saving
+                disposed.Set();
+                return;
+            }
+
+            var (saved, afterDisposal) = (0, 0);
+            try
+            {
+                while (true)
+                {
+                    Assert.Equal(expected, Save(documents[worker])); // a save that is not stopped is a whole one
+                    if (++saved == 1)
+                    {
+                        oneSaved.Signal();
+                    }
+
+                    // One save may have been under way when the fonts were disposed and finish; the one after it has to fail.
+                    if (disposed.IsSet && ++afterDisposal > 1)
+                    {
+                        Assert.Fail("A save went on after the fonts were disposed.");
+                    }
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                outcomes[worker] = "disposed";
+            }
+        });
+
+        Assert.All(outcomes, outcome => Assert.Equal("disposed", outcome));
+    }
+
+    // ---- streams ----------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Save_to_a_non_seekable_stream_writes_the_same_bytes()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        var expected = Save(document);
+
+        var sync = new NonSeekableStream();
+        document.SavePdf(sync);
+        var async = new NonSeekableStream();
+        await document.SavePdfAsync(async);
+
+        Assert.Equal(expected, sync.ToArray());
+        Assert.Equal(expected, async.ToArray());
+    }
+
+    [Fact]
+    public async Task Stream_that_throws_on_write_surfaces_a_managed_IOException()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        var expected = Save(document);
+
+        // A stream that is full from the first byte, and one that takes the first pages and then fails.
+        var full = new FailingStream(0);
+        Assert.Throws<IOException>(() => document.SavePdf(full));
+        Assert.Equal(1, full.FailedWrites);
+        await Assert.ThrowsAsync<IOException>(() => document.SavePdfAsync(new FailingStream(0)));
+
+        var manyPages = ManyPages(fonts, 20);
+        var partial = new FailingStream(2500);
+        var progress = new InlineProgress();
+        await Assert.ThrowsAsync<IOException>(() => manyPages.SavePdfAsync(partial, CancellationToken.None, progress));
+        Assert.InRange(progress.Values.Count, 1, 19); // some pages were written before the stream failed, not all
+        Assert.True(partial.Taken > 0 && partial.Taken <= 2500);
+
+        // The process is alive, and the next save is as good as any.
+        using var next = new MemoryStream();
+        document.SavePdf(next);
+        Assert.Equal(expected, next.ToArray());
+    }
+
+    // ---- the PDF and the page image come from one drawing ----------------------------------------------------------------
+
+    [Fact]
+    public void Pdf_and_image_agree()
+    {
+        // The two outputs draw a display list with the same method (it is read from the IL of both); what the PDF holds is where the display
+        // list puts each glyph of the sample document, to 0.05 pt (the file has the positions to 0.001).
+        const string draw = "Toykhan.Hattat.Skia.SkiaDisplayListRenderer.Draw";
+        Assert.Contains(draw, IlCalls.CalledBy(typeof(SkiaPdfWriter)));
+        Assert.Contains(draw, IlCalls.CalledBy(typeof(SkiaImageRenderer)));
+
+        using var fonts = TestFonts.Collection();
+        var document = SampleDocument.Build(fonts);
+        var lists = document.BuildDisplayLists();
+        using var pdf = PdfDocument.Open(Save(document));
+
+        for (var p = 0; p < lists.Count; p++)
+        {
+            var heightPt = pdf.GetPage(p + 1).Height; // in whole points in the file: the drawing hangs from the top of the page, as that of the image does
+            var expected = new List<(double X, double Y)>();
+            foreach (var item in lists[p].Items.OfType<GlyphRunItem>())
+            {
+                for (var i = 0; i < item.Run.GlyphIds.Length; i++)
+                {
+                    expected.Add((item.XFixed / 64.0 + item.Run.X[i], heightPt - (item.BaselineYFixed / 64.0 - item.Run.Y[i])));
+                }
+            }
+
+            var letters = pdf.GetPage(p + 1).Letters.ToList();
+            Assert.Equal(expected.Count, letters.Count);
+            for (var i = 0; i < letters.Count; i++)
+            {
+                Assert.True(Math.Abs(letters[i].StartBaseLine.X - expected[i].X) <= 0.05, $"page {p + 1} glyph {i}: x {letters[i].StartBaseLine.X} against {expected[i].X}");
+                Assert.True(Math.Abs(letters[i].StartBaseLine.Y - expected[i].Y) <= 0.05, $"page {p + 1} glyph {i}: y {letters[i].StartBaseLine.Y} against {expected[i].Y}");
+            }
+        }
+    }
+
+    // ---- several threads --------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Concurrent_saves_of_separate_documents()
+    {
+        using var fonts = TestFonts.Collection();
+        var expected = Save(SampleDocument.Build(fonts));
+
+        ConcurrentWork.Run(8, _ =>
+        {
+            for (var round = 0; round < 3; round++)
+            {
+                Assert.Equal(expected, Save(SampleDocument.Build(fonts)));
+            }
+        });
+    }
+
+    // ---- the reference reader -----------------------------------------------------------------------------------------------
+
+    // Poppler (pdftotext) is the reference reader (see PopplerReaderTests). What it adds to Arabic text, which is a space beside each letter that
+    // the font draws as a base glyph and a mark glyph, is known; so Arabic lines are compared without their spaces.
+    private static string NoSpaces(string text) => text.Replace(" ", string.Empty, StringComparison.Ordinal);
+
+    private static bool HasArabic(string text) => text.Any(c => c is >= '\u0600' and <= '\u06FF');
+
+    [RequiresPopplerFact]
+    public void Poppler_reads_the_sample_document()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = SampleDocument.BuildWithRegions(fonts);
+        var lines = PopplerText.PdfToText(Save(document));
+        var withoutSpaces = lines.Select(NoSpaces).ToList();
+
+        // Every line of every box, as the layout has it (the box that is cut ends in the mark), except the paragraph that has digits in right-to-left
+        // text, whose parts the reader puts in the order that it likes (the next test).
+        foreach (var region in regions.Where(region => region.Layout is not null && region.Name != "rtl"))
+        {
+            var layout = region.Layout!;
+            for (var i = 0; i < layout.LineCount; i++)
+            {
+                var line = layout.Lines[i];
+                var expected = layout.Text.Substring(line.TextStart, line.TextLength).TrimEnd();
+                if (layout.IsTruncated && i == layout.LineCount - 1)
+                {
+                    expected += Ellipsis;
+                }
+
+                if (HasArabic(expected))
+                {
+                    Assert.True(withoutSpaces.Contains(NoSpaces(expected)), $"{region.Name}, line {i}: \"{expected}\" is not among the lines of the reader: {string.Join(" | ", lines)}");
+                }
+                else
+                {
+                    Assert.True(lines.Contains(expected), $"{region.Name}, line {i}: \"{expected}\" is not among the lines of the reader: {string.Join(" | ", lines)}");
+                }
+            }
+        }
+    }
+
+    [RequiresPopplerFact]
+    public void Poppler_reads_the_right_to_left_paragraph_with_digits()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, _) = OneBox(fonts, TestText.RtlParagraph, Arabic);
+
+        var line = Assert.Single(PopplerText.PdfToText(Save(document)));
+
+        // The three parts are the Arabic before the number, the number and the Arabic after it. The reader writes them in the order of the text
+        // or in the order of sight, whichever its build does; the letters are right, and the number is in the order of its digits.
+        var logical = NoSpaces(TestText.RtlParagraph);
+        var parts = TestText.RtlParagraph.Split("4821", StringSplitOptions.TrimEntries);
+        var visual = NoSpaces(parts[1]) + "4821" + NoSpaces(parts[0]);
+        Assert.True(new[] { logical, visual }.Contains(NoSpaces(line)), $"\"{line}\" is neither \"{logical}\" nor \"{visual}\" (spaces left out)");
+        Assert.Contains("4821", line, StringComparison.Ordinal);
+    }
+
+    [RequiresPopplerFact]
+    public void Poppler_reads_missing_characters_as_themselves()
+    {
+        using var latin = TestFonts.LatinOnlyCollection();
+        using var all = TestFonts.Collection();
+        var (latinDocument, _) = OneBox(latin, "A\u4E2DB \u4E2E\u4E2D tail");
+        var (cjkDocument, _) = OneBox(all, "\u4E0A\u1234\u6D77 \u1234\u1235", new TextStyle { FontFamily = TestCollections.CjkFamily, Size = 12 });
+
+        // A missing character is drawn as the placeholder and is read as itself: TrueType outlines and the Type 3 font of CFF outlines both.
+        Assert.Equal(["A\u4E2DB \u4E2E\u4E2D tail"], PopplerText.PdfToText(Save(latinDocument)));
+        Assert.Equal(["\u4E0A\u1234\u6D77 \u1234\u1235"], PopplerText.PdfToText(Save(cjkDocument)));
+    }
+
+    [RequiresPopplerFact]
+    public void Poppler_reads_characters_that_are_not_drawn_without_a_nul()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var (document, _) = OneBox(fonts, "ab\tcd\u0001ef\u200Bgh");
+
+        // The tab is a space; the others are format characters, which the helper of the tests leaves out of what it gives back.
+        Assert.Equal(["ab cdefgh"], PopplerText.PdfToText(Save(document)));
+    }
+}

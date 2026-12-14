@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Skia;
 using Toykhan.Hattat.Text.Layout;
 
 namespace Toykhan.Hattat;
@@ -28,6 +29,9 @@ namespace Toykhan.Hattat;
 /// </remarks>
 public sealed class Document
 {
+    // The resolution of the images that are asked for without one: that of a screen of 96 dpi.
+    private const double DefaultDpi = 96;
+
     private readonly FontCollection _fonts;
     private readonly MissingGlyphBehavior _missingGlyphs;
     private readonly List<Page> _pages = [];
@@ -113,6 +117,137 @@ public sealed class Document
         return page;
     }
 
+    /// <summary>Writes the document to a stream as a PDF: a page of the file for each page of the document.</summary>
+    /// <param name="stream">The stream to write to. The file is written from the position that the stream is at, in one write when it is made; the stream is neither flushed nor closed. It need not be able to seek or to tell its length.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>What is in the file.</b> The text is text, in the order in which it is read, so that it can be selected, searched and copied, and what is read back
+    /// is what was put in. Three kinds of character are the exception: a tab is read as the space that it is drawn as, a control character as the zero width
+    /// space that the layout gives for it, and a character that no font has is drawn as the placeholder glyph of its font and is read as itself. Each font that
+    /// is used is in the file once, as a subset that has the glyphs of all the pages; a font with CFF outlines (usually an <c>.otf</c> file) is written as a
+    /// Type 3 font. The size of a page is written in whole points, to the nearest (A4 is 595 x 842 pt), with what is drawn on it hanging from its top edge. No
+    /// title, author, producer or date is written, so a document gives the same bytes every time it is saved.
+    /// </para>
+    /// <para>
+    /// <b>Memory.</b> The file is made in memory and then written to the stream, so while it is made it is held whole: a file of 100 MB takes more than 100 MB
+    /// until the save is done. The stream is never given to the drawing library, so a stream that fails or cannot seek is no danger to the process: the
+    /// failure reaches the caller as an exception. The file is written to the stream when it is whole, so a document that cannot be made is not in the stream at all.
+    /// </para>
+    /// <para>
+    /// <b>Threads.</b> A document is not read by two threads at once (see <see cref="Document"/>); documents that are saved at the same time, one on each
+    /// thread, may share one <see cref="FontCollection"/>.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
+    /// <exception cref="InvalidOperationException">The document has no page ("A document needs at least one page.").</exception>
+    /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
+    /// <exception cref="HattatFontException">A font cannot be subset or read by the drawing library.</exception>
+    /// <exception cref="IOException">The stream failed (whatever the stream throws is thrown as it is).</exception>
+    public void SavePdf(Stream stream)
+    {
+        var lists = ListsToSave(stream);
+        SkiaPdfWriter.Write(lists, stream);
+    }
+
+    /// <summary>
+    /// Writes the document to a stream as a PDF, page by page, and tells how many pages are done. It makes the same bytes as <see cref="SavePdf"/>.
+    /// </summary>
+    /// <param name="stream">The stream to write to, from the position that it is at. It is neither flushed nor closed, and it need not be able to seek.</param>
+    /// <param name="cancellationToken">Looked at before each page, and given to the writes to the stream.</param>
+    /// <param name="progress">Told the number of pages that are done, 1 up to the number of pages, after each page has been written to the stream.</param>
+    /// <returns>A task that is done when the file is in the stream.</returns>
+    /// <remarks>
+    /// <para>
+    /// <b>Where it runs.</b> The pages are not drawn on another thread: each is drawn where the method was called, and what comes after a write to the stream that
+    /// does not finish at once continues in the synchronization context of the caller, as it does after any <c>await</c>. <paramref name="progress"/> is
+    /// called there, synchronously, one value after the other, as the method goes on; a <see cref="Progress{T}"/> sends what it is told to the
+    /// context that it was made in.
+    /// </para>
+    /// <para>
+    /// <b>What is written when.</b> The pages are written to the stream as they are made, and what the PDF writer puts at the end of a file (the fonts and the table of the
+    /// file) when it is closed. If the token is cancelled or a write fails, the stream has the part that was written: <b>a part of a PDF, which is not a file that can be
+    /// opened</b>; the stream is not cleaned up. <see cref="SavePdf"/> writes nothing unless the file is made whole.
+    /// </para>
+    /// <para>
+    /// <b>Memory.</b> The file is made in memory and its new bytes are copied to the stream after each page; the memory is held until the save is done
+    /// (a file of 100 MB takes more than 100 MB while it is made). The document is read when the method is called: pages and items that are added to it
+    /// afterwards are not in the file.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
+    /// <exception cref="InvalidOperationException">The document has no page ("A document needs at least one page."). These three are thrown by the call, not by the task.</exception>
+    /// <exception cref="OperationCanceledException">The token was cancelled; no more pages are made after the one that was under way when it was.</exception>
+    /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
+    /// <exception cref="HattatFontException">A font cannot be subset or read by the drawing library.</exception>
+    /// <exception cref="IOException">The stream failed (whatever the stream throws is thrown as it is, by the task).</exception>
+    public Task SavePdfAsync(Stream stream, CancellationToken cancellationToken = default, IProgress<int>? progress = null)
+    {
+        var lists = ListsToSave(stream);
+        return SkiaPdfWriter.WriteAsync(lists, stream, cancellationToken, progress);
+    }
+
+    /// <summary>Draws a page as an image of 96 dpi and gives the PNG file. See <see cref="RenderPage(int, double)"/>.</summary>
+    /// <param name="pageIndex">The index of the page, from 0.</param>
+    /// <returns>A PNG file.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> is not the index of a page, or the image would have more than 100 megapixels.</exception>
+    /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
+    /// <exception cref="HattatFontException">A font cannot be read by the drawing library.</exception>
+    /// <exception cref="OutOfMemoryException">The memory for the image is not there.</exception>
+    public byte[] RenderPage(int pageIndex) => RenderPage(pageIndex, DefaultDpi);
+
+    /// <summary>Draws a page as an image and gives the PNG file.</summary>
+    /// <param name="pageIndex">The index of the page, from 0.</param>
+    /// <param name="dpi">The resolution, from 1 to 2400 dots per inch (96, which is what <see cref="RenderPage(int)"/> takes, is a page of the size that it has on a screen of 96 dpi). The image is <c>ceil(width in points x dpi / 72)</c> pixels wide, and as high by the same rule.</param>
+    /// <returns>A PNG file: 8 bits for each of red, green, blue and alpha, on a white page.</returns>
+    /// <remarks>
+    /// The image is drawn with the same code as the PDF, so it shows what the file shows. The fonts are not subset for it. An image has at most 100 megapixels
+    /// (400 MB of memory for the pixels, and the encoded file besides): the message of the exception says the highest dpi that the page can have.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> is not the index of a page, <paramref name="dpi"/> is below 1, above 2400 or not a number, or the image would have more than 100 megapixels.</exception>
+    /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
+    /// <exception cref="HattatFontException">A font cannot be read by the drawing library.</exception>
+    /// <exception cref="OutOfMemoryException">The memory for the image is not there.</exception>
+    public byte[] RenderPage(int pageIndex, double dpi)
+    {
+        var page = PageAt(pageIndex);
+        SkiaImageRenderer.CheckDpi(dpi);
+        return SkiaImageRenderer.RenderPng(page.BuildDisplayList(), dpi);
+    }
+
+    /// <summary>Draws a page as an image of 96 dpi and writes the PNG file to a stream. See <see cref="RenderPage(int, Stream, double)"/>.</summary>
+    /// <param name="pageIndex">The index of the page, from 0.</param>
+    /// <param name="stream">The stream to write to.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> is not the index of a page, or the image would have more than 100 megapixels.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
+    /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
+    /// <exception cref="HattatFontException">A font cannot be read by the drawing library.</exception>
+    /// <exception cref="OutOfMemoryException">The memory for the image is not there.</exception>
+    /// <exception cref="IOException">The stream failed (whatever the stream throws is thrown as it is).</exception>
+    public void RenderPage(int pageIndex, Stream stream) => RenderPage(pageIndex, stream, DefaultDpi);
+
+    /// <summary>Draws a page as an image and writes the PNG file to a stream. See <see cref="RenderPage(int, double)"/> for the image.</summary>
+    /// <param name="pageIndex">The index of the page, from 0.</param>
+    /// <param name="stream">The stream to write to, from the position that it is at. It is neither flushed nor closed, and it need not be able to seek. The file is written when the image is done, and nothing is written if it cannot be made.</param>
+    /// <param name="dpi">The resolution, from 1 to 2400 dots per inch.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="pageIndex"/> is not the index of a page, <paramref name="dpi"/> is below 1, above 2400 or not a number, or the image would have more than 100 megapixels.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+    /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
+    /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
+    /// <exception cref="HattatFontException">A font cannot be read by the drawing library.</exception>
+    /// <exception cref="OutOfMemoryException">The memory for the image is not there.</exception>
+    /// <exception cref="IOException">The stream failed (whatever the stream throws is thrown as it is).</exception>
+    public void RenderPage(int pageIndex, Stream stream, double dpi)
+    {
+        var page = PageAt(pageIndex);
+        ArgumentNullException.ThrowIfNull(stream);
+        CheckWritable(stream);
+        SkiaImageRenderer.CheckDpi(dpi);
+        SkiaImageRenderer.RenderPng(page.BuildDisplayList(), dpi, stream);
+    }
+
     /// <summary>
     /// What is drawn on each page, as the output of the document is made from it. It is made new at each call from what the pages hold,
     /// and does not change when something is added afterwards.
@@ -137,6 +272,40 @@ public sealed class Document
             {
                 _warnings.Add(warning);
             }
+        }
+    }
+
+    // The display lists of all the pages, for a PDF: the stream and the document are checked first.
+    private IReadOnlyList<DisplayList> ListsToSave(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        CheckWritable(stream);
+        if (_pages.Count == 0)
+        {
+            throw new InvalidOperationException("A document needs at least one page.");
+        }
+
+        return BuildDisplayLists();
+    }
+
+    private Page PageAt(int pageIndex)
+    {
+        if ((uint)pageIndex >= (uint)_pages.Count)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(pageIndex),
+                pageIndex,
+                _pages.Count == 0 ? "The document has no page." : $"The document has {_pages.Count} page(s), which are the pages 0 to {_pages.Count - 1}.");
+        }
+
+        return _pages[pageIndex];
+    }
+
+    private static void CheckWritable(Stream stream)
+    {
+        if (!stream.CanWrite)
+        {
+            throw new ArgumentException("The stream cannot be written to.", nameof(stream));
         }
     }
 

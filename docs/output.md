@@ -1,0 +1,66 @@
+# PDF files and page images
+
+A `Document` is written as a PDF with `SavePdf` and `SavePdfAsync`, and one of its pages is drawn as a PNG image with `RenderPage`.
+Both come from the same drawing code, so the image shows what the file shows.
+
+## Saving a PDF
+
+```csharp
+using var stream = File.Create("manifest.pdf");
+document.SavePdf(stream);                                   // or: await document.SavePdfAsync(stream, cancellationToken, progress);
+```
+
+- **The stream** is written from the position it is at. It is neither flushed nor closed, and it does not have to support seeking or have a
+  length: the body of a web response is fine. A document with no page cannot be saved (`InvalidOperationException`).
+- **What is in the file.** One page for each page of the document. The text is real text (it can be selected, searched and copied), in the order in
+  which it is read. Each font that is used is embedded once, as a subset that has the glyphs of all the pages; a font with CFF outlines
+  (usually an `.otf` file) is written as a Type 3 font (see [pdf-text-extraction.md](pdf-text-extraction.md)).
+- **The size of a page** is written in whole points, to the nearest: A4 is 595 x 842 pt in the file, though it is 595.28 x 841.89 pt as a `PageSize`.
+  What is drawn on a page hangs from its top edge, so the distances from the top are exact and the bottom edge may be up to half a point from where it
+  would be.
+- **No metadata and no time.** No title, author, producer or date is written, so the same document gives the same bytes every time it is saved
+  (also in another process). Metadata and a creation time are planned for a later version.
+- **Threads.** Different documents can be saved at the same time on different threads, with one `FontCollection`. One document is not read by two
+  threads at once.
+
+### Memory
+
+The file is made in memory and then copied to the stream, so while a document is saved the whole file is held in memory. A file of 100 MB needs more than
+100 MB until the save is done. This is the price of never giving the stream of the application to the drawing library: that library calls the stream
+from native code, where the exception of a stream that fails, or that cannot seek, would end the process. With the file in memory, a failing stream is an
+ordinary `IOException` that reaches the caller, and the application can go on.
+
+### Saving page by page
+
+`SavePdfAsync(stream, cancellationToken, progress)` writes the pages to the stream as they are made.
+
+- The pages are drawn where the method is called, not on another thread. After a write that does not finish at once the work goes on in the
+  synchronization context of the caller.
+- `progress` is told the number of pages that are done (1, 2, and on to the number of pages) after each page has been written to the stream. It is called
+  synchronously, in that context; `Progress<T>` passes the value on to the context that it was made in.
+- The token is looked at before each page. After a cancellation, or after a write that failed, **the stream holds the part of the file that was
+  written: a PDF that is not complete and cannot be opened.** The library does not clean the stream up; that is for the caller (a temporary file, for
+  one). `SavePdf` writes nothing unless the whole file is made.
+- The pages that are saved are those that the document had when the method was called.
+- The memory is held until the end, as for `SavePdf`.
+
+## Page images
+
+```csharp
+byte[] png = document.RenderPage(pageIndex: 0, dpi: 144);   // or: document.RenderPage(0, stream, 144);
+```
+
+- The image is a PNG with 8 bits for each of red, green, blue and alpha, on a white page.
+- `pageIndex` counts from 0. `dpi` is from 1 to 2400 and is 96 when it is not given.
+- The image is `ceil(width in points x dpi / 72)` pixels wide and as high by the same rule: A4 portrait is 596 x 842 pixels at 72 dpi.
+- An image has at most 100 megapixels (400 MB of memory for the pixels, and the encoded file besides). A page and a dpi that would give more is an
+  `ArgumentOutOfRangeException`, and its message says the highest dpi that the page can have.
+- Fonts are drawn whole in an image, not as subsets.
+- On every supported system the image is the same to within the small differences that the font engine of the system makes in the edges of letters; the
+  tests compare the pages of a sample document with golden images made on Linux, with limits that are tight on Linux and wider elsewhere.
+
+## Long lines
+
+A line of text can be as long as the box is wide, which is not limited by the page. The drawing library takes time in proportion to the square of
+the number of glyphs that it is given at once for a PDF, so a long run of glyphs is given to it in parts of at most 256 glyphs. The file and the image
+are the same as with one part; only the time is different.
