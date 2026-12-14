@@ -1,0 +1,475 @@
+using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Tests.Support;
+using Toykhan.Hattat.Text.Layout;
+
+namespace Toykhan.Hattat.Tests.Documents;
+
+/// <summary>
+/// The document model: pages and their content area, the boxes of text that are laid out when they are added, the shapes, the
+/// checks of what is given, and the warnings of the document. What the display list holds is in <see cref="DisplayListTests"/>.
+/// </summary>
+public class DocumentTests
+{
+    private static readonly TextStyle Style = new() { FontFamily = TestCollections.LatinFamily, Size = 12 };
+
+    private static Document NewDocument(FontCollection fonts, MissingGlyphBehavior missing = MissingGlyphBehavior.WarnAndUsePlaceholder) =>
+        new(new DocumentOptions { Fonts = fonts, MissingGlyphs = missing });
+
+    private static TextBox Box(string text, double widthPt = 200, Length? height = null, int? maxLines = null) =>
+        new() { Width = Length.Pt(widthPt), Height = height, Text = text, Style = Style, MaxLines = maxLines };
+
+    // Ten lines of text (ten paragraphs).
+    private static readonly string TenLines = string.Join("\n", Enumerable.Range(1, 10).Select(n => $"Line {n}"));
+
+    // The height of one line of the style: what a layout of a single line says.
+    private static Length LineHeight(FontCollection fonts) => TextLayout.Create("X", Style, fonts).Lines[0].Height;
+
+    // ---- pages -----------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Page_content_area()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+
+        var page = document.AddPage(PageSize.A4.Landscape(), Length.Mm(10));
+
+        Assert.Equal(277, page.ContentWidth.Millimetres, 6);
+        Assert.Equal(190, page.ContentHeight.Millimetres, 6);
+        Assert.Equal(PageSize.A4.Landscape(), page.Size);
+        Assert.Same(page, Assert.Single(document.Pages));
+    }
+
+    [Fact]
+    public void Page_content_area_with_four_different_margins()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+
+        var page = document.AddPage(PageSize.A4, Length.Mm(5), Length.Mm(7), Length.Mm(11), Length.Mm(13));
+
+        Assert.Equal(210 - 5 - 11, page.ContentWidth.Millimetres, 6);
+        Assert.Equal(297 - 7 - 13, page.ContentHeight.Millimetres, 6);
+    }
+
+    [Fact]
+    public void Pages_are_kept_in_the_order_they_were_added()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+
+        var first = document.AddPage(PageSize.A4, Length.Mm(10));
+        var second = document.AddPage(PageSize.A5, Length.Mm(10));
+        var third = document.AddPage(PageSize.Letter, Length.Mm(10));
+
+        Assert.Equal(new[] { first, second, third }, document.Pages);
+        Assert.Equal(PageSize.A5, document.Pages[1].Size);
+    }
+
+    [Fact]
+    public void Margins_larger_than_the_page_are_rejected()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var a4 = PageSize.A4; // 210 x 297 mm
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(a4, Length.Mm(150))); // left + right = 300 mm
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(a4, Length.Mm(105))); // left + right = the width: no content area
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(a4, Length.Mm(10), Length.Mm(10), Length.Mm(200), Length.Mm(10)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(a4, Length.Mm(10), Length.Mm(148.5), Length.Mm(10), Length.Mm(148.5))); // top + bottom = the height
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(a4, Length.Mm(10), Length.Mm(10), Length.Mm(10), Length.Mm(300)));
+        Assert.Empty(document.Pages);
+    }
+
+    [Fact]
+    public void Margins_just_inside_the_page_are_accepted()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+
+        var page = document.AddPage(PageSize.A4, Length.Pt(0.5), Length.Pt(0.5), Length.Pt(0.5), Length.Pt(0.5));
+
+        Assert.True(page.ContentWidth.Points > 0);
+        Assert.Single(document.Pages);
+    }
+
+    [Fact]
+    public void Negative_margins_are_rejected_and_zero_margins_are_accepted()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(PageSize.A4, Length.Mm(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(PageSize.A4, Length.Mm(1), Length.Mm(-1), Length.Mm(1), Length.Mm(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(PageSize.A4, Length.Mm(1), Length.Mm(1), Length.Mm(-1), Length.Mm(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(PageSize.A4, Length.Mm(1), Length.Mm(1), Length.Mm(1), Length.Mm(-1)));
+        Assert.Empty(document.Pages);
+
+        var page = document.AddPage(PageSize.A4, Length.Zero);
+        Assert.Equal(210, page.ContentWidth.Millimetres, 6);
+    }
+
+    [Fact]
+    public void A_page_size_that_was_never_set_is_rejected()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => document.AddPage(default, Length.Zero));
+        Assert.Empty(document.Pages);
+    }
+
+    [Fact]
+    public void Options_are_checked_when_the_document_is_made()
+    {
+        using var fonts = TestFonts.Collection();
+
+        Assert.Throws<ArgumentNullException>(() => new Document(null!));
+        Assert.Throws<ArgumentNullException>(() => new Document(new DocumentOptions { Fonts = null! }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Document(new DocumentOptions { Fonts = fonts, MissingGlyphs = (MissingGlyphBehavior)99 }));
+    }
+
+    [Fact]
+    public void Empty_document_and_empty_page()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+
+        Assert.Empty(document.Pages);
+        Assert.Empty(document.Warnings);
+        Assert.Empty(document.BuildDisplayLists());
+
+        document.AddPage(PageSize.A4, Length.Mm(10));
+        var lists = document.BuildDisplayLists();
+
+        var list = Assert.Single(lists);
+        Assert.Empty(list.Items);
+        Assert.Equal(Fixed.FromPoints(PageSize.A4.Width.Points), list.WidthFixed);
+        Assert.Equal(Fixed.FromPoints(PageSize.A4.Height.Points), list.HeightFixed);
+    }
+
+    // ---- text ------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void AddText_returns_the_layout()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+
+        var layout = page.AddText(Box("Mersin Port"));
+
+        Assert.True(layout.LineCount > 0);
+        Assert.Equal("Mersin Port", layout.Text);
+        Assert.False(layout.IsTruncated);
+    }
+
+    [Fact]
+    public void A_box_is_laid_out_in_its_width_with_its_options()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+        var text = "Container TEST 481 loaded at Mersin Port";
+
+        var wrapped = page.AddText(Box(text, widthPt: 90));
+        var notWrapped = page.AddText(new TextBox { Width = Length.Pt(90), Text = text, Style = Style, Wrap = false, Ellipsis = false });
+        var expected = TextLayout.Create(text, Style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(90) });
+
+        Assert.True(wrapped.LineCount > 1);
+        Assert.Equal(expected.LineCount, wrapped.LineCount);
+        Assert.Equal(expected.Width, wrapped.Width);
+        Assert.Equal(1, notWrapped.LineCount);
+        Assert.True(notWrapped.IsTruncated);
+    }
+
+    [Fact]
+    public void The_direction_and_the_alignment_of_a_box_reach_the_layout()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+
+        var rtl = page.AddText(new TextBox { Width = Length.Pt(200), Text = "ab", Style = Style, Direction = TextDirection.RightToLeft });
+        var ltr = page.AddText(new TextBox { Width = Length.Pt(200), Text = "ab", Style = Style });
+
+        Assert.True(rtl.Lines[0].IsRightToLeft);
+        Assert.False(ltr.Lines[0].IsRightToLeft);
+
+        var right = page.AddText(new TextBox { Width = Length.Pt(200), Text = "ab", Style = Style, Align = TextAlign.Right });
+        var firstX = right.LayoutLines[0].Fragments[0].XFixed;
+        Assert.Equal(Fixed.FromPoints(200) - right.LayoutLines[0].WidthFixed, firstX);
+    }
+
+    [Fact]
+    public void Text_box_height_limits_lines()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+        var line = LineHeight(fonts);
+
+        var layout = page.AddText(Box(TenLines, height: line * 3.5));
+
+        Assert.Equal(3, layout.LineCount);
+        Assert.True(layout.IsTruncated);
+    }
+
+    [Fact]
+    public void Text_box_height_is_counted_in_whole_lines()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+        var line = LineHeight(fonts);
+        var oneSixtyFourth = Length.Pt(1.0 / 64);
+
+        Assert.Equal(3, page.AddText(Box(TenLines, height: line * 3)).LineCount); // exactly three lines fit
+        Assert.Equal(2, page.AddText(Box(TenLines, height: (line * 3) - oneSixtyFourth)).LineCount); // a hair less: two
+        Assert.Equal(10, page.AddText(Box(TenLines, height: line * 10)).LineCount);
+        Assert.Equal(10, page.AddText(Box(TenLines, height: line * 50)).LineCount);
+        Assert.False(page.AddText(Box(TenLines, height: line * 50)).IsTruncated);
+    }
+
+    [Fact]
+    public void Text_box_shorter_than_one_line_prints_one_line()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+
+        var tiny = page.AddText(Box(TenLines, height: Length.Pt(1)));
+        var zero = page.AddText(Box(TenLines, height: Length.Zero));
+
+        Assert.Equal(1, tiny.LineCount);
+        Assert.True(tiny.IsTruncated);
+        Assert.Equal(1, zero.LineCount);
+    }
+
+    [Fact]
+    public void The_smaller_of_the_height_and_MaxLines_counts()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+        var line = LineHeight(fonts);
+
+        Assert.Equal(2, page.AddText(Box(TenLines, height: line * 5.5, maxLines: 2)).LineCount);
+        Assert.Equal(5, page.AddText(Box(TenLines, height: line * 5.5, maxLines: 8)).LineCount);
+        Assert.Equal(4, page.AddText(Box(TenLines, maxLines: 4)).LineCount);
+    }
+
+    [Fact]
+    public void A_text_that_fits_the_height_is_not_cut()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+        var line = LineHeight(fonts);
+
+        var layout = page.AddText(Box("one\ntwo", height: line * 5));
+
+        Assert.Equal(2, layout.LineCount);
+        Assert.False(layout.IsTruncated);
+    }
+
+    [Fact]
+    public void A_height_that_no_number_of_lines_can_reach_is_accepted()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+
+        var layout = page.AddText(Box(TenLines, height: Length.Pt(1e300)));
+
+        Assert.Equal(10, layout.LineCount);
+    }
+
+    [Fact]
+    public void Text_cut_by_the_height_gets_the_ellipsis()
+    {
+        using var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+        var line = LineHeight(fonts);
+
+        var layout = page.AddText(Box(SampleDocument.LongEnglish, widthPt: 120, height: line * 2.5));
+
+        Assert.Equal(2, layout.LineCount);
+        Assert.True(layout.IsTruncated);
+        var last = layout.LayoutLines[1].Fragments[^1];
+        Assert.Equal(0, last.TextLength); // the mark of the ellipsis has no text of the source
+    }
+
+    // ---- what is rejected ------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Invalid_shapes_are_rejected()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        var red = Color.FromHex("#FF0000");
+
+        // A rectangle: a negative width, height or stroke width, or none at all.
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddRectangle(new Rectangle { Width = Length.Pt(-1), Height = Length.Pt(1), Fill = red }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddRectangle(new Rectangle { Width = Length.Pt(1), Height = Length.Pt(-1), Fill = red }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddRectangle(new Rectangle { Width = Length.Pt(1), Height = Length.Pt(1), Fill = red, StrokeWidth = Length.Pt(-1) }));
+        Assert.Throws<ArgumentNullException>(() => page.AddRectangle(null!));
+
+        // A line: a negative thickness.
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddLine(Length.Zero, Length.Zero, Length.Pt(10), Length.Pt(10), Length.Pt(-0.5), red));
+
+        // A box of text: a width that is not above 0, no text, no style, a negative height, fewer than one line, undefined values.
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddText(Box("a", widthPt: 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddText(Box("a", widthPt: -5)));
+        Assert.Throws<ArgumentNullException>(() => page.AddText(new TextBox { Width = Length.Pt(10), Text = null!, Style = Style }));
+        Assert.Throws<ArgumentNullException>(() => page.AddText(new TextBox { Width = Length.Pt(10), Text = "a", Style = null! }));
+        Assert.Throws<ArgumentNullException>(() => page.AddText(null!));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddText(Box("a", height: Length.Pt(-1))));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddText(Box("a", maxLines: 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddText(new TextBox { Width = Length.Pt(10), Text = "a", Style = Style, Align = (TextAlign)99 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddText(new TextBox { Width = Length.Pt(10), Text = "a", Style = Style, Direction = (TextDirection)99 }));
+
+        // The style is checked by the layout.
+        Assert.Throws<ArgumentOutOfRangeException>(() => page.AddText(new TextBox { Width = Length.Pt(10), Text = "a", Style = Style with { Size = 0 } }));
+
+        // Nothing of what was rejected stays on the page.
+        Assert.Empty(document.BuildDisplayLists()[0].Items);
+        Assert.Empty(document.Warnings);
+    }
+
+    [Fact]
+    public void A_zero_rectangle_and_a_zero_thickness_line_are_not_errors()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        var red = Color.FromHex("#FF0000");
+
+        page.AddRectangle(new Rectangle { Width = Length.Zero, Height = Length.Zero, Fill = red });
+        page.AddLine(Length.Zero, Length.Zero, Length.Pt(10), Length.Pt(10), Length.Zero, red);
+
+        // They are valid, though a line of no thickness draws nothing and is not in the display list (see DisplayListTests).
+        Assert.IsType<RectItem>(Assert.Single(document.BuildDisplayLists()[0].Items));
+    }
+
+    [Fact]
+    public void Content_outside_the_content_area_and_outside_the_page_is_not_an_error()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        var red = Color.FromHex("#FF0000");
+
+        page.AddRectangle(new Rectangle { X = Length.Mm(-50), Y = Length.Mm(1000), Width = Length.Mm(2000), Height = Length.Mm(10), Fill = red });
+        page.AddLine(Length.Mm(-5), Length.Mm(-5), Length.Mm(5000), Length.Mm(5000), Length.Mm(1), red);
+        page.AddText(new TextBox { X = Length.Mm(400), Y = Length.Mm(-30), Width = Length.Mm(50), Text = "off the page", Style = Style });
+
+        var items = document.BuildDisplayLists()[0].Items;
+        Assert.Contains(items, item => item is RectItem);
+        Assert.Contains(items, item => item is LineItem);
+        Assert.Contains(items, item => item is GlyphRunItem);
+    }
+
+    // ---- warnings and fonts ----------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Warnings_are_collected_once()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var document = NewDocument(fonts);
+        var first = document.AddPage(PageSize.A4, Length.Mm(10));
+        var second = document.AddPage(PageSize.A4, Length.Mm(10));
+
+        var one = first.AddText(Box("a 中 b"));
+        var two = first.AddText(Box("c 中 d"));
+        var three = second.AddText(Box("中"));
+
+        // Each layout has the warning, the document has it once.
+        Assert.Single(one.Warnings);
+        Assert.Single(two.Warnings);
+        Assert.Single(three.Warnings);
+        Assert.Equal(one.Warnings[0], two.Warnings[0]);
+        var warning = Assert.Single(document.Warnings);
+        Assert.Equal(HattatWarningKind.MissingGlyph, warning.Kind);
+        Assert.Contains("U+4E2D", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Another_missing_character_is_another_warning()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+
+        page.AddText(Box("中"));
+        page.AddText(Box("文"));
+        page.AddText(Box("中"));
+
+        Assert.Equal(2, document.Warnings.Count);
+        Assert.Contains("U+4E2D", document.Warnings[0].Message, StringComparison.Ordinal);
+        Assert.Contains("U+6587", document.Warnings[1].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Missing_characters_follow_the_option_of_the_document()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+
+        var silent = NewDocument(fonts, MissingGlyphBehavior.UsePlaceholderSilently);
+        silent.AddPage(PageSize.A4, Length.Mm(10)).AddText(Box("中"));
+        Assert.Empty(silent.Warnings);
+
+        var strict = NewDocument(fonts, MissingGlyphBehavior.ThrowException);
+        var page = strict.AddPage(PageSize.A4, Length.Mm(10));
+        Assert.Throws<HattatFontException>(() => page.AddText(Box("a中b")));
+        Assert.Empty(strict.Warnings);
+        Assert.Empty(strict.BuildDisplayLists()[0].Items);
+    }
+
+    [Fact]
+    public void A_box_that_is_cut_reports_only_what_it_draws()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+
+        // The Chinese character is in the second line; the box has one line.
+        page.AddText(Box("first\n中", maxLines: 1));
+
+        Assert.Empty(document.Warnings);
+    }
+
+    [Fact]
+    public void A_disposed_collection_stops_the_next_box()
+    {
+        var fonts = TestFonts.Collection();
+        var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
+        fonts.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => page.AddText(Box("a")));
+    }
+
+    // ---- threads ---------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void Two_documents_built_in_parallel_from_one_collection_match()
+    {
+        using var fonts = TestFonts.Collection();
+        var expected = DisplayListWriter.Write(SampleDocument.Build(fonts).BuildDisplayLists());
+        var texts = new string[8];
+
+        ConcurrentWork.Run(8, worker => texts[worker] = DisplayListWriter.Write(SampleDocument.Build(fonts).BuildDisplayLists()));
+
+        Assert.All(texts, text => Assert.Equal(expected, text));
+    }
+
+    [Fact]
+    public void The_warnings_of_documents_built_in_parallel_match()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var warnings = new IReadOnlyList<HattatWarning>[8];
+
+        ConcurrentWork.Run(8, worker =>
+        {
+            var document = NewDocument(fonts);
+            var page = document.AddPage(PageSize.A4, Length.Mm(10));
+            page.AddText(Box("中 文"));
+            warnings[worker] = document.Warnings.ToArray();
+        });
+
+        Assert.All(warnings, list => Assert.Equal(warnings[0], list));
+        Assert.Equal(2, warnings[0].Count);
+    }
+}

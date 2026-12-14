@@ -18,6 +18,34 @@ internal static class TestFonts
 
     public static FontFace Cjk() => FontFace.Load(Bytes("HattatTestCJK-Regular.otf"));
 
+    /// <summary>
+    /// The fonts of the sample document: Noto Sans (regular and bold), Noto Sans Arabic and the test CJK font. The fallback chain
+    /// is Noto Sans, Noto Sans Arabic, the CJK font. The caller disposes the collection.
+    /// </summary>
+    public static FontCollection Collection()
+    {
+        var fonts = new FontCollection();
+        fonts.Add(Bytes("NotoSans-Regular.ttf"));
+        fonts.Add(Bytes("NotoSans-Bold.ttf"));
+        fonts.Add(Bytes("NotoSansArabic-Regular.ttf"));
+        fonts.Add(Bytes("HattatTestCJK-Regular.otf"));
+        fonts.SetFallback(TestCollections.LatinFamily, TestCollections.ArabicFamily, TestCollections.CjkFamily);
+        return fonts;
+    }
+
+    /// <summary>
+    /// Noto Sans (regular and bold) only, with Noto Sans as the whole fallback chain: Arabic and Chinese characters are missing,
+    /// which is what the tests of missing characters need. The caller disposes the collection.
+    /// </summary>
+    public static FontCollection LatinOnlyCollection()
+    {
+        var fonts = new FontCollection();
+        fonts.Add(Bytes("NotoSans-Regular.ttf"));
+        fonts.Add(Bytes("NotoSans-Bold.ttf"));
+        fonts.SetFallback(TestCollections.LatinFamily);
+        return fonts;
+    }
+
     /// <summary>The path of a font file under assets/fonts, as copied next to the test assembly.</summary>
     public static string FilePath(string fileName) =>
         Path.Combine(AppContext.BaseDirectory, "assets", "fonts", fileName);
