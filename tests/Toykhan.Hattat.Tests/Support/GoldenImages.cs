@@ -9,7 +9,7 @@ namespace Toykhan.Hattat.Tests.Support;
 /// </summary>
 internal enum ImageSystem
 {
-    /// <summary>Linux on x64, glibc and musl: where the golden images are made, and where they are reproduced to within a few grey levels.</summary>
+    /// <summary>Linux on x64, glibc and musl: where the golden images are made, and where they are reproduced to the pixel.</summary>
     LinuxX64,
 
     /// <summary>Linux on arm64, glibc and musl.</summary>
@@ -23,45 +23,70 @@ internal enum ImageSystem
 }
 
 /// <summary>
-/// What a part of a page may differ from its golden image by: at least <paramref name="MinInkRatio"/> of the ink of the one is in the other,
-/// at most <paramref name="MaxMeanAbs"/> grey levels on average over the pixels that are ink in either, and, for a part and not for a whole page, at
-/// most <paramref name="MaxDifference"/> in all over those pixels (null: there is no such limit).
+/// What a part of a page may differ from its golden image by: at least <paramref name="MinInkRatio"/> of the ink of the one is in the other, at most
+/// <paramref name="MaxMeanAbs"/> grey levels on average over the pixels that are ink in either, and at most <paramref name="MaxDifference"/> in all over those pixels.
 /// </summary>
-internal readonly record struct ImageLimits(double MinInkRatio, double MaxMeanAbs, long? MaxDifference);
+internal readonly record struct ImageLimits(double MinInkRatio, double MaxMeanAbs, long MaxDifference);
+
+/// <summary>
+/// The worst that a part was measured to differ from its golden image by, over the systems of a kind: the least ink ratio, and the greatest mean difference and
+/// total difference, each the worst of its own (see <see cref="InkDiff"/>).
+/// </summary>
+internal readonly record struct ImageWorst(double InkRatio, double MeanAbs, long Difference);
+
+/// <summary>A row of the table of limits: what a part measured at worst on the systems of a kind, and the limits that were set from it.</summary>
+internal readonly record struct ImageCalibration(ImageWorst Worst, ImageLimits Limits);
 
 /// <summary>
 /// What a part of a page, or a whole page, was measured to differ from its golden image by: how many pixels of ink the golden image has there, and the
 /// three numbers of <see cref="InkDiff"/> (the ink ratio, the mean difference and the total difference).
 /// </summary>
-internal readonly record struct ImageMeasurement(string Name, bool IsPage, int GoldenInk, double InkRatio, double MeanAbs, long Difference);
+internal readonly record struct ImageMeasurement(string Name, int GoldenInk, double InkRatio, double MeanAbs, long Difference);
+
+/// <summary>A measured part and the limits that it is judged by on the system: none where the table has no row for the part.</summary>
+internal readonly record struct JudgedPart(ImageMeasurement Measurement, ImageLimits? Limits);
 
 /// <summary>
 /// The comparison of the rendered pages of the sample document with their golden images, on every system: which kind of system this is, the limits of
-/// each kind, what a part is measured to differ by, what is said of the parts that are beyond their limits, and the log of the measurements that a build
-/// machine writes to a file (<see cref="LogVariable"/>), whether the test passes or not, so that the limits can be set from what each system gives.
+/// each kind for each part of the pages, what a part is measured to differ by, what is said of the parts that are beyond their limits, and the log of the
+/// measurements that a build machine writes to a file (<see cref="LogVariable"/>), whether the test passes or not, so that the limits can be set from what
+/// each system gives.
 /// </summary>
 internal static class GoldenImages
 {
     /// <summary>
     /// The name of an environment variable. When it names a file, the test of the golden images appends to it one line for each part of the pages
     /// (and one for each whole page) whether the test passes or not: the system, the part, the ink ratio, the mean difference, the total difference, the
-    /// limits that were in force (the least ink ratio, the greatest mean difference and the greatest total difference, "-" where there is none), whether the
-    /// part was within them ("ok" or "FAIL") and the runtime, separated by tabs. It is not set by default, and nothing is written then.
+    /// limits that were in force (the least ink ratio, the greatest mean difference and the greatest total difference, "-" where the table has no row for the
+    /// part), whether the part was within them ("ok" or "FAIL") and the runtime, separated by tabs. It is not set by default, and nothing is written then.
     /// </summary>
     public const string LogVariable = "HATTAT_IMAGE_DIFF_LOG";
 
     /// <summary>
     /// What a part of a page may differ from its golden image by on Linux x64, as the total of the grey differences of its pixels (see
-    /// <see cref="InkDiff.Difference"/>). The golden images are made there, and Linux x64 was measured to give their pixels to within 0.01 of a grey level on
-    /// average over the ink (in Plan 1, for the lines of the gate page: an ink ratio of 1.0000 and a mean difference of at most 0.01). A part of the sample
-    /// pages has from 570 to 2,060 pixels of ink, so that noise is up to about 20 in all, which the limit has to let through (it is not "a few ones"); 100 is
-    /// five times that. It is far under what the smallest mark of a letter makes (the dot of an Arabic letter is about 350, a dot of an i about 400, the dot of
-    /// a capital I with a dot about 450, the dots of an o with an umlaut about 700). The ink ratio and the mean difference, which are the other limits, do not
-    /// always see one such mark in a line of text: the dot of an i, the dot of a capital I with a dot and the umlaut of a capital O are let go by (ratios of
-    /// 0.996 to 0.998, where 0.995 is the limit). So this limit is what makes the test catch a lost mark, and it is kept for Linux x64 only: Linux arm64
-    /// gave 351 for the title of the first page in the first run on it, so the other systems have limits of their own, set from what they give.
+    /// <see cref="InkDiff.Difference"/>). The golden images are made there, and Linux x64 gives their pixels exactly (CI: every part measured an ink ratio of 1,
+    /// a mean difference of 0 and a total difference of 0). A part of the sample pages has from 570 to 2,060 pixels of ink, and in Plan 1 the Linux systems were
+    /// measured to give the pixels of the gate page to within 0.01 of a grey level on average over the ink, so that noise would be up to about 20 in all, which the
+    /// limit has to let through (it is not "a few ones"); 100 is five times that. It is far under what the smallest mark of a letter makes (the dot of an Arabic letter
+    /// is about 350, a dot of an i about 400, the dot of a capital I with a dot about 450, the dots of an o with an umlaut about 700). The ink ratio and the mean
+    /// difference, which are the other limits, do not always see one such mark in a line of text: the dot of an i, the dot of a capital I with a dot and the umlaut
+    /// of a capital O are let go by (ratios of 0.996 to 0.998, where 0.995 is the limit). So this limit is what makes the test catch a lost mark. It is also the
+    /// floor of the limits of the other kinds of system: none of them is stricter.
     /// </summary>
     public const long StrictMaxDifference = 100;
+
+    /// <summary>The GitHub Actions run whose measurements the limits of the other kinds of system are set from (the commit 0470178).</summary>
+    public const string CalibrationRun = "49310076649";
+
+    /// <summary>The limits of Linux x64, for every part: the ink ratio at least 0.995, the mean difference at most 1 and the total difference at most <see cref="StrictMaxDifference"/>.</summary>
+    public static ImageLimits Strict => new(0.995, 1.0, StrictMaxDifference);
+
+    /// <summary>What a part measures when nothing differs: an ink ratio of 1, and a mean difference and a total difference of 0.</summary>
+    public static ImageWorst Perfect => new(1.0, 0.0, 0);
+
+    /// <summary>The parts of the sample pages that are compared with their golden images: the boxes of text, the line and the rectangle, and the whole of each page.</summary>
+    public static IReadOnlyList<string> Parts { get; } =
+        ["title", "rule", "rectangle", "english", "turkish", "arabic", "chinese", "mixed", "rtl", "ellipsis", "page-two", "page 1", "page 2"];
 
     /// <summary>
     /// The kind of system for an operating system and a processor, or null where none of the kinds is it. Only Linux is told by the processor: the golden
@@ -101,43 +126,144 @@ internal static class GoldenImages
         _ => throw new ArgumentOutOfRangeException(nameof(system), system, "Not a kind of system."),
     };
 
+    /// <summary>The rows of the table of limits of a kind of system: for each part, what it measured at worst and the limits that were set from it.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not a kind of system.</exception>
+    public static IReadOnlyDictionary<string, ImageCalibration> Calibrations(ImageSystem system) =>
+        Tables.TryGetValue(system, out var rows) ? rows : throw new ArgumentOutOfRangeException(nameof(system), system, "Not a kind of system.");
+
+    /// <summary>The limits that a part is judged by on a kind of system, or null where the table has no row for the part.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Not a kind of system.</exception>
+    public static ImageLimits? LimitsOf(ImageSystem system, string part) =>
+        Calibrations(system).TryGetValue(part, out var row) ? row.Limits : null;
+
     /// <summary>
-    /// The limits of a kind of system. Linux x64 is strict, as it has always been. The other limits are provisional (decision K26 sets them from the values that
-    /// each system gives, with a margin; the values are in the log of the build, <see cref="LogVariable"/>). What is known from the first run (CI 49296798195):
-    /// Linux arm64 gave a total difference of 351 for the title, so it has no limit on the total difference for now, and keeps the other two; Windows gave a
-    /// mean difference of 30.2 for the Chinese text, and the limits here are the 0.93 and 25 that it was first given, which that value is over; macOS is as Windows.
+    /// The limits that are set for a part from the worst that it measured on the systems of a kind (decision K26). The ink ratio may be 0.01 lower than that, or a
+    /// quarter of what was lost lower if that is more, and is taken down to 4 decimals. The mean difference may be a quarter more, taken up to a multiple of 0.5.
+    /// The total difference may be a half more, taken up to a multiple of 50. No limit is stricter than that of Linux x64 (<see cref="Strict"/>): the ink ratio
+    /// is at most 0.99 whatever was measured (it is under the 0.995 of Linux x64 by the margin of 0.01), and the mean difference and the total difference are not
+    /// under the 1 and the 100 of Linux x64. A part that was measured not to differ at all has the limits of Linux x64 as they are (the margin alone would give
+    /// it an ink ratio of 0.99).
     /// </summary>
-    public static ImageLimits LimitsOf(ImageSystem system) => system switch
+    public static ImageLimits LimitsFor(ImageWorst worst)
     {
-        ImageSystem.LinuxX64 => new ImageLimits(0.995, 1.0, StrictMaxDifference),
-        ImageSystem.LinuxArm64 => new ImageLimits(0.995, 1.0, null),
-        ImageSystem.Windows => new ImageLimits(0.93, 25.0, null),
-        ImageSystem.MacOS => new ImageLimits(0.93, 25.0, null),
-        _ => throw new ArgumentOutOfRangeException(nameof(system), system, "Not a kind of system."),
+        if (worst.MeanAbs == 0 && worst.Difference == 0)
+        {
+            return Strict;
+        }
+
+        var ink = (decimal)worst.InkRatio;
+        var minInkRatio = decimal.Floor((ink - Math.Max(0.01m, 0.25m * (1m - ink))) * 10_000m) / 10_000m;
+        var maxMeanAbs = decimal.Ceiling((decimal)worst.MeanAbs * 1.25m / 0.5m) * 0.5m;
+        var maxDifference = (((3 * worst.Difference) + 99) / 100) * 50;
+        return new ImageLimits((double)minInkRatio, Math.Max(Strict.MaxMeanAbs, (double)maxMeanAbs), Math.Max(StrictMaxDifference, maxDifference));
+    }
+
+    // ---- the limits of the other kinds of system ------------------------------------------------------------------------------
+
+    // Decision K26: one set of golden images (made on Linux x64), and for each other kind of system limits for each part of the pages, set from what the part
+    // measured on it in CI with a margin (see LimitsFor). The numbers are those of GitHub Actions run 49310076649 (commit 0470178), from the lines of the
+    // log of the golden images (the step "Gate measurements" of each job prints it under "image diff"). A row reads
+    //
+    //     ["part"] = new(new(ink ratio, mean difference, total difference), new(least ink ratio, greatest mean difference, greatest total difference)),
+    //
+    // the first three being the worst that the part measured over the systems of the kind (the least ink ratio, and the greatest of each of the others), and the
+    // last three the limits that were set from them. A kind has all the systems that CI ran of it: Linux arm64 is glibc (.NET 8 and 10) and musl (.NET 10), and
+    // Windows and macOS are x64 and arm64 (.NET 8 and 10 each). On Linux x64 (glibc with .NET 8 and 10, musl with .NET 10) every part measured an ink ratio of
+    // 1.00000, a mean difference of 0.000 and a total difference of 0, which is why its limits are the strict ones for every part.
+    //
+    // To set the limits again (a new runner image, a new SkiaSharp), take the worst of each part from the log of a run and change the first three numbers of its
+    // row: the test of the table says what the last three have to be.
+
+    // Linux arm64: the anti-aliasing of the shapes (the line, the rectangle) and of the title differs a little from Linux x64; the other boxes of text are
+    // within 8 of its pixels in all.
+    private static readonly Dictionary<string, ImageCalibration> LinuxArm64 = new()
+    {
+        ["title"] = new(new(0.99751, 0.146, 351), new(0.9875, 1.0, 550)),
+        ["rule"] = new(new(1.00000, 0.333, 1047), new(0.99, 1.0, 1600)),
+        ["rectangle"] = new(new(1.00000, 0.004, 299), new(0.99, 1.0, 450)),
+        ["english"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["turkish"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["arabic"] = new(new(1.00000, 0.014, 8), new(0.99, 1.0, 100)),
+        ["chinese"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["mixed"] = new(new(1.00000, 0.002, 2), new(0.99, 1.0, 100)),
+        ["rtl"] = new(new(1.00000, 0.008, 8), new(0.99, 1.0, 100)),
+        ["ellipsis"] = new(new(1.00000, 0.001, 1), new(0.99, 1.0, 100)),
+        ["page-two"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["page 1"] = new(new(0.99994, 0.017, 1716), new(0.9899, 1.0, 2600)),
+        ["page 2"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
     };
 
+    // Windows: its own font engine, which puts the edge of every letter differently; the line and the rectangle differ as they do on Linux arm64.
+    private static readonly Dictionary<string, ImageCalibration> Windows = new()
+    {
+        ["title"] = new(new(0.97424, 4.672, 11287), new(0.9642, 6.0, 16950)),
+        ["rule"] = new(new(1.00000, 0.333, 1047), new(0.99, 1.0, 1600)),
+        ["rectangle"] = new(new(1.00000, 0.004, 299), new(0.99, 1.0, 450)),
+        ["english"] = new(new(0.98104, 11.466, 23655), new(0.971, 14.5, 35500)),
+        ["turkish"] = new(new(0.97868, 11.157, 21131), new(0.9686, 14.0, 31700)),
+        ["arabic"] = new(new(0.99653, 9.377, 5495), new(0.9865, 12.0, 8250)),
+        ["chinese"] = new(new(0.94532, 30.209, 37157), new(0.9316, 38.0, 55750)),
+        ["mixed"] = new(new(0.98279, 10.809, 14019), new(0.9727, 14.0, 21050)),
+        ["rtl"] = new(new(0.98211, 10.529, 10034), new(0.9721, 13.5, 15100)),
+        ["ellipsis"] = new(new(0.97068, 12.114, 22810), new(0.9606, 15.5, 34250)),
+        ["page-two"] = new(new(0.97935, 11.211, 44285), new(0.9693, 14.5, 66450)),
+        ["page 1"] = new(new(0.99833, 1.470, 146934), new(0.9883, 2.0, 220450)),
+        ["page 2"] = new(new(0.97935, 11.211, 44285), new(0.9693, 14.5, 66450)),
+    };
+
+    // macOS: its own font engine, which puts the edge of every letter differently; the line and the rectangle differ a little otherwise than on Windows.
+    private static readonly Dictionary<string, ImageCalibration> MacOS = new()
+    {
+        ["title"] = new(new(0.99294, 2.424, 5856), new(0.9829, 3.5, 8800)),
+        ["rule"] = new(new(1.00000, 0.666, 2093), new(0.99, 1.0, 3150)),
+        ["rectangle"] = new(new(1.00000, 0.002, 153), new(0.99, 1.0, 250)),
+        ["english"] = new(new(0.99854, 6.220, 12895), new(0.9885, 8.0, 19350)),
+        ["turkish"] = new(new(0.99254, 6.397, 12154), new(0.9825, 8.0, 18250)),
+        ["arabic"] = new(new(0.99826, 4.271, 2477), new(0.9882, 5.5, 3750)),
+        ["chinese"] = new(new(0.99564, 2.151, 2469), new(0.9856, 3.0, 3750)),
+        ["mixed"] = new(new(0.99844, 6.534, 8501), new(0.9884, 8.5, 12800)),
+        ["rtl"] = new(new(0.99263, 4.913, 4687), new(0.9826, 6.5, 7050)),
+        ["ellipsis"] = new(new(0.99680, 6.089, 11570), new(0.9868, 8.0, 17400)),
+        ["page-two"] = new(new(0.99465, 6.361, 25175), new(0.9846, 8.0, 37800)),
+        ["page 1"] = new(new(0.99957, 0.629, 62855), new(0.9895, 1.0, 94300)),
+        ["page 2"] = new(new(0.99465, 6.361, 25175), new(0.9846, 8.0, 37800)),
+    };
+
+    private static readonly IReadOnlyDictionary<ImageSystem, IReadOnlyDictionary<string, ImageCalibration>> Tables =
+        new Dictionary<ImageSystem, IReadOnlyDictionary<string, ImageCalibration>>
+        {
+            [ImageSystem.LinuxX64] = Parts.ToDictionary(part => part, _ => new ImageCalibration(Perfect, Strict)),
+            [ImageSystem.LinuxArm64] = LinuxArm64,
+            [ImageSystem.Windows] = Windows,
+            [ImageSystem.MacOS] = MacOS,
+        };
+
     /// <summary>What a rectangle of the rendered image of a page differs from the golden image of it by: the rectangle is the part (a box of text, the line, the rectangle).</summary>
-    public static ImageMeasurement Measure(string name, byte[] image, byte[] golden, int x, int y, int width, int height) =>
-        Measure(name, isPage: false, image, golden, x, y, width, height);
-
-    /// <summary>What the whole of the rendered image of a page differs from the golden image of it by.</summary>
-    public static ImageMeasurement MeasurePage(string name, byte[] image, byte[] golden) =>
-        Measure(name, isPage: true, image, golden, 0, 0, int.MaxValue, int.MaxValue);
-
-    private static ImageMeasurement Measure(string name, bool isPage, byte[] image, byte[] golden, int x, int y, int width, int height)
+    public static ImageMeasurement Measure(string name, byte[] image, byte[] golden, int x, int y, int width, int height)
     {
         var goldenInk = InkDiff.InkPixels(golden, x, y, width, height);
         var (inkRatio, meanAbs) = InkDiff.Compare(image, golden, x, y, width, height);
-        return new ImageMeasurement(name, isPage, goldenInk, inkRatio, meanAbs, InkDiff.Difference(image, golden, x, y, width, height));
+        return new ImageMeasurement(name, goldenInk, inkRatio, meanAbs, InkDiff.Difference(image, golden, x, y, width, height));
     }
 
-    /// <summary>Every limit that a measurement is beyond, each said with its value and its limit; none if it is within them all. A whole page has no limit on the total difference.</summary>
-    public static IReadOnlyList<string> FailuresOf(ImageLimits limits, ImageMeasurement measurement)
+    /// <summary>What the whole of the rendered image of a page differs from the golden image of it by.</summary>
+    public static ImageMeasurement MeasurePage(string name, byte[] image, byte[] golden) =>
+        Measure(name, image, golden, 0, 0, int.MaxValue, int.MaxValue);
+
+    /// <summary>Every limit that a part is beyond, each said with its value and its limit; none if it is within them all (a part with no limits is not).</summary>
+    public static IReadOnlyList<string> FailuresOf(JudgedPart part)
     {
+        var measurement = part.Measurement;
         var failures = new List<string>();
         if (measurement.GoldenInk == 0)
         {
             failures.Add("the golden image has nothing in it");
+        }
+
+        if (part.Limits is not { } limits)
+        {
+            failures.Add("no limits are set for it (add a row to the table of GoldenImages; the log has what it gives)");
+            return failures;
         }
 
         // Written so that a number that is not a number is beyond the limit, not within it.
@@ -151,70 +277,75 @@ internal static class GoldenImages
             failures.Add(string.Create(CultureInfo.InvariantCulture, $"mean abs {measurement.MeanAbs}, at most {limits.MaxMeanAbs} is allowed"));
         }
 
-        if (!measurement.IsPage && limits.MaxDifference is { } maxDifference && measurement.Difference > maxDifference)
+        if (measurement.Difference > limits.MaxDifference)
         {
-            failures.Add(string.Create(CultureInfo.InvariantCulture, $"total difference {measurement.Difference}, at most {maxDifference} is allowed"));
+            failures.Add(string.Create(CultureInfo.InvariantCulture, $"total difference {measurement.Difference}, at most {limits.MaxDifference} is allowed"));
         }
 
         return failures;
     }
 
     /// <summary>
-    /// What is said of the measurements when some are beyond the limits: every one of them, with its values, not only the first; null when all are within them.
+    /// What is said of the parts when some are beyond their limits: every one of them, with its values, not only the first; null when all are within them.
     /// </summary>
-    public static string? FailureMessage(ImageSystem system, ImageLimits limits, IReadOnlyList<ImageMeasurement> measurements)
+    public static string? FailureMessage(ImageSystem system, IReadOnlyList<JudgedPart> parts)
     {
         var lines = new List<string>();
-        foreach (var measurement in measurements)
+        foreach (var part in parts)
         {
-            var failures = FailuresOf(limits, measurement);
+            var failures = FailuresOf(part);
             if (failures.Count > 0)
             {
-                lines.Add($"  {measurement.Name}: {string.Join("; ", failures)}");
+                lines.Add($"  {part.Measurement.Name}: {string.Join("; ", failures)}");
             }
         }
 
         return lines.Count == 0
             ? null
-            : $"{lines.Count} of {measurements.Count} parts differ from the golden images by more than the limits of {NameOf(system)}:\n{string.Join("\n", lines)}";
+            : $"{lines.Count} of {parts.Count} parts differ from the golden images by more than the limits of {NameOf(system)}:\n{string.Join("\n", lines)}";
     }
 
     /// <summary>
-    /// Writes the measurements to the log (see <see cref="LogVariable"/>), whether they are within their limits or not, and then gives what is said of those
-    /// that are beyond them (see <see cref="FailureMessage"/>): null when none is. The log comes first, so that a system that fails has written what it gives.
+    /// Judges the measurements by the limits that the table has for their parts on the system: writes them to the log (see <see cref="LogVariable"/>), whether
+    /// they are within their limits or not, and then gives what is said of those that are beyond them (see <see cref="FailureMessage"/>): null when none is.
+    /// The log comes first, so that a system that fails has written what it gives.
     /// </summary>
-    public static string? Judge(ImageSystem system, ImageLimits limits, IReadOnlyList<ImageMeasurement> measurements)
+    public static string? Judge(ImageSystem system, IReadOnlyList<ImageMeasurement> measurements)
     {
-        Log(system, limits, measurements);
-        return FailureMessage(system, limits, measurements);
+        var parts = measurements.Select(measurement => new JudgedPart(measurement, LimitsOf(system, measurement.Name))).ToList();
+        Log(system, parts);
+        return FailureMessage(system, parts);
     }
 
-    /// <summary>The line of the log for a measurement (see <see cref="LogVariable"/>), with its line break.</summary>
-    public static string LogLine(ImageSystem system, ImageLimits limits, ImageMeasurement measurement, string runtime)
+    /// <summary>The line of the log for a part (see <see cref="LogVariable"/>), with its line break.</summary>
+    public static string LogLine(ImageSystem system, JudgedPart part, string runtime)
     {
-        var maxDifference = !measurement.IsPage && limits.MaxDifference is { } value ? value.ToString(CultureInfo.InvariantCulture) : "-";
-        var result = FailuresOf(limits, measurement).Count == 0 ? "ok" : "FAIL";
+        var measurement = part.Measurement;
+        var limits = part.Limits is { } set
+            ? string.Create(CultureInfo.InvariantCulture, $"{set.MinInkRatio}\t{set.MaxMeanAbs}\t{set.MaxDifference}")
+            : "-\t-\t-";
+        var result = FailuresOf(part).Count == 0 ? "ok" : "FAIL";
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{NameOf(system)}\t{measurement.Name}\t{measurement.InkRatio:F5}\t{measurement.MeanAbs:F3}\t{measurement.Difference}\t{limits.MinInkRatio}\t{limits.MaxMeanAbs}\t{maxDifference}\t{result}\t{runtime}\n");
+            $"{NameOf(system)}\t{measurement.Name}\t{measurement.InkRatio:F5}\t{measurement.MeanAbs:F3}\t{measurement.Difference}\t{limits}\t{result}\t{runtime}\n");
     }
 
     /// <summary>
-    /// Appends the lines of the measurements to the file that <see cref="LogVariable"/> names, if it names one. The runtime of the test is in each line:
+    /// Appends the lines of the parts to the file that <see cref="LogVariable"/> names, if it names one. The runtime of the test is in each line:
     /// the tests of every target framework write to the one file.
     /// </summary>
-    public static void Log(ImageSystem system, ImageLimits limits, IReadOnlyList<ImageMeasurement> measurements) =>
-        Append(Environment.GetEnvironmentVariable(LogVariable), system, limits, measurements, RuntimeInformation.FrameworkDescription);
+    public static void Log(ImageSystem system, IReadOnlyList<JudgedPart> parts) =>
+        Append(Environment.GetEnvironmentVariable(LogVariable), system, parts, RuntimeInformation.FrameworkDescription);
 
-    /// <summary>Appends the lines of the measurements to the file, if there is a path; nothing is written, and no file is made, where there is none.</summary>
-    public static void Append(string? path, ImageSystem system, ImageLimits limits, IReadOnlyList<ImageMeasurement> measurements, string runtime)
+    /// <summary>Appends the lines of the parts to the file, if there is a path; nothing is written, and no file is made, where there is none.</summary>
+    public static void Append(string? path, ImageSystem system, IReadOnlyList<JudgedPart> parts, string runtime)
     {
         if (string.IsNullOrEmpty(path))
         {
             return;
         }
 
-        var text = string.Concat(measurements.Select(measurement => LogLine(system, limits, measurement, runtime)));
+        var text = string.Concat(parts.Select(part => LogLine(system, part, runtime)));
 
         // The tests of the two target frameworks may run at the same time and write to the one file; on Windows a file that another process has open
         // for writing cannot be opened, and the test is not to fail for that.

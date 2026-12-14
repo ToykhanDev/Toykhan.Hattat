@@ -88,7 +88,9 @@ byte[] png = document.RenderPage(pageIndex: 0, dpi: 144);   // or: document.Rend
 - Fonts are drawn whole in an image, not as subsets.
 - On every supported system the image is the same to within the small differences that the font engine of the system makes in the edges of letters; the
   tests compare the pages of a sample document with golden images made on Linux x64. The limits are tight on Linux x64 (a lost dot of an i is seen);
-  each other kind of system (Linux arm64, Windows, macOS) has limits of its own, set from what it gives.
+  each other kind of system (Linux arm64, Windows, macOS) has limits of its own for each part of the pages, set from what that part gives on it. The loss of
+  a mark of a letter is seen on Linux arm64 as well, and on Windows and macOS only a gross fault is; the code that draws is the same on every system, so a
+  drawing fault that loses a mark is seen on Linux x64.
 
 ## Long lines
 

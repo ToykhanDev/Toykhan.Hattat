@@ -5,9 +5,9 @@ using SkiaSharp;
 namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
-/// The kinds of system that the golden images are judged on, the limits of each, how a part is measured and judged, what is said when some are beyond
-/// their limits, and the log that each system writes of what it gives (decision K26), so that the test of the golden images can be trusted to look at
-/// every part on every system.
+/// The kinds of system that the golden images are judged on, the limits of each kind for each part of the sample pages and the rule that sets them from
+/// what each part measured in CI, how a part is measured and judged, what is said when some are beyond their limits, and the log that each system writes
+/// of what it gives (decision K26), so that the test of the golden images can be trusted to look at every part on every system.
 /// </summary>
 [Collection(GoldenImagesCollection.Name)]
 public class GoldenImagesTests
@@ -26,6 +26,22 @@ public class GoldenImagesTests
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
     }
+
+    private static ImageMeasurement Measured(string name, double inkRatio, double meanAbs, long difference, int goldenInk = 900) =>
+        new(name, goldenInk, inkRatio, meanAbs, difference);
+
+    private static JudgedPart Judged(string name, double inkRatio, double meanAbs, long difference, ImageLimits? limits) =>
+        new(Measured(name, inkRatio, meanAbs, difference), limits);
+
+    // The parts of the sample pages: the boxes of text, the line and the rectangle that the sample document has, and each of its pages.
+    private static string[] PartsOfTheSample()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = SampleDocument.BuildWithRegions(fonts);
+        return regions.Select(region => region.Name).Concat(Enumerable.Range(1, document.Pages.Count).Select(page => $"page {page}")).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    private static readonly ImageSystem[] OtherSystems = [ImageSystem.LinuxArm64, ImageSystem.Windows, ImageSystem.MacOS];
 
     // ---- the kinds of system -----------------------------------------------------------------------------------------------
 
@@ -61,48 +77,168 @@ public class GoldenImagesTests
     }
 
     [Fact]
-    public void Every_kind_of_system_has_a_name_of_its_own_and_limits()
+    public void Every_kind_of_system_has_a_name_of_its_own()
     {
         var kinds = Enum.GetValues<ImageSystem>();
 
         Assert.Equal(["linux-x64", "linux-arm64", "windows", "macos"], kinds.Select(GoldenImages.NameOf));
-        Assert.Equal(kinds.Length, kinds.Select(GoldenImages.NameOf).Distinct().Count());
-        foreach (var kind in kinds)
+        Assert.Throws<ArgumentOutOfRangeException>(() => GoldenImages.NameOf((ImageSystem)99));
+    }
+
+    // ---- the limits of each kind of system, for each part -------------------------------------------------------------------
+
+    [Fact]
+    public void Every_part_of_the_sample_pages_has_limits_on_every_kind_of_system_and_nothing_else_has()
+    {
+        // A box added to the sample document, or a page, has to be given its row (and its numbers from CI) before the build is green on every system.
+        var parts = PartsOfTheSample();
+
+        Assert.Equal(parts, GoldenImages.Parts.Order(StringComparer.Ordinal).ToArray());
+        foreach (var system in Enum.GetValues<ImageSystem>())
         {
-            var limits = GoldenImages.LimitsOf(kind);
-            Assert.InRange(limits.MinInkRatio, 0.5, 1.0);
-            Assert.InRange(limits.MaxMeanAbs, 0.0, 255.0);
+            Assert.Equal(parts, GoldenImages.Calibrations(system).Keys.Order(StringComparer.Ordinal).ToArray());
+            foreach (var part in parts)
+            {
+                Assert.True(GoldenImages.LimitsOf(system, part) is not null, $"{GoldenImages.NameOf(system)}: {part}");
+            }
+
+            Assert.Null(GoldenImages.LimitsOf(system, "a part that the sample does not have"));
         }
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => GoldenImages.NameOf((ImageSystem)99));
-        Assert.Throws<ArgumentOutOfRangeException>(() => GoldenImages.LimitsOf((ImageSystem)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GoldenImages.LimitsOf((ImageSystem)99, "title"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => GoldenImages.Calibrations((ImageSystem)99));
     }
 
     [Fact]
-    public void The_limits_of_each_kind_of_system_are_those_of_the_table()
+    public void Linux_x64_has_the_strict_limits_for_every_part()
     {
         // Linux x64 is where the golden images are made: its limits are what they were before the kinds of system were told apart (the ink ratio of 0.995,
-        // the mean difference of 1, and the total difference of 100 that sees one lost mark of a letter).
-        Assert.Equal(new ImageLimits(0.995, 1.0, 100), GoldenImages.LimitsOf(ImageSystem.LinuxX64));
+        // the mean difference of 1, and the total difference of 100 that sees one lost mark of a letter), and every part measured nothing that differs there.
+        Assert.Equal(new ImageLimits(0.995, 1.0, 100), GoldenImages.Strict);
         Assert.Equal(100, GoldenImages.StrictMaxDifference);
-
-        // The others are provisional until the values of the first run on each are in (the total difference of Linux arm64 is not judged for now).
-        Assert.Equal(new ImageLimits(0.995, 1.0, null), GoldenImages.LimitsOf(ImageSystem.LinuxArm64));
-        Assert.Equal(new ImageLimits(0.93, 25.0, null), GoldenImages.LimitsOf(ImageSystem.Windows));
-        Assert.Equal(new ImageLimits(0.93, 25.0, null), GoldenImages.LimitsOf(ImageSystem.MacOS));
+        foreach (var part in GoldenImages.Parts)
+        {
+            Assert.Equal(GoldenImages.Strict, GoldenImages.LimitsOf(ImageSystem.LinuxX64, part));
+            Assert.Equal(new ImageWorst(1.0, 0.0, 0), GoldenImages.Calibrations(ImageSystem.LinuxX64)[part].Worst);
+        }
     }
 
     [Fact]
-    public void No_kind_of_system_is_judged_more_strictly_than_Linux_x64()
+    public void The_limits_of_the_other_kinds_of_system_are_what_the_rule_gives_for_what_each_part_measured()
     {
-        var strict = GoldenImages.LimitsOf(ImageSystem.LinuxX64);
-
-        foreach (var kind in Enum.GetValues<ImageSystem>())
+        // Each row of the table has what the part measured at worst, and the limits that were set from it: they are the ones that the rule gives.
+        foreach (var system in OtherSystems)
         {
-            var limits = GoldenImages.LimitsOf(kind);
-            Assert.True(limits.MinInkRatio <= strict.MinInkRatio, $"{GoldenImages.NameOf(kind)}: ink ratio");
-            Assert.True(limits.MaxMeanAbs >= strict.MaxMeanAbs, $"{GoldenImages.NameOf(kind)}: mean difference");
-            Assert.True(limits.MaxDifference is null || limits.MaxDifference >= strict.MaxDifference, $"{GoldenImages.NameOf(kind)}: total difference");
+            foreach (var (part, calibration) in GoldenImages.Calibrations(system))
+            {
+                var given = GoldenImages.LimitsFor(calibration.Worst);
+                Assert.True(given == calibration.Limits, $"{GoldenImages.NameOf(system)}: {part}: the limits are {calibration.Limits}, the rule gives {given} for {calibration.Worst}");
+            }
+        }
+    }
+
+    [Fact]
+    public void Every_part_is_within_its_limits_at_the_worst_that_was_measured_for_it()
+    {
+        foreach (var system in Enum.GetValues<ImageSystem>())
+        {
+            foreach (var (part, calibration) in GoldenImages.Calibrations(system))
+            {
+                var worst = calibration.Worst;
+                var failures = GoldenImages.FailuresOf(new JudgedPart(Measured(part, worst.InkRatio, worst.MeanAbs, worst.Difference), calibration.Limits));
+
+                Assert.True(failures.Count == 0, $"{GoldenImages.NameOf(system)}: {part}: {string.Join("; ", failures)}");
+            }
+        }
+    }
+
+    [Fact]
+    public void The_rule_gives_limits_from_the_worst_with_a_margin_and_none_that_is_stricter_than_those_of_Linux_x64()
+    {
+        // Nothing differs: the limits of Linux x64 as they are (the margin alone would give an ink ratio of 0.99).
+        Assert.Equal(GoldenImages.Strict, GoldenImages.LimitsFor(new ImageWorst(1.0, 0.0, 0)));
+
+        // The ink ratio: 0.01 below the worst, or a quarter of what was lost below it if that is more, taken down to 4 decimals, and not above 0.995.
+        Assert.Equal(0.9875, GoldenImages.LimitsFor(new ImageWorst(0.99751, 0.146, 351)).MinInkRatio); // 0.98751
+        Assert.Equal(0.9316, GoldenImages.LimitsFor(new ImageWorst(0.94532, 30.209, 37157)).MinInkRatio); // a quarter of 0.05468 is 0.01367: 0.93165
+        Assert.Equal(0.875, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.0, 5)).MinInkRatio); // a quarter of 0.1 is 0.025
+        Assert.Equal(0.99, GoldenImages.LimitsFor(new ImageWorst(1.0, 0.004, 299)).MinInkRatio); // nothing lost, but something differs: 0.01 below 1
+        Assert.Equal(0.995, GoldenImages.LimitsFor(new ImageWorst(1.0, 0.0, 0)).MinInkRatio);
+
+        // The mean difference: a quarter more, taken up to a multiple of 0.5, and not under 1.
+        Assert.Equal(38.0, GoldenImages.LimitsFor(new ImageWorst(0.9, 30.209, 5)).MaxMeanAbs); // 37.76125
+        Assert.Equal(2.0, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.6, 5)).MaxMeanAbs); // 2.0 exactly: not taken to 2.5
+        Assert.Equal(2.5, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.61, 5)).MaxMeanAbs); // 2.0125
+        Assert.Equal(1.0, GoldenImages.LimitsFor(new ImageWorst(0.9, 0.4, 5)).MaxMeanAbs); // 0.5, under the 1 of Linux x64
+        Assert.Equal(1.0, GoldenImages.LimitsFor(new ImageWorst(0.9, 0.8, 5)).MaxMeanAbs); // 1.0 exactly
+
+        // The total difference: a half more, taken up to a multiple of 50, and not under 100.
+        Assert.Equal(550, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.0, 351)).MaxDifference); // 526.5
+        Assert.Equal(300, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.0, 200)).MaxDifference); // 300 exactly: not taken to 350
+        Assert.Equal(350, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.0, 201)).MaxDifference); // 301.5
+        Assert.Equal(150, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.0, 100)).MaxDifference);
+        Assert.Equal(150, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.0, 67)).MaxDifference); // 100.5
+        Assert.Equal(100, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.0, 66)).MaxDifference); // 99
+        Assert.Equal(100, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.0, 8)).MaxDifference); // under the 100 of Linux x64
+        Assert.Equal(220450, GoldenImages.LimitsFor(new ImageWorst(0.9, 1.0, 146934)).MaxDifference); // 220401
+    }
+
+    [Fact]
+    public void Some_limits_are_spelled_out()
+    {
+        // Worked out by hand from the worst that CI measured (the rows of the table have the numbers): the rule is not what is being repeated here.
+        Assert.Equal(new ImageLimits(0.9316, 38.0, 55750), GoldenImages.LimitsOf(ImageSystem.Windows, "chinese")); // 0.94532, 30.209, 37157
+        Assert.Equal(new ImageLimits(0.99, 1.0, 1600), GoldenImages.LimitsOf(ImageSystem.Windows, "rule")); // 1, 0.333, 1047
+        Assert.Equal(new ImageLimits(0.9883, 2.0, 220450), GoldenImages.LimitsOf(ImageSystem.Windows, "page 1")); // 0.99833, 1.470, 146934
+        Assert.Equal(new ImageLimits(0.9875, 1.0, 550), GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "title")); // 0.99751, 0.146, 351
+        Assert.Equal(new ImageLimits(0.99, 1.0, 450), GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "rectangle")); // 1, 0.004, 299
+        Assert.Equal(GoldenImages.Strict, GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "english")); // measured to differ in nothing
+        Assert.Equal(new ImageLimits(0.9882, 5.5, 3750), GoldenImages.LimitsOf(ImageSystem.MacOS, "arabic")); // 0.99826, 4.271, 2477
+        Assert.Equal(new ImageLimits(0.9846, 8.0, 37800), GoldenImages.LimitsOf(ImageSystem.MacOS, "page 2")); // 0.99465, 6.361, 25175
+    }
+
+    [Fact]
+    public void No_limit_of_any_kind_of_system_is_stricter_than_that_of_Linux_x64()
+    {
+        var strict = GoldenImages.Strict;
+
+        foreach (var system in Enum.GetValues<ImageSystem>())
+        {
+            foreach (var part in GoldenImages.Parts)
+            {
+                var limits = GoldenImages.LimitsOf(system, part)!.Value;
+                Assert.True(limits.MinInkRatio <= strict.MinInkRatio, $"{GoldenImages.NameOf(system)}: {part}: ink ratio");
+                Assert.True(limits.MaxMeanAbs >= strict.MaxMeanAbs, $"{GoldenImages.NameOf(system)}: {part}: mean difference");
+                Assert.True(limits.MaxDifference >= strict.MaxDifference, $"{GoldenImages.NameOf(system)}: {part}: total difference");
+            }
+        }
+    }
+
+    [Fact]
+    public void The_limits_see_the_loss_of_a_mark_of_a_letter_on_Linux_and_do_not_on_Windows_and_macOS()
+    {
+        // What the comment of the test of the golden images says. A lost mark of a letter makes a total difference of 350 (the dot of an Arabic letter, the
+        // smallest) to 700 in the text of 12 pt (see the test of the limit of Linux x64 in ImageOutputTests), and 2,240 for the dot of the i of the title (bold,
+        // 17 pt): measured on Linux x64. A limit under the mark sees its loss.
+        const long SmallestMark = 350;
+        const long DotOfTheTitle = 2240;
+        var text = new[] { "title", "english", "turkish", "arabic", "chinese", "mixed", "rtl", "ellipsis", "page-two" };
+        static long LimitOf(ImageSystem system, string part) => GoldenImages.LimitsOf(system, part)!.Value.MaxDifference;
+
+        // Linux x64: every part of text. Linux arm64: the same, the title having the limit of 550, which the dot of its i is over.
+        foreach (var part in text)
+        {
+            Assert.True(LimitOf(ImageSystem.LinuxX64, part) < SmallestMark, $"linux-x64: {part}");
+            Assert.True(LimitOf(ImageSystem.LinuxArm64, part) < (part == "title" ? DotOfTheTitle : SmallestMark), $"linux-arm64: {part}");
+        }
+
+        // Windows and macOS: no part of text has a limit that the loss of the largest of the marks reaches.
+        foreach (var system in new[] { ImageSystem.Windows, ImageSystem.MacOS })
+        {
+            foreach (var part in text)
+            {
+                Assert.True(LimitOf(system, part) > DotOfTheTitle, $"{GoldenImages.NameOf(system)}: {part}");
+            }
         }
     }
 
@@ -118,11 +254,11 @@ public class GoldenImagesTests
 
         var part = GoldenImages.Measure("part", image, golden, 0, 0, 10, 10);
 
-        Assert.Equal(new ImageMeasurement("part", false, 2, 1.0, 150.0, 450), part);
+        Assert.Equal(new ImageMeasurement("part", 2, 1.0, 150.0, 450), part);
 
         // Only the pixels of the rectangle count: the first of the three is not in it, and the golden image has one pixel of ink there.
         var corner = GoldenImages.Measure("corner", image, golden, 4, 4, 6, 6);
-        Assert.Equal(new ImageMeasurement("corner", false, 1, 1.0, 205.0, 410), corner);
+        Assert.Equal(new ImageMeasurement("corner", 1, 1.0, 205.0, 410), corner);
 
         // The golden image has nothing where nothing is: the measurement says so, and judges it as a failure of its own (below).
         Assert.Equal(0, GoldenImages.Measure("empty", image, golden, 8, 0, 2, 2).GoldenInk);
@@ -136,8 +272,8 @@ public class GoldenImagesTests
 
         var page = GoldenImages.MeasurePage("page 1", image, golden);
 
-        Assert.Equal(new ImageMeasurement("page 1", true, 2, 1.0, 150.0, 450), page);
-        Assert.Equal(GoldenImages.Measure("page 1", image, golden, 0, 0, 10, 10) with { IsPage = true }, page);
+        Assert.Equal(new ImageMeasurement("page 1", 2, 1.0, 150.0, 450), page);
+        Assert.Equal(GoldenImages.Measure("page 1", image, golden, 0, 0, 10, 10), page);
     }
 
     // ---- judging a part -------------------------------------------------------------------------------------------------------
@@ -147,8 +283,8 @@ public class GoldenImagesTests
     {
         var limits = new ImageLimits(0.995, 1.0, 100);
 
-        Assert.Empty(GoldenImages.FailuresOf(limits, new ImageMeasurement("inside", false, 900, 0.9999, 0.2, 20)));
-        Assert.Empty(GoldenImages.FailuresOf(limits, new ImageMeasurement("on the limits", false, 900, 0.995, 1.0, 100)));
+        Assert.Empty(GoldenImages.FailuresOf(Judged("inside", 0.9999, 0.2, 20, limits)));
+        Assert.Empty(GoldenImages.FailuresOf(Judged("on the limits", 0.995, 1.0, 100, limits)));
     }
 
     [Fact]
@@ -156,23 +292,15 @@ public class GoldenImagesTests
     {
         var limits = new ImageLimits(0.995, 1.0, 100);
 
-        Assert.Equal(
-            ["ink ratio 0.99, at least 0.995 is needed"],
-            GoldenImages.FailuresOf(limits, new ImageMeasurement("ink", false, 900, 0.99, 0.2, 20)));
-        Assert.Equal(
-            ["mean abs 30.5, at most 1 is allowed"],
-            GoldenImages.FailuresOf(limits, new ImageMeasurement("mean", false, 900, 0.999, 30.5, 20)));
-        Assert.Equal(
-            ["total difference 351, at most 100 is allowed"],
-            GoldenImages.FailuresOf(limits, new ImageMeasurement("difference", false, 900, 0.999, 0.2, 351)));
-        Assert.Equal(
-            ["the golden image has nothing in it"],
-            GoldenImages.FailuresOf(limits, new ImageMeasurement("nothing", false, 0, 1.0, 0.0, 0)));
+        Assert.Equal(["ink ratio 0.99, at least 0.995 is needed"], GoldenImages.FailuresOf(Judged("ink", 0.99, 0.2, 20, limits)));
+        Assert.Equal(["mean abs 30.5, at most 1 is allowed"], GoldenImages.FailuresOf(Judged("mean", 0.999, 30.5, 20, limits)));
+        Assert.Equal(["total difference 351, at most 100 is allowed"], GoldenImages.FailuresOf(Judged("difference", 0.999, 0.2, 351, limits)));
+        Assert.Equal(["the golden image has nothing in it"], GoldenImages.FailuresOf(new JudgedPart(Measured("nothing", 1.0, 0.0, 0, goldenInk: 0), limits)));
 
         // All that it is beyond, not the first only, in a fixed order.
         Assert.Equal(
             ["ink ratio 0.5, at least 0.995 is needed", "mean abs 30.5, at most 1 is allowed", "total difference 351, at most 100 is allowed"],
-            GoldenImages.FailuresOf(limits, new ImageMeasurement("all", false, 900, 0.5, 30.5, 351)));
+            GoldenImages.FailuresOf(Judged("all", 0.5, 30.5, 351, limits)));
     }
 
     [Fact]
@@ -180,41 +308,44 @@ public class GoldenImagesTests
     {
         var limits = new ImageLimits(0.995, 1.0, 100);
 
-        Assert.Equal(2, GoldenImages.FailuresOf(limits, new ImageMeasurement("nan", false, 900, double.NaN, double.NaN, 0)).Count);
+        Assert.Equal(2, GoldenImages.FailuresOf(Judged("nan", double.NaN, double.NaN, 0, limits)).Count);
     }
 
     [Fact]
-    public void A_limit_that_is_not_set_is_not_judged_and_a_whole_page_has_no_limit_on_the_total_difference()
+    public void A_part_that_has_no_limits_on_the_system_fails_and_says_so()
     {
-        var withoutDifference = new ImageLimits(0.995, 1.0, null);
-        var strict = new ImageLimits(0.995, 1.0, 100);
+        // A part that the table has no row for is not let through: what it gives is in the log, for the row to be made from.
+        var part = Judged("a new box", 1.0, 0.0, 0, limits: null);
 
-        Assert.Empty(GoldenImages.FailuresOf(withoutDifference, new ImageMeasurement("title", false, 900, 0.999, 0.2, 351)));
-        Assert.Empty(GoldenImages.FailuresOf(strict, new ImageMeasurement("page 1", true, 900, 0.999, 0.2, 351)));
-        Assert.Single(GoldenImages.FailuresOf(strict, new ImageMeasurement("title", false, 900, 0.999, 0.2, 351)));
+        Assert.Equal(["no limits are set for it (add a row to the table of GoldenImages; the log has what it gives)"], GoldenImages.FailuresOf(part));
+        Assert.Equal(
+            "1 of 1 parts differ from the golden images by more than the limits of macos:\n" +
+            "  a new box: no limits are set for it (add a row to the table of GoldenImages; the log has what it gives)",
+            GoldenImages.FailureMessage(ImageSystem.MacOS, [part]));
     }
 
     [Fact]
     public void The_message_names_every_part_that_is_beyond_its_limits_and_none_that_is_not()
     {
-        var limits = new ImageLimits(0.995, 1.0, 100);
-        var measurements = new[]
+        var strict = new ImageLimits(0.995, 1.0, 100);
+        var wide = new ImageLimits(0.93, 25.0, 60000);
+        var parts = new[]
         {
-            new ImageMeasurement("title", false, 900, 0.999, 0.4, 351),
-            new ImageMeasurement("rule", false, 300, 1.0, 0.0, 0),
-            new ImageMeasurement("chinese", false, 900, 0.97, 30.2, 80),
-            new ImageMeasurement("page 1", true, 9000, 0.999, 0.1, 400),
+            Judged("title", 0.999, 0.4, 351, strict),
+            Judged("rule", 1.0, 0.0, 0, strict),
+            Judged("chinese", 0.9, 30.2, 80, wide),
+            Judged("page 1", 0.999, 0.1, 400, wide),
         };
 
-        var message = GoldenImages.FailureMessage(ImageSystem.LinuxArm64, limits, measurements);
+        var message = GoldenImages.FailureMessage(ImageSystem.LinuxArm64, parts);
 
         Assert.Equal(
             "2 of 4 parts differ from the golden images by more than the limits of linux-arm64:\n" +
             "  title: total difference 351, at most 100 is allowed\n" +
-            "  chinese: ink ratio 0.97, at least 0.995 is needed; mean abs 30.2, at most 1 is allowed",
+            "  chinese: ink ratio 0.9, at least 0.93 is needed; mean abs 30.2, at most 25 is allowed",
             message);
-        Assert.Null(GoldenImages.FailureMessage(ImageSystem.LinuxArm64, limits, [measurements[1], measurements[3]]));
-        Assert.Null(GoldenImages.FailureMessage(ImageSystem.LinuxArm64, limits, []));
+        Assert.Null(GoldenImages.FailureMessage(ImageSystem.LinuxArm64, [parts[1], parts[3]]));
+        Assert.Null(GoldenImages.FailureMessage(ImageSystem.LinuxArm64, []));
     }
 
     // ---- the log ------------------------------------------------------------------------------------------------------------------
@@ -222,22 +353,25 @@ public class GoldenImagesTests
     [Fact]
     public void A_line_of_the_log_has_the_values_the_limits_that_were_in_force_and_whether_they_were_kept()
     {
-        var limits = new ImageLimits(0.995, 1.0, 100);
+        var strict = new ImageLimits(0.995, 1.0, 100);
 
         Assert.Equal(
             "linux-arm64\ttitle\t0.99714\t0.457\t351\t0.995\t1\t100\tFAIL\t.NET 10.0.0\n",
-            GoldenImages.LogLine(ImageSystem.LinuxArm64, limits, new ImageMeasurement("title", false, 900, 0.99714159, 0.4567891, 351), ".NET 10.0.0"));
+            GoldenImages.LogLine(ImageSystem.LinuxArm64, Judged("title", 0.99714159, 0.4567891, 351, strict), ".NET 10.0.0"));
         Assert.Equal(
             "linux-x64\trule\t1.00000\t0.000\t0\t0.995\t1\t100\tok\t.NET 8.0.34\n",
-            GoldenImages.LogLine(ImageSystem.LinuxX64, limits, new ImageMeasurement("rule", false, 300, 1.0, 0.0, 0), ".NET 8.0.34"));
+            GoldenImages.LogLine(ImageSystem.LinuxX64, Judged("rule", 1.0, 0.0, 0, strict), ".NET 8.0.34"));
         Assert.Equal(
-            "windows\tchinese\t0.93500\t30.209\t812\t0.93\t25\t-\tFAIL\t.NET 8.0.34\n",
-            GoldenImages.LogLine(ImageSystem.Windows, new ImageLimits(0.93, 25.0, null), new ImageMeasurement("chinese", false, 900, 0.935, 30.208943, 812), ".NET 8.0.34"));
+            "windows\tchinese\t0.93500\t30.209\t812\t0.9316\t38\t55750\tok\t.NET 8.0.34\n",
+            GoldenImages.LogLine(ImageSystem.Windows, Judged("chinese", 0.935, 30.208943, 812, new ImageLimits(0.9316, 38.0, 55750)), ".NET 8.0.34"));
+        Assert.Equal(
+            "macos\tpage 1\t0.99900\t0.100\t94301\t0.9895\t1\t94300\tFAIL\t.NET 8.0.34\n",
+            GoldenImages.LogLine(ImageSystem.MacOS, Judged("page 1", 0.999, 0.1, 94301, new ImageLimits(0.9895, 1.0, 94300)), ".NET 8.0.34"));
 
-        // A whole page has no limit on the total difference, whatever the limits say.
+        // A part that has no limits: they are not in the line, and it did not pass.
         Assert.Equal(
-            "linux-x64\tpage 2\t0.99900\t0.100\t400\t0.995\t1\t-\tok\t.NET 8.0.34\n",
-            GoldenImages.LogLine(ImageSystem.LinuxX64, limits, new ImageMeasurement("page 2", true, 9000, 0.999, 0.1, 400), ".NET 8.0.34"));
+            "linux-x64\ta new box\t1.00000\t0.000\t0\t-\t-\t-\tFAIL\t.NET 8.0.34\n",
+            GoldenImages.LogLine(ImageSystem.LinuxX64, Judged("a new box", 1.0, 0.0, 0, limits: null), ".NET 8.0.34"));
     }
 
     [Fact]
@@ -249,11 +383,11 @@ public class GoldenImagesTests
             CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
 
             Assert.Equal(
-                "macos\tarabic\t0.99714\t0.457\t351\t0.93\t25\t-\tok\t.NET 8.0.34\n",
-                GoldenImages.LogLine(ImageSystem.MacOS, new ImageLimits(0.93, 25.0, null), new ImageMeasurement("arabic", false, 900, 0.99714159, 0.4567891, 351), ".NET 8.0.34"));
+                "macos\tarabic\t0.99714\t0.457\t351\t0.9882\t5.5\t3750\tok\t.NET 8.0.34\n",
+                GoldenImages.LogLine(ImageSystem.MacOS, Judged("arabic", 0.99714159, 0.4567891, 351, new ImageLimits(0.9882, 5.5, 3750)), ".NET 8.0.34"));
             Assert.Equal(
                 ["ink ratio 0.5, at least 0.995 is needed"],
-                GoldenImages.FailuresOf(new ImageLimits(0.995, 1.0, null), new ImageMeasurement("x", false, 900, 0.5, 0.5, 0)));
+                GoldenImages.FailuresOf(Judged("x", 0.5, 0.5, 0, new ImageLimits(0.995, 1.0, 100))));
         }
         finally
         {
@@ -262,28 +396,24 @@ public class GoldenImagesTests
     }
 
     [Fact]
-    public void The_lines_are_appended_to_the_file_one_for_each_measurement_and_none_is_made_without_a_path()
+    public void The_lines_are_appended_to_the_file_one_for_each_part_and_none_is_made_without_a_path()
     {
         var path = Path.Combine(Path.GetTempPath(), $"hattat-image-diff-{Guid.NewGuid():N}.log");
-        var limits = new ImageLimits(0.995, 1.0, 100);
-        var measurements = new[]
-        {
-            new ImageMeasurement("title", false, 900, 0.999, 0.4, 351),
-            new ImageMeasurement("page 1", true, 9000, 0.999, 0.1, 400),
-        };
+        var strict = new ImageLimits(0.995, 1.0, 100);
+        var parts = new[] { Judged("title", 0.999, 0.4, 351, strict), Judged("page 1", 0.999, 0.1, 400, strict) };
         try
         {
-            GoldenImages.Append(null, ImageSystem.LinuxX64, limits, measurements, "runtime");
-            GoldenImages.Append(string.Empty, ImageSystem.LinuxX64, limits, measurements, "runtime");
+            GoldenImages.Append(null, ImageSystem.LinuxX64, parts, "runtime");
+            GoldenImages.Append(string.Empty, ImageSystem.LinuxX64, parts, "runtime");
             Assert.False(File.Exists(path));
 
-            GoldenImages.Append(path, ImageSystem.LinuxX64, limits, measurements, ".NET 8");
-            GoldenImages.Append(path, ImageSystem.LinuxArm64, limits, measurements.Take(1).ToArray(), ".NET 10"); // a second test run adds to the file
+            GoldenImages.Append(path, ImageSystem.LinuxX64, parts, ".NET 8");
+            GoldenImages.Append(path, ImageSystem.LinuxArm64, parts.Take(1).ToArray(), ".NET 10"); // a second test run adds to the file
 
             Assert.Equal(
                 [
                     "linux-x64\ttitle\t0.99900\t0.400\t351\t0.995\t1\t100\tFAIL\t.NET 8",
-                    "linux-x64\tpage 1\t0.99900\t0.100\t400\t0.995\t1\t-\tok\t.NET 8",
+                    "linux-x64\tpage 1\t0.99900\t0.100\t400\t0.995\t1\t100\tFAIL\t.NET 8",
                     "linux-arm64\ttitle\t0.99900\t0.400\t351\t0.995\t1\t100\tFAIL\t.NET 10",
                 ],
                 File.ReadAllLines(path));
@@ -299,24 +429,19 @@ public class GoldenImagesTests
     {
         var path = Path.Combine(Path.GetTempPath(), $"hattat-image-diff-{Guid.NewGuid():N}.log");
         var before = Environment.GetEnvironmentVariable(GoldenImages.LogVariable);
-        var limits = new ImageLimits(0.995, 1.0, 100);
-        var measurements = new[]
-        {
-            new ImageMeasurement("title", false, 900, 0.999, 0.4, 351),
-            new ImageMeasurement("rule", false, 300, 1.0, 0.0, 0),
-        };
+        var measurements = new[] { Measured("title", 0.999, 0.4, 351), Measured("rule", 1.0, 0.0, 0) };
         try
         {
             Assert.Equal("HATTAT_IMAGE_DIFF_LOG", GoldenImages.LogVariable);
 
             // Not set: the failure is given, and nothing is written.
             Environment.SetEnvironmentVariable(GoldenImages.LogVariable, null);
-            Assert.NotNull(GoldenImages.Judge(ImageSystem.LinuxX64, limits, measurements));
+            Assert.NotNull(GoldenImages.Judge(ImageSystem.LinuxX64, measurements));
             Assert.False(File.Exists(path));
 
-            // Set: the failure is given all the same, and every part is in the file, the one that failed and the one that did not.
+            // Set: the failure is given all the same (the limits are those of the table), and every part is in the file, the one that failed and the one that did not.
             Environment.SetEnvironmentVariable(GoldenImages.LogVariable, path);
-            var failure = GoldenImages.Judge(ImageSystem.LinuxX64, limits, measurements);
+            var failure = GoldenImages.Judge(ImageSystem.LinuxX64, measurements);
             Assert.Contains("title: total difference 351, at most 100 is allowed", failure);
 
             var lines = File.ReadAllLines(path);
@@ -325,9 +450,33 @@ public class GoldenImagesTests
             Assert.StartsWith("linux-x64\trule\t1.00000\t0.000\t0\t0.995\t1\t100\tok\t", lines[1]);
             Assert.EndsWith(RuntimeInformation.FrameworkDescription, lines[0]); // the runtime is in each line: the tests of both target frameworks write to the one file
 
-            // Nothing beyond its limits: no failure, and the lines are written too.
-            Assert.Null(GoldenImages.Judge(ImageSystem.LinuxX64, limits, [measurements[1]]));
+            // Nothing beyond its limits: no failure, and the lines are written too. The limits of a part are those of its kind of system: what is a failure on
+            // Linux x64 (351) is not on Windows, whose limits for the title are wide.
+            Assert.Null(GoldenImages.Judge(ImageSystem.LinuxX64, [measurements[1]]));
             Assert.Equal(3, File.ReadAllLines(path).Length);
+            Assert.Null(GoldenImages.Judge(ImageSystem.Windows, [measurements[0]]));
+            Assert.StartsWith("windows\ttitle\t0.99900\t0.400\t351\t0.9642\t6\t16950\tok\t", File.ReadAllLines(path)[3]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(GoldenImages.LogVariable, before);
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void A_part_that_the_table_has_no_row_for_fails_the_judgement_and_is_in_the_log_without_limits()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hattat-image-diff-{Guid.NewGuid():N}.log");
+        var before = Environment.GetEnvironmentVariable(GoldenImages.LogVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(GoldenImages.LogVariable, path);
+
+            var failure = GoldenImages.Judge(ImageSystem.Windows, [Measured("a new box", 0.97, 5.0, 4000)]);
+
+            Assert.Contains("a new box: no limits are set for it", failure);
+            Assert.StartsWith("windows\ta new box\t0.97000\t5.000\t4000\t-\t-\t-\tFAIL\t", Assert.Single(File.ReadAllLines(path)));
         }
         finally
         {

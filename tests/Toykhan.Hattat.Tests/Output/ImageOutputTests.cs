@@ -401,17 +401,21 @@ public class ImageOutputTests
             Golden.FailAfterUpdate(string.Join(" and ", names));
         }
 
-        // The golden images are made on Linux x64, and that is where they are reproduced to within a few grey levels. Each other kind of system rasterizes
-        // with its own engine, and puts the edges of the letters a little differently, so each kind of system has limits of its own, set from what it gives
-        // (GoldenImages, decision K26); Linux x64 keeps the strict ones, which see a lost mark of a letter, such as the dot of an i. Each part of a page is
-        // compared on its own (a box of text, the title, the line, the rectangle), so that a fault in one cannot hide in the ink of the others, and each
-        // part has to have something in it. Every part and every page is measured, and written to the log, before the first is judged, so that one run says
-        // what each of them gives on this system, and the failure says all that are beyond their limits, not the first.
+        // The golden images are made on Linux x64, which gives their pixels exactly (every part measured nothing that differs): its limits are strict
+        // (GoldenImages.Strict) and see the loss of one mark of a letter, such as the dot of an i. The other kinds of system rasterize otherwise, and each has limits
+        // of its own for each part, set from what that part measured on it in CI with a margin (decision K26; the table of GoldenImages has the numbers). Linux arm64
+        // differs only a little: a box of text by 8 in all at most, but the title by 351, and the line and the rectangle by up to 1,047. Every box of text but the title
+        // has the total difference limit of Linux x64, and that of the title is under the dot of its i, so a lost mark is seen there too. Windows and macOS have font
+        // engines of their own, which put the edge of every letter differently (a box of text differs by thousands in all): their limits see a gross fault, such as a
+        // box or a line that is missing, and not the loss of one mark. That is left to Linux x64: the code that draws is the same on every system (the display list,
+        // which is compared byte for byte on all of them, is what Skia is given), so a drawing fault that loses a mark is in the picture of Linux x64 too, and is judged
+        // there by the strict limits. Each part of a page is compared on its own (a box of text, the title, the line, the rectangle), so that a fault in one cannot
+        // hide in the ink of the others, and each part has to have something in it. Every part and every page is measured, and written to the log, before the first is
+        // judged, so that one run says what each gives on this system, and the failure says all that are beyond their limits, not the first.
         var system = GoldenImages.Current;
         Assert.True(
             system is not null,
             $"No limits are set for golden images on this system ({RuntimeInformation.OSDescription}, {RuntimeInformation.ProcessArchitecture}): add it to GoldenImages.Classify.");
-        var limits = GoldenImages.LimitsOf(system.Value);
 
         var scale = Dpi / 72;
         var measurements = new List<ImageMeasurement>();
@@ -431,7 +435,7 @@ public class ImageOutputTests
             measurements.Add(GoldenImages.MeasurePage($"page {page + 1}", images[page], File.ReadAllBytes(Golden.OutputPath(names[page]))));
         }
 
-        var failure = GoldenImages.Judge(system.Value, limits, measurements);
+        var failure = GoldenImages.Judge(system.Value, measurements);
         Assert.True(failure is null, failure);
     }
 
