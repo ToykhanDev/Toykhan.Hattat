@@ -655,8 +655,8 @@ public class TextItemizerTests
         Assert.All(warnings, warning => Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind));
         Assert.Contains($"'{Latin}'", warnings[0].Message, StringComparison.Ordinal);
         Assert.Contains($"'{ArabicFamily}'", warnings[1].Message, StringComparison.Ordinal);
-        Assert.DoesNotContain($"'{ArabicFamily}'", warnings[0].Message);
-        Assert.DoesNotContain($"'{Latin}'", warnings[1].Message);
+        Assert.DoesNotContain($"'{ArabicFamily}'", warnings[0].Message, StringComparison.Ordinal);
+        Assert.DoesNotContain($"'{Latin}'", warnings[1].Message, StringComparison.Ordinal);
         Assert.All(warnings, warning => Assert.Contains("weight 700", warning.Message, StringComparison.Ordinal));
         Assert.All(warnings, warning => Assert.Contains("weight 400", warning.Message, StringComparison.Ordinal));
     }
@@ -674,7 +674,7 @@ public class TextItemizerTests
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
         Assert.Contains($"'{ArabicFamily}'", warning.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain($"'{Latin}'", warning.Message);
+        Assert.DoesNotContain($"'{Latin}'", warning.Message, StringComparison.Ordinal);
     }
 
     [Fact]

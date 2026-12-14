@@ -153,7 +153,7 @@ public class ShapedParagraphTests
         var exception = Assert.Throws<HattatFontException>(() => Shape(fonts, "a文中", missing: MissingGlyphBehavior.ThrowException));
 
         Assert.Contains("U+6587", exception.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("U+4E2D", exception.Message);
+        Assert.DoesNotContain("U+4E2D", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

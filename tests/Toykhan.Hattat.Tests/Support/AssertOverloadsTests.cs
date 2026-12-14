@@ -4,7 +4,7 @@ namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
 /// Locks the rule of <see cref="OrdinalAssert"/>: a test compares collections of strings with <see cref="OrdinalAssert.Equal"/>, and strings with
-/// <c>Assert.Contains</c>, <c>Assert.StartsWith</c> and <c>Assert.EndsWith</c> only with <see cref="StringComparison.Ordinal"/>. The calls are read from
+/// <c>Assert.Contains</c>, <c>Assert.DoesNotContain</c>, <c>Assert.StartsWith</c> and <c>Assert.EndsWith</c> only with <see cref="StringComparison.Ordinal"/>. The calls are read from
 /// the IL of the tests (<see cref="IlCalls"/>), so that the overload that the compiler chose is known, not guessed from the source.
 /// </summary>
 public class AssertOverloadsTests
@@ -12,8 +12,9 @@ public class AssertOverloadsTests
     private const string Remedy =
         "Which overload of Assert.Equal a call gets depends on the static types of its arguments, and some compare strings by the current culture, which " +
         "takes strings that differ only in a character that the culture ignores (U+0000, a control character, the zero width space, the soft hyphen, a mark " +
-        "of direction, the combining accent of a decomposed letter) for equal; so do Assert.Contains, Assert.StartsWith and Assert.EndsWith on two strings. " +
-        "Compare collections of strings with OrdinalAssert.Equal, and write StringComparison.Ordinal as the last argument of those three.";
+        "of direction, the combining accent of a decomposed letter) for equal; so do Assert.Contains, Assert.StartsWith and Assert.EndsWith on two strings, and " +
+        "Assert.DoesNotContain takes a text for one that does not have the string when a combining accent follows it. Compare collections of strings with " +
+        "OrdinalAssert.Equal, and write StringComparison.Ordinal as the last argument of those four.";
 
     [Fact]
     public void Text_is_compared_by_code_unit_in_every_test()
@@ -34,6 +35,7 @@ public class AssertOverloadsTests
         OrdinalAssert.Equal(
             [
                 "Named.Contains calls Xunit.Assert.Contains(System.String, System.String)",
+                "Named.DoesNotContain calls Xunit.Assert.DoesNotContain(System.String, System.String)",
                 "Named.EndsWith calls Xunit.Assert.EndsWith(System.String, System.String)",
                 "Named.EqualOfArrays calls Xunit.Assert.Equal<System.String[]>(System.String[], System.String[])",
                 "Named.EqualOfLists calls Xunit.Assert.Equal<System.Collections.Generic.IReadOnlyList<System.String>>(System.Collections.Generic.IReadOnlyList<System.String>, System.Collections.Generic.IReadOnlyList<System.String>)",
@@ -66,6 +68,7 @@ public class AssertOverloadsTests
             Find("Equal", [typeof((string, int))], typeof(IEnumerable<(string, int)>), typeof(IEnumerable<(string, int)>)),
             Find("Equal", [typeof(Dictionary<string, string>)], typeof(Dictionary<string, string>), typeof(Dictionary<string, string>)),
             Find("Contains", [], typeof(string), typeof(string)),
+            Find("DoesNotContain", [], typeof(string), typeof(string)),
             Find("StartsWith", [], typeof(string), typeof(string)),
             Find("EndsWith", [], typeof(string), typeof(string)),
         };
@@ -82,8 +85,9 @@ public class AssertOverloadsTests
             Find("Contains", [], typeof(string), typeof(string), typeof(StringComparison)),
             Find("StartsWith", [], typeof(string), typeof(string), typeof(StringComparison)),
             Find("EndsWith", [], typeof(string), typeof(string), typeof(StringComparison)),
+            Find("DoesNotContain", [], typeof(string), typeof(string), typeof(StringComparison)),
             Find("Contains", [typeof(string)], typeof(string), typeof(IEnumerable<string>)),
-            Find("DoesNotContain", [], typeof(string), typeof(string)),
+            Find("DoesNotContain", [typeof(string)], typeof(string), typeof(IEnumerable<string>)),
         };
 
         Assert.All(named, overload => Assert.True(IsNamedByTheRule(overload), $"{Describe(overload)} is not named by the rule"));
@@ -105,6 +109,7 @@ public class AssertOverloadsTests
             ("Contains(string, string)", Record.Exception(() => Named.Contains("xa\u0001bx"))),
             ("StartsWith(string, string)", Record.Exception(() => Named.StartsWith("a\u0001bc"))),
             ("EndsWith(string, string)", Record.Exception(() => Named.EndsWith("ab\u0001c"))),
+            ("DoesNotContain(string, string), the text has the string and a combining accent", Record.Exception(() => Named.DoesNotContain("ab\U00000301"))),
         };
         var toldApart = new (string Overload, Exception? Thrown)[]
         {
@@ -114,6 +119,7 @@ public class AssertOverloadsTests
             ("Contains(string, string, Ordinal)", Record.Exception(() => NotNamed.Contains("xa\u0001bx"))),
             ("StartsWith(string, string, Ordinal)", Record.Exception(() => NotNamed.StartsWith("a\u0001bc"))),
             ("EndsWith(string, string, Ordinal)", Record.Exception(() => NotNamed.EndsWith("ab\u0001c"))),
+            ("DoesNotContain(string, string, Ordinal), the text has the string and a combining accent", Record.Exception(() => NotNamed.DoesNotContain("ab\U00000301"))),
         };
 
         var nowTellApart = takenForEqual.Where(seen => seen.Thrown is not null).Select(seen => seen.Overload).ToList();
@@ -145,7 +151,7 @@ public class AssertOverloadsTests
         return callee.Name switch
         {
             "Equal" when parameters.Length == 2 => parameters[0] != typeof(string) && HoldsText(parameters[0]),
-            "Contains" or "StartsWith" or "EndsWith" when parameters.Length == 2 => parameters.All(parameter => parameter == typeof(string)),
+            "Contains" or "DoesNotContain" or "StartsWith" or "EndsWith" when parameters.Length == 2 => parameters.All(parameter => parameter == typeof(string)),
             _ => false,
         };
     }
@@ -276,6 +282,8 @@ public class AssertOverloadsTests
 
         public static void Contains(string text) => Assert.Contains("ab", text);
 
+        public static void DoesNotContain(string text) => Assert.DoesNotContain("ab", text);
+
         public static void StartsWith(string text) => Assert.StartsWith("ab", text);
 
         public static void EndsWith(string text) => Assert.EndsWith("bc", text);
@@ -295,6 +303,8 @@ public class AssertOverloadsTests
         public static void ContainsInACollection(IEnumerable<string> texts) => Assert.Contains("ab", texts);
 
         public static void Contains(string text) => Assert.Contains("ab", text, StringComparison.Ordinal);
+
+        public static void DoesNotContain(string text) => Assert.DoesNotContain("ab", text, StringComparison.Ordinal);
 
         public static void StartsWith(string text) => Assert.StartsWith("ab", text, StringComparison.Ordinal);
 

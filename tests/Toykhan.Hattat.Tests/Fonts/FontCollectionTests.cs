@@ -442,7 +442,7 @@ public class FontCollectionTests
 
         // The limit itself is allowed: the header is then too short for that many faces, which is another error.
         var cut = Assert.Throws<HattatFontException>(() => fonts.Add(CollectionHeader((uint)FontCollection.MaxFacesPerFile, 12)));
-        Assert.DoesNotContain("at most", cut.Message);
+        Assert.DoesNotContain("at most", cut.Message, StringComparison.Ordinal);
 
         Assert.Throws<HattatFontException>(() => fonts.Add(CollectionHeader(0, 12)));
         Assert.Empty(fonts.Families);

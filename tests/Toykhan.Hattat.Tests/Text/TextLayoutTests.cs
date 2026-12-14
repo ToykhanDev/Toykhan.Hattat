@@ -1465,7 +1465,7 @@ public class TextLayoutTests
         var warning = Assert.Single(layout.Warnings);
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
         Assert.Contains($"'{TestCollections.ArabicFamily}'", warning.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain($"'{Latin}'", warning.Message);
+        Assert.DoesNotContain($"'{Latin}'", warning.Message, StringComparison.Ordinal);
     }
 
     // The ellipsis is drawn too: Noto Sans Arabic has no "…", so it is Noto Sans that draws it at the end of the Arabic line, and a font that
