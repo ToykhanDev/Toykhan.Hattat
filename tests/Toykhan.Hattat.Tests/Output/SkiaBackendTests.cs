@@ -450,9 +450,10 @@ public class SkiaBackendTests
         var list = new DisplayList(4000 * 64, 40 * 64, [new GlyphRunItem(run, 10 * 64, 25 * 64, Black)]);
         using var cache = new SkiaTypefaceCache([list], subset: false);
 
+        var info = new SKImageInfo(4000, 40); // the format that a bitmap of this size alone has
         byte[] Draw(Action<SKCanvas> draw)
         {
-            using var bitmap = new SKBitmap(4000, 40);
+            using var bitmap = new SKBitmap(info);
             using var canvas = new SKCanvas(bitmap);
             canvas.Clear(SKColors.White);
             draw(canvas);
@@ -462,9 +463,10 @@ public class SkiaBackendTests
         var inParts = Draw(canvas => SkiaDisplayListRenderer.Draw(canvas, list, cache));
         var whole = Draw(canvas => SkiaGlyphRunPainter.Draw(canvas, run, cache.Get(face), 10, 25, SKColors.Black, cache.BlankGlyph(face)));
 
-        // The parts are cut from the run where a cluster begins and drawn where the run has them, so the pixels are the same ones.
-        Assert.Equal(whole.Length, inParts.Length);
-        Assert.Equal(0, whole.Zip(inParts, (a, b) => Math.Abs(a - b)).Max());
+        // The parts are cut from the run where a cluster begins and drawn where the run has them, so the pixels are the same ones. If they are not, the
+        // message says which, and where the parts begin, so that a difference can be put next to the places where two parts meet.
+        var difference = PixelDifference.Describe(whole, inParts, info);
+        Assert.True(difference is null, $"{difference}\nthe parts begin at x = {string.Join(", ", SkiaDisplayListRenderer.InParts(run).Select(part => 10 + part.Offset).Order())}");
         Assert.True(whole.Count(value => value != 255) > 1000); // there is ink: the comparison is not of two white pages
     }
 
