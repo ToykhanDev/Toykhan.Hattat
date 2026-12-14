@@ -43,6 +43,17 @@ check() {
     fi
 }
 
+check_absent() {
+    # check_absent <description> <text the output must not contain>
+    if printf '%s\n' "$out" | grep -qF -- "$2"; then
+        echo "FAIL  $1 (the output contains '$2')"
+        printf '%s\n' "$out" | sed 's/^/      /'
+        failures=$((failures + 1))
+    else
+        echo "ok    $1"
+    fi
+}
+
 reset_tree() {
     git reset -q --hard
     git clean -fdq
@@ -246,6 +257,91 @@ if [ "$git_grep_status" -le 1 ] && [ "$grep_status" -eq 2 ]; then
 else
     echo "skip  a pattern that grep rejects but git grep accepts (the two agree on '$divergent' in this locale)"
 fi
+
+# 21c. What a scan that cannot be carried out prints must not repeat the pattern list. The list is private (it is kept
+# outside the repository) and the output of a failed scan reaches the log of CI, which is public. "zz-secret-zz" stands
+# for a private word; no message of the scripts contains it. The tools that fail may print the pattern that they could not
+# use: git grep does ("In '<file>' at 1, '<pattern>': Invalid regular expression"), and so does the grep of busybox, which
+# is the grep of Alpine. Each mode runs its scans in its own way, so each is tried.
+secret="zz-secret-zz"
+invalid="fine"$'\n'"$secret["
+echo "y" > g.txt; git add g.txt
+HATTAT_FORBIDDEN_PATTERNS=$invalid run bash tools/check-forbidden.sh --staged
+check "a pattern list that git grep cannot read fails the scan of the index with exit 2" 2
+check_absent "the failed scan of the index does not print the pattern" "$secret"
+HATTAT_FORBIDDEN_PATTERNS=$invalid run pre_commit
+check "a pattern list that git grep cannot read fails the pre-commit hook with exit 2" 2
+check_absent "the failed pre-commit hook does not print the pattern" "$secret"
+HATTAT_FORBIDDEN_PATTERNS=$invalid run bash tools/check-forbidden.sh --all
+check "a pattern list that git grep cannot read fails the scan of the tree with exit 2" 2
+check_absent "the failed scan of the tree does not print the pattern" "$secret"
+reset_tree
+
+base=$(git rev-parse HEAD)
+echo "y" > g.txt; git add g.txt
+commit_unchecked "chore: add a file"
+HATTAT_FORBIDDEN_PATTERNS=$invalid run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "a pattern list that git grep cannot read fails the scan of a range with exit 2" 2
+check_absent "the failed scan of a range does not print the pattern" "$secret"
+git reset -q --hard "$base"
+
+if [ "$git_grep_status" -le 1 ] && [ "$grep_status" -eq 2 ]; then
+    # The pattern that git grep accepts and grep rejects, with the private word in front of it.
+    echo "z" > h.txt; git add h.txt
+    HATTAT_FORBIDDEN_PATTERNS="$secret$divergent" run bash tools/check-forbidden.sh --staged
+    check "a pattern list that only grep cannot read fails the scan with exit 2" 2 "grep failed with exit status 2"
+    check_absent "the failed scan of names does not print the pattern" "$secret"
+    reset_tree
+fi
+
+# A grep that prints the pattern list that it was given when it fails, as busybox grep does. It fails when its input
+# contains GREP_FAILS_HERE, so that each case fails exactly one of the places that run grep.
+leaky_bin="$work/leaky-bin"
+mkdir -p "$leaky_bin"
+{
+    printf '#!/usr/bin/env bash\nreal_grep=%q\n' "$(command -v grep)"
+    cat <<'EOF'
+pattern_file=""; previous=""
+for argument in "$@"; do
+    if [ "$previous" = "-f" ]; then pattern_file=$argument; fi
+    previous=$argument
+done
+input=$(cat; echo x); input=${input%x}
+case "$input" in
+    *GREP_FAILS_HERE*)
+        if [ -n "$pattern_file" ]; then echo "grep: bad regex '$(cat "$pattern_file")': Unmatched [" >&2; fi
+        exit 2 ;;
+esac
+printf '%s' "$input" | "$real_grep" "$@"
+EOF
+} > "$leaky_bin/grep"
+chmod +x "$leaky_bin/grep"
+
+echo "x" > GREP_FAILS_HERE.txt; git add GREP_FAILS_HERE.txt
+PATH="$leaky_bin:$PATH" HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --staged
+check "a grep that fails over the file names fails with exit 2, whatever it prints" 2 "grep failed with exit status 2"
+check_absent "the failed grep over the file names does not put the pattern into the output" "$secret"
+reset_tree
+
+ln -s GREP_FAILS_HERE some-link; git add some-link
+PATH="$leaky_bin:$PATH" HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --staged
+check "a grep that fails over a link target in the index fails with exit 2, whatever it prints" 2 "grep failed with exit status 2"
+check_absent "the failed grep over a link target in the index does not put the pattern into the output" "$secret"
+reset_tree
+
+ln -s GREP_FAILS_HERE some-link
+PATH="$leaky_bin:$PATH" HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --all
+check "a grep that fails over a link target in the tree fails with exit 2, whatever it prints" 2 "grep failed with exit status 2"
+check_absent "the failed grep over a link target in the tree does not put the pattern into the output" "$secret"
+reset_tree
+
+base=$(git rev-parse HEAD)
+echo "w" > i.txt; git add i.txt
+commit_unchecked "chore: GREP_FAILS_HERE"
+PATH="$leaky_bin:$PATH" HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "a grep that fails over a commit message fails with exit 2, whatever it prints" 2 "grep failed with exit status 2"
+check_absent "the failed grep over a commit message does not put the pattern into the output" "$secret"
+git reset -q --hard "$base"
 
 # 22. The same rule for each place that runs grep, whatever the pattern list: a grep that fails (status above 1)
 # must not be read as "no match". The grep used here is a stand-in that fails when its input contains

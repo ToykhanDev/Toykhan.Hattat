@@ -14,7 +14,11 @@
 #
 # Exit: 0 clean, 1 match found, 2 no pattern source, usage error, or a scan that could not be carried out
 # (a pattern that grep cannot use is an error, never a clean result).
-# Matched text is never printed, only where it was found.
+# Matched text is never printed, only where it was found. Nor is the pattern list: when git grep or grep cannot use a
+# pattern, it prints the pattern in its error message (git grep: "In '<file>' at 1, '<pattern>': Invalid regular
+# expression"; busybox grep: "bad regex '<pattern>'"), and what this script prints reaches the log of CI, which is
+# public while the list is private. So the error output of those tools is thrown away, and a scan that fails says only
+# that it failed, with the exit status.
 #
 # File names are listed with core.quotePath=false: by default git prints a name with non-ASCII characters
 # as "caf\303\251.txt", which no pattern written with the character would match.
@@ -41,30 +45,33 @@ fi
 found=0
 
 # grep exits 0 for a match, 1 for none and above 1 when it failed (a pattern it cannot use, for one). A failure
-# must not be read as "no match", or a list that cannot be applied would let everything through.
-# grep_failed <exit status>
-grep_failed() {
-    echo "check-forbidden: grep failed with exit status $1; check that every pattern is a valid extended regular expression." >&2
+# must not be read as "no match", or a list that cannot be applied would let everything through. The message names
+# the tool and the exit status and nothing else; the patterns are not in it (see the top of this file), and every
+# command that reads the pattern list runs with its standard error thrown away (2>/dev/null) for the same reason.
+# scan_failed <tool> <exit status>
+scan_failed() {
+    echo "check-forbidden: $1 failed with exit status $2; the pattern list cannot be applied. Check that every pattern is a valid extended regular expression (the patterns are never printed)." >&2
     exit 2
 }
+
+grep_failed() { scan_failed grep "$1"; }
 
 # scan_content <fields to keep> <git grep arguments...>
 scan_content() {
     keep=$1; shift
-    hits=$(git grep -n -i -E -f "$patterns" "$@" 2>&1)
+    hits=$(git grep -n -i -E -f "$patterns" "$@" 2>/dev/null)
     status=$?
     if [ "$status" -eq 0 ]; then
         printf '%s\n' "$hits" | cut -d: -f"$keep" | sed 's/^/forbidden pattern in content: /'
         found=1
     elif [ "$status" -ne 1 ]; then
-        echo "check-forbidden: git grep failed: $hits" >&2
-        exit 2
+        scan_failed "git grep" "$status"
     fi
 }
 
 # scan_names <label> reads file names on stdin
 scan_names() {
-    hits=$(grep -i -E -f "$patterns")
+    hits=$(grep -i -E -f "$patterns" 2>/dev/null)
     status=$?
     [ "$status" -le 1 ] || grep_failed "$status"
     if [ -n "$hits" ]; then
@@ -84,7 +91,7 @@ scan_links() {
         meta=${line%%"$tab"*}
         path=${line#*"$tab"}
         blob=$(printf '%s' "$meta" | awk '{ print ($2 == "blob") ? $3 : $2 }')
-        git cat-file -p "$blob" | grep -i -E -f "$patterns" > /dev/null
+        git cat-file -p "$blob" | grep -i -E -f "$patterns" > /dev/null 2>&1
         status=$?
         [ "$status" -le 1 ] || grep_failed "$status"
         if [ "$status" -eq 0 ]; then
@@ -107,7 +114,7 @@ case "$mode" in
         scan_names "" < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
         while IFS= read -r path; do
             [ -L "$path" ] || continue
-            readlink "$path" | grep -i -E -f "$patterns" > /dev/null
+            readlink "$path" | grep -i -E -f "$patterns" > /dev/null 2>&1
             status=$?
             [ "$status" -le 1 ] || grep_failed "$status"
             if [ "$status" -eq 0 ]; then
@@ -124,7 +131,7 @@ case "$mode" in
             scan_content 1-3 "$commit"
             scan_names "$short:" < <(git -c core.quotePath=false ls-tree -r --name-only "$commit")
             scan_links "$short:" < <(git ls-tree -r "$commit")
-            git log -1 --format='%an%n%ae%n%cn%n%ce%n%B' "$commit" | grep -i -E -f "$patterns" > /dev/null
+            git log -1 --format='%an%n%ae%n%cn%n%ce%n%B' "$commit" | grep -i -E -f "$patterns" > /dev/null 2>&1
             status=$?
             [ "$status" -le 1 ] || grep_failed "$status"
             if [ "$status" -eq 0 ]; then
