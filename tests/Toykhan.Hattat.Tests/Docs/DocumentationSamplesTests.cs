@@ -651,6 +651,21 @@ public sealed class DocumentationSamplesTests
     [InlineData("docs/pdf-text-extraction.md", "with two exceptions")]
     public void The_pages_say_what_the_code_does(string path, string sentence) => AssertSays(path, sentence);
 
+    // What is read back from the file is the source text with two exceptions (U+0000 is not written, and a surrogate that has no pair is read back as U+FFFD), as docs/output.md
+    // says (The_pages_say_what_the_code_does locks that page). The comment of SavePdf, which is what a program shows of the method, said that U+0000 was the one exception and
+    // told of the surrogate in the next sentence.
+    [Fact]
+    public void The_comment_of_SavePdf_names_the_two_exceptions_to_the_text_that_is_read_back()
+    {
+        var comment = CommentOf("src/Toykhan.Hattat/Documents/Document.cs", "public void SavePdf(Stream stream)");
+
+        Assert.False(comment.Contains("one exception", StringComparison.OrdinalIgnoreCase), "The comment of SavePdf still says that there is one exception to the text that is read back.");
+        foreach (var part in new[] { "two exceptions", "U+0000", "U+FFFD" })
+        {
+            Assert.True(comment.Contains(part, StringComparison.Ordinal), $"The comment of SavePdf does not say '{part}'.");
+        }
+    }
+
     // The readme of the package is shown on the page of the package on nuget.org, far from the repository: a link that is relative would lead nowhere there.
     // Each link is absolute, and one into the repository names a file that is in it.
     [Fact]
@@ -694,6 +709,27 @@ public sealed class DocumentationSamplesTests
     // That a document says a sentence (see Words); the message names the document and the sentence.
     private static void AssertSays(string path, string sentence) =>
         Assert.True(Words(path).Contains(sentence, StringComparison.Ordinal), $"{path} does not say '{sentence}': the page and the code differ.");
+
+    // The comment of a member of the library, as the source has it: the lines of /// that stand just above its signature, with the marks of the comment taken off and each
+    // run of white space taken for one space, so that a sentence that a line break cuts in two is still the sentence (see Words). The file of XML that the build makes from the
+    // comments has the same text.
+    private static string CommentOf(string path, string signature)
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot, path.Replace('/', Path.DirectorySeparatorChar)));
+        var at = source.IndexOf(signature, StringComparison.Ordinal);
+        Assert.True(at > 0, $"{path} has no member '{signature}'.");
+
+        // The piece after the last line break is the indentation of the signature; the lines before it are those of the comment while they begin with ///.
+        var lines = source[..at].Split('\n');
+        var comment = new List<string>();
+        for (var i = lines.Length - 2; i >= 0 && lines[i].TrimStart().StartsWith("///", StringComparison.Ordinal); i--)
+        {
+            comment.Insert(0, lines[i].TrimStart()[3..]);
+        }
+
+        Assert.True(comment.Count > 0, $"The member '{signature}' of {path} has no comment above it.");
+        return Regex.Replace(string.Join(' ', comment), @"\s+", " ", RegexOptions.CultureInvariant).Trim();
+    }
 
     // The lowest and the highest weight that a style may have, found from what the library does: a weight outside them is refused when a text is laid out. The limits are the
     // library's own (it does not give them to a caller), so the edge of the weights that are accepted is looked for by halving the distance to a weight that is refused.
