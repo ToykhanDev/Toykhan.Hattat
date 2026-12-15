@@ -450,7 +450,7 @@ public class SkiaBackendTests
         return bitmap.Bytes;
     }
 
-    private const string ArabicWords = "\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631 ";
+    private const string ArabicWords = "\u0643\u062A\u0627\u0628 \u0627\u0644\u0646\u062B\u0631 ";
 
     // The run with its glyphs pulled together to a fraction of the distance between them, so that each overlaps the next, as the letters of a joined script do.
     private static GlyphRun Squeezed(GlyphRun run, float factor) => run with
@@ -667,7 +667,7 @@ public class SkiaBackendTests
     {
         using var face = rightToLeft ? TestFonts.Arabic() : TestFonts.Latin();
         var text = rightToLeft
-            ? string.Concat(Enumerable.Repeat("\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631 ", 600)).TrimEnd()
+            ? string.Concat(Enumerable.Repeat("\u0643\u062A\u0627\u0628 \u0627\u0644\u0646\u062B\u0631 ", 600)).TrimEnd()
             : string.Concat(Enumerable.Repeat("abcdefghij", 60));
         var run = HarfBuzzShaper.Shape(face, text, 14, rightToLeft ? RunDirection.RightToLeft : RunDirection.LeftToRight);
         Assert.True(run.Advance > pageWidth + (2 * SkiaDisplayListRenderer.MaxGlyphsPerDraw)); // well over the edge, by more than a part

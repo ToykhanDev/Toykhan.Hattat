@@ -185,7 +185,7 @@ public class PdfOutputTests
     [InlineData("Noto Sans Arabic", "\u263A\u0628")] // at the start of it
     [InlineData("Noto Sans Arabic", "\u0628\u263A")] // at the end
     [InlineData("Noto Sans Arabic", "\u0628\u263A\u263B\u263A\u0627")] // several, one of them twice
-    [InlineData("Noto Sans CJK SC", "\u4E0A\u1234\u6D77")]
+    [InlineData("Noto Sans CJK SC", "\u4E0A\u1234\u6587")]
     [InlineData("Noto Sans CJK SC", "\u1234\u1234\u1235")]
     public void Missing_characters_read_back_as_themselves_in_every_kind_of_run(string family, string text)
     {
@@ -330,7 +330,7 @@ public class PdfOutputTests
     [InlineData("\0\u0628\0\u0627\0", "\u0628\u0627")]
     [InlineData("\u0645\u0631\n\u0645\0\u0631\r\n\t\u0645", "\u0645\u0631\n\u0645\u0631\r\n\t\u0645")] // paragraph ends, and U+0000, between lines that go from right to left
     [InlineData("\u0628\u0627 \t\u0628\u0627 \u0001 \u0628\u0627\0", "\u0628\u0627 \t\u0628\u0627 \u0001 \u0628\u0627")]
-    [InlineData("\u0634\u0631\u0643\u0629\t\u0627\u0644\u0646\u0648\u0631\0 \u0644\u0644\u062A\u062C\u0627\u0631\u0629", "\u0634\u0631\u0643\u0629\t\u0627\u0644\u0646\u0648\u0631 \u0644\u0644\u062A\u062C\u0627\u0631\u0629")]
+    [InlineData("\u0643\u062A\u0627\u0628\t\u0627\u0644\u0646\u062B\u0631\0 \u0644\u0644\u0642\u0631\u0627\u0621\u0629", "\u0643\u062A\u0627\u0628\t\u0627\u0644\u0646\u062B\u0631 \u0644\u0644\u0642\u0631\u0627\u0621\u0629")]
     public void Characters_that_are_not_drawn_read_back_in_a_run_that_goes_from_right_to_left(string text, string expected)
     {
         using var fonts = TestFonts.Collection();
@@ -404,7 +404,7 @@ public class PdfOutputTests
     {
         // 14400 pt, the widest page, holds the line; 2000 glyphs are more than a run is drawn with at once.
         using var fonts = TestFonts.Collection();
-        var text = rightToLeft ? string.Concat(Enumerable.Repeat("\u0634\u0631\u0643\u0629 \u0627\u0644\u0646\u0648\u0631 ", 160)).TrimEnd() : string.Concat(Enumerable.Repeat("abcdefghij", 200));
+        var text = rightToLeft ? string.Concat(Enumerable.Repeat("\u0643\u062A\u0627\u0628 \u0627\u0644\u0646\u062B\u0631 ", 160)).TrimEnd() : string.Concat(Enumerable.Repeat("abcdefghij", 200));
         var document = NewDocument(fonts);
         var page = document.AddPage(new PageSize(Length.Pt(14400), Length.Pt(100)), Length.Zero);
         var layout = page.AddText(new TextBox { Width = Length.Pt(14000), Text = text, Style = rightToLeft ? Arabic : Latin });
@@ -1207,11 +1207,11 @@ public class PdfOutputTests
         using var latin = TestFonts.LatinOnlyCollection();
         using var all = TestFonts.Collection();
         var (latinDocument, _) = OneBox(latin, "A\u4E2DB \u4E2E\u4E2D tail");
-        var (cjkDocument, _) = OneBox(all, "\u4E0A\u1234\u6D77 \u1234\u1235", new TextStyle { FontFamily = TestCollections.CjkFamily, Size = 12 });
+        var (cjkDocument, _) = OneBox(all, "\u4E0A\u1234\u6587 \u1234\u1235", new TextStyle { FontFamily = TestCollections.CjkFamily, Size = 12 });
 
         // A missing character is drawn as the placeholder and is read as itself: TrueType outlines and the Type 3 font of CFF outlines both.
         OrdinalAssert.Equal(["A\u4E2DB \u4E2E\u4E2D tail"], PopplerText.PdfToText(Save(latinDocument)));
-        OrdinalAssert.Equal(["\u4E0A\u1234\u6D77 \u1234\u1235"], PopplerText.PdfToText(Save(cjkDocument)));
+        OrdinalAssert.Equal(["\u4E0A\u1234\u6587 \u1234\u1235"], PopplerText.PdfToText(Save(cjkDocument)));
     }
 
     [RequiresPopplerFact]

@@ -1,3 +1,6 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -8,7 +11,8 @@ namespace Toykhan.Hattat.Tests.Support;
 /// (Hattat Books) with its books and its orders, and name no real company, person or place. Two things keep it so. A book is known by its ISBN, and a number that
 /// passes the check digit of one may be that of a real book, whose publisher is a real company: no file has such a number, so a number of that form in a sample text
 /// is one that cannot be on the register. And no file has a word of the theme that the first drafts of the samples had (a shipping company, with its cargo, its
-/// containers and its ports) or the name of a place that they named.
+/// containers and its ports) or the name of a place that they named, whether the file writes the word with its letters or with escapes (the letters of Arabic and of
+/// Chinese are escapes in many a test).
 /// </summary>
 public class SampleDataTests
 {
@@ -38,10 +42,15 @@ public class SampleDataTests
         "货", "舱", "海", "港",
     ];
 
+    // A word of the theme stands by itself: what is before it and after it is not a letter or a digit. An underscore is neither, so that the name of a test or of a constant, which is words that are joined by
+    // underscores, has the word that it has (a name that is Port_of_call has the word port, and one that is InContainer, which has letters beside it, has none).
     private static readonly Regex Theme = new(
-        @"(?<![\p{L}\p{N}_])(?<word>" + string.Join("|", WordsOfTheTheme.Select(word => Regex.Escape(word).Replace(@"\ ", @"\s+", StringComparison.Ordinal))) + @")(?:s|es)?(?![\p{L}\p{N}_])"
+        @"(?<![\p{L}\p{N}])(?<word>" + string.Join("|", WordsOfTheTheme.Select(word => Regex.Escape(word).Replace(@"\ ", @"\s+", StringComparison.Ordinal))) + @")(?:s|es)?(?![\p{L}\p{N}])"
         + "|(?<part>" + string.Join("|", PartsOfTheTheme.Select(Regex.Escape)) + ")",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // A character as a file of C# or JSON may write it: a backslash and a lower case u and four hexadecimal digits, or a backslash and a capital U and eight (a character that is not in the first plane of Unicode).
+    private static readonly Regex Escape = new(@"\\u(?<code>[0-9A-Fa-f]{4})|\\U(?<code>[0-9A-Fa-f]{8})", RegexOptions.CultureInvariant);
 
     // A file may have one of these words for what it means in another field. A container is what Docker runs an image in (the build on Alpine, and a job of GitHub), and in CommonMark what holds a block: a quote or
     // an item of a list. A manifest is also the list of the images that one name of a Docker image stands for. No other file has them, and no file has another word.
@@ -59,10 +68,13 @@ public class SampleDataTests
 
     private const string DesignNotes = "docs/design/";
 
+    // The file that is at the root of the repository and of no other folder: a list of files that has it is a list of the files of the repository.
+    private const string RootMarker = "Toykhan.Hattat.slnx";
+
     // What a build or a run of the tests makes is not a file of the repository (.gitignore names the same folders; the results of the tests of the Alpine job are in test-results at the root).
     private static readonly string[] FoldersOfWhatIsMade = ["bin", "obj", ".git", ".vs", ".idea", ".vscode", "node_modules", "artifacts", "TestResults", "test-results"];
 
-    private static readonly Lazy<IReadOnlyList<(string Path, string Text)>> Files = new(ReadTextFiles);
+    private static readonly Lazy<IReadOnlyList<(string Path, string Text)>> Files = new(() => ReadTextFiles(RepositoryRoot(), TrackedFiles(RepositoryRoot())));
 
     // ---- the number of a book ---------------------------------------------------------------------------------------------
 
@@ -117,6 +129,7 @@ public class SampleDataTests
         [
             "Mersin Port", "the CARGO", "two containers", "a Shipment,", "one bill   of lading", "cargoes", "Trading", "(vessel)", "the tide", "on the quay",
             "konteyner", "Liman", "Istanbul", "İstanbul", "Jeddah", "Shanghai", "freight\n", "a manifest.",
+            "Port_of_call", "A_container_in_a_list", "Cargo_manifest_is_drawn", "MERSIN_PORT", "the_tide", "_quay_", // words that are joined by underscores are words
             "ميناء", "للتجارة", "شركة النور", "الشحنة", "جدة", "货物", "上海",
         ];
         foreach (var text in seen)
@@ -126,12 +139,56 @@ public class SampleDataTests
 
         string[] notSeen =
         [
-            "support", "an import", "ScriptIdentity", "portable", "reporter", "Port_of_call", "InContainer", "A_container_in_a_list", "tidewater", "transport", "carton", "manifestation",
+            "support", "an import", "ScriptIdentity", "portable", "reporter", "InContainer", "tidewater", "transport", "carton", "manifestation", "airport", "report_card", // letters beside it, or an underscore beside them
             "Hello, world", "Hattat Books", "Book Corner", "مكتبة الخطاط", "中文", "geminate",
         ];
         foreach (var text in notSeen)
         {
             Assert.DoesNotMatch(Theme, text);
+        }
+    }
+
+    [Fact]
+    public void A_word_that_a_file_writes_with_escapes_is_a_word_of_the_file_and_the_place_is_the_line_that_has_it()
+    {
+        // The escapes are made here from the letters of the words, so that this file does not have a word of the theme written in either of the two ways.
+        (string Written, string Word)[] cases =
+        [
+            ("النور", "النور"), ("تجارة", "تجار"), ("جدة", "جدة"), ("ميناء", "ميناء"), ("شحنة", "شحن"), ("海", "海"), ("上海", "海"),
+            ("Mersin", "mersin"), ("Jeddah", "jeddah"), ("cargo", "cargo"),
+        ];
+        foreach (var (written, word) in cases)
+        {
+            foreach (var wide in new[] { false, true })
+            {
+                foreach (var lowerCase in new[] { false, true })
+                {
+                    var line = "    [InlineData(\"" + Escaped(written, wide, lowerCase) + "\")]";
+                    var place = Assert.Single(PlacesOf("first\nsecond\n" + line + "\nfourth"));
+                    Assert.Equal((3, word, true), (place.Line, place.Word, place.Escaped));
+                }
+            }
+        }
+
+        // A word of which only some letters are escapes is one all the same.
+        Assert.Equal("mersin", Assert.Single(PlacesOf("Mer" + Escaped("sin", false, false))).Word);
+        Assert.Equal("mersin", Assert.Single(PlacesOf(Escaped("M", false, true) + "ersin")).Word);
+
+        // A word that is in a line as it is and again with escapes is one place; two words of the theme in a line are two.
+        Assert.Single(PlacesOf("Mersin " + Escaped("Mersin", false, false)));
+        Assert.Equal(["jeddah", "mersin"], PlacesOf("Mersin " + Escaped("Jeddah", false, false)).Select(place => place.Word).Order());
+        Assert.False(Assert.Single(PlacesOf("Mersin")).Escaped);
+
+        // The words that the samples have now are not words of the theme, written either way; and what is not a character that a text can have, or is not whole, stays as it is.
+        string[] notWords =
+        [
+            Escaped("كتاب النثر للقراءة", false, false), Escaped("قائمة الإصدارات الكلاسيكية في المكتبة", false, true), Escaped("文物单上", true, false), Escaped("Book Corner", false, false),
+            "\\u" + "D800", "\\u" + "D83D" + "\\u" + "DE00", "\\U" + "0001F600", "\\U" + "00110000", "\\u" + "00", "\\u" + "0001" + "pot",
+            "Mer" + "\\u" + "0000" + "sin", "a" + "\\u" + "0020" + "b", "\\" + "u" + "12G4",
+        ];
+        foreach (var text in notWords)
+        {
+            Assert.Empty(PlacesOf(text));
         }
     }
 
@@ -153,6 +210,111 @@ public class SampleDataTests
     }
 
     [Fact]
+    public void The_files_are_those_that_git_lists_when_it_does_and_those_of_the_folders_that_a_build_does_not_make_when_it_does_not()
+    {
+        var root = NewFolder();
+        try
+        {
+            Write(root, RootMarker, "<Solution />\n");
+            Write(root, "README.md", "A text.\n");
+            Write(root, "docs/guide.md", "A guide.\n");
+            Write(root, "notes/draft.txt", "A note that is not in the repository.\n");
+            Write(root, "bin/made.txt", "What a build made.\n");
+            Write(root, "src/obj/kept.txt", "A file in a folder that is called obj, which git is told of.\n");
+            Write(root, "out/hello.txt", "What the sample program wrote, in the folder at the root.\n");
+            Write(root, "src/out/code.txt", "A folder that is called out but is not at the root.\n");
+            File.WriteAllBytes(Path.Combine(root, "image.bin"), [1, 0, 2]); // not text: it has a NUL
+
+            // Git cannot say: the files of the folders, but for the folders that a build makes and what is not text.
+            OrdinalAssert.Equal(
+                new[] { RootMarker, "README.md", "docs/guide.md", "notes/draft.txt", "src/out/code.txt" }.Order(StringComparer.Ordinal),
+                ReadTextFiles(root, tracked: null).Select(file => file.Path));
+
+            // Git says: only those that it lists (and that are there, and are text), wherever they are, and not the note, which it does not know.
+            var tracked = new HashSet<string>([RootMarker, "README.md", "docs/guide.md", "src/obj/kept.txt", "image.bin", "gone.txt"], StringComparer.Ordinal);
+            var listed = ReadTextFiles(root, tracked);
+            OrdinalAssert.Equal(
+                new[] { RootMarker, "README.md", "docs/guide.md", "src/obj/kept.txt" }.Order(StringComparer.Ordinal),
+                listed.Select(file => file.Path));
+            Assert.Equal("A guide.\n", listed.Single(file => file.Path == "docs/guide.md").Text);
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
+    [Fact]
+    public void Git_is_run_in_the_folder_that_it_is_given_whatever_variables_of_a_repository_the_run_of_the_tests_has()
+    {
+        var saved = VariablesOfARepository.ToDictionary(name => name, name => Environment.GetEnvironmentVariable(name), StringComparer.Ordinal);
+        try
+        {
+            foreach (var name in VariablesOfARepository)
+            {
+                Environment.SetEnvironmentVariable(name, "somewhere");
+            }
+
+            var start = GitIn("folder", "ls-files", "-z");
+
+            Assert.All(VariablesOfARepository, name => Assert.False(start.Environment.ContainsKey(name), $"{name} is left in the environment of git."));
+            Assert.Equal(["ls-files", "-z"], start.ArgumentList);
+            Assert.Equal("folder", start.WorkingDirectory);
+        }
+        finally
+        {
+            foreach (var (name, value) in saved)
+            {
+                Environment.SetEnvironmentVariable(name, value);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_folder_that_is_not_a_checkout_has_no_list_of_tracked_files()
+    {
+        var root = NewFolder();
+        try
+        {
+            // Git is not installed, or does not read the folder, or reads that of a repository that is not this one: all the same, there is no list.
+            Write(root, RootMarker, "<Solution />\n");
+
+            Assert.Null(TrackedFiles(root));
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
+    [RequiresGitFact]
+    public void The_tracked_files_of_a_checkout_are_the_files_that_git_lists_and_not_a_file_that_it_does_not_know()
+    {
+        var root = NewFolder();
+        try
+        {
+            Write(root, RootMarker, "<Solution />\n");
+            Write(root, "README.md", "A text.\n");
+            Write(root, "bin/kept.txt", "A file in a folder that a build makes, which git is told of.\n");
+            Write(root, "notes.txt", "A note that git is not told of.\n");
+            Git(root, "init", "--quiet");
+            Git(root, "add", "--", RootMarker, "README.md", "bin/kept.txt");
+
+            var tracked = TrackedFiles(root);
+
+            Assert.NotNull(tracked);
+            Assert.Equal(new[] { RootMarker, "README.md", "bin/kept.txt" }.Order(StringComparer.Ordinal), tracked.Order(StringComparer.Ordinal));
+            OrdinalAssert.Equal(
+                new[] { RootMarker, "README.md", "bin/kept.txt" }.Order(StringComparer.Ordinal),
+                ReadTextFiles(root, tracked).Select(file => file.Path));
+        }
+        finally
+        {
+            Delete(root);
+        }
+    }
+
+    [Fact]
     public void Each_file_that_may_have_a_word_for_another_meaning_has_it()
     {
         foreach (var (path, word) in OtherMeanings)
@@ -160,7 +322,7 @@ public class SampleDataTests
             var file = Files.Value.SingleOrDefault(candidate => candidate.Path == path);
             Assert.True(file.Path is not null, $"{path} is not a text file of the repository: take it out of the list of the files that have a word for another meaning.");
             Assert.True(
-                WordsOfTheThemeIn(file.Text).Any(found => found == word),
+                PlacesOf(file.Text).Any(place => place.Word == word),
                 $"{path} does not have '{word}': take it out of the list of the files that have a word for another meaning.");
         }
     }
@@ -176,16 +338,14 @@ public class SampleDataTests
                 continue;
             }
 
-            foreach (Match match in Theme.Matches(text))
+            foreach (var place in PlacesOf(text))
             {
-                var word = WordOf(match);
-                if (OtherMeanings.Any(other => other.Path == path && other.Word == word))
+                if (OtherMeanings.Any(other => other.Path == path && other.Word == place.Word))
                 {
                     continue;
                 }
 
-                var line = text.AsSpan(0, match.Index).Count('\n') + 1;
-                found.Add($"{path}:{line}: {match.Value}");
+                found.Add($"{path}:{place.Line}: {place.Text}{(place.Escaped ? " (written with escapes)" : string.Empty)}");
             }
         }
 
@@ -246,29 +406,88 @@ public class SampleDataTests
         return false;
     }
 
+    // A place of a text that has a word of the theme: the number of its line, the word (in lower case, as the part of a text that it is of a script without spaces is its own word), the text of the file that is
+    // the word, and whether the file writes it with escapes.
+    private sealed record Place(int Line, string Word, string Text, bool Escaped);
+
+    // The places of a text that have a word of the theme, each line looked at twice: as it is, and with its escapes put back to the characters that they stand for, as a compiler or a JSON reader reads it (a word
+    // that is written with escapes is a word of the file, though a pattern of letters does not see it). A line that has a word in both is one place for that word.
+    private static IReadOnlyList<Place> PlacesOf(string text)
+    {
+        var places = new List<Place>();
+        foreach (Match match in Theme.Matches(text))
+        {
+            places.Add(new Place(text.AsSpan(0, match.Index).Count('\n') + 1, WordOf(match), match.Value, Escaped: false));
+        }
+
+        var lines = text.Split('\n');
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (!lines[i].Contains('\\', StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            foreach (Match match in Theme.Matches(Unescaped(lines[i])))
+            {
+                var word = WordOf(match);
+                if (!places.Any(place => place.Line == i + 1 && place.Word == word))
+                {
+                    places.Add(new Place(i + 1, word, match.Value, Escaped: true));
+                }
+            }
+        }
+
+        return places;
+    }
+
+    // The text with each escape put back to the character that it stands for; an escape that is not a character that a text can have (beyond U+10FFFF) is left as it is, and two of a pair of surrogates give
+    // the character that they are the two halves of.
+    private static string Unescaped(string text) => Escape.Replace(text, match =>
+    {
+        var code = int.Parse(match.Groups["code"].Value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+        return code switch
+        {
+            <= 0xFFFF => ((char)code).ToString(),
+            <= 0x10FFFF => char.ConvertFromUtf32(code),
+            _ => match.Value,
+        };
+    });
+
+    // A text as a file of C# or JSON may have it, each character as an escape: a short one (a backslash, a lower case u, four digits) or a long one (a backslash, a capital U, eight digits), with the digits in
+    // upper or in lower case. It is made from the letters, so that a test of this file has no word of the theme written with escapes.
+    private static string Escaped(string text, bool wide, bool lowerCase) =>
+        string.Concat(text.Select(character =>
+        {
+            var digits = ((int)character).ToString(wide ? "X8" : "X4", CultureInfo.InvariantCulture);
+            return (wide ? "\\U" : "\\u") + (lowerCase ? digits.ToLowerInvariant() : digits);
+        }));
+
     // The word of the theme that a match is, in lower case (the part of a text that it is of a script without spaces is its own word).
     private static string WordOf(Match match) => (match.Groups["word"].Success ? match.Groups["word"].Value : match.Groups["part"].Value).ToLowerInvariant();
 
-    private static IEnumerable<string> WordsOfTheThemeIn(string text) => Theme.Matches(text).Select(WordOf);
-
     // The files of the repository that are text, with their text, as paths from the root of the repository with /, in order. A file is text if it has no NUL: the fonts, the images and the like are not.
-    // This is the set that git has (the tracked files, but for the folders that .gitignore names, which are not entered); a test cannot ask git for it, because git may not be where the tests run (the
-    // image of the Alpine job has none) and a checkout that belongs to another user is not one that git will read.
-    private static IReadOnlyList<(string Path, string Text)> ReadTextFiles()
+    // They are the files that git tracks, when git can say (a note that is not in the repository, the folder of an editor or the file that stands for .git in a worktree are not files of the repository, and a
+    // file that is tracked in a folder that a build makes is), and otherwise the files of the folders of the root but for the folders that .gitignore names, which are not entered: git may not be where the tests
+    // run (the image of the Alpine job has none) and a checkout that belongs to another user is not one that git will read.
+    private static IReadOnlyList<(string Path, string Text)> ReadTextFiles(string root, IReadOnlySet<string>? tracked)
     {
-        var root = RepositoryRoot();
         var files = new List<(string Path, string Text)>();
+
+        void Add(string file)
+        {
+            var bytes = File.ReadAllBytes(file);
+            if (Array.IndexOf(bytes, (byte)0) < 0)
+            {
+                files.Add((Path.GetRelativePath(root, file).Replace('\\', '/'), Encoding.UTF8.GetString(bytes)));
+            }
+        }
 
         void Visit(string directory)
         {
             foreach (var file in Directory.EnumerateFiles(directory))
             {
-                var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-                var bytes = File.ReadAllBytes(file);
-                if (Array.IndexOf(bytes, (byte)0) < 0)
-                {
-                    files.Add((relative, Encoding.UTF8.GetString(bytes)));
-                }
+                Add(file);
             }
 
             foreach (var child in Directory.EnumerateDirectories(directory))
@@ -282,15 +501,134 @@ public class SampleDataTests
             }
         }
 
-        Visit(root);
+        if (tracked is null)
+        {
+            Visit(root);
+        }
+        else
+        {
+            foreach (var path in tracked)
+            {
+                var file = Path.Combine(root, path);
+                if (File.Exists(file))
+                {
+                    Add(file);
+                }
+            }
+        }
+
         files.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
         return files;
+    }
+
+    // The paths that git lists as tracked in the folder, as paths from it with /, or null if git cannot say: it is not installed, or it does not read the folder (a checkout that belongs to another user), or the
+    // folder is not a checkout, or is a folder of another repository, whose list has not the file that is at the root of this one.
+    private static HashSet<string>? TrackedFiles(string root)
+    {
+        try
+        {
+            using var process = Process.Start(GitIn(root, "ls-files", "-z"));
+            if (process is null)
+            {
+                return null;
+            }
+
+            // Both pipes are read at once, so that what git writes to one cannot hold it up while the other is read.
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(TimeSpan.FromSeconds(30)))
+            {
+                process.Kill(entireProcessTree: true);
+                return null;
+            }
+
+            Task.WaitAll(output, errors);
+            if (process.ExitCode != 0)
+            {
+                return null;
+            }
+
+            var paths = output.Result.Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+            return paths.Contains(RootMarker) ? paths : null;
+        }
+        catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or IOException)
+        {
+            return null;
+        }
+    }
+
+    // The variables that tell git where a repository is. A run of the tests that a hook or a script of git starts may have them, and git would then work on that repository and not on the folder that it is run in
+    // (where it would, for one, make a repository of the repository that is being worked on).
+    private static readonly string[] VariablesOfARepository =
+    [
+        "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX",
+    ];
+
+    // Git to be run in a folder with some arguments, and not told by the variables of the run of the tests where a repository is.
+    private static ProcessStartInfo GitIn(string folder, params string[] arguments)
+    {
+        var start = new ProcessStartInfo("git")
+        {
+            WorkingDirectory = folder,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        foreach (var variable in VariablesOfARepository)
+        {
+            start.Environment.Remove(variable);
+        }
+
+        return start;
+    }
+
+    // Runs git in a folder that this file made, and fails if git does not end well.
+    private static void Git(string folder, params string[] arguments)
+    {
+        using var process = Process.Start(GitIn(folder, arguments))!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var errors = process.StandardError.ReadToEndAsync();
+        process.WaitForExit();
+        Task.WaitAll(output, errors);
+        Assert.True(process.ExitCode == 0, $"git {string.Join(' ', arguments)} ended with {process.ExitCode}: {errors.Result}");
+    }
+
+    // Deletes a folder that this file made. The objects that git makes in it are files that cannot be written, which Windows does not let go.
+    private static void Delete(string folder)
+    {
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            File.SetAttributes(file, FileAttributes.Normal);
+        }
+
+        Directory.Delete(folder, recursive: true);
+    }
+
+    private static string NewFolder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hattat-sample-data-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        return folder;
+    }
+
+    private static void Write(string root, string path, string text)
+    {
+        var file = Path.Combine(root, path);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, text, new UTF8Encoding(false));
     }
 
     private static string RepositoryRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Toykhan.Hattat.slnx")))
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, RootMarker)))
         {
             directory = directory.Parent;
         }
