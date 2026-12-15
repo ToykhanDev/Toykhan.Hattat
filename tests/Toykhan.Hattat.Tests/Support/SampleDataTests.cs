@@ -52,6 +52,9 @@ public class SampleDataTests
     // A character as a file of C# or JSON may write it: a backslash and a lower case u and four hexadecimal digits, or a backslash and a capital U and eight (a character that is not in the first plane of Unicode).
     private static readonly Regex Escape = new(@"\\u(?<code>[0-9A-Fa-f]{4})|\\U(?<code>[0-9A-Fa-f]{8})", RegexOptions.CultureInvariant);
 
+    // The quote, the plus and the quote that stand between two literals of C# that are joined ("978-" + "1-" + "2"): a file may write a number in parts, which a pattern of digits does not see as one number.
+    private static readonly Regex GlueOfLiterals = new(@"""\s*\+\s*""", RegexOptions.CultureInvariant);
+
     // A file may have one of these words for what it means in another field. A container is what Docker runs an image in (the build on Alpine, and a job of GitHub), and in CommonMark what holds a block: a quote or
     // an item of a list. A manifest is also the list of the images that one name of a Docker image stands for. No other file has them, and no file has another word.
     private static readonly (string Path, string Word)[] OtherMeanings =
@@ -78,34 +81,95 @@ public class SampleDataTests
 
     // ---- the number of a book ---------------------------------------------------------------------------------------------
 
+    // The numbers that the tests of the check digit work with are made when the tests run, and none is written in this file: a number that passes the check digit of an ISBN may be that of a real book, whose
+    // publisher is a real company, and no file of the repository has one. Each is made of digits that a generator with a fixed seed gives (the same in every run) and of the check digit that the definition
+    // asks for (see Complete).
     [Fact]
     public void The_check_digit_of_an_isbn_is_worked_out_and_a_number_is_taken_for_one_only_if_it_passes()
     {
-        // Two numbers that are used to show how the check digit is worked out (each may be that of a real book), built from parts so that this file does not have one whole.
-        var thirteen = "978" + "-0-306-" + "40615-7";
-        var ten = "0-306-" + "40615-2";
-        var withX = "0-8044-" + "2957-X"; // the tenth digit is 10 here
-        var thirteenDigits = thirteen.Replace("-", string.Empty, StringComparison.Ordinal);
-        var tenDigits = ten.Replace("-", string.Empty, StringComparison.Ordinal);
+        var thirteenDigits = Complete("978" + InventedDigits(9, 1));
+        var tenDigits = Complete(InventedDigits(9, 2));
+        var withXDigits = Enumerable.Range(3, 100).Select(number => Complete(InventedDigits(9, number))).First(number => number.EndsWith('X')); // the tenth digit is 10 here
+        var thirteen = Hyphenated(thirteenDigits);
+        var ten = Hyphenated(tenDigits);
 
         Assert.True(PassesCheckDigit(thirteen));
+        Assert.True(PassesCheckDigit(thirteenDigits));
         Assert.True(PassesCheckDigit(ten));
         Assert.True(PassesCheckDigit(tenDigits));
-        Assert.False(PassesCheckDigit("978-0-306-40615-8")); // the last digit is not the check digit
-        Assert.False(PassesCheckDigit("0-306-40615-3"));
-        Assert.True(PassesCheckDigit(withX));
+        Assert.True(PassesCheckDigit(Hyphenated(withXDigits)));
+        Assert.True(PassesCheckDigit(withXDigits));
+
+        // The last digit is not the check digit: of the digits that can stand last (and X, for ten digits) only the one that was worked out passes.
+        foreach (var digits in new[] { thirteenDigits, tenDigits, withXDigits })
+        {
+            foreach (var last in CharactersAt(digits.Length, digits.Length - 1).Where(last => last != digits[^1]))
+            {
+                Assert.False(PassesCheckDigit(Hyphenated(digits[..^1] + last)), $"The number that ends in {last} passes, as one that ends in {digits[^1]} does.");
+            }
+        }
 
         Assert.Single(IsbnsIn($"The book {thirteen} is on the shelf."));
         Assert.Single(IsbnsIn($"ISBN {ten}"));
+        Assert.Single(IsbnsIn($"ISBN {Hyphenated(withXDigits)}"));
         var both = IsbnsIn($"ISBN-10: {ten}, and {thirteen}").ToList();
         Assert.Equal(2, both.Count);
         Assert.Single(both, number => number.StartsWith("ISBN", StringComparison.Ordinal));
-        Assert.Empty(IsbnsIn("978-0-306-40615-8 and ISBN 0-306-40615-3")); // a check digit that is wrong: the number cannot be on the register
+        Assert.Empty(IsbnsIn($"{WithAnotherLastDigit(thirteen)} and ISBN {WithAnotherLastDigit(ten)}")); // a check digit that is wrong: the number cannot be on the register
         Assert.Empty(IsbnsIn(tenDigits + " is ten digits that are not given as an ISBN"));
         Assert.Empty(IsbnsIn("Order 481 has 24.300 pages and 2147483647 is the largest int."));
         Assert.Empty(IsbnsIn(thirteenDigits + "0 is fourteen digits"));
         Assert.Empty(IsbnsIn("the digits e" + thirteenDigits + "f are in the middle of a hash")); // a number that stands by itself is the number of a book
         Assert.Single(IsbnsIn("(" + thirteen + ")"));
+    }
+
+    // What the definition of the check digits makes true of any number, and not of a number that a test is given: of the digits that can stand last one passes; a number of which one digit is changed does not;
+    // and one of which two digits that stand side by side are swapped does not either, but for an ISBN-13 where the two are 5 apart (the weights of the places are 1 and 3, so a swap moves the weighted
+    // sum by twice the difference, which for 5 is a multiple of 10).
+    [Fact]
+    public void The_check_digit_of_an_isbn_is_the_one_that_the_definition_gives_and_catches_what_it_should()
+    {
+        for (var number = 0; number < 300; number++)
+        {
+            foreach (var body in new[] { "978" + InventedDigits(9, number), InventedDigits(9, number) })
+            {
+                Assert.Single(CharactersAt(body.Length + 1, body.Length), last => PassesCheckDigit(body + last));
+
+                var valid = Complete(body);
+                for (var place = 0; place < valid.Length; place++)
+                {
+                    foreach (var other in CharactersAt(valid.Length, place).Where(other => other != valid[place]))
+                    {
+                        Assert.False(PassesCheckDigit(valid[..place] + other + valid[(place + 1)..]), $"A number of which the digit at {place} was changed to {other} passes.");
+                    }
+                }
+
+                // A swap that puts the X that ends a number of ten digits in front of its end is not a number that can be written.
+                for (var place = 0; place + 1 < valid.Length && valid[place + 1] != 'X'; place++)
+                {
+                    var swapped = valid[..place] + valid[place + 1] + valid[place] + valid[(place + 2)..];
+                    var notCaught = valid[place] == valid[place + 1] || (valid.Length == 13 && Math.Abs(valid[place] - valid[place + 1]) == 5);
+
+                    Assert.Equal(notCaught, PassesCheckDigit(swapped));
+                }
+            }
+        }
+    }
+
+    // A number that a file writes in parts is a number of the file: "978-" + "1-" + "..." is one number for the compiler, but the digits that stand between quotes and plus signs are not one number for a pattern of digits.
+    [Fact]
+    public void A_number_that_a_file_writes_as_literals_that_a_plus_joins_is_seen_whole()
+    {
+        var number = Hyphenated(Complete("979" + InventedDigits(9, 4)));
+        string[] parts = [number[..4], number[4..9], number[9..]];
+        var onOneLine = "var number = \"" + string.Join("\" + \"", parts) + "\";";
+        var overLines = "var number = \"" + string.Join("\"\n            + \"", parts) + "\";";
+
+        Assert.Empty(IsbnsIn(onOneLine));
+        Assert.Equal(number, Assert.Single(IsbnsIn(Glued(onOneLine))));
+        Assert.Equal(number, Assert.Single(IsbnsIn(Glued(overLines))));
+        Assert.Equal(number, Assert.Single(IsbnsIn(Glued($"The book {number}."))));
+        Assert.Empty(IsbnsIn(Glued("var text = \"a\" + \"b\" + \"c\";"))); // literals that are joined and are not a number are what they were
     }
 
     [Fact]
@@ -114,7 +178,9 @@ public class SampleDataTests
         var found = new List<string>();
         foreach (var (path, text) in Files.Value)
         {
-            found.AddRange(IsbnsIn(text).Select(number => $"{path}: {number}"));
+            var whole = IsbnsIn(text).ToHashSet(StringComparer.Ordinal);
+            found.AddRange(whole.Select(number => $"{path}: {number}"));
+            found.AddRange(IsbnsIn(Glued(text)).Where(number => !whole.Contains(number)).Select(number => $"{path}: {number} (written in parts)"));
         }
 
         Assert.True(found.Count == 0, "A number that may be that of a real book is in: " + string.Join("; ", found));
@@ -407,6 +473,64 @@ public class SampleDataTests
 
         return false;
     }
+
+    // The characters that a number of ten or of thirteen digits may have at a place: the digits, and X as well at the last place of ten (where it stands for 10).
+    private static string CharactersAt(int length, int place) => length == 10 && place == 9 ? "0123456789X" : "0123456789";
+
+    // The number that has the body (nine digits for an ISBN-10, twelve for an ISBN-13) and its check digit, found as the definition has it: the weighted sum of all of the digits (the weights are 1 and 3 in turn
+    // for thirteen, and 10 down to 1 for ten) is a multiple of 10 for thirteen and of 11 for ten. The digit that makes it so is found by trying those that can stand last, and not by the formula of
+    // PassesCheckDigit, so that the one is not the mistake of the other.
+    private static string Complete(string body)
+    {
+        if (body.Length is not (9 or 12))
+        {
+            throw new ArgumentException("The body of an ISBN has nine or twelve digits.", nameof(body));
+        }
+
+        var thirteen = body.Length == 12;
+        foreach (var last in CharactersAt(body.Length + 1, body.Length))
+        {
+            var sum = last == 'X' ? 10 : last - '0'; // the weight of the last place is 1, for ten and for thirteen digits
+            for (var i = 0; i < body.Length; i++)
+            {
+                sum += (body[i] - '0') * (thirteen ? (i % 2 == 0 ? 1 : 3) : 10 - i);
+            }
+
+            if (sum % (thirteen ? 10 : 11) == 0)
+            {
+                return body + last;
+            }
+        }
+
+        throw new InvalidOperationException($"No digit is the check digit of {body}.");
+    }
+
+    // The number with hyphens where a book has them (thirteen digits: groups of 3, 1, 3, 5 and 1; ten: 1, 3, 5 and 1). Where the groups end is no matter for the check digit.
+    private static string Hyphenated(string digits) =>
+        digits.Length == 13
+            ? $"{digits[..3]}-{digits[3]}-{digits[4..7]}-{digits[7..12]}-{digits[12]}"
+            : $"{digits[0]}-{digits[1..4]}-{digits[4..9]}-{digits[9]}";
+
+    // The number with a last digit other than its own: one that does not pass the check.
+    private static string WithAnotherLastDigit(string number) => number[..^1] + (number[^1] == '0' ? '1' : '0');
+
+    // Digits that are the same in every run: the group of a length that a generator of the congruential kind gives for the number, which is its seed. They are not the digits of any number that a person gave.
+    private static string InventedDigits(int length, int number)
+    {
+        var state = unchecked(((uint)number * 2_654_435_761u) + 1u);
+        var digits = new char[length];
+        for (var i = 0; i < length; i++)
+        {
+            state = unchecked((state * 1_664_525u) + 1_013_904_223u);
+            digits[i] = (char)('0' + (int)((state >> 16) % 10u));
+        }
+
+        return new string(digits);
+    }
+
+    // The text of a file of C# with the literals that a plus joins made one ("978-" + "1-" + "2" is "978-1-2"): the quote, the plus and the quote between two literals are left out. A number that a file writes in
+    // parts is whole in this text. It is for a number that a person writes so, to pass the check or by chance; a number that is hidden better (a name between the parts, a number that the code makes) is not seen.
+    private static string Glued(string text) => GlueOfLiterals.Replace(text, string.Empty);
 
     // A place of a text that has a word of the theme: the number of its line, the word (in lower case, as the part of a text that it is of a script without spaces is its own word), the text of the file that is
     // the word, and whether the file writes it with escapes.
