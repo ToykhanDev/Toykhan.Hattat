@@ -44,7 +44,8 @@ The same holds when the fonts are embedded as subsets.
 
 ## Missing characters and control characters
 
-What the text of the file holds for a character that is not an ordinary letter is the character that was put in, with two exceptions: U+0000 is not written, and a surrogate that has no pair is read back as U+FFFD.
+What the text of the file holds for a character that is not an ordinary letter is the character that was put in, with two exceptions: U+0000 is not
+written, and a surrogate that has no pair is read back as U+FFFD.
 
 - **A character that no font has** is drawn as the placeholder glyph of its font (its glyph 0, often an empty box) and is not written as
   U+0000 or as any other stand-in: what is read back is the original character. The library reports it as well (`MissingGlyph`).
