@@ -148,6 +148,23 @@ public sealed class DocumentationSamplesTests
         Assert.True(block.IsClosed);
     }
 
+    // The line before a fence names a sample as <!-- sample: NAME -->, with one word for the name; any other line before the fence, or no line, names none. (A name that
+    // is missing used to be an error of the search itself, and not a block that needs its line.)
+    [Theory]
+    [InlineData("<!-- sample: readme-example -->", "readme-example")]
+    [InlineData("  <!-- sample: first-document -->  ", "first-document")]
+    [InlineData("<!-- sample: -->", null)]
+    [InlineData("<!-- sample:  -->", null)]
+    [InlineData("<!-- sample: two names -->", null)]
+    [InlineData("<!-- a sample: name -->", null)]
+    [InlineData("sample: name", null)]
+    [InlineData("", null)]
+    public void The_line_before_a_fence_names_a_sample_or_names_none(string line, string? sample)
+    {
+        Assert.Equal(sample, MarkerBefore([line, "```csharp"], 1));
+        Assert.Null(MarkerBefore(["```csharp"], 0));
+    }
+
     [Fact]
     public void The_blocks_are_found_as_a_renderer_of_markdown_finds_them()
     {
