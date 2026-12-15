@@ -48,10 +48,11 @@ public sealed class TextLayout
 {
     private static readonly TextLayoutOptions DefaultOptions = new();
 
-    // The characters after which UAX #14 makes a break mandatory (rules LB4 and LB5): the line feed, the carriage return, the line tabulation and
-    // the form feed and the line and paragraph separators (the class BK), and next line (NL). No other character has one of these classes (a test
-    // holds it over the whole code space), and the ends that they give are those that the line breaker gives (a test holds it for every character
-    // and every start).
+    // The characters after which UAX #14 makes a break mandatory (rules LB4 and LB5), by the class that each has: BK (the line tabulation U+000B,
+    // the form feed U+000C, the line separator U+2028 and the paragraph separator U+2029), CR (the carriage return), LF (the line feed) and NL
+    // (next line, U+0085). A carriage return that a line feed follows is one end of a line with it (CR x LF), which ParagraphEnd takes into account.
+    // No other character has one of these classes (a test holds it over the whole code space), and the ends that they give are those that the line
+    // breaker gives (a test holds it for every character and every start).
     private static readonly SearchValues<char> LineEnds = SearchValues.Create("\n\r\v\f\U00000085\U00002028\U00002029");
 
     private TextLayout(
