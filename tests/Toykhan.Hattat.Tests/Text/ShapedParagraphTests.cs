@@ -720,7 +720,7 @@ public class ShapedParagraphTests
         Assert.Equal((821, 225, 0), latin); // 1069, 293 and 0 font units of 1000 to the em at 12 point
 
         var paragraph = Shape(fonts, "Hello");
-        var arabicParagraph = Shape(fonts, "شركة");
+        var arabicParagraph = Shape(fonts, "ناشر");
 
         Assert.Equal(latin, (paragraph.AscentFixed, paragraph.DescentFixed, paragraph.LineGapFixed));
         Assert.Equal(arabic, (arabicParagraph.AscentFixed, arabicParagraph.DescentFixed, arabicParagraph.LineGapFixed));

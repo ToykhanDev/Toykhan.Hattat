@@ -74,7 +74,7 @@ public class LineAlignmentTests
 
     [Theory]
     [InlineData("abc", false)]
-    [InlineData("شركة", true)]
+    [InlineData("ناشر", true)]
     public void The_letters_start_where_the_alignment_and_the_direction_say(string text, bool rightToLeft)
     {
         using var fonts = TestCollections.LatinArabic();
@@ -107,7 +107,7 @@ public class LineAlignmentTests
         Assert.Equal((long)width + latin.TrailingWhitespaceFixed, right.Fragments.Max(fragment => fragment.XFixed + (long)fragment.AdvanceFixed));
 
         // Right to left: the spaces are at the left, so the first fragment starts before the letters, and before the edge for the left edge.
-        var arabic = Line(fonts, "شركة   ", int.MaxValue, TextAlign.Left, out var rtl);
+        var arabic = Line(fonts, "ناشر   ", int.MaxValue, TextAlign.Left, out var rtl);
         Assert.True(rtl);
         Assert.True(arabic.TrailingWhitespaceFixed > 0);
         Assert.Equal(-arabic.TrailingWhitespaceFixed, LineAlignment.Align(arabic, width, TextAlign.Left, true).Fragments.Min(fragment => fragment.XFixed));
@@ -132,7 +132,7 @@ public class LineAlignmentTests
     public void No_width_moves_nothing_and_gives_the_same_line_back()
     {
         using var fonts = TestCollections.LatinArabic();
-        foreach (var text in new[] { "abc", "شركة" })
+        foreach (var text in new[] { "abc", "ناشر" })
         {
             var plain = Line(fonts, text, int.MaxValue, TextAlign.Start, out var rightToLeft);
             foreach (var align in Alignments)

@@ -423,7 +423,7 @@ public class TextLayoutTests
 
     [Theory]
     [InlineData("NotoSans-Regular.ttf", "Hello")]
-    [InlineData("NotoSansArabic-Regular.ttf", "شركة")]
+    [InlineData("NotoSansArabic-Regular.ttf", "ناشر")]
     [InlineData("HattatTestCJK-Regular.otf", "文物")]
     [InlineData("DejaVuSans.ttf", "Hello")]
     public void The_height_of_a_line_is_that_of_the_font_that_the_text_is_in(string file, string text)
@@ -465,7 +465,7 @@ public class TextLayoutTests
     {
         using var fonts = TestCollections.LatinArabic();
 
-        var layout = Create(fonts, "abc\nشركة\nabc");
+        var layout = Create(fonts, "abc\nناشر\nabc");
 
         var latin = Vertical(StyleOf(), "NotoSans-Regular.ttf");
         var arabic = Vertical(StyleOf(), "NotoSansArabic-Regular.ttf");
@@ -483,7 +483,7 @@ public class TextLayoutTests
         using var fonts = TestCollections.LatinArabic();
         var style = StyleOf(lineHeight: 1.5);
 
-        var layout = Create(fonts, "abc\nشركة\nabc", style);
+        var layout = Create(fonts, "abc\nناشر\nabc", style);
 
         Assert.All(layout.Lines, line => Assert.Equal(Fx(18) / 64.0, line.Height.Points));
         Assert.Equal(3 * 18, layout.Height.Points);
@@ -573,13 +573,13 @@ public class TextLayoutTests
     {
         using var fonts = TestCollections.LatinArabic();
 
-        var layout = Create(fonts, "abc\nشركة");
+        var layout = Create(fonts, "abc\nناشر");
 
         Assert.Equal(2, layout.LineCount);
         Assert.False(layout.Lines[0].IsRightToLeft);
         Assert.True(layout.Lines[1].IsRightToLeft);
 
-        var other = Create(fonts, "شركة\nabc\n123");
+        var other = Create(fonts, "ناشر\nabc\n123");
         Assert.Equal(new[] { true, false, false }, other.Lines.Select(line => line.IsRightToLeft));
 
         var wrapped = Create(fonts, "كتاب النثر للقراءة كتاب النثر للقراءة\nabc def ghi jkl mno pqr stu", options: new TextLayoutOptions { MaxWidth = Length.Pt(60) });
@@ -593,10 +593,10 @@ public class TextLayoutTests
     {
         using var fonts = TestCollections.LatinArabic();
 
-        var leftToRight = Create(fonts, "abc\nشركة", options: new TextLayoutOptions { Direction = TextDirection.LeftToRight });
+        var leftToRight = Create(fonts, "abc\nناشر", options: new TextLayoutOptions { Direction = TextDirection.LeftToRight });
         Assert.All(leftToRight.Lines, line => Assert.False(line.IsRightToLeft));
 
-        var rightToLeft = Create(fonts, "abc\nشركة", options: new TextLayoutOptions { Direction = TextDirection.RightToLeft });
+        var rightToLeft = Create(fonts, "abc\nناشر", options: new TextLayoutOptions { Direction = TextDirection.RightToLeft });
         Assert.All(rightToLeft.Lines, line => Assert.True(line.IsRightToLeft));
     }
 
@@ -683,7 +683,7 @@ public class TextLayoutTests
 
         foreach (var align in new[] { TextAlign.Start, TextAlign.End, TextAlign.Left, TextAlign.Right, TextAlign.Center })
         {
-            var layout = Create(fonts, "short\nlonger line of text\nشركة", options: new TextLayoutOptions { Align = align });
+            var layout = Create(fonts, "short\nlonger line of text\nناشر", options: new TextLayoutOptions { Align = align });
 
             Assert.Equal(3, layout.LineCount);
             Assert.All(layout.LayoutLines, line => Assert.Equal(0, line.Fragments.Min(fragment => fragment.XFixed)));
@@ -1818,7 +1818,7 @@ public class TextLayoutTests
     private static readonly string[] Words =
     [
         "Corner", "Book", "catalogue", "24.300", "pp,", "AVATAR", "To", "office", "waffle", "Paperback", "Reading", "123", "-", "(x)",
-        "شركة", "النثر", "للقراءة", "مكتبة", "حرة", "رقم", "الطلبية", "4821", "بنتسلبنتسل",
+        "ناشر", "النثر", "للقراءة", "مكتبة", "حرة", "رقم", "الطلبية", "4821", "بنتسلبنتسل",
         "文物单", "文物", "上文", "中文", "，", "。",
         " ", "  ", "\t", "\n", "\r\n", "\n\n", "\U00002029", "\U000000A0", "\U0000200B", "e\U00000301", "\U00000301", "\uD800", "\0", "\U0001F600", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
         " \U0000200F", " \U0000200E", "\U0000200F", "\U0000061C", "  \U0000200E",

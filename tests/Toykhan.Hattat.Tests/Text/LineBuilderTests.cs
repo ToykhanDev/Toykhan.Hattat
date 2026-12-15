@@ -552,7 +552,7 @@ public class LineBuilderTests
     {
         using var fonts = TestCollections.LatinArabic();
         using var arabic = TestFonts.Arabic();
-        const string word = "شركة";
+        const string word = "ناشر";
         var text = word + " " + char.ConvertFromUtf32(codePoint);
         var ink = Advance(arabic, word + " ", 0, 4, rightToLeft: true, script: ArabicScript);
         var space = Advance(arabic, word + " ", 4, 5, rightToLeft: true, script: ArabicScript);
@@ -601,7 +601,7 @@ public class LineBuilderTests
         using var arabic = TestFonts.Arabic();
         const int hundredPoints = 100 * 64;
 
-        const string word = "شركة";
+        const string word = "ناشر";
         var arabicText = word + " \u200F";
         var arabicInk = Advance(arabic, word + " ", 0, 4, rightToLeft: true, script: ArabicScript);
         var arabicSpace = Advance(arabic, word + " ", 4, 5, rightToLeft: true, script: ArabicScript);
@@ -1115,7 +1115,7 @@ public class LineBuilderTests
     {
         using var fonts = TestCollections.LatinArabic();
         using var arabic = TestFonts.Arabic();
-        const string text = "شركة   ";
+        const string text = "ناشر   ";
         var ink = Advance(arabic, text, 0, 4, rightToLeft: true, script: ArabicScript);
 
         var laid = Lay(fonts, text, ink);
@@ -1133,7 +1133,7 @@ public class LineBuilderTests
     {
         using var fonts = TestCollections.LatinArabic();
 
-        var laid = Lay(fonts, "شركة   ");
+        var laid = Lay(fonts, "ناشر   ");
 
         var line = Assert.Single(laid.Lines);
         Assert.Equal(-line.TrailingWhitespaceFixed, Assert.Single(line.Fragments).XFixed);
@@ -1150,10 +1150,10 @@ public class LineBuilderTests
     [InlineData("abc", TextDirection.RightToLeft, TextAlign.Start, 1)]
     [InlineData("abc", TextDirection.RightToLeft, TextAlign.End, 0)]
     [InlineData("abc", TextDirection.RightToLeft, TextAlign.Left, 0)]
-    [InlineData("شركة", TextDirection.Auto, TextAlign.Start, 1)]
-    [InlineData("شركة", TextDirection.Auto, TextAlign.End, 0)]
-    [InlineData("شركة", TextDirection.Auto, TextAlign.Right, 1)]
-    [InlineData("شركة", TextDirection.Auto, TextAlign.Center, 2)]
+    [InlineData("ناشر", TextDirection.Auto, TextAlign.Start, 1)]
+    [InlineData("ناشر", TextDirection.Auto, TextAlign.End, 0)]
+    [InlineData("ناشر", TextDirection.Auto, TextAlign.Right, 1)]
+    [InlineData("ناشر", TextDirection.Auto, TextAlign.Center, 2)]
     public void Alignment_positions(string text, TextDirection direction, TextAlign align, int edge)
     {
         using var fonts = TestCollections.LatinArabic();
@@ -1219,7 +1219,7 @@ public class LineBuilderTests
         using var fonts = TestCollections.LatinArabic();
 
         Assert.Equal(0, Assert.Single(Lay(fonts, "Book Corner", Unlimited, align).Lines).Fragments[0].XFixed);
-        Assert.Equal(0, Assert.Single(Lay(fonts, "شركة", Unlimited, align).Lines).Fragments[0].XFixed);
+        Assert.Equal(0, Assert.Single(Lay(fonts, "ناشر", Unlimited, align).Lines).Fragments[0].XFixed);
     }
 
     // ---- scripts that break between letters ------------------------------------------------------------------------
@@ -1309,7 +1309,7 @@ public class LineBuilderTests
     private static readonly string[] Words =
     [
         "Corner", "Book", "catalogue", "24.300", "pp,", "AVATAR", "To", "office", "waffle", "Paperback", "Reading", "123", "-", "(x)",
-        "شركة", "النثر", "للقراءة", "مكتبة", "حرة", "رقم", "الطلبية", "4821", "بنتسلبنتسل",
+        "ناشر", "النثر", "للقراءة", "مكتبة", "حرة", "رقم", "الطلبية", "4821", "بنتسلبنتسل",
         "文物单", "文物", "上文", "中文", "，", "。",
         " ", "  ", "\t", "\U000000A0", "\U0000200B", "e\U00000301", "\U00000301", "\uD800", "\0", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
         " \U0000200F", " \U0000200E", "\U0000200F", "\U0000061C", "  \U0000200E",

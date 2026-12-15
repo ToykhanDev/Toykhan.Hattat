@@ -196,7 +196,7 @@ public class SampleDataTests
             "Mersin Port", "the CARGO", "two containers", "a Shipment,", "one bill   of lading", "cargoes", "Trading", "(vessel)", "the tide", "on the quay",
             "konteyner", "Liman", "Istanbul", "İstanbul", "Jeddah", "Shanghai", "freight\n", "a manifest.",
             "Port_of_call", "A_container_in_a_list", "Cargo_manifest_is_drawn", "MERSIN_PORT", "the_tide", "_quay_", // words that are joined by underscores are words
-            "ميناء", "للتجارة", "شركة النور", "الشحنة", "جدة", "货物", "上海",
+            "ميناء", "للتجارة", "ناشر النور", "الشحنة", "جدة", "货物", "上海",
         ];
         foreach (var text in seen)
         {

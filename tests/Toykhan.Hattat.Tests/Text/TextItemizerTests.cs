@@ -199,7 +199,7 @@ public class TextItemizerTests
         // The Arabic word and the space are Noto Sans Arabic; the parenthesis, at the end of an Arabic paragraph (level 1), is Noto Sans.
         Assert.Equal(
             $"(0,5,Arabic,1,{ArabicFamily}) (5,1,Arabic,1,{Latin})",
-            Describe(Itemize(fonts, "شركة (")));
+            Describe(Itemize(fonts, "ناشر (")));
     }
 
     // A space that starts a run is not looked for in the font of the run before: it is in the first font of the chain that
@@ -212,7 +212,7 @@ public class TextItemizerTests
 
         Assert.Equal(
             $"(0,1,Arabic,1,{Latin}) (1,4,Arabic,1,{ArabicFamily})",
-            Describe(Itemize(fonts, " شركة")));
+            Describe(Itemize(fonts, " ناشر")));
     }
 
     [Fact]
@@ -570,7 +570,7 @@ public class TextItemizerTests
         var warnings = new List<HattatWarning>();
 
         // Three items (Latin, Arabic letters that no font here has, Latin) in the face of weight 700 that is nearest to 600.
-        var items = Itemize(fonts, "Hello شركة Hello", weight: 600, warnings: warnings);
+        var items = Itemize(fonts, "Hello ناشر Hello", weight: 600, warnings: warnings);
 
         Assert.True(items.Count >= 2);
         var warning = Assert.Single(warnings);
@@ -600,7 +600,7 @@ public class TextItemizerTests
         fonts.SetFallback(Latin, ArabicFamily);
         var warnings = new List<HattatWarning>();
 
-        Itemize(fonts, "Hello شركة", weight: 700, warnings: warnings);
+        Itemize(fonts, "Hello ناشر", weight: 700, warnings: warnings);
 
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
@@ -627,7 +627,7 @@ public class TextItemizerTests
         var warnings = new List<HattatWarning>();
 
         // The variable font is the one used for the Latin words, in three items. The Arabic one is not variable.
-        Itemize(fonts, "Hello شركة Hello شركة Hello", warnings: warnings);
+        Itemize(fonts, "Hello ناشر Hello ناشر Hello", warnings: warnings);
 
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.VariableFontDefaultInstance, warning.Kind);
@@ -648,7 +648,7 @@ public class TextItemizerTests
         var warnings = new List<HattatWarning>();
 
         // Noto Sans (the family that is asked for) draws the Latin word, Noto Sans Arabic (the next of the chain) the Arabic one.
-        var items = Itemize(fonts, "Hello شركة", weight: 700, warnings: warnings);
+        var items = Itemize(fonts, "Hello ناشر", weight: 700, warnings: warnings);
 
         OrdinalAssert.Equal([Latin, ArabicFamily], items.Select(item => Family(item.Face!)).Distinct());
         Assert.Equal(2, warnings.Count);
@@ -668,7 +668,7 @@ public class TextItemizerTests
         var warnings = new List<HattatWarning>();
 
         // Noto Sans is the font that the style asks for, and it has no face of weight 700; but every letter is Arabic, so it draws nothing.
-        var items = Itemize(fonts, "شركة", weight: 700, warnings: warnings);
+        var items = Itemize(fonts, "ناشر", weight: 700, warnings: warnings);
 
         Assert.Equal(ArabicFamily, Family(Assert.Single(items).Face!));
         var warning = Assert.Single(warnings);
@@ -685,13 +685,13 @@ public class TextItemizerTests
         var warnings = new List<HattatWarning>();
 
         // The variable font is the one that the style asks for, and it has no Arabic letters.
-        var items = Itemize(fonts, "شركة", warnings: warnings);
+        var items = Itemize(fonts, "ناشر", warnings: warnings);
 
         Assert.Equal(ArabicFamily, Family(Assert.Single(items).Face!));
         Assert.Empty(warnings);
 
         // Where it does draw some of the text it is reported, and only for that.
-        Itemize(fonts, "Hello شركة", warnings: warnings);
+        Itemize(fonts, "Hello ناشر", warnings: warnings);
         var warning = Assert.Single(warnings);
         Assert.Equal(HattatWarningKind.VariableFontDefaultInstance, warning.Kind);
         Assert.Contains($"'{Latin}'", warning.Message, StringComparison.Ordinal);
@@ -704,7 +704,7 @@ public class TextItemizerTests
         var warnings = new List<HattatWarning>();
 
         // Five items: Noto Sans in three of them and Noto Sans Arabic in two. Two warnings, one for each font.
-        var items = Itemize(fonts, "Hello شركة Hello شركة Hello", weight: 700, warnings: warnings);
+        var items = Itemize(fonts, "Hello ناشر Hello ناشر Hello", weight: 700, warnings: warnings);
 
         Assert.Equal(5, items.Count);
         Assert.Equal(2, warnings.Count);
