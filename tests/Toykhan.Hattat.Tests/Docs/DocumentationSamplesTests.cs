@@ -9,25 +9,24 @@ using UglyToad.PdfPig;
 namespace Toykhan.Hattat.Tests.Docs;
 
 /// <summary>
-/// Locks the code of the documents to code that compiles and runs. Each block of C# in the README, in the documents under docs/ and in the readme of the package is
+/// Locks the code of the documents to code that compiles and runs. Each block of C# in a markdown file of the repository (the README, the pages under docs/, the readme of
+/// the package, and any file that is added later: all the files are looked for, none is named here) is
 /// announced by a line <c>&lt;!-- sample: NAME --&gt;</c> just before its fence, and must be, byte for byte, the region
-/// <c>// &lt;sample NAME&gt;</c> ... <c>// &lt;/sample&gt;</c> of a method of this file. The region is taken without the indentation of its
+/// <c>// &lt;sample NAME&gt;</c> ... <c>// &lt;/sample&gt;</c> of a method of this file. A fence that names the language as GitHub takes it for C# (csharp, cs, c#, csx, in any case,
+/// with backticks or tildes, indented or not) is a block of C#. The region is taken without the indentation of its
 /// first line (the body of a method is indented, a block of a document is not). The block is read from its document as it is: the
 /// fences are left out, and the end of the last line; line ends are not changed (the repository keeps its files with LF). The methods
-/// are run, and what each writes is checked: a PDF that a reader opens, and PNG files.
+/// are run, and what each writes is checked: a PDF that a reader opens, and PNG files, and what the sample says of its result.
 /// </summary>
 public sealed class DocumentationSamplesTests
 {
-    private static readonly string[] DocumentPaths =
-    [
-        "README.md",
-        "docs/getting-started.md",
-        "docs/fonts.md",
-        "docs/text-layout.md",
-        "docs/output.md",
-        "docs/pdf-text-extraction.md",
-        "src/Toykhan.Hattat/PACKAGE-README.md",
-    ];
+    // The folders that hold what a build or a run makes, or what a tool keeps, and no document of the repository (a build copies the README of the test fonts next to
+    // the test assembly, and that copy is no document).
+    private static readonly string[] FoldersWithoutDocuments = [".git", "bin", "obj", "node_modules", "artifacts", "out", "TestResults", ".vs", ".idea", ".vscode"];
+
+    // The names that a fence may give to C#, in lower case. GitHub, which shows the README and the pages, takes each of them for C# (the first two for the name of the language and its
+    // alias, the others for the extension of a file).
+    private static readonly string[] NamesOfCSharp = ["csharp", "c#", "cs", "csx"];
 
     // The samples by name. A sample is a method of this file with a region of the same name; it is given the folder of the font files
     // and a folder to write to, which are what the examples of the documents say they are.
@@ -59,39 +58,130 @@ public sealed class DocumentationSamplesTests
     {
         var source = File.ReadAllText(Path.Combine(RepositoryRoot, "tests", "Toykhan.Hattat.Tests", "Docs", "DocumentationSamplesTests.cs"));
         var regions = RegionsOf(source);
-        var used = new HashSet<string>(StringComparer.Ordinal);
-        var blocks = 0;
 
-        foreach (var path in DocumentPaths)
+        var found = CheckBlocksOfDocuments(RepositoryRoot, regions, Samples.Keys);
+
+        Assert.True(found.Problems.Count == 0, string.Join(Environment.NewLine, found.Problems));
+        Assert.True(found.Blocks >= 2, "The README and the getting started page have code.");
+        // A region that no document shows, or a sample that has no region, is a sample that is not in the documents any more.
+        Assert.Equal(regions.Keys.OrderBy(n => n, StringComparer.Ordinal), found.Shown.OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
+        Assert.Equal(Samples.Keys.OrderBy(n => n, StringComparer.Ordinal), found.Shown.OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
+    }
+
+    // A block of C# that is not locked to a sample is one that nobody has compiled, in a page that says that its code runs. The lock reads every markdown file and every
+    // way to name C# in a fence; these are the cases that a list of files, or of names, let through.
+    [Fact]
+    public void A_block_of_C_sharp_in_a_page_that_no_list_names_is_found()
+    {
+        var root = Directory.CreateTempSubdirectory("hattat-docs-").FullName;
+        try
         {
-            var lines = File.ReadAllText(Path.Combine(RepositoryRoot, path)).Split('\n');
-            Assert.DoesNotContain(lines, line => line.Contains('\r'));
-            for (var i = 0; i < lines.Length; i++)
-            {
-                if (!lines[i].StartsWith("```csharp", StringComparison.Ordinal))
-                {
-                    continue;
-                }
+            // A page in a folder that nothing names, a block with a short name for the language and no line that says which sample it is...
+            Directory.CreateDirectory(Path.Combine(root, "docs", "design", "later"));
+            File.WriteAllText(Path.Combine(root, "docs", "design", "later", "page.md"), "# A page\n\n```cs\nvar a = 1;\n```\n");
+            // ...and a block of C# in a file of the root, with its name in capitals and in a block of tildes, with a sample that no test has.
+            File.WriteAllText(Path.Combine(root, "NOTES.md"), "<!-- sample: nobody-wrote-me -->\n~~~C#\nvar b = 2;\n~~~\n");
+            // What is not C#, and what a build copied, is left alone.
+            File.WriteAllText(Path.Combine(root, "OTHER.md"), "```bash\ndotnet build\n```\n\n```\nplain text\n```\n");
+            Directory.CreateDirectory(Path.Combine(root, "tests", "bin", "Release"));
+            File.WriteAllText(Path.Combine(root, "tests", "bin", "Release", "copy.md"), "```csharp\nvar c = 3;\n```\n");
 
-                var name = MarkerBefore(lines, i);
-                Assert.True(name is not null, $"{path}:{i + 1}: a block of C# needs the line '<!-- sample: NAME -->' just before it.");
-                var end = Array.IndexOf(lines, "```", i + 1);
-                Assert.True(end > i, $"{path}:{i + 1}: the block is not closed.");
-                var block = string.Join('\n', lines[(i + 1)..end]);
+            var found = CheckBlocksOfDocuments(root, new Dictionary<string, string>(StringComparer.Ordinal), []);
 
-                Assert.True(regions.TryGetValue(name!, out var region), $"{path}:{i + 1}: no region '// <sample {name}>' in this file.");
-                Assert.True(string.Equals(region, block, StringComparison.Ordinal), $"{path}:{i + 1}: the block '{name}' is not the region of the test.{Environment.NewLine}--- document{Environment.NewLine}{block}{Environment.NewLine}--- test{Environment.NewLine}{region}");
-                Assert.True(Samples.ContainsKey(name!), $"{path}:{i + 1}: '{name}' has a region but no entry in Samples, so it is not run.");
-                Assert.True(used.Add(name!), $"{path}:{i + 1}: the sample '{name}' is shown twice.");
-                blocks++;
-                i = end;
-            }
+            Assert.Equal(2, found.Blocks);
+            Assert.Equal(2, found.Problems.Count);
+            Assert.StartsWith("NOTES.md:2: ", found.Problems[0], StringComparison.Ordinal);
+            Assert.Contains("no region '// <sample nobody-wrote-me>'", found.Problems[0], StringComparison.Ordinal);
+            Assert.StartsWith("docs/design/later/page.md:3: ", found.Problems[1], StringComparison.Ordinal);
+            Assert.Contains("needs the line '<!-- sample: NAME -->' just before it", found.Problems[1], StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void The_documents_that_are_looked_at_are_the_markdown_files_of_the_repository_and_no_copy_that_a_build_made()
+    {
+        var documents = MarkdownDocumentsUnder(RepositoryRoot);
+
+        foreach (var expected in new[] { "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "docs/getting-started.md", "docs/design/overview.md", "src/Toykhan.Hattat/PACKAGE-README.md", "tests/Toykhan.Hattat.Tests/assets/fonts/README.md" })
+        {
+            Assert.Contains(expected, documents);
         }
 
-        Assert.True(blocks >= 2, "The README and the getting started page have code.");
-        // A region that no document shows, or a sample that has no region, is a sample that is not in the documents any more.
-        Assert.Equal(regions.Keys.OrderBy(n => n, StringComparer.Ordinal), used.OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
-        Assert.Equal(Samples.Keys.OrderBy(n => n, StringComparer.Ordinal), used.OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
+        // The README of the test fonts is also next to the test assembly, where the build copies it; that copy is not a document (the folders are named here, and not read from the
+        // list that the search uses, so that taking one off that list is seen).
+        Assert.True(File.Exists(Path.Combine(AppContext.BaseDirectory, "assets", "fonts", "README.md")), "The build does not copy the README of the test fonts any more: this test no longer shows that a copy is left out.");
+        Assert.DoesNotContain(documents, document => document.Split('/').Any(part => part is "bin" or "obj" or ".git" or "artifacts" or "node_modules"));
+    }
+
+    [Theory]
+    [InlineData("```csharp", true)]
+    [InlineData("```cs", true)]
+    [InlineData("```c#", true)]
+    [InlineData("```csx", true)]
+    [InlineData("```CSharp", true)]
+    [InlineData("```C#", true)]
+    [InlineData("``` csharp", true)]
+    [InlineData("```csharp title=\"Program.cs\"", true)]
+    [InlineData("```{.cs}", true)]
+    [InlineData("````csharp", true)]
+    [InlineData("~~~csharp", true)]
+    [InlineData("  ```csharp", true)]
+    [InlineData("```bash", false)]
+    [InlineData("```text", false)]
+    [InlineData("```csv", false)]
+    [InlineData("```csharpx", false)]
+    [InlineData("```", false)]
+    public void A_fence_names_C_sharp_in_each_of_the_ways_that_GitHub_takes_for_it(string fence, bool isCSharp)
+    {
+        var opening = fence.TrimStart();
+        var mark = opening[0];
+        var closing = new string(mark, opening.TakeWhile(character => character == mark).Count());
+
+        var block = Assert.Single(BlocksOf([fence, "code", closing]));
+
+        Assert.Equal(isCSharp, IsCSharp(block));
+        Assert.Equal("code", block.Code);
+        Assert.True(block.IsClosed);
+    }
+
+    [Fact]
+    public void The_blocks_are_found_as_a_renderer_of_markdown_finds_them()
+    {
+        var lines = string.Join(
+            '\n',
+            "Text with a piece of ```code``` in it.",
+            "```a``` is not a fence, and so is not the start of a block.",
+            "````markdown",
+            "```csharp",
+            "var inner = 1;",
+            "```",
+            "````",
+            "  ```cs",
+            "  var indented = 2;",
+            "    two more spaces",
+            "  ```",
+            "<!-- sample: tilde -->",
+            "~~~csharp",
+            "var tilde = 3;",
+            "~~~",
+            "```csharp",
+            "var open = 4;").Split('\n');
+
+        var blocks = BlocksOf(lines);
+
+        // The fence inside a longer fence is code and no block; the indentation of the fence is not part of the code; a fence that is not closed goes on to the end.
+        OrdinalAssert.Equal(["markdown", "cs", "csharp", "csharp"], blocks.Select(block => block.Language));
+        Assert.Equal("```csharp\nvar inner = 1;\n```", blocks[0].Code);
+        Assert.Equal("var indented = 2;\n  two more spaces", blocks[1].Code);
+        Assert.Equal("tilde", blocks[2].Sample);
+        Assert.Equal("var tilde = 3;", blocks[2].Code);
+        Assert.Equal(new[] { 3, 8, 13, 16 }, blocks.Select(block => block.Line).ToArray());
+        Assert.Equal(new[] { true, true, true, false }, blocks.Select(block => block.IsClosed).ToArray());
+        Assert.Null(blocks[0].Sample);
     }
 
     [Theory]
@@ -200,11 +290,15 @@ public sealed class DocumentationSamplesTests
     [Fact]
     public void The_docs_and_the_samples_hold_nothing_of_this_machine()
     {
-        foreach (var path in DocumentPaths.Concat(["docs/design/overview.md", "CHANGELOG.md", "samples/HelloHattat/Program.cs"]))
+        // The folders of a person on Linux, on macOS and on Windows (tools/check-package.sh looks for the same in the libraries of a package).
+        var places = new[] { "/home/", "/Users/", "C:\\Users" };
+        foreach (var path in MarkdownDocumentsUnder(RepositoryRoot).Append("samples/HelloHattat/Program.cs"))
         {
-            var text = File.ReadAllText(Path.Combine(RepositoryRoot, path));
-            Assert.DoesNotContain("/home/", text, StringComparison.Ordinal);
-            Assert.DoesNotContain("C:\\Users", text, StringComparison.Ordinal);
+            var text = File.ReadAllText(Path.Combine(RepositoryRoot, path.Replace('/', Path.DirectorySeparatorChar)));
+            foreach (var place in places)
+            {
+                Assert.True(!text.Contains(place, StringComparison.Ordinal), $"{path} has '{place}', a folder of a machine.");
+            }
         }
     }
 
@@ -328,6 +422,163 @@ public sealed class DocumentationSamplesTests
         return width;
     }
 
+    // A block of code in a document: the line of its opening fence (counted from 1), the language that the fence names in lower case ("" if it names none), the sample that the
+    // line before the fence names (<!-- sample: NAME -->) or null, the code between the fences without the indentation of the opening one, and whether a closing fence was found.
+    private sealed record Block(int Line, string Language, string? Sample, string Code, bool IsClosed);
+
+    // What CheckBlocksOfDocuments found: what is wrong (a sentence for each), the samples that the documents show, and how many blocks of C# there are.
+    private sealed record Findings(List<string> Problems, HashSet<string> Shown, int Blocks);
+
+    private static bool IsCSharp(Block block) => NamesOfCSharp.Contains(block.Language, StringComparer.Ordinal);
+
+    // What is wrong with the blocks of C# in the markdown files under a folder. A block of C# needs its line, its region, an entry in the samples that are run, and the same
+    // text as its region, and may be shown once; a file that has a block of C# has to be one with LF, because the blocks are compared as they are. The regions are those of
+    // the samples (by name), and run is the names of the samples that are run.
+    private static Findings CheckBlocksOfDocuments(string root, IReadOnlyDictionary<string, string> regions, IEnumerable<string> run)
+    {
+        var problems = new List<string>();
+        var shown = new HashSet<string>(StringComparer.Ordinal);
+        var runnable = new HashSet<string>(run, StringComparer.Ordinal);
+        var blocks = 0;
+        foreach (var path in MarkdownDocumentsUnder(root))
+        {
+            var lines = File.ReadAllText(Path.Combine(root, path.Replace('/', Path.DirectorySeparatorChar))).Split('\n');
+            var blocksOfCSharp = BlocksOf(lines).Where(IsCSharp).ToList();
+            if (blocksOfCSharp.Count > 0 && lines.Any(line => line.Contains('\r')))
+            {
+                problems.Add($"{path}: the page has a carriage return, and the blocks of C# are compared as they are; the repository keeps its files with LF.");
+            }
+
+            foreach (var block in blocksOfCSharp)
+            {
+                blocks++;
+                var where = $"{path}:{block.Line}";
+                if (block.Sample is not { } name)
+                {
+                    problems.Add($"{where}: a block of C# needs the line '<!-- sample: NAME -->' just before it.");
+                }
+                else if (!block.IsClosed)
+                {
+                    problems.Add($"{where}: the block is not closed.");
+                }
+                else if (!regions.TryGetValue(name, out var region))
+                {
+                    problems.Add($"{where}: no region '// <sample {name}>' in this file.");
+                }
+                else
+                {
+                    if (!string.Equals(region, block.Code, StringComparison.Ordinal))
+                    {
+                        problems.Add($"{where}: the block '{name}' is not the region of the test.{Environment.NewLine}--- document{Environment.NewLine}{block.Code}{Environment.NewLine}--- test{Environment.NewLine}{region}");
+                    }
+
+                    if (!runnable.Contains(name))
+                    {
+                        problems.Add($"{where}: '{name}' has a region but no entry in Samples, so it is not run.");
+                    }
+
+                    if (!shown.Add(name))
+                    {
+                        problems.Add($"{where}: the sample '{name}' is shown twice.");
+                    }
+                }
+            }
+        }
+
+        return new Findings(problems, shown, blocks);
+    }
+
+    // The markdown files under a folder, as paths from it with / (the way a message names a document), in order. A folder that holds what a build makes is not looked into.
+    private static List<string> MarkdownDocumentsUnder(string root)
+    {
+        var found = new List<string>();
+
+        void Visit(string directory)
+        {
+            foreach (var file in Directory.EnumerateFiles(directory))
+            {
+                if (string.Equals(Path.GetExtension(file), ".md", StringComparison.OrdinalIgnoreCase))
+                {
+                    found.Add(Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/'));
+                }
+            }
+
+            foreach (var child in Directory.EnumerateDirectories(directory))
+            {
+                if (!FoldersWithoutDocuments.Contains(Path.GetFileName(child), StringComparer.Ordinal))
+                {
+                    Visit(child);
+                }
+            }
+        }
+
+        Visit(root);
+        found.Sort(StringComparer.Ordinal);
+        return found;
+    }
+
+    // The blocks of code of a document, as CommonMark has them: a fence is three or more backticks or tildes, which spaces may come before; the block goes on to a line of the same
+    // mark, as many times or more, and nothing else, or to the end of the document if there is none; what is between is code, whatever it looks like, so a fence inside another is
+    // no block. The information after the fence of backticks has no backtick (```like``` this is a piece of code in a line of text).
+    private static List<Block> BlocksOf(string[] lines)
+    {
+        var blocks = new List<Block>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var opening = Regex.Match(lines[i], "^(?<indent> *)(?<fence>`{3,}|~{3,})(?<info>.*)$", RegexOptions.CultureInvariant);
+            if (!opening.Success)
+            {
+                continue;
+            }
+
+            var fence = opening.Groups["fence"].Value;
+            var info = opening.Groups["info"].Value;
+            if (fence[0] == '`' && info.Contains('`'))
+            {
+                continue;
+            }
+
+            var indent = opening.Groups["indent"].Length;
+            var closing = new Regex($"^ *{Regex.Escape(fence[..1])}{{{fence.Length},}} *$", RegexOptions.CultureInvariant);
+            var end = i + 1;
+            while (end < lines.Length && !closing.IsMatch(lines[end]))
+            {
+                end++;
+            }
+
+            var code = string.Join('\n', lines[(i + 1)..end].Select(line => WithoutIndent(line, indent)));
+            blocks.Add(new Block(i + 1, LanguageOf(info), MarkerBefore(lines, i), code, end < lines.Length));
+            i = end;
+        }
+
+        return blocks;
+    }
+
+    // The language that the information of a fence names: its first word, in lower case, without the braces and the dot of the form {.cs}.
+    private static string LanguageOf(string information)
+    {
+        var word = information.TrimStart(' ', '\t', '{', '.');
+        var length = 0;
+        while (length < word.Length && (char.IsAsciiLetterOrDigit(word[length]) || word[length] is '#' or '+' or '-' or '_'))
+        {
+            length++;
+        }
+
+        return word[..length].ToLowerInvariant();
+    }
+
+    // The line without the spaces that the opening fence is indented by (at most that many).
+    private static string WithoutIndent(string line, int indent)
+    {
+        var spaces = 0;
+        while (spaces < indent && spaces < line.Length && line[spaces] == ' ')
+        {
+            spaces++;
+        }
+
+        return line[spaces..];
+    }
+
     // The name in the line just before the fence, or null.
     private static string? MarkerBefore(string[] lines, int fence)
     {
@@ -336,12 +587,8 @@ public sealed class DocumentationSamplesTests
             return null;
         }
 
-        var line = lines[fence - 1];
-        const string Start = "<!-- sample: ";
-        const string End = " -->";
-        return line.StartsWith(Start, StringComparison.Ordinal) && line.EndsWith(End, StringComparison.Ordinal)
-            ? line[Start.Length..^End.Length]
-            : null;
+        var marker = Regex.Match(lines[fence - 1].Trim(), @"^<!-- sample: (\S+) -->$", RegexOptions.CultureInvariant);
+        return marker.Success ? marker.Groups[1].Value : null;
     }
 
     // The regions of this file: the lines between the marker lines, without the indentation of the first marker line.
