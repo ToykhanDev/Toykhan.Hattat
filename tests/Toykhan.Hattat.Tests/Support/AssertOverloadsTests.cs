@@ -3,18 +3,18 @@ using System.Reflection;
 namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
-/// Locks the rule of <see cref="OrdinalAssert"/>: a test compares collections of strings with <see cref="OrdinalAssert.Equal"/>, and strings with
-/// <c>Assert.Contains</c>, <c>Assert.DoesNotContain</c>, <c>Assert.StartsWith</c> and <c>Assert.EndsWith</c> only with <see cref="StringComparison.Ordinal"/>. The calls are read from
-/// the IL of the tests (<see cref="IlCalls"/>), so that the overload that the compiler chose is known, not guessed from the source.
+/// Locks the rule of <see cref="OrdinalAssert"/>: a test compares collections of strings with <see cref="OrdinalAssert.Equal"/>, and strings (or spans, or blocks of memory, of
+/// characters) with <c>Assert.Contains</c>, <c>Assert.DoesNotContain</c>, <c>Assert.StartsWith</c> and <c>Assert.EndsWith</c> only with <see cref="StringComparison.Ordinal"/>.
+/// The calls are read from the IL of the tests (<see cref="IlCalls"/>), so that the overload that the compiler chose is known, not guessed from the source.
 /// </summary>
 public class AssertOverloadsTests
 {
     private const string Remedy =
         "Which overload of Assert.Equal a call gets depends on the static types of its arguments, and some compare strings by the current culture, which " +
         "takes strings that differ only in a character that the culture ignores (U+0000, a control character, the zero width space, the soft hyphen, a mark " +
-        "of direction, the combining accent of a decomposed letter) for equal; so do Assert.Contains, Assert.StartsWith and Assert.EndsWith on two strings, and " +
-        "Assert.DoesNotContain takes a text for one that does not have the string when a combining accent follows it. Compare collections of strings with " +
-        "OrdinalAssert.Equal, and write StringComparison.Ordinal as the last argument of those four.";
+        "of direction, the combining accent of a decomposed letter) for equal; so do Assert.Contains, Assert.StartsWith and Assert.EndsWith on two strings, on two " +
+        "spans of characters and on two blocks of memory of characters, and Assert.DoesNotContain takes a text for one that does not have the string when a " +
+        "combining accent follows it. Compare collections of strings with OrdinalAssert.Equal, and write StringComparison.Ordinal as the last argument of those four.";
 
     [Fact]
     public void Text_is_compared_by_code_unit_in_every_test()
@@ -35,8 +35,12 @@ public class AssertOverloadsTests
         OrdinalAssert.Equal(
             [
                 "Named.Contains calls Xunit.Assert.Contains(System.String, System.String)",
+                "Named.ContainsOfArraySpans calls Xunit.Assert.Contains(System.Span<System.Char>, System.Span<System.Char>)",
+                "Named.ContainsOfSpans calls Xunit.Assert.Contains(System.ReadOnlySpan<System.Char>, System.ReadOnlySpan<System.Char>)",
                 "Named.DoesNotContain calls Xunit.Assert.DoesNotContain(System.String, System.String)",
+                "Named.DoesNotContainOfMemory calls Xunit.Assert.DoesNotContain(System.ReadOnlyMemory<System.Char>, System.ReadOnlyMemory<System.Char>)",
                 "Named.EndsWith calls Xunit.Assert.EndsWith(System.String, System.String)",
+                "Named.EndsWithOfMemory calls Xunit.Assert.EndsWith(System.ReadOnlyMemory<System.Char>, System.ReadOnlyMemory<System.Char>)",
                 "Named.EqualOfArrays calls Xunit.Assert.Equal<System.String[]>(System.String[], System.String[])",
                 "Named.EqualOfLists calls Xunit.Assert.Equal<System.Collections.Generic.IReadOnlyList<System.String>>(System.Collections.Generic.IReadOnlyList<System.String>, System.Collections.Generic.IReadOnlyList<System.String>)",
                 "Named.EqualOfObjects calls Xunit.Assert.Equal<System.Object>(System.Object, System.Object)",
@@ -44,6 +48,7 @@ public class AssertOverloadsTests
                 "Named.EqualWithAnArray calls Xunit.Assert.Equal<System.String>(System.ReadOnlySpan<System.String>, System.String[])",
                 "Named.EqualWithAnEnumerable calls Xunit.Assert.Equal<System.String>(System.Collections.Generic.IEnumerable<System.String>, System.Collections.Generic.IEnumerable<System.String>)",
                 "Named.StartsWith calls Xunit.Assert.StartsWith(System.String, System.String)",
+                "Named.StartsWithOfSpans calls Xunit.Assert.StartsWith(System.ReadOnlySpan<System.Char>, System.ReadOnlySpan<System.Char>)",
             ],
             named.Select(call => call.Replace("Toykhan.Hattat.Tests.Support.AssertOverloadsTests+", string.Empty, StringComparison.Ordinal)).ToList());
         Assert.Empty(notNamed);
@@ -51,7 +56,7 @@ public class AssertOverloadsTests
 
     // The overloads of xUnit 2.9.3, found by their parameters, against the rule.
     [Fact]
-    public void The_rule_names_the_overloads_that_take_strings_in_a_collection_and_those_that_take_two_strings_without_a_comparison()
+    public void The_rule_names_the_overloads_that_take_strings_in_a_collection_and_those_that_take_two_texts_without_a_comparison()
     {
         var named = new[]
         {
@@ -71,7 +76,7 @@ public class AssertOverloadsTests
             Find("DoesNotContain", [], typeof(string), typeof(string)),
             Find("StartsWith", [], typeof(string), typeof(string)),
             Find("EndsWith", [], typeof(string), typeof(string)),
-        };
+        }.Concat(TextOverloads(withComparison: false)).ToArray();
         var notNamed = new[]
         {
             Find("Equal", [], typeof(string), typeof(string)),
@@ -88,8 +93,20 @@ public class AssertOverloadsTests
             Find("DoesNotContain", [], typeof(string), typeof(string), typeof(StringComparison)),
             Find("Contains", [typeof(string)], typeof(string), typeof(IEnumerable<string>)),
             Find("DoesNotContain", [typeof(string)], typeof(string), typeof(IEnumerable<string>)),
-        };
 
+            // The overloads with a type argument compare element by element, and a character is the same character in every culture: char is no text for them.
+            Find("Contains", [typeof(char)], typeof(ReadOnlySpan<char>), typeof(ReadOnlySpan<char>)),
+            Find("DoesNotContain", [typeof(char)], typeof(Span<char>), typeof(Span<char>)),
+            Find("Contains", [typeof(char)], typeof(ReadOnlyMemory<char>), typeof(ReadOnlyMemory<char>)),
+            Find("DoesNotContain", [typeof(char)], typeof(Memory<char>), typeof(Memory<char>)),
+        }.Concat(TextOverloads(withComparison: true)).ToArray();
+
+        // The overloads that take spans and memory are found by their parameters (eight for each of the four names: two spans, or two blocks of memory, of characters, each read-only
+        // or not). xUnit 2.9.3 says of the ones without a comparison that they use the current culture, and of the others that they use the given comparison.
+        // A version of xUnit that has another overload without a comparison (and without a type argument) for one of the four names fails here until the rule names it.
+        var withoutAComparison = typeof(Assert).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(method => method.Name is "Contains" or "DoesNotContain" or "StartsWith" or "EndsWith" && !method.IsGenericMethodDefinition && method.GetParameters().Length == 2);
+        Assert.All(withoutAComparison, overload => Assert.True(IsNamedByTheRule(overload), $"{Describe(overload)} is not named by the rule"));
         Assert.All(named, overload => Assert.True(IsNamedByTheRule(overload), $"{Describe(overload)} is not named by the rule"));
         Assert.All(notNamed, overload => Assert.False(IsNamedByTheRule(overload), $"{Describe(overload)} is named by the rule"));
     }
@@ -110,6 +127,11 @@ public class AssertOverloadsTests
             ("StartsWith(string, string)", Record.Exception(() => Named.StartsWith("a\u0001bc"))),
             ("EndsWith(string, string)", Record.Exception(() => Named.EndsWith("ab\u0001c"))),
             ("DoesNotContain(string, string), the text has the string and a combining accent", Record.Exception(() => Named.DoesNotContain("ab\U00000301"))),
+            ("Contains(ReadOnlySpan<char>, ReadOnlySpan<char>)", Record.Exception(() => Named.ContainsOfSpans("xa\u0001bx"))),
+            ("Contains(Span<char>, Span<char>)", Record.Exception(() => Named.ContainsOfArraySpans("xa\u0001bx".ToCharArray()))),
+            ("StartsWith(ReadOnlySpan<char>, ReadOnlySpan<char>)", Record.Exception(() => Named.StartsWithOfSpans("a\u0001bc"))),
+            ("EndsWith(ReadOnlyMemory<char>, ReadOnlyMemory<char>)", Record.Exception(() => Named.EndsWithOfMemory("ab\u0001c"))),
+            ("DoesNotContain(ReadOnlyMemory<char>, ReadOnlyMemory<char>), the text has the string and a combining accent", Record.Exception(() => Named.DoesNotContainOfMemory("ab\U00000301"))),
         };
         var toldApart = new (string Overload, Exception? Thrown)[]
         {
@@ -120,6 +142,11 @@ public class AssertOverloadsTests
             ("StartsWith(string, string, Ordinal)", Record.Exception(() => NotNamed.StartsWith("a\u0001bc"))),
             ("EndsWith(string, string, Ordinal)", Record.Exception(() => NotNamed.EndsWith("ab\u0001c"))),
             ("DoesNotContain(string, string, Ordinal), the text has the string and a combining accent", Record.Exception(() => NotNamed.DoesNotContain("ab\U00000301"))),
+            ("Contains(ReadOnlySpan<char>, ReadOnlySpan<char>, Ordinal)", Record.Exception(() => NotNamed.ContainsOfSpans("xa\u0001bx"))),
+            ("Contains<char>(ReadOnlySpan<char>, ReadOnlySpan<char>), element by element", Record.Exception(() => NotNamed.ContainsOfSpansByElement("xa\u0001bx"))),
+            ("StartsWith(ReadOnlySpan<char>, ReadOnlySpan<char>, Ordinal)", Record.Exception(() => NotNamed.StartsWithOfSpans("a\u0001bc"))),
+            ("EndsWith(ReadOnlyMemory<char>, ReadOnlyMemory<char>, Ordinal)", Record.Exception(() => NotNamed.EndsWithOfMemory("ab\u0001c"))),
+            ("DoesNotContain(ReadOnlyMemory<char>, ReadOnlyMemory<char>, Ordinal), the text has the string and a combining accent", Record.Exception(() => NotNamed.DoesNotContainOfMemory("ab\U00000301"))),
         };
 
         var nowTellApart = takenForEqual.Where(seen => seen.Thrown is not null).Select(seen => seen.Overload).ToList();
@@ -137,9 +164,10 @@ public class AssertOverloadsTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-    // Whether the method is an overload of Assert that takes two collections that hold strings, or two strings, and compares them as xUnit decides. The
-    // overloads that are given an equality comparer or a StringComparison are the choice of the test, and the others are named whether or not they
-    // were found to compare by the culture (see the test above): the rule does not depend on what xUnit does for a shape of arguments.
+    // Whether the method is an overload of Assert that takes two collections that hold strings, or two texts (strings, or spans or blocks of memory of characters), and
+    // compares them as xUnit decides. The overloads that are given an equality comparer or a StringComparison are the choice of the test, and the others are named whether or
+    // not they were found to compare by the culture (see the test above): the rule does not depend on what xUnit does for a shape of arguments. The overloads that have a type
+    // argument (Contains<char> of two spans) compare element by element, which is by code unit, and are not named.
     private static bool IsNamedByTheRule(MethodBase callee)
     {
         if (callee.DeclaringType != typeof(Assert))
@@ -151,9 +179,32 @@ public class AssertOverloadsTests
         return callee.Name switch
         {
             "Equal" when parameters.Length == 2 => parameters[0] != typeof(string) && HoldsText(parameters[0]),
-            "Contains" or "DoesNotContain" or "StartsWith" or "EndsWith" when parameters.Length == 2 => parameters.All(parameter => parameter == typeof(string)),
+            "Contains" or "DoesNotContain" or "StartsWith" or "EndsWith" when parameters.Length == 2 && !callee.IsGenericMethod => parameters.All(IsText),
             _ => false,
         };
+    }
+
+    // A text that Assert.Contains and its three kin take: a string, or a span or a block of memory of characters, read-only or not.
+    private static bool IsText(Type type) =>
+        type == typeof(string) || type == typeof(Span<char>) || type == typeof(ReadOnlySpan<char>) || type == typeof(Memory<char>) || type == typeof(ReadOnlyMemory<char>);
+
+    // The overloads of Contains, DoesNotContain, StartsWith and EndsWith that take two spans or two blocks of memory of characters (without or with a StringComparison), of xUnit 2.9.3.
+    private static IEnumerable<MethodInfo> TextOverloads(bool withComparison)
+    {
+        Type[][] families = [[typeof(Span<char>), typeof(ReadOnlySpan<char>)], [typeof(Memory<char>), typeof(ReadOnlyMemory<char>)]];
+        foreach (var name in new[] { "Contains", "DoesNotContain", "StartsWith", "EndsWith" })
+        {
+            foreach (var family in families)
+            {
+                foreach (var first in family)
+                {
+                    foreach (var second in family)
+                    {
+                        yield return withComparison ? Find(name, [], first, second, typeof(StringComparison)) : Find(name, [], first, second);
+                    }
+                }
+            }
+        }
     }
 
     // Whether strings are reached by going through the type: it is a string, or an object (which may be one), or it holds some, as a collection, an
@@ -287,6 +338,16 @@ public class AssertOverloadsTests
         public static void StartsWith(string text) => Assert.StartsWith("ab", text);
 
         public static void EndsWith(string text) => Assert.EndsWith("bc", text);
+
+        public static void ContainsOfSpans(string text) => Assert.Contains("ab".AsSpan(), text.AsSpan());
+
+        public static void ContainsOfArraySpans(char[] text) => Assert.Contains("ab".ToCharArray().AsSpan(), text.AsSpan());
+
+        public static void DoesNotContainOfMemory(string text) => Assert.DoesNotContain("ab".AsMemory(), text.AsMemory());
+
+        public static void StartsWithOfSpans(string text) => Assert.StartsWith("ab".AsSpan(), text.AsSpan());
+
+        public static void EndsWithOfMemory(string text) => Assert.EndsWith("bc".AsMemory(), text.AsMemory());
     }
 
     // The calls that the scan has to leave: they compare a string with a string, or are given the comparison, or hold no strings.
@@ -309,5 +370,15 @@ public class AssertOverloadsTests
         public static void StartsWith(string text) => Assert.StartsWith("ab", text, StringComparison.Ordinal);
 
         public static void EndsWith(string text) => Assert.EndsWith("bc", text, StringComparison.Ordinal);
+
+        public static void ContainsOfSpans(string text) => Assert.Contains("ab".AsSpan(), text.AsSpan(), StringComparison.Ordinal);
+
+        public static void ContainsOfSpansByElement(string text) => Assert.Contains<char>("ab".AsSpan(), text.AsSpan());
+
+        public static void DoesNotContainOfMemory(string text) => Assert.DoesNotContain("ab".AsMemory(), text.AsMemory(), StringComparison.Ordinal);
+
+        public static void StartsWithOfSpans(string text) => Assert.StartsWith("ab".AsSpan(), text.AsSpan(), StringComparison.Ordinal);
+
+        public static void EndsWithOfMemory(string text) => Assert.EndsWith("bc".AsMemory(), text.AsMemory(), StringComparison.Ordinal);
     }
 }

@@ -14,8 +14,8 @@ namespace Toykhan.Hattat.Tests.Support;
 /// compare strings through <see cref="IComparable"/>, that is, by the current culture, which counts U+0000, a control character, a character of the
 /// format category and the combining accent of a decomposed letter for nothing: two collections that differ in them are equal (an <c>IEnumerable</c> of
 /// strings against another collection, a collection expression against an array, and an <c>object</c> are such calls). <c>Contains</c>,
-/// <c>StartsWith</c> and <c>EndsWith</c> on two strings do the same unless they are given a <see cref="StringComparison"/>, and
-/// <c>DoesNotContain</c> takes a text for one that does not have the string where a combining accent follows it. A test of what a library
+/// <c>StartsWith</c> and <c>EndsWith</c> on two strings (or two spans, or two blocks of memory, of characters) do the same unless they are given a
+/// <see cref="StringComparison"/>, and <c>DoesNotContain</c> takes a text for one that does not have the string where a combining accent follows it. A test of what a library
 /// writes does not depend on that choice: it uses this class for every comparison of collections of strings, and <see cref="StringComparison.Ordinal"/>
 /// for the others. <c>AssertOverloadsTests</c> fails for a test that does not.
 /// </remarks>
