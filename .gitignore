@@ -6,4 +6,5 @@ TestResults/
 .vs/
 .idea/
 .vscode/
-out/
+# What the sample program writes (samples/HelloHattat): the folder at the root only, not every folder that is called out.
+/out/

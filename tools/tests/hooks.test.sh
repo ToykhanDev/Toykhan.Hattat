@@ -382,6 +382,19 @@ PATH="$fake_bin:$PATH" HATTAT_FORBIDDEN_PATTERNS=$harmless run bash tools/check-
 check "a failing grep over a commit message fails with exit 2" 2 "grep failed with exit status 2"
 git reset -q --hard "$base"
 
+# 23. .gitignore: only the folder out/ at the root is ignored (the sample program writes there), not every folder that is called out.
+mkdir -p "$work/ignores/out" "$work/ignores/samples/Sample/out" "$work/ignores/src/Lib/bin" "$work/ignores/artifacts/packages"
+git -C "$work/ignores" init -q
+cp "$root/.gitignore" "$work/ignores/.gitignore"
+run git -C "$work/ignores" check-ignore -q out/hello.pdf
+check "the folder out/ at the root is ignored" 0
+run git -C "$work/ignores" check-ignore -q samples/Sample/out/data.txt
+check "a folder called out below the root is not ignored" 1
+run git -C "$work/ignores" check-ignore -q src/Lib/bin/Release/Lib.dll
+check "a folder bin at any depth is still ignored" 0
+run git -C "$work/ignores" check-ignore -q artifacts/packages/Toykhan.Hattat.0.1.0.nupkg
+check "the folder artifacts is still ignored" 0
+
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"
     exit 1
