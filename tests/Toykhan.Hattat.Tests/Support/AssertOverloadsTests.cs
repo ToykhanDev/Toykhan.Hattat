@@ -111,6 +111,18 @@ public class AssertOverloadsTests
         Assert.All(notNamed, overload => Assert.False(IsNamedByTheRule(overload), $"{Describe(overload)} is named by the rule"));
     }
 
+    [Fact]
+    public void A_run_where_the_culture_compares_by_code_unit_is_named_by_the_canary_and_not_taken_for_a_change_of_xUnit()
+    {
+        // The comparison by code unit is what the globalization-invariant mode makes of the comparison by the culture.
+        var lacks = WhatTheRunLacksForTheCanary(StringComparison.Ordinal);
+
+        Assert.NotNull(lacks);
+        Assert.Contains("globalization-invariant mode", lacks, StringComparison.Ordinal);
+        Assert.Contains("does not mean that xUnit has changed", lacks, StringComparison.Ordinal);
+        Assert.Contains("(yes)", lacks, StringComparison.Ordinal);
+    }
+
     // What the rule is for, run (xUnit 2.9.3 on .NET 10 with ICU: the comparison by the culture ignores U+0001). These calls take two strings that differ in
     // a control character for equal. The overloads of Assert.Equal on a list, an array or an ordered enumerable were found to tell them apart, but that
     // is a matter of the types of the arguments and of xUnit's version, which the tests do not depend on: the rule names them too. If xUnit tells
@@ -118,6 +130,11 @@ public class AssertOverloadsTests
     [Fact]
     public void Some_overloads_of_Assert_take_a_control_character_for_nothing()
     {
+        // The canary can only show what xUnit does with the comparison by the culture where that comparison ignores a control character; where it does not, there is
+        // nothing to show, and a message that says that xUnit has changed would be a wrong one.
+        var lacks = WhatTheRunLacksForTheCanary(StringComparison.CurrentCulture);
+        Assert.True(lacks is null, lacks);
+
         var takenForEqual = new (string Overload, Exception? Thrown)[]
         {
             ("Equal(IEnumerable<string>, IEnumerable<string>)", Record.Exception(() => Named.EqualWithAnEnumerable(["ab"], new List<string> { "a\u0001b" }.Select(text => text)))),
@@ -154,6 +171,23 @@ public class AssertOverloadsTests
 
         Assert.True(nowTellApart.Count == 0, $"xUnit now tells apart strings that differ in U+0001 where it took them for equal: {string.Join("; ", nowTellApart)}. OrdinalAssert and the rule can be looked at again.");
         Assert.True(nowTakenForEqual.Count == 0, $"xUnit now takes for equal strings that differ in U+0001 where it told them apart: {string.Join("; ", nowTakenForEqual)}. The rule has to name these as well.");
+    }
+
+    // The comparison by the culture is what the canary above needs: that of ICU, which takes a control character for nothing and does not find "ab" in "ab" and a combining accent.
+    // In the globalization-invariant mode (DOTNET_SYSTEM_GLOBALIZATION_INVARIANT, or an image such as Alpine's without icu-libs) the culture compares by code unit, like StringComparison.Ordinal.
+    // Null if the comparison given is as the canary needs it, and otherwise what it lacks, in words that name the cause.
+    private static string? WhatTheRunLacksForTheCanary(StringComparison culture)
+    {
+        var ignoresAControlCharacter = string.Equals("ab", "a\u0001b", culture);
+        var keepsAnAccentWithItsLetter = "ab\u0301".IndexOf("ab", culture) < 0;
+        return ignoresAControlCharacter && keepsAnAccentWithItsLetter
+            ? null
+            : "The comparison by the current culture is not that of ICU in this run: " +
+              $"it takes 'ab' and 'a' with U+0001 for different strings ({(ignoresAControlCharacter ? "no" : "yes")}), and " +
+              $"it finds 'ab' in 'ab' with a combining accent ({(keepsAnAccentWithItsLetter ? "no" : "yes")}). " +
+              "That is how the globalization-invariant mode compares, or a machine without ICU. This test shows what xUnit does where the culture ignores such a character, " +
+              "so here it has nothing to show, and that does not mean that xUnit has changed. Run with ICU and without the globalization-invariant mode " +
+              "(on Alpine: install icu-libs and icu-data-full, and set DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false), as TurkishCultureTests also says.";
     }
 
     private static IReadOnlyList<string> CallsNamedByTheRule(IEnumerable<Type> types) =>
