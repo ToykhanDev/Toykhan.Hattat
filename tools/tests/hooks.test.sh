@@ -114,10 +114,13 @@ HATTAT_FORBIDDEN_PATTERNS=secretword run pre_commit
 check "forbidden pattern in file content is rejected with file and line" 1 "notes.txt:3"
 reset_tree
 
-# 6. Forbidden pattern in a file name.
+# 6. Forbidden pattern in a file name. The name is not printed (what the scripts print reaches the log of CI, which is public, and the list is
+# private); the output says where the name is in the list of names that the scan read, so that the file can be found.
 echo "x" > my-SecretWord-file.txt; git add my-SecretWord-file.txt
 HATTAT_FORBIDDEN_PATTERNS=secretword run pre_commit
-check "forbidden pattern in a file name is rejected" 1 "my-SecretWord-file.txt"
+check "forbidden pattern in a file name is rejected, with the place of the name" 1 "forbidden pattern in file name: entry"
+check_absent "and the name is not printed" "SecretWord"
+check_absent "nor what matched of it, in any case" "secretword"
 reset_tree
 
 # 7. No pattern source at all must not pass silently.
@@ -219,13 +222,16 @@ reset_tree
 accent=$(printf 'caf\303\251')
 echo "x" > "$accent-secret.txt"; git add "$accent-secret.txt"
 HATTAT_FORBIDDEN_PATTERNS=$accent run pre_commit
-check "forbidden non-ASCII pattern in a non-ASCII file name is rejected" 1 "$accent-secret.txt"
+check "forbidden non-ASCII pattern in a non-ASCII file name is rejected" 1 "forbidden pattern in file name: entry"
+check_absent "and the name is not printed" "secret.txt"
 HATTAT_FORBIDDEN_PATTERNS=$accent run bash tools/check-forbidden.sh --all
-check "--all rejects a forbidden non-ASCII pattern in a non-ASCII file name" 1 "$accent-secret.txt"
+check "--all rejects a forbidden non-ASCII pattern in a non-ASCII file name" 1 "forbidden pattern in file name: entry"
+check_absent "and --all does not print the name" "secret.txt"
 base=$(git rev-parse HEAD)
 commit_unchecked "docs: add a file"
 HATTAT_FORBIDDEN_PATTERNS=$accent run bash tools/check-forbidden.sh --range "$base..HEAD"
-check "--range rejects a forbidden non-ASCII pattern in a non-ASCII file name" 1 "$accent-secret.txt"
+check "--range rejects a forbidden non-ASCII pattern in a non-ASCII file name" 1 "forbidden pattern in file name: entry"
+check_absent "and --range does not print the name" "secret.txt"
 git reset -q --hard "$base"
 
 # 20. The target of a symbolic link is checked also when the link has a non-ASCII name.
@@ -394,6 +400,53 @@ run git -C "$work/ignores" check-ignore -q src/Lib/bin/Release/Lib.dll
 check "a folder bin at any depth is still ignored" 0
 run git -C "$work/ignores" check-ignore -q artifacts/packages/Toykhan.Hattat.0.1.0.nupkg
 check "the folder artifacts is still ignored" 0
+
+# 24. A name that has the private word is never printed, whichever scan finds it (the scans print where a name is, not what it is, because
+# the log of CI is public and the list is private; "zz-secret-zz" stands for a private word, as in 21c). The same for the path of a file
+# that is named because its content has the word, or because it is a link whose target has it: the path may have the word too.
+reset_tree
+echo "x" > "$secret-file.txt"; git add "$secret-file.txt"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --staged
+check "a name that has the private word is rejected in the index" 1 "forbidden pattern in file name: entry"
+check_absent "and the scan of the index does not print it" "$secret"
+HATTAT_FORBIDDEN_PATTERNS=$secret run pre_commit
+check "a name that has the private word is rejected by the hook" 1 "forbidden pattern in file name: entry"
+check_absent "and the hook does not print it" "$secret"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --all
+check "a name that has the private word is rejected in the tree" 1 "forbidden pattern in file name: entry"
+check_absent "and the scan of the tree does not print it" "$secret"
+reset_tree
+
+base=$(git rev-parse HEAD)
+echo "x" > "$secret-file.txt"; git add "$secret-file.txt"
+commit_unchecked "docs: add a file"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "a name that has the private word is rejected in a range" 1 "forbidden pattern in file name: entry"
+check_absent "and the scan of a range does not print it" "$secret"
+git reset -q --hard "$base"
+
+printf 'first\nhas zz-secret-zz here\n' > "$secret.txt"; git add "$secret.txt"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --staged
+check "a file whose content has the private word is rejected" 1 "forbidden pattern in content:"
+check_absent "and the path of a file that has the word in its name too is not printed with the line" "$secret"
+reset_tree
+
+base=$(git rev-parse HEAD)
+printf 'first\nhas zz-secret-zz here\n' > "$secret.txt"; git add "$secret.txt"
+commit_unchecked "docs: add notes"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "a range with a file whose content has the private word is rejected" 1 "forbidden pattern in content:"
+check_absent "and the path with the word in it is not printed" "$secret"
+git reset -q --hard "$base"
+
+ln -s "/srv/$secret/notes" "$secret-link"; git add "$secret-link"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --staged
+check "a link whose target has the private word is rejected" 1 "forbidden pattern in symbolic link target:"
+check_absent "and the name of the link, which has it too, is not printed" "$secret"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash tools/check-forbidden.sh --all
+check "a link whose target has the private word is rejected in the tree" 1 "forbidden pattern in symbolic link target:"
+check_absent "and the scan of the tree does not print the name of the link either" "$secret"
+reset_tree
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"

@@ -32,9 +32,13 @@
 #
 # Exit: 0 clean, 1 something is wrong with the package, 2 no pattern source, usage error, or a check that could not be
 # carried out (a pattern list that grep cannot use is an error, never a clean result).
-# What was matched is never printed, only where it was found. Nor is the pattern list: grep and git grep name the pattern in
-# the message of a pattern that they cannot use, and what this script prints reaches the log of CI, which is public while the
-# list is private. So the error output of every command that reads the list is thrown away.
+# What was matched is never printed, only where it was found. What this script prints reaches the log of CI, which is public while
+# the list is private, so the name of a file that has a forbidden pattern in it is not printed either: it is told by its place in
+# the sorted list of the names of the files ("entry 4 of 14"), which whoever has the list can follow to the file. The same holds
+# for any other name or value of the package that is printed in a message (a file that must not be there, the id and the
+# dependencies of the nuspec, the tag): if a forbidden pattern may be in it, it is not printed. Nor is the pattern list: grep
+# and git grep name the pattern in the message of a pattern that they cannot use. So the error output of every command that
+# reads the list is thrown away.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -102,6 +106,29 @@ grep_failed() {
     exit 2
 }
 
+# shown <text>: a name or a value of the package, as it may be printed: the text itself, or a note when a forbidden pattern may be in it
+# (when grep cannot say that there is none, the text is not printed either; the scans report the failure).
+shown() {
+    printf '%s\n' "$1" | grep -i -E -q -f "$patterns" > /dev/null 2>&1
+    if [ $? -eq 1 ]; then
+        printf '%s' "$1"
+    else
+        printf '(not printed: it may have a forbidden pattern)'
+    fi
+}
+
+# shown_name <sorted list of names> <name>: a file name, as it may be printed: the name itself, or its place in the list when a forbidden pattern
+# may be in it ("entry 4 of 14").
+shown_name() {
+    printf '%s\n' "$2" | grep -i -E -q -f "$patterns" > /dev/null 2>&1
+    if [ $? -eq 1 ]; then
+        printf '%s' "$2"
+    else
+        place=$(printf '%s\n' "$1" | grep -n -x -F -- "$2" | head -1 | cut -d: -f1)
+        printf 'entry %s of %s (its name may have a forbidden pattern, so it is not printed)' "${place:-?}" "$(printf '%s\n' "$1" | grep -c .)"
+    fi
+}
+
 # The paths of a machine that a library must not have in it, each as the form that a message names, a tab, and an extended regular expression that
 # finds it whatever the case, with either slash, and with any letter for a drive. The forms of Windows come first: a path such as C:\Users\x has
 # \Users\ in it too, which the general form finds, and the message names the first form that matches.
@@ -150,7 +177,7 @@ fi
 version=""
 if [ -n "$nuspec" ]; then
     id=$(tr -d '\r' < "$nuspec" | sed -n 's|.*<id>\(.*\)</id>.*|\1|p' | head -1)
-    [ "$id" = "Toykhan.Hattat" ] || fail "the id of the package is '$id', not Toykhan.Hattat"
+    [ "$id" = "Toykhan.Hattat" ] || fail "the id of the package is '$(shown "$id")', not Toykhan.Hattat"
 
     version=$(tr -d '\r' < "$nuspec" | sed -n 's|.*<version>\(.*\)</version>.*|\1|p' | head -1)
     [ -n "$version" ] || fail "the nuspec has no version"
@@ -161,12 +188,12 @@ if [ -n "$nuspec" ]; then
     if [ -z "$readme" ]; then
         fail "the nuspec names no readme"
     else
-        has "$readme" || fail "the readme that the nuspec names ($readme) is not in the package"
+        has "$readme" || fail "the readme that the nuspec names ($(shown "$readme")) is not in the package"
     fi
 
     if [ -n "$tag" ]; then
         if [ "$tag" != "v$version" ]; then
-            fail "the tag is '$tag' and the version of the package is '$version': the tag must be v followed by the version"
+            fail "the tag is '$(shown "$tag")' and the version of the package is '$(shown "$version")': the tag must be v followed by the version"
         fi
     fi
 fi
@@ -184,10 +211,10 @@ if [ -n "$nuspec" ]; then
     actual=$(printf '%s\n' "$dependencies" | cut -f2 | grep -v '^$' | LC_ALL=C sort -u)
     if [ "$actual" != "$expected" ]; then
         for extra in $(LC_ALL=C comm -13 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")); do
-            fail "the package depends on $extra, which tools/allowed-packages.txt does not list"
+            fail "the package depends on $(shown "$extra"), which tools/allowed-packages.txt does not list"
         done
         for missing in $(LC_ALL=C comm -23 <(printf '%s\n' "$expected") <(printf '%s\n' "$actual")); do
-            fail "the package does not depend on $missing, which tools/allowed-packages.txt lists"
+            fail "the package does not depend on $(shown "$missing"), which tools/allowed-packages.txt lists"
         done
     fi
 
@@ -200,7 +227,7 @@ if [ -n "$nuspec" ]; then
         fi
     done
     for other in $(printf '%s\n' "$dependencies" | cut -f1 | LC_ALL=C sort -u | grep -v -x -e net8.0 -e net10.0 -e ''); do
-        fail "the nuspec has dependencies for '$other', which is not a target framework of the library"
+        fail "the nuspec has dependencies for '$(shown "$other")', which is not a target framework of the library"
     done
 fi
 
@@ -209,13 +236,13 @@ fi
 while IFS= read -r each; do
     case "$each" in
         '[Content_Types].xml' | _rels/.rels | package/services/metadata/core-properties/*.psmdcp) ;;
-        *.nuspec) [ "$each" = "$nuspecs" ] || fail "unexpected file in the package: $each" ;;
+        *.nuspec) [ "$each" = "$nuspecs" ] || fail "unexpected file in the package: $(shown_name "$files" "$each")" ;;
         lib/net8.0/Toykhan.Hattat.dll | lib/net8.0/Toykhan.Hattat.xml | lib/net10.0/Toykhan.Hattat.dll | lib/net10.0/Toykhan.Hattat.xml) ;;
         LICENSE | THIRD-PARTY-NOTICES.md) ;;
-        LICENSES/*) case "${each#LICENSES/}" in */*) fail "unexpected file in the package: $each" ;; esac ;;
+        LICENSES/*) case "${each#LICENSES/}" in */*) fail "unexpected file in the package: $(shown_name "$files" "$each")" ;; esac ;;
         *)
             if [ -n "${readme:-}" ] && [ "$each" = "$readme" ]; then continue; fi
-            fail "unexpected file in the package: $each"
+            fail "unexpected file in the package: $(shown_name "$files" "$each")"
             ;;
     esac
 done <<EOT
@@ -229,12 +256,16 @@ scan() {
     label=$1
     folder=$2
     names=$(cd "$folder" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
+    total=$(printf '%s\n' "$names" | grep -c .)
 
-    hits=$(printf '%s\n' "$names" | grep -i -E -f "$patterns" 2> /dev/null)
+    # A name that has a forbidden pattern is told by its place in the list: grep -n puts the number of the line before each name that matches.
+    hits=$(printf '%s\n' "$names" | grep -n -i -E -f "$patterns" 2> /dev/null)
     status=$?
     [ "$status" -le 1 ] || grep_failed "$status"
     if [ -n "$hits" ]; then
-        printf '%s\n' "$hits" | while IFS= read -r each; do echo "check-package: forbidden pattern in the name of a file of $label: $each"; done
+        printf '%s\n' "$hits" | cut -d: -f1 | while IFS= read -r entry; do
+            echo "check-package: forbidden pattern in the name of a file of $label: entry $entry of $total (the name is not printed)"
+        done
         bad=1
     fi
 
@@ -242,7 +273,9 @@ scan() {
     status=$?
     [ "$status" -le 1 ] || grep_failed "$status"
     if [ -n "$hits" ]; then
-        printf '%s\n' "$hits" | sed 's|^\./||' | while IFS= read -r each; do echo "check-package: forbidden pattern in the content of $label: $each"; done
+        printf '%s\n' "$hits" | sed 's|^\./||' | while IFS= read -r each; do
+            echo "check-package: forbidden pattern in the content of $label: $(shown_name "$names" "$each")"
+        done
         bad=1
     fi
 
@@ -255,14 +288,14 @@ scan() {
                 status=$?
                 [ "$status" -le 1 ] || grep_failed "$status"
                 if [ "$status" -eq 0 ]; then
-                    echo "check-package: forbidden pattern in the strings of $label: $each"
+                    echo "check-package: forbidden pattern in the strings of $label: $(shown_name "$names" "$each")"
                     bad=1
                 fi
 
                 # The first form that is found is named; the C locale, so that the bytes of a library are read as bytes.
                 while IFS=$'\t' read -r shape regex; do
                     if LC_ALL=C grep -a -q -i -E -e "$regex" "$folder/$each" || tr -d '\000' < "$folder/$each" | LC_ALL=C grep -a -q -i -E -e "$regex"; then
-                        echo "check-package: $label: $each has a path of a machine in it ($shape)"
+                        echo "check-package: $label: $(shown_name "$names" "$each") has a path of a machine in it ($shape)"
                         bad=1
                         break
                     fi

@@ -14,11 +14,14 @@
 #
 # Exit: 0 clean, 1 match found, 2 no pattern source, usage error, or a scan that could not be carried out
 # (a pattern that grep cannot use is an error, never a clean result).
-# Matched text is never printed, only where it was found. Nor is the pattern list: when git grep or grep cannot use a
+# Matched text is never printed, only where it was found. What this script prints reaches the log of CI, which is public
+# while the list is private, so a file name that has a forbidden pattern in it is not printed either: it is told by its place
+# in the list of names that was scanned ("entry 3 of the names that 'git ls-files' lists"), which whoever has the list can
+# follow to the file. A path that is printed for another reason (the line of a match in a file, a symbolic link whose target
+# matched) is printed only when no pattern is in it. Nor is the pattern list printed: when git grep or grep cannot use a
 # pattern, it prints the pattern in its error message (git grep: "In '<file>' at 1, '<pattern>': Invalid regular
-# expression"; busybox grep: "bad regex '<pattern>'"), and what this script prints reaches the log of CI, which is
-# public while the list is private. So the error output of those tools is thrown away, and a scan that fails says only
-# that it failed, with the exit status.
+# expression"; busybox grep: "bad regex '<pattern>'"). So the error output of those tools is thrown away, and a scan that
+# fails says only that it failed, with the exit status.
 #
 # File names are listed with core.quotePath=false: by default git prints a name with non-ASCII characters
 # as "caf\303\251.txt", which no pattern written with the character would match.
@@ -56,26 +59,45 @@ scan_failed() {
 
 grep_failed() { scan_failed grep "$1"; }
 
+# printable <path>: the path, unless a forbidden pattern is in it or grep cannot tell whether one is. Then a note says that it is not printed
+# (the failure of that grep is not reported here: the scans report it). For a path that is printed as the place of something else that was found.
+printable() {
+    printf '%s\n' "$1" | grep -i -E -q -f "$patterns" > /dev/null 2>&1
+    if [ $? -eq 1 ]; then
+        printf '%s' "$1"
+    else
+        printf '(a name with a forbidden pattern; it is not printed)'
+    fi
+}
+
 # scan_content <fields to keep> <git grep arguments...>
 scan_content() {
     keep=$1; shift
     hits=$(git grep -n -i -E -f "$patterns" "$@" 2>/dev/null)
     status=$?
     if [ "$status" -eq 0 ]; then
-        printf '%s\n' "$hits" | cut -d: -f"$keep" | sed 's/^/forbidden pattern in content: /'
+        # What is kept of each line is "path:line" ("commit:path:line" for a commit), or "Binary file <path> matches" for a binary file.
+        printf '%s\n' "$hits" | cut -d: -f"$keep" | while IFS= read -r where; do
+            case "$where" in
+                *:*) echo "forbidden pattern in content: $(printable "${where%:*}"):${where##*:}" ;;
+                *) echo "forbidden pattern in content: $(printable "$where")" ;;
+            esac
+        done
         found=1
     elif [ "$status" -ne 1 ]; then
         scan_failed "git grep" "$status"
     fi
 }
 
-# scan_names <label> reads file names on stdin
+# scan_names <the command that lists the names> reads file names on stdin. A name that has a forbidden pattern is not printed, only its place.
 scan_names() {
-    hits=$(grep -i -E -f "$patterns" 2>/dev/null)
+    hits=$(grep -n -i -E -f "$patterns" 2>/dev/null)
     status=$?
     [ "$status" -le 1 ] || grep_failed "$status"
     if [ -n "$hits" ]; then
-        printf '%s\n' "$hits" | sed "s|^|forbidden pattern in file name: $1|"
+        printf '%s\n' "$hits" | cut -d: -f1 | while IFS= read -r entry; do
+            echo "forbidden pattern in file name: entry $entry of the names that '$1' lists (the name is not printed)"
+        done
         found=1
     fi
 }
@@ -95,7 +117,7 @@ scan_links() {
         status=$?
         [ "$status" -le 1 ] || grep_failed "$status"
         if [ "$status" -eq 0 ]; then
-            echo "forbidden pattern in symbolic link target: $1$path"
+            echo "forbidden pattern in symbolic link target: $1$(printable "$path")"
             found=1
         fi
     done
@@ -106,19 +128,19 @@ tab=$(printf '\t')
 case "$mode" in
     --staged)
         scan_content 1,2 --cached
-        scan_names "" < <(git -c core.quotePath=false ls-files)
+        scan_names "git ls-files" < <(git -c core.quotePath=false ls-files)
         scan_links "" < <(git ls-files -s)
         ;;
     --all)
         scan_content 1,2 --untracked
-        scan_names "" < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
+        scan_names "git ls-files --cached --others --exclude-standard" < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
         while IFS= read -r path; do
             [ -L "$path" ] || continue
             readlink "$path" | grep -i -E -f "$patterns" > /dev/null 2>&1
             status=$?
             [ "$status" -le 1 ] || grep_failed "$status"
             if [ "$status" -eq 0 ]; then
-                echo "forbidden pattern in symbolic link target: $path"
+                echo "forbidden pattern in symbolic link target: $(printable "$path")"
                 found=1
             fi
         done < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
@@ -129,7 +151,7 @@ case "$mode" in
         for commit in $commits; do
             short=$(git rev-parse --short "$commit")
             scan_content 1-3 "$commit"
-            scan_names "$short:" < <(git -c core.quotePath=false ls-tree -r --name-only "$commit")
+            scan_names "git ls-tree -r --name-only $short" < <(git -c core.quotePath=false ls-tree -r --name-only "$commit")
             scan_links "$short:" < <(git ls-tree -r "$commit")
             git log -1 --format='%an%n%ae%n%cn%n%ce%n%B' "$commit" | grep -i -E -f "$patterns" > /dev/null 2>&1
             status=$?

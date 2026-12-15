@@ -260,11 +260,60 @@ HATTAT_FORBIDDEN_PATTERNS=secretword run bash "$checker" "$nupkg"
 check "a forbidden pattern in a string of a library (UTF-16) is rejected" 1 "forbidden pattern in the strings of the package: lib/net10.0/Toykhan.Hattat.dll"
 check_absent "and what matched is not printed in this case either" "SecretWord"
 
+# The name of a file that has a forbidden pattern in it is not printed, wherever the checker meets it: what it prints reaches the log of CI, which is
+# public, and the pattern list is private. What it says instead is where the name is: its place in the sorted list of the names of the files of the
+# package (14 names here; "LICENSES/my-SecretWord-file.txt" is the 4th, after LICENSE and the two files of LICENSES whose names begin with capitals).
 new_package "$pkg"
 printf 'x\n' > "$pkg/LICENSES/my-SecretWord-file.txt"
 pack "$pkg" "$nupkg"
 HATTAT_FORBIDDEN_PATTERNS=secretword run bash "$checker" "$nupkg"
-check "a forbidden pattern in the name of a file is rejected" 1 "forbidden pattern in the name of a file of the package: LICENSES/my-SecretWord-file.txt"
+check "a forbidden pattern in the name of a file is rejected, with the place of the name" 1 "forbidden pattern in the name of a file of the package: entry 4 of 14 (the name is not printed)"
+check_absent "and the name is not printed" "SecretWord"
+check_absent "nor the part of it that matched, in any case" "secretword"
+
+new_package "$pkg"
+printf 'x\n' > "$pkg/LICENSES/my-zz-secret-zz-file.txt"
+pack "$pkg" "$nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a name that has the private word is rejected without printing it" 1 "forbidden pattern in the name of a file of the package: entry 4 of 14"
+check_absent "the private word of the name is not in the output" "$secret"
+
+# A name that the rule about the files of the package finds wrong is a name too.
+new_package "$pkg"
+printf 'x\n' > "$pkg/zz-secret-zz.txt"
+pack "$pkg" "$nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "an unexpected file whose name has the private word is rejected" 1 "unexpected file in the package: entry"
+check_absent "and its name is not in the output" "$secret"
+
+# A file whose content and name both have the pattern: the content is found, and the file is told by its place and not by its name.
+new_package "$pkg"
+printf 'has zz-secret-zz here\n' > "$pkg/LICENSES/zz-secret-zz.txt"
+pack "$pkg" "$nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a file whose content has the pattern is rejected" 1 "forbidden pattern in the content of the package: entry"
+check_absent "and its name, which has the pattern too, is not in the output" "$secret"
+
+# A library whose name has the pattern, with a path of a machine in it.
+new_package "$pkg"
+printf 'MZ\000\000built in /home/someone/src\n' > "$pkg/LICENSES/zz-secret-zz.dll"
+pack "$pkg" "$nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a path of a machine in a library whose name has the private word is rejected" 1 "has a path of a machine in it (/home/)"
+check_absent "and the name of the library is not in the output" "$secret"
+
+# What the nuspec says, and the tag, are printed in messages: they may have the pattern too.
+new_package "$pkg"
+write_nuspec "$pkg" 0.1.0 MIT PACKAGE-README.md "$allowed"$'\n'"Some.zz-secret-zz.Package" "$allowed"
+pack "$pkg" "$nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash "$checker" --tag v0.1.1-zz-secret-zz "$nupkg"
+check "a dependency and a tag that have the private word are rejected" 1 "depends on"
+check_absent "and the private word is not in the output, from the nuspec or from the tag" "$secret"
+sed -i.bak 's|<id>Toykhan.Hattat</id>|<id>Toykhan.zz-secret-zz</id>|' "$pkg/Toykhan.Hattat.nuspec" && rm -f "$pkg/Toykhan.Hattat.nuspec.bak"
+pack "$pkg" "$nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "an id that has the private word is rejected" 1 "the id of the package is"
+check_absent "and it is not in the output" "$secret"
 
 new_package "$pkg"
 printf 'MZ\000\000built in /home/someone/src/library\n' > "$pkg/lib/net8.0/Toykhan.Hattat.dll"
@@ -349,6 +398,13 @@ printf 'BSJB built in /home/someone/src\n' > "$sym/lib/net8.0/Toykhan.Hattat.pdb
 pack "$sym" "$symbols"
 HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$nupkg"
 check "a path of a machine in the symbols package is rejected" 1 "the symbols package: lib/net8.0/Toykhan.Hattat.pdb has a path of a machine in it (/home/)"
+printf 'BSJB a debug file\n' > "$sym/lib/net8.0/Toykhan.Hattat.pdb"
+printf 'x\n' > "$sym/lib/net8.0/zz-secret-zz.cs"
+pack "$sym" "$symbols"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$nupkg"
+check "a name in the symbols package that has the private word is rejected, with its place" 1 "forbidden pattern in the name of a file of the symbols package: entry"
+check_absent "and the name is not printed" "$secret"
+rm -f "$sym/lib/net8.0/zz-secret-zz.cs"
 
 # A portable PDB deflates the sources that it embeds (the files that the build generated), and grep reads the bytes of a deflated stream and not the text in
 # it. This case states the limit that the header of check-package.sh names, so that a change of it is a change of that text too: the word is in a source that
