@@ -165,7 +165,9 @@ public class SampleDataTests
                 {
                     var line = "    [InlineData(\"" + Escaped(written, wide, lowerCase) + "\")]";
                     var place = Assert.Single(PlacesOf("first\nsecond\n" + line + "\nfourth"));
-                    Assert.Equal((3, word, true), (place.Line, place.Word, place.Escaped));
+                    Assert.Equal(3, place.Line);
+                    Assert.Equal(word, place.Word);
+                    Assert.True(place.Escaped, $"The word {word} is written with escapes in the line {line}.");
                 }
             }
         }
@@ -176,7 +178,7 @@ public class SampleDataTests
 
         // A word that is in a line as it is and again with escapes is one place; two words of the theme in a line are two.
         Assert.Single(PlacesOf("Mersin " + Escaped("Mersin", false, false)));
-        Assert.Equal(["jeddah", "mersin"], PlacesOf("Mersin " + Escaped("Jeddah", false, false)).Select(place => place.Word).Order());
+        OrdinalAssert.Equal(["jeddah", "mersin"], PlacesOf("Mersin " + Escaped("Jeddah", false, false)).Select(place => place.Word).Order(StringComparer.Ordinal));
         Assert.False(Assert.Single(PlacesOf("Mersin")).Escaped);
 
         // The words that the samples have now are not words of the theme, written either way; and what is not a character that a text can have, or is not whole, stays as it is.
@@ -258,7 +260,7 @@ public class SampleDataTests
             var start = GitIn("folder", "ls-files", "-z");
 
             Assert.All(VariablesOfARepository, name => Assert.False(start.Environment.ContainsKey(name), $"{name} is left in the environment of git."));
-            Assert.Equal(["ls-files", "-z"], start.ArgumentList);
+            OrdinalAssert.Equal(["ls-files", "-z"], start.ArgumentList);
             Assert.Equal("folder", start.WorkingDirectory);
         }
         finally
@@ -303,7 +305,7 @@ public class SampleDataTests
             var tracked = TrackedFiles(root);
 
             Assert.NotNull(tracked);
-            Assert.Equal(new[] { RootMarker, "README.md", "bin/kept.txt" }.Order(StringComparer.Ordinal), tracked.Order(StringComparer.Ordinal));
+            OrdinalAssert.Equal(new[] { RootMarker, "README.md", "bin/kept.txt" }.Order(StringComparer.Ordinal), tracked.Order(StringComparer.Ordinal));
             OrdinalAssert.Equal(
                 new[] { RootMarker, "README.md", "bin/kept.txt" }.Order(StringComparer.Ordinal),
                 ReadTextFiles(root, tracked).Select(file => file.Path));
