@@ -22,9 +22,9 @@ internal static class SampleDocument
     public static readonly Color LightGrey = Color.FromHex("#F2F2F2");
 
     /// <summary>The text of the box that is cut: it needs more than two lines of 50 mm.</summary>
-    public const string LongEnglish = "The container left Mersin Port on the morning tide and reached the quay by the afternoon";
+    public const string LongEnglish = "The paperback arrived at Book Corner in the morning and was on the shelf by the afternoon";
 
-    public const string English = "Container TEST 481 loaded at Mersin Port, 24.300 kg";
+    public const string English = "Order TEST 481 listed at Book Corner, 24.300 pp";
 
     public const string PageTwo = "The second page holds one box of text. It is centred in a width of 100 mm and wraps over a few lines.";
 
@@ -48,7 +48,7 @@ internal static class SampleDocument
             X = Length.Zero,
             Y = Length.Zero,
             Width = Length.Mm(277),
-            Text = "Cargo manifest, sample",
+            Text = "Bestseller list, sample",
             Style = new TextStyle { FontFamily = TestCollections.LatinFamily, Size = 17, Weight = 700, Color = Navy },
         });
         regions.Add(new SampleRegion(0, "title", margin, margin, Length.Mm(277).Points, title.Height.Points, title));

@@ -49,9 +49,9 @@ public class LineAlignmentTests
 
     [Theory]
     [InlineData("abc")]
-    [InlineData("Mersin Port")]
-    [InlineData("شركة النور")]
-    [InlineData("Consignee شركة النور Trading 123")]
+    [InlineData("Book Corner")]
+    [InlineData("كتاب النثر")]
+    [InlineData("Paperback كتاب النثر Reading 123")]
     [InlineData("alpha   ")]
     public void A_line_that_is_moved_is_where_LineBuilder_puts_it_when_it_is_given_the_width(string text)
     {
@@ -119,7 +119,7 @@ public class LineAlignmentTests
     public void A_line_wider_than_the_width_moves_to_the_left_of_the_edge_it_is_aligned_to_and_rounds_down()
     {
         using var fonts = TestCollections.LatinArabic();
-        var plain = Line(fonts, "Mersin Port", int.MaxValue, TextAlign.Left, out _);
+        var plain = Line(fonts, "Book Corner", int.MaxValue, TextAlign.Left, out _);
         var width = plain.WidthFixed - 101; // the line is 101 too wide: the free space is -101
 
         Assert.Equal(0, LineAlignment.Align(plain, width, TextAlign.Left, false).Fragments[0].XFixed);
@@ -146,7 +146,7 @@ public class LineAlignmentTests
     public void A_line_that_is_not_moved_is_the_same_object()
     {
         using var fonts = TestCollections.LatinArabic();
-        var plain = Line(fonts, "Mersin", int.MaxValue, TextAlign.Left, out _);
+        var plain = Line(fonts, "Novels", int.MaxValue, TextAlign.Left, out _);
 
         Assert.Same(plain, LineAlignment.Align(plain, 500 * 64, TextAlign.Left, false));
         Assert.Same(plain, LineAlignment.Align(plain, 500 * 64, TextAlign.Start, false));
@@ -158,7 +158,7 @@ public class LineAlignmentTests
     public void Positions_do_not_overflow()
     {
         using var fonts = TestCollections.LatinArabic();
-        var plain = Line(fonts, "Mersin Port", int.MaxValue, TextAlign.Left, out _);
+        var plain = Line(fonts, "Book Corner", int.MaxValue, TextAlign.Left, out _);
 
         var moved = LineAlignment.Align(plain, int.MaxValue - 1, TextAlign.Right, false);
         Assert.Equal(int.MaxValue - 1 - plain.WidthFixed, moved.Fragments[0].XFixed);
@@ -172,7 +172,7 @@ public class LineAlignmentTests
     public void Only_the_positions_change()
     {
         using var fonts = TestCollections.LatinArabic();
-        var plain = Line(fonts, "Consignee شركة النور Trading 123", int.MaxValue, TextAlign.Start, out _);
+        var plain = Line(fonts, "Paperback كتاب النثر Reading 123", int.MaxValue, TextAlign.Start, out _);
 
         var moved = LineAlignment.Align(plain, 777 * 64, TextAlign.Center, false);
 

@@ -879,7 +879,7 @@ public class PdfOutputTests
         var document = NewDocument(fonts);
         for (var i = 1; i <= pages; i++)
         {
-            var text = string.Join("\n", Enumerable.Range(1, 30).Select(n => $"Page {i}, line {n}: Mersin Port 24.300 kg, AVATAR To fi ffi waffle"));
+            var text = string.Join("\n", Enumerable.Range(1, 30).Select(n => $"Page {i}, line {n}: Book Corner 24.300 pp, AVATAR To fi ffi waffle"));
             document.AddPage(PageSize.A5, Length.Mm(10)).AddText(new TextBox { Width = Length.Pt(380), Text = text, Style = Latin with { Size = 6 } });
         }
 

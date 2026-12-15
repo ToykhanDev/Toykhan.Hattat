@@ -177,7 +177,7 @@ public class TextItemizerTests
 
         Assert.Equal(
             $"(0,7,Latin,0,{Latin}) (7,3,Han,0,{TestCollections.CjkFamily})",
-            Describe(Itemize(fonts, "Hello, 上海!")));
+            Describe(Itemize(fonts, "Hello, 文物!")));
     }
 
     // The space after an Arabic word goes with the Arabic font, although Noto Sans (the family asked for) has a space too: it
@@ -187,7 +187,7 @@ public class TextItemizerTests
     {
         using var fonts = TestCollections.LatinArabic();
 
-        Assert.Equal($"(0,8,Arabic,1,{ArabicFamily})", Describe(Itemize(fonts, "شركة نور")));
+        Assert.Equal($"(0,8,Arabic,1,{ArabicFamily})", Describe(Itemize(fonts, "كتاب جيد")));
     }
 
     // A character that the font before it does not have is looked for in the chain: Noto Sans Arabic has no parentheses.

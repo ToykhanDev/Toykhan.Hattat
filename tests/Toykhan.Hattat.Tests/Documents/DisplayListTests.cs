@@ -47,7 +47,7 @@ public class DisplayListTests
         var page = document.AddPage(PageSize.A4, Length.Mm(10));
 
         page.AddRectangle(new Rectangle { Width = Length.Pt(10), Height = Length.Pt(10), Fill = Red });
-        page.AddText(TextBoxOf("Mersin"));
+        page.AddText(TextBoxOf("Novels"));
         page.AddLine(Length.Zero, Length.Zero, Length.Pt(20), Length.Pt(20), Length.Pt(1), Red);
 
         var items = Assert.Single(document.BuildDisplayLists()).Items;
@@ -132,7 +132,7 @@ public class DisplayListTests
             X = Length.Pt(7),
             Y = Length.Pt(9),
             Width = Length.Pt(60),
-            Text = "Mersin Port container terminal",
+            Text = "Book Corner reading room",
             Style = Style with { Color = Color.FromHex("#336699") },
         });
 
@@ -571,7 +571,7 @@ public class DisplayListTests
         using var fonts = TestFonts.Collection();
         var document = NewDocument(fonts);
         var page = document.AddPage(PageSize.A4, Length.Mm(10));
-        page.AddText(TextBoxOf("Port\tof Mersin\u0001 24.300\u007F kg\u0085 and a line end\nsecond \u0645\u0001\u0631\t\u0645\u0631 line\u2028end"));
+        page.AddText(TextBoxOf("Book\tof Novels\u0001 24.300\u007F pp\u0085 and a line end\nsecond \u0645\u0001\u0631\t\u0645\u0631 line\u2028end"));
 
         var runs = Assert.Single(document.BuildDisplayLists()).Items.OfType<GlyphRunItem>().ToArray();
 
@@ -602,7 +602,7 @@ public class DisplayListTests
         }
 
         Assert.True(changed >= 4, $"{changed} runs have a tab or a control character");
-        Assert.Equal("Port", TextOf(runs[0])[..4]);
+        Assert.Equal("Book", TextOf(runs[0])[..4]);
     }
 
     [Fact]
@@ -627,6 +627,6 @@ public class DisplayListTests
         Assert.Contains(TestText.MixedParagraph.Replace(" ", string.Empty, StringComparison.Ordinal), text.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains(TestText.RtlParagraph.Replace(" ", string.Empty, StringComparison.Ordinal), text.Replace(" ", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains(Ellipsis, text, StringComparison.Ordinal);
-        Assert.Contains("Cargo manifest", text, StringComparison.Ordinal);
+        Assert.Contains("Bestseller list", text, StringComparison.Ordinal);
     }
 }

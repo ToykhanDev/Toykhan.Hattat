@@ -11,7 +11,7 @@ public class HarfBuzzShaperTests
     public void Latin_text_maps_one_glyph_per_character()
     {
         using var face = TestFonts.Latin();
-        var run = HarfBuzzShaper.Shape(face, "Mersin 24.300 kg", 12, RunDirection.LeftToRight);
+        var run = HarfBuzzShaper.Shape(face, "Novels 24.300 pp", 12, RunDirection.LeftToRight);
         Assert.Equal(16, run.GlyphIds.Length);
         Assert.DoesNotContain((ushort)0, run.GlyphIds);
         Assert.True(run.Advance > 0);

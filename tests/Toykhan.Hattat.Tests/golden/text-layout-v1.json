@@ -2,12 +2,12 @@
   "sizePt": 12,
   "layouts": [
     {
-      "name": "ltr", "width64": 8101, "height64": 2092, "truncated": false,
+      "name": "ltr", "width64": 8482, "height64": 2092, "truncated": false,
       "lines": [
         {
-          "start": 0, "length": 23, "width64": 8101, "baseline64": 821, "height64": 1046, "rtl": false,
+          "start": 0, "length": 23, "width64": 8482, "baseline64": 821, "height64": 1046, "rtl": false,
           "fragments": [
-            [0, 23, 0, 0, 8301]
+            [0, 23, 0, 0, 8682]
           ]
         },
         {
@@ -19,40 +19,40 @@
       ]
     },
     {
-      "name": "rtl", "width64": 5231, "height64": 3244, "truncated": false,
+      "name": "rtl", "width64": 5270, "height64": 3244, "truncated": false,
       "lines": [
         {
-          "start": 0, "length": 17, "width64": 5231, "baseline64": 1055, "height64": 1622, "rtl": true,
+          "start": 0, "length": 17, "width64": 5270, "baseline64": 1055, "height64": 1622, "rtl": true,
           "fragments": [
-            [16, 1, 1, 329, 200],
-            [12, 4, 2, 529, 1756],
-            [0, 12, 1, 2285, 3475]
+            [16, 1, 1, 290, 200],
+            [12, 4, 2, 490, 1756],
+            [0, 12, 1, 2246, 3514]
           ]
         },
         {
-          "start": 17, "length": 12, "width64": 3971, "baseline64": 2677, "height64": 1622, "rtl": true,
+          "start": 17, "length": 12, "width64": 4059, "baseline64": 2677, "height64": 1622, "rtl": true,
           "fragments": [
-            [17, 12, 1, 1789, 3971]
+            [17, 12, 1, 1701, 4059]
           ]
         }
       ]
     },
     {
-      "name": "mixed", "width64": 5746, "height64": 2304, "truncated": false,
+      "name": "mixed", "width64": 5912, "height64": 2304, "truncated": false,
       "lines": [
         {
-          "start": 0, "length": 15, "width64": 5568, "baseline64": 820, "height64": 1152, "rtl": false,
+          "start": 0, "length": 15, "width64": 5588, "baseline64": 820, "height64": 1152, "rtl": false,
           "fragments": [
-            [0, 10, 0, 416, 4004],
-            [10, 4, 1, 4420, 1564],
-            [14, 1, 0, 5984, 200]
+            [0, 10, 0, 406, 4000],
+            [10, 4, 1, 4406, 1588],
+            [14, 1, 0, 5994, 200]
           ]
         },
         {
-          "start": 15, "length": 17, "width64": 5746, "baseline64": 1972, "height64": 1152, "rtl": false,
+          "start": 15, "length": 17, "width64": 5912, "baseline64": 1972, "height64": 1152, "rtl": false,
           "fragments": [
-            [15, 5, 1, 327, 1290],
-            [20, 12, 0, 1617, 4456]
+            [15, 5, 1, 244, 1236],
+            [20, 12, 0, 1480, 4676]
           ]
         }
       ]
@@ -81,37 +81,37 @@
       ]
     },
     {
-      "name": "ellipsis", "width64": 7344, "height64": 2092, "truncated": true,
+      "name": "ellipsis", "width64": 6112, "height64": 2092, "truncated": true,
       "lines": [
         {
-          "start": 0, "length": 19, "width64": 6347, "baseline64": 821, "height64": 1046, "rtl": false,
+          "start": 0, "length": 14, "width64": 5342, "baseline64": 821, "height64": 1046, "rtl": false,
           "fragments": [
-            [0, 19, 0, 0, 6547]
+            [0, 14, 0, 0, 5542]
           ]
         },
         {
-          "start": 19, "length": 18, "width64": 7344, "baseline64": 1867, "height64": 1046, "rtl": false,
+          "start": 14, "length": 15, "width64": 6112, "baseline64": 1867, "height64": 1046, "rtl": false,
           "fragments": [
-            [19, 18, 0, 0, 6737],
-            [37, 0, 0, 6737, 607]
+            [14, 15, 0, 0, 5505],
+            [29, 0, 0, 5505, 607]
           ]
         }
       ]
     },
     {
-      "name": "ellipsis-rtl", "width64": 5571, "height64": 3244, "truncated": true,
+      "name": "ellipsis-rtl", "width64": 5736, "height64": 3244, "truncated": true,
       "lines": [
         {
-          "start": 0, "length": 19, "width64": 5244, "baseline64": 1055, "height64": 1622, "rtl": true,
+          "start": 0, "length": 19, "width64": 5129, "baseline64": 1055, "height64": 1622, "rtl": true,
           "fragments": [
-            [0, 19, 1, 316, 5444]
+            [0, 19, 1, 431, 5329]
           ]
         },
         {
-          "start": 19, "length": 17, "width64": 5571, "baseline64": 2677, "height64": 1622, "rtl": true,
+          "start": 19, "length": 18, "width64": 5736, "baseline64": 2677, "height64": 1622, "rtl": true,
           "fragments": [
-            [36, 0, 1, 189, 607],
-            [19, 17, 1, 796, 4964]
+            [37, 0, 1, 24, 607],
+            [19, 18, 1, 631, 5129]
           ]
         }
       ]
@@ -120,9 +120,9 @@
       "name": "paragraphs", "width64": 5296, "height64": 6852, "truncated": false,
       "lines": [
         {
-          "start": 0, "length": 12, "width64": 4212, "baseline64": 821, "height64": 1046, "rtl": false,
+          "start": 0, "length": 12, "width64": 4531, "baseline64": 821, "height64": 1046, "rtl": false,
           "fragments": [
-            [0, 12, 0, 0, 4212]
+            [0, 12, 0, 0, 4531]
           ]
         },
         {
@@ -144,27 +144,27 @@
           ]
         },
         {
-          "start": 38, "length": 19, "width64": 5244, "baseline64": 5239, "height64": 1622, "rtl": true,
+          "start": 38, "length": 19, "width64": 5129, "baseline64": 5239, "height64": 1622, "rtl": true,
           "fragments": [
-            [38, 19, 1, 1156, 5244]
+            [38, 19, 1, 1271, 5129]
           ]
         },
         {
-          "start": 57, "length": 11, "width64": 4256, "baseline64": 6627, "height64": 1046, "rtl": false,
+          "start": 57, "length": 11, "width64": 4476, "baseline64": 6627, "height64": 1046, "rtl": false,
           "fragments": [
-            [57, 11, 0, 0, 4256]
+            [57, 11, 0, 0, 4476]
           ]
         }
       ]
     },
     {
-      "name": "no-wrap", "width64": 5458, "height64": 3138, "truncated": true,
+      "name": "no-wrap", "width64": 5015, "height64": 3138, "truncated": true,
       "lines": [
         {
-          "start": 0, "length": 13, "width64": 5458, "baseline64": 821, "height64": 1046, "rtl": false,
+          "start": 0, "length": 11, "width64": 5015, "baseline64": 821, "height64": 1046, "rtl": false,
           "fragments": [
-            [0, 13, 0, 302, 4851],
-            [13, 0, 0, 5153, 607]
+            [0, 11, 0, 745, 4408],
+            [11, 0, 0, 5153, 607]
           ]
         },
         {

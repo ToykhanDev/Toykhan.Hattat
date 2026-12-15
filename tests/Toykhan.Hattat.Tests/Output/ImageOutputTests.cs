@@ -457,7 +457,7 @@ public class ImageOutputTests
         static string WithoutFirst(string text, char letter, char plain) => text.Remove(text.IndexOf(letter, StringComparison.Ordinal), 1).Insert(text.IndexOf(letter, StringComparison.Ordinal), plain.ToString());
         var marks = new (string Mark, string Family, string Text, string Without)[]
         {
-            ("the dot of an i", TestCollections.LatinFamily, SampleDocument.English, SampleDocument.English.Replace("Container", "Conta\u0131ner", StringComparison.Ordinal)),
+            ("the dot of an i", TestCollections.LatinFamily, SampleDocument.English, SampleDocument.English.Replace("listed", "l\u0131sted", StringComparison.Ordinal)),
             ("the dot of a capital I with a dot", TestCollections.LatinFamily, TestText.Turkish, WithoutFirst(TestText.Turkish, '\u0130', 'I')),
             ("the dots of an o with an umlaut", TestCollections.LatinFamily, TestText.Turkish, TestText.Turkish.Replace("\u00f6", "o", StringComparison.Ordinal)),
             ("the umlaut of a capital O", TestCollections.LatinFamily, TestText.Turkish, WithoutFirst(TestText.Turkish, '\u00d6', 'O')),

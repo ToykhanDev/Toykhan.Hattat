@@ -52,6 +52,6 @@ public class PopplerReaderTests
         // Known deviation of this reader: the two letters of a lam-alef ligature come out swapped.
         // If it ever goes away, the first assertion says so.
         Assert.DoesNotContain(TestText.ArabicLamAlef, lines);
-        Assert.Contains("\u0628\u064A\u0627\u0646 \u0627\u0644\u0634\u062D\u0646\u0629 \u0645\u064A\u0646\u0627\u0621 \u062C\u062F\u0629 \u0627\u0625\u0644\u0633\u0627\u0644\u0645\u064A", lines);
+        Assert.Contains("\u0642\u0627\u0626\u0645\u0629 \u0627\u0625\u0644\u0635\u062F\u0627\u0631\u0627\u062A \u0627\u0644\u0643\u0627\u0644\u0633\u064A\u0643\u064A\u0629 \u0641\u064A \u0627\u0644\u0645\u0643\u062A\u0628\u0629", lines);
     }
 }

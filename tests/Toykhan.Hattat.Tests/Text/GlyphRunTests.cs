@@ -41,7 +41,7 @@ public class GlyphRunTests
     {
         { "NotoSans-Regular.ttf", "Hello office world, e\u0301x", false },
         { "NotoSans-Regular.ttf", "H", false },
-        { "NotoSansArabic-Regular.ttf", "شركة النور", true },
+        { "NotoSansArabic-Regular.ttf", "كتاب النثر", true },
         { "NotoSansArabic-Regular.ttf", "ش\u064Eببلا", true },
         { "HattatTestCJK-Regular.otf", TestText.CjkParagraph, false },
     };

@@ -27,7 +27,7 @@ internal static class GoldenLines
     // ideographs, where a closing punctuation mark may not start a line unless a line is one ideograph wide.
     private static readonly (string Name, string Text, TextAlign Align, int[] Widths64)[] Samples =
     [
-        ("latin", "Mersin Port 24.300 kg, AVATAR To fi ffi waffle", TextAlign.Start, [int.MaxValue, 150 * 64, 40 * 64, 1382]),
+        ("latin", "Book Corner 24.300 pp, AVATAR To fi ffi waffle", TextAlign.Start, [int.MaxValue, 150 * 64, 40 * 64, 1382]),
         ("mixed", TestText.MixedParagraph, TextAlign.Center, [int.MaxValue, 100 * 64, 45 * 64, 22 * 64]),
         ("rtl", TestText.RtlParagraph, TextAlign.Start, [400 * 64, 90 * 64, 40 * 64, 14 * 64]),
         ("cjk", TestText.CjkParagraph, TextAlign.Right, [int.MaxValue, 72 * 64, 30 * 64, 12 * 64]),

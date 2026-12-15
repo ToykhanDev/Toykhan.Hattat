@@ -58,8 +58,8 @@ give the tests the weight and style choices of one family (400 upright, 700 upri
 
 ## HattatTestCJK-Regular.otf
 
-A modified version: a subset that keeps only the characters the tests draw, so that the repository does not
-carry a 16 MB font.
+A modified version: a subset that keeps only the characters the tests draw (and a few that earlier test texts
+drew, see below), so that the repository does not carry a 16 MB font.
 
 - Original: <https://github.com/notofonts/noto-cjk/blob/Sans2.004/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf>
 - Tag: `Sans2.004`
@@ -68,11 +68,15 @@ carry a 16 MB font.
 
 ```bash
 pyftsubset NotoSansCJKsc-Regular.otf \
-  --text="中文货物舱单上海港，。、" \
-  --unicodes="U+0020-007E" \
+  --unicodes="U+0020-007E,U+3001,U+3002,U+4E0A,U+4E2D,U+5355,U+6587,U+6D77,U+6E2F,U+7269,U+8231,U+8D27,U+FF0C" \
   --notdef-outline \
   --output-file=HattatTestCJK-Regular.otf
 ```
+
+The code points are the printable ASCII range, the ideographic comma and full stop (U+3001, U+3002), the fullwidth
+comma (U+FF0C) and nine ideographs. The `cmap` table of the file lists these 107 code points and no others. The tests
+draw five of the ideographs (U+4E0A, U+4E2D, U+5355, U+6587 and U+7269). The other four (U+6D77, U+6E2F, U+8231 and
+U+8D27) were drawn by earlier test texts and stay in the file, which is not made again for them.
 
 The subset is renamed on disk only; its internal name table is left as the subsetter wrote it.
 

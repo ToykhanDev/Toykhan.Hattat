@@ -313,7 +313,7 @@ public class LineBuilderTests
     {
         using var fonts = TestCollections.LatinArabic();
         using var face = TestFonts.Latin();
-        const string text = "Mersin Port";
+        const string text = "Book Corner";
 
         var laid = Lay(fonts, text);
 
@@ -334,11 +334,11 @@ public class LineBuilderTests
     {
         using var fonts = TestCollections.LatinArabic();
         using var face = TestFonts.Latin();
-        const string text = "Mersin Port";
+        const string text = "Book Corner";
         var width = Advance(face, text, 0, 11, script: LatinScript);
 
         Assert.Single(Lay(fonts, text, width).Lines);
-        OrdinalAssert.Equal(["Mersin ", "Port"], Texts(Lay(fonts, text, width - 1)));
+        OrdinalAssert.Equal(["Book ", "Corner"], Texts(Lay(fonts, text, width - 1)));
     }
 
     [Fact]
@@ -1090,14 +1090,14 @@ public class LineBuilderTests
         using var fonts = TestCollections.LatinArabic();
         using var latin = TestFonts.Latin();
         using var arabic = TestFonts.Arabic();
-        const string arabicText = "شركة النور للتجارة";
+        const string arabicText = "كتاب النثر للقراءة";
         const string text = "Go " + arabicText;
 
         // The line has "Go ", and the Arabic of the first two words, that is up to the space after the second word.
         var width = Advance(latin, "Go ", 0, 3, script: LatinScript) + Advance(arabic, arabicText, 0, 10, rightToLeft: true, script: ArabicScript);
         var laid = Lay(fonts, text, width);
 
-        OrdinalAssert.Equal(["Go شركة النور ", "للتجارة"], Texts(laid));
+        OrdinalAssert.Equal(["Go كتاب النثر ", "للقراءة"], Texts(laid));
         var line = laid.Lines[0];
         Assert.Equal([0, 3, 13], line.Fragments.Select(fragment => fragment.TextStart));
         Assert.Equal([0, 1, 0], line.Fragments.Select(fragment => (int)fragment.Level)); // the space at the end is at level 0
@@ -1218,7 +1218,7 @@ public class LineBuilderTests
     {
         using var fonts = TestCollections.LatinArabic();
 
-        Assert.Equal(0, Assert.Single(Lay(fonts, "Mersin Port", Unlimited, align).Lines).Fragments[0].XFixed);
+        Assert.Equal(0, Assert.Single(Lay(fonts, "Book Corner", Unlimited, align).Lines).Fragments[0].XFixed);
         Assert.Equal(0, Assert.Single(Lay(fonts, "شركة", Unlimited, align).Lines).Fragments[0].XFixed);
     }
 
@@ -1235,7 +1235,7 @@ public class LineBuilderTests
 
         // Seven ideographs wide: the comma after the seventh does not fit and may not start a line, so the seventh moves with it.
         var laid = Lay(fonts, text, 7 * ideograph);
-        OrdinalAssert.Equal(["上海港货物舱", "单，中文货物舱", "单上海港。"], Texts(laid));
+        OrdinalAssert.Equal(["中文文物单上", "文，中文文物单", "上文中文。"], Texts(laid));
         Assert.Equal([(0, 6), (6, 7), (13, 5)], laid.Lines.Select(line => (line.TextStart, line.TextLength)));
 
         // Whatever the width, a line starts with a comma or a full stop only when nothing else can be done (a width of one ideograph).
@@ -1308,9 +1308,9 @@ public class LineBuilderTests
 
     private static readonly string[] Words =
     [
-        "Mersin", "Port", "container", "24.300", "kg,", "AVATAR", "To", "office", "waffle", "Consignee", "Trading", "123", "-", "(x)",
-        "شركة", "النور", "للتجارة", "ميناء", "جدة", "رقم", "الحاوية", "4821", "بنتسلبنتسل",
-        "上海港", "货物", "舱单", "中文", "，", "。",
+        "Corner", "Book", "catalogue", "24.300", "pp,", "AVATAR", "To", "office", "waffle", "Paperback", "Reading", "123", "-", "(x)",
+        "شركة", "النثر", "للقراءة", "مكتبة", "حرة", "رقم", "الطلبية", "4821", "بنتسلبنتسل",
+        "文物单", "文物", "上文", "中文", "，", "。",
         " ", "  ", "\t", "\U000000A0", "\U0000200B", "e\U00000301", "\U00000301", "\uD800", "\0", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
         " \U0000200F", " \U0000200E", "\U0000200F", "\U0000061C", "  \U0000200E",
     ];
@@ -1500,7 +1500,7 @@ public class LineBuilderTests
 
         (string Text, ShapedParagraph Paragraph) Make(int size)
         {
-            var text = string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi ", (size / 40) + 1))[..size];
+            var text = string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi ", (size / 40) + 1))[..size];
             return (text, ShapedParagraph.Shape(text, 0, text.Length, style, TextDirection.Auto, fonts.Matcher, MissingGlyphBehavior.ThrowException, []));
         }
 
@@ -1547,7 +1547,7 @@ public class LineBuilderTests
 
         (string Text, ShapedParagraph Paragraph) Make(int size)
         {
-            var text = string.Concat(Enumerable.Repeat("Consignee شركة النور Trading 123 ", (size / 33) + 1))[..size];
+            var text = string.Concat(Enumerable.Repeat("Paperback كتاب النثر Reading 123 ", (size / 33) + 1))[..size];
             return (text, ShapedParagraph.Shape(text, 0, text.Length, style, TextDirection.Auto, fonts.Matcher, MissingGlyphBehavior.ThrowException, []));
         }
 

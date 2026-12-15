@@ -55,12 +55,12 @@ public class LineBreakerTests
     [InlineData("a\nb", "2M 3M")]
     [InlineData("a\r\nb", "3M 4M")]
     [InlineData("a\u2028b", "2M 3M")]
-    [InlineData("24.300 kg", "7 9M")]
-    [InlineData("Mersin-İstanbul", "7 15M")]
+    [InlineData("24.300 pp", "7 9M")]
+    [InlineData("Hikaye-İnceleme", "7 15M")]
     [InlineData("a\u00A0b", "3M")]
-    [InlineData("中文货物", "1 2 3 4M")]
-    [InlineData("上海港。", "1 2 4M")]
-    [InlineData("شركة النور", "5 10M")]
+    [InlineData("中文文物", "1 2 3 4M")]
+    [InlineData("文物单。", "1 2 4M")]
+    [InlineData("كتاب النثر", "5 10M")]
     [InlineData("a\uD83D\uDE00b", "1 3 4M")]
     [InlineData("ภาษาไทย", "7M")]
     public void The_table_of_the_plan(string text, string expected)
@@ -875,7 +875,7 @@ public class LineBreakerTests
             TestText.RtlParagraph,
             TestText.Turkish,
             TestText.Chinese,
-            "a\r\nb 24.300 kg (\u201Cx\u201D) \uD83C\uDDFA\uD83C\uDDF8\uD83C\uDDEC",
+            "a\r\nb 24.300 pp (\u201Cx\u201D) \uD83C\uDDFA\uD83C\uDDF8\uD83C\uDDEC",
             new string('a', 3000) + " " + new string('b', 3000),
         ];
         var expected = texts.Select(Breaks).ToArray();

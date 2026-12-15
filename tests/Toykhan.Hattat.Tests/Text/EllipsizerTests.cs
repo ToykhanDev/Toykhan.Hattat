@@ -193,7 +193,7 @@ public class EllipsizerTests
     {
         using var fonts = TestCollections.LatinArabic();
         using var latin = TestFonts.Latin();
-        const string text = "Mersin Port";
+        const string text = "Book Corner";
         var whole = Single(fonts, text);
 
         foreach (var width in new[] { int.MaxValue, 100_000, RawAdvance(latin, text + Ellipsis, script: LatinScript) })
@@ -212,7 +212,7 @@ public class EllipsizerTests
     {
         // Kerned pairs (AV, VA, AT, TA, To) are at the places where the line is cut: the text before the cut is shaped again with the
         // ellipsis, and its width is not the sum of the advances that the characters had in the whole line.
-        const string text = "Mersin Port 24.300 kg AVATAR To";
+        const string text = "Book Corner 24.300 pp AVATAR To";
         using var fonts = TestCollections.LatinArabic();
         using var latin = TestFonts.Latin();
         var whole = Single(fonts, text);
@@ -238,8 +238,8 @@ public class EllipsizerTests
     }
 
     [Theory]
-    [InlineData("شركة النور للتجارة شركة النور للتجارة")]
-    [InlineData("بيان الشحنة ميناء جدة الإسلامي")] // lam and alef: two glyphs in Noto Sans Arabic
+    [InlineData("كتاب النثر للقراءة كتاب النثر للقراءة")]
+    [InlineData(TestText.ArabicLamAlef)] // lam and alef: two glyphs in Noto Sans Arabic
     public void The_longest_prefix_that_fits_with_the_mark_is_kept_in_a_right_to_left_line(string text)
     {
         using var fonts = TestCollections.LatinArabic();
@@ -275,7 +275,7 @@ public class EllipsizerTests
         // DejaVu Sans has the Arabic letters, true lam-alef ligature glyphs, and the ellipsis: the text and the mark are one run, which is
         // cut where the mark starts. The mark is the first glyphs of the run, the text that is kept follows it at its right.
         const string family = "DejaVu Sans";
-        const string text = "بيان الشحنة ميناء جدة الإسلامي";
+        const string text = TestText.ArabicLamAlef;
         using var fonts = TestCollections.Of("DejaVuSans.ttf");
         using var dejavu = TestFonts.ArabicLigature();
         var whole = Single(fonts, text, family: family);
@@ -336,7 +336,7 @@ public class EllipsizerTests
         // The V of AVATAR has the advance that it gets from the pair VA in the line; before the ellipsis it has the one of the pair V and
         // the ellipsis. The width of the cut line is what the shaper gives for the text that is kept with the mark, not the sum of the
         // advances that its clusters had.
-        const string text = "Mersin Port 24.300 kg AVATAR To";
+        const string text = "Book Corner 24.300 pp AVATAR To";
         using var fonts = TestCollections.LatinArabic();
         using var latin = TestFonts.Latin();
         var whole = Single(fonts, text);
@@ -365,7 +365,7 @@ public class EllipsizerTests
         using var latin = TestFonts.Latin();
         var whole = Single(fonts, text);
 
-        // Keep "شركة ال": its last letter, the lam, began a word that went on in the line, and ends the text that is kept.
+        // Keep "كتاب ال": its last letter, the lam, began a word that went on in the line, and ends the text that is kept.
         const int kept = 7;
         var mark = RawAdvance(latin, Ellipsis, rightToLeft: true, script: ArabicScript);
         var width = RawAdvance(arabic, text[..kept], rightToLeft: true, script: ArabicScript) + mark;
@@ -388,22 +388,22 @@ public class EllipsizerTests
     [Fact]
     public void A_longer_text_may_be_narrower_and_then_it_is_the_one_that_is_kept()
     {
-        // "شرك" ends in the form that a letter has alone, which is wider than the two forms that the letter and the next have in "شركة": the
-        // longer text with the mark is narrower than the shorter one. The longest that fits is kept, which is the longer.
+        // "كت" ends in the form that the teh has at the end of a word, with a long tail, which is wider than the form that it has inside a word and the alef after it
+        // in "كتا": the longer text with the mark is narrower than the shorter one. The longest that fits is kept, which is the longer.
         var text = TestText.ArabicNoLigature;
         using var fonts = TestCollections.LatinArabic();
         using var arabic = TestFonts.Arabic();
         using var latin = TestFonts.Latin();
         var whole = Single(fonts, text);
         var mark = RawAdvance(latin, Ellipsis, rightToLeft: true, script: ArabicScript);
+        var two = RawAdvance(arabic, text[..2], rightToLeft: true, script: ArabicScript) + mark;
         var three = RawAdvance(arabic, text[..3], rightToLeft: true, script: ArabicScript) + mark;
-        var four = RawAdvance(arabic, text[..4], rightToLeft: true, script: ArabicScript) + mark;
-        Assert.True(four <= three, "The sample does not show a longer text that is narrower.");
+        Assert.True(three <= two, "The sample does not show a longer text that is narrower.");
 
-        var cut = Cut(fonts, whole, three);
+        var cut = Cut(fonts, whole, two);
 
-        Assert.True(cut.TextLength >= 4);
-        Assert.True(cut.WidthFixed <= three);
+        Assert.True(cut.TextLength >= 3);
+        Assert.True(cut.WidthFixed <= two);
     }
 
     // ---- what is not kept -------------------------------------------------------------------------------------------
@@ -651,7 +651,7 @@ public class EllipsizerTests
     [Fact]
     public void A_cut_without_a_mark_keeps_the_longest_prefix_that_fits_and_the_spaces_that_hang_after_it()
     {
-        const string text = "Mersin Port 24.300 kg AVATAR To";
+        const string text = "Book Corner 24.300 pp AVATAR To";
         using var fonts = TestCollections.LatinArabic();
         using var latin = TestFonts.Latin();
         var whole = Single(fonts, text);
@@ -678,7 +678,7 @@ public class EllipsizerTests
     [Fact]
     public void A_cut_without_a_mark_keeps_the_longest_prefix_that_fits_in_a_right_to_left_line()
     {
-        const string text = "بيان الشحنة ميناء جدة الإسلامي";
+        const string text = TestText.ArabicLamAlef;
         using var fonts = TestCollections.LatinArabic();
         using var arabic = TestFonts.Arabic();
         var whole = Single(fonts, text);
@@ -802,7 +802,7 @@ public class EllipsizerTests
     {
         // A left-to-right paragraph that ends in Arabic: the mark is a neutral between the Arabic letters and the end of the paragraph,
         // so it goes the way of the paragraph and is at the right of the Arabic, which is itself a fragment of level 1.
-        const string text = "Consignee شركة النور للتجارة";
+        const string text = "Paperback كتاب النثر للقراءة";
         using var fonts = TestCollections.LatinArabic();
         var whole = Single(fonts, text);
         Assert.Equal(0, whole.Paragraph.Bidi.ParagraphLevel);
@@ -811,7 +811,7 @@ public class EllipsizerTests
         var cut = Cut(fonts, whole, width);
 
         AssertCut(whole, cut, Ellipsis);
-        Assert.True(cut.TextLength > "Consignee ".Length && cut.TextLength < text.Length);
+        Assert.True(cut.TextLength > "Paperback ".Length && cut.TextLength < text.Length);
         var order = cut.Fragments.Select(fragment => (int)fragment.Level).ToArray();
         Assert.Equal([0, 1, 0], order);
         Assert.Equal(0, cut.Fragments[^1].TextLength);
@@ -822,7 +822,7 @@ public class EllipsizerTests
     [Fact]
     public void A_right_to_left_paragraph_that_ends_in_latin_keeps_the_mark_at_the_left()
     {
-        const string text = "شركة النور Trading Company";
+        const string text = "كتاب النثر Reading Room";
         using var fonts = TestCollections.LatinArabic();
         var whole = Single(fonts, text);
         Assert.Equal(1, whole.Paragraph.Bidi.ParagraphLevel);
@@ -905,7 +905,7 @@ public class EllipsizerTests
 
     [Theory]
     [InlineData("Hello wonderful world", false)]
-    [InlineData("شركة النور للتجارة شركة النور", true)]
+    [InlineData("كتاب النثر للقراءة كتاب النثر", true)]
     public void The_line_that_is_cut_is_aligned_in_the_width(string text, bool rightToLeft)
     {
         using var fonts = TestCollections.LatinArabic();
@@ -1199,7 +1199,7 @@ public class EllipsizerTests
         // of times that the text that is kept is shaped with the mark. It is the estimate, the steps back to the first that fits, and the
         // next that does not.
         using var fonts = TestCollections.LatinArabic();
-        var text = string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi waffle ", 400));
+        var text = string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi waffle ", 400));
         var whole = Single(fonts, text);
         var ellipsizer = new Ellipsizer(StyleOf(), fonts.Matcher, MissingGlyphBehavior.ThrowException, []);
         int[] widths = [64, 1000, 5 * 64, 100 * 64, 200 * 64, 1000 * 64, whole.Line.WidthFixed / 2, whole.Line.WidthFixed - 1000, whole.Line.WidthFixed - 1, whole.Line.WidthFixed, int.MaxValue];
@@ -1248,7 +1248,7 @@ public class EllipsizerTests
     {
         using var fonts = TestCollections.LatinArabic();
         using var latin = TestFonts.Latin();
-        const string text = "Mersin Port";
+        const string text = "Book Corner";
         var whole = Single(fonts, text);
         var ellipsizer = new Ellipsizer(StyleOf(), fonts.Matcher, MissingGlyphBehavior.ThrowException, []);
 
@@ -1351,7 +1351,7 @@ public class EllipsizerTests
 
         Whole Make(int size)
         {
-            var text = string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi waffle ", (size / 47) + 1))[..size];
+            var text = string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi waffle ", (size / 47) + 1))[..size];
             return Single(fonts, text);
         }
 
@@ -1375,7 +1375,7 @@ public class EllipsizerTests
 
         Whole Make(int size)
         {
-            var text = string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi waffle ", (size / 47) + 1))[..size];
+            var text = string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi waffle ", (size / 47) + 1))[..size];
             return Single(fonts, text);
         }
 

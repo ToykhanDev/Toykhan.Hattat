@@ -81,7 +81,7 @@ public class BidiResolverTests
         Assert.Equal(Runs((1, 4), (2, 3), (1, 1), (2, 3)), Show(paragraph.Levels));
     }
 
-    // Consignee_ | Arabic 10 characters | _Trading_123. The space after the Arabic word is between R and L (N2: left to
+    // Paperback_ | Arabic 10 characters | _Reading_123. The space after the Arabic word is between R and L (N2: left to
     // right), and the digits follow L, so W7 makes them L.
     [Fact]
     public void Mixed_paragraph_levels()

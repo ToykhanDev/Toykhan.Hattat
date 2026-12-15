@@ -607,7 +607,7 @@ public class ShapedParagraphTests
     {
         using var fonts = TestCollections.LatinArabic();
         using var face = TestFonts.Latin();
-        var text = "Mersin Port 24.300 kg";
+        var text = "Book Corner 24.300 pp";
 
         var item = Assert.Single(Shape(fonts, text).Items);
 
@@ -1019,7 +1019,7 @@ public class ShapedParagraphTests
         using var fonts = TestCollections.LatinArabic();
         var style = new TextStyle { FontFamily = Latin, Size = Size };
 
-        string Make(int size) => string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, ", (size / 23) + 1))[..size];
+        string Make(int size) => string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, ", (size / 23) + 1))[..size];
         int Work(string text) => ShapedParagraph.Shape(text, 0, text.Length, style, TextDirection.Auto, fonts.Matcher, MissingGlyphBehavior.WarnAndUsePlaceholder, []).Items[0].ClusterStarts.Length;
 
         var result = LinearTime.AssertLinear("shaping one item", 2_000_000, Make, Work);

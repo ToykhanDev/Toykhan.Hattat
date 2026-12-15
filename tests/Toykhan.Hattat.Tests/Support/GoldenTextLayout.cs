@@ -27,20 +27,20 @@ internal static class GoldenTextLayout
     // paragraphs (an empty one, the line ends of three kinds, a paragraph of Arabic and the next one of Latin), and a text that is not wrapped.
     private static readonly Sample[] Samples =
     [
-        new("ltr", "Mersin Port 24.300 kg, AVATAR To fi ffi waffle", null, new() { MaxWidth = Length.Pt(150) }),
+        new("ltr", "Book Corner 24.300 pp, AVATAR To fi ffi waffle", null, new() { MaxWidth = Length.Pt(150) }),
         new("rtl", TestText.RtlParagraph, null, new() { MaxWidth = Length.Pt(90) }),
         new("mixed", TestText.MixedParagraph, 1.5, new() { MaxWidth = Length.Pt(100), Align = TextAlign.Center }),
         new("cjk", TestText.CjkParagraph, null, new() { MaxWidth = Length.Pt(72), Align = TextAlign.Right }),
-        new("ellipsis", "The container left Mersin Port on the morning tide and reached the quay by the afternoon", null, new() { MaxWidth = Length.Pt(120), MaxLines = 2 }),
+        new("ellipsis", "The paperback arrived at Book Corner in the morning and was on the shelf by the afternoon", null, new() { MaxWidth = Length.Pt(120), MaxLines = 2 }),
         new("ellipsis-rtl", string.Join(" ", Enumerable.Repeat(TestText.ArabicNoLigature, 3)), null, new() { MaxWidth = Length.Pt(90), MaxLines = 2 }),
         new(
             "paragraphs",
-            "Mersin Port\n\nAVATAR To fi ffi waffle\r\n" + TestText.ArabicNoLigature + "\U00002029Trading 123",
+            "Book Corner\n\nAVATAR To fi ffi waffle\r\n" + TestText.ArabicNoLigature + "\U00002029Reading 123",
             null,
             new() { MaxWidth = Length.Pt(100) }),
         new(
             "no-wrap",
-            "Mersin Port 24.300 kg, AVATAR To fi ffi waffle\nshort\nAVATAR To",
+            "Book Corner 24.300 pp, AVATAR To fi ffi waffle\nshort\nAVATAR To",
             null,
             new() { Wrap = false, MaxWidth = Length.Pt(90), Align = TextAlign.Right }),
     ];

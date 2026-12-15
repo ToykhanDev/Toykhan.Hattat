@@ -157,10 +157,10 @@ public class DocumentTests
         using var fonts = TestFonts.Collection();
         var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
 
-        var layout = page.AddText(Box("Mersin Port"));
+        var layout = page.AddText(Box("Book Corner"));
 
         Assert.True(layout.LineCount > 0);
-        Assert.Equal("Mersin Port", layout.Text);
+        Assert.Equal("Book Corner", layout.Text);
         Assert.False(layout.IsTruncated);
     }
 
@@ -169,7 +169,7 @@ public class DocumentTests
     {
         using var fonts = TestFonts.Collection();
         var page = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10));
-        var text = "Container TEST 481 loaded at Mersin Port";
+        var text = "Order TEST 481 listed at Book Corner";
 
         var wrapped = page.AddText(Box(text, widthPt: 90));
         var notWrapped = page.AddText(new TextBox { Width = Length.Pt(90), Text = text, Style = Style, Wrap = false, Ellipsis = false });

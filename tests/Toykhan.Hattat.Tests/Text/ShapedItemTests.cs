@@ -315,7 +315,7 @@ public class ShapedItemTests
     [Theory]
     [InlineData("office hours", false)]
     [InlineData("e\U00000301a", false)]
-    [InlineData("بنتسل شركة النور", true)]
+    [InlineData("بنتسل كتاب النثر", true)]
     public void The_glyph_ranges_of_the_clusters_of_a_shaped_item_cut_its_run_into_its_clusters(string text, bool arabic)
     {
         using var face = arabic ? TestFonts.Arabic() : TestFonts.Latin();

@@ -424,7 +424,7 @@ public class TextLayoutTests
     [Theory]
     [InlineData("NotoSans-Regular.ttf", "Hello")]
     [InlineData("NotoSansArabic-Regular.ttf", "شركة")]
-    [InlineData("HattatTestCJK-Regular.otf", "上海")]
+    [InlineData("HattatTestCJK-Regular.otf", "文物")]
     [InlineData("DejaVuSans.ttf", "Hello")]
     public void The_height_of_a_line_is_that_of_the_font_that_the_text_is_in(string file, string text)
     {
@@ -526,7 +526,7 @@ public class TextLayoutTests
         "a\U00002028b",
         "a\U00002029",
         "\U00002029\U00002029",
-        "line one\nشركة النور\nTrading 123\n",
+        "line one\nكتاب النثر\nReading 123\n",
         "no break at all",
     };
 
@@ -582,7 +582,7 @@ public class TextLayoutTests
         var other = Create(fonts, "شركة\nabc\n123");
         Assert.Equal(new[] { true, false, false }, other.Lines.Select(line => line.IsRightToLeft));
 
-        var wrapped = Create(fonts, "شركة النور للتجارة شركة النور للتجارة\nabc def ghi jkl mno pqr stu", options: new TextLayoutOptions { MaxWidth = Length.Pt(60) });
+        var wrapped = Create(fonts, "كتاب النثر للقراءة كتاب النثر للقراءة\nabc def ghi jkl mno pqr stu", options: new TextLayoutOptions { MaxWidth = Length.Pt(60) });
         Assert.True(wrapped.LineCount > 4);
         Assert.All(wrapped.Lines.Where(line => line.TextStart < 38), line => Assert.True(line.IsRightToLeft));
         Assert.All(wrapped.Lines.Where(line => line.TextStart >= 38), line => Assert.False(line.IsRightToLeft));
@@ -624,12 +624,12 @@ public class TextLayoutTests
     // ---- alignment ----------------------------------------------------------------------------------------------------
 
     [Theory]
-    [InlineData("Mersin", TextDirection.Auto, true)]
-    [InlineData("Mersin", TextDirection.Auto, false)]
-    [InlineData("شركة النور", TextDirection.Auto, true)]
-    [InlineData("شركة النور", TextDirection.Auto, false)]
-    [InlineData("Consignee شركة النور", TextDirection.RightToLeft, true)]
-    [InlineData("Consignee شركة النور", TextDirection.RightToLeft, false)]
+    [InlineData("Novels", TextDirection.Auto, true)]
+    [InlineData("Novels", TextDirection.Auto, false)]
+    [InlineData("كتاب النثر", TextDirection.Auto, true)]
+    [InlineData("كتاب النثر", TextDirection.Auto, false)]
+    [InlineData("Paperback كتاب النثر", TextDirection.RightToLeft, true)]
+    [InlineData("Paperback كتاب النثر", TextDirection.RightToLeft, false)]
     public void Lines_are_aligned_in_the_width_whether_or_not_they_are_wrapped(string text, TextDirection direction, bool wrap)
     {
         using var fonts = TestCollections.LatinArabic();
@@ -662,7 +662,7 @@ public class TextLayoutTests
     public void A_line_that_is_not_wrapped_is_aligned_as_the_line_builder_aligns_one_that_is_wrapped()
     {
         using var fonts = TestCollections.LatinArabic();
-        foreach (var text in new[] { "Hattat", "شركة النور", "Consignee شركة النور Trading 123", "alpha   " })
+        foreach (var text in new[] { "Hattat", "كتاب النثر", "Paperback كتاب النثر Reading 123", "alpha   " })
         {
             foreach (var align in new[] { TextAlign.Start, TextAlign.End, TextAlign.Left, TextAlign.Right, TextAlign.Center })
             {
@@ -811,7 +811,7 @@ public class TextLayoutTests
     {
         using var fonts = TestCollections.LatinArabic();
         using var latin = TestFonts.Latin();
-        const string text = "Mersin Port 24.300 kg";
+        const string text = "Book Corner 24.300 pp";
 
         foreach (var options in new[]
         {
@@ -1444,7 +1444,7 @@ public class TextLayoutTests
 
         // Noto Sans draws the Latin words of three paragraphs and Noto Sans Arabic the Arabic words of the first, in many lines: two
         // warnings, one for each font, in the order of use.
-        var text = "one two three شركة النور\nfour five six\nseven eight nine";
+        var text = "one two three كتاب النثر\nfour five six\nseven eight nine";
         var layout = Create(fonts, text, StyleOf(weight: 700), new TextLayoutOptions { MaxWidth = Length.Pt(40) });
 
         Assert.True(layout.LineCount >= 6);
@@ -1460,7 +1460,7 @@ public class TextLayoutTests
         using var fonts = TestCollections.LatinArabic();
 
         // Noto Sans is the font that the style asks for, and has no bold face, but every letter of the text is Arabic.
-        var layout = Create(fonts, "شركة\nالنور\nللتجارة", StyleOf(weight: 700), new TextLayoutOptions { MaxWidth = Length.Pt(40) });
+        var layout = Create(fonts, "كتاب\nالنثر\nللقراءة", StyleOf(weight: 700), new TextLayoutOptions { MaxWidth = Length.Pt(40) });
 
         var warning = Assert.Single(layout.Warnings);
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
@@ -1474,7 +1474,7 @@ public class TextLayoutTests
     public void A_substituted_font_that_draws_only_the_ellipsis_is_reported()
     {
         using var fonts = TestCollections.LatinArabic();
-        var text = "شركة النور للتجارة شركة النور للتجارة شركة النور للتجارة";
+        var text = "كتاب النثر للقراءة كتاب النثر للقراءة كتاب النثر للقراءة";
         var cut = new TextLayoutOptions { MaxWidth = Length.Pt(60), MaxLines = 1 };
 
         var withEllipsis = Create(fonts, text, StyleOf(weight: 700), cut);
@@ -1567,7 +1567,7 @@ public class TextLayoutTests
         var options = new TextLayoutOptions { MaxWidth = Length.Pt(70), MaxLines = 2 };
         var expected = new System.Collections.Concurrent.ConcurrentBag<string>();
 
-        ConcurrentWork.Run(16, _ => expected.Add(Describe(TextLayout.Create("Consignee شركة النور Trading 123 and more text", style, fonts, options))));
+        ConcurrentWork.Run(16, _ => expected.Add(Describe(TextLayout.Create("Paperback كتاب النثر Reading 123 and more text", style, fonts, options))));
 
         Assert.Equal(16, expected.Count);
         Assert.Single(expected.Distinct());
@@ -1670,7 +1670,7 @@ public class TextLayoutTests
         // is measured by the tests that follow, with LinearTime.
         const int characters = 1_000_000;
         using var fonts = TestCollections.LatinArabic();
-        var text = string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi waffle ", (characters / 47) + 1))[..characters];
+        var text = string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi waffle ", (characters / 47) + 1))[..characters];
         var options = new TextLayoutOptions { MaxWidth = Length.Pt(200) };
 
         var layout = Within(TimeSpan.FromSeconds(300), () => TextLayout.Create(text, StyleOf(), fonts, options));
@@ -1704,7 +1704,7 @@ public class TextLayoutTests
         var options = new TextLayoutOptions { MaxWidth = Length.Pt(200) };
 
         static string Make(int size) =>
-            string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi waffle\n", (size / 47) + 1))[..size];
+            string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi waffle\n", (size / 47) + 1))[..size];
 
         int Work(string text) => TextLayout.Create(text, style, fonts, options).LineCount;
 
@@ -1722,7 +1722,7 @@ public class TextLayoutTests
         var options = new TextLayoutOptions { MaxWidth = Length.Pt(200) };
 
         static string Make(int size) =>
-            string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi waffle ", (size / 47) + 1))[..size];
+            string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi waffle ", (size / 47) + 1))[..size];
 
         int Work(string text) => TextLayout.Create(text, style, fonts, options).LineCount;
 
@@ -1763,7 +1763,7 @@ public class TextLayoutTests
         var options = new TextLayoutOptions { MaxWidth = Length.Pt(200), Wrap = false };
 
         static string Make(int size) =>
-            string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi waffle ", (size / 47) + 1))[..size];
+            string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi waffle ", (size / 47) + 1))[..size];
 
         int Work(string text)
         {
@@ -1786,7 +1786,7 @@ public class TextLayoutTests
         var options = new TextLayoutOptions { MaxWidth = Length.Pt(200), MaxLines = 3 };
 
         static string Make(int size) =>
-            string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi waffle\n", (size / 47) + 1))[..size];
+            string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi waffle\n", (size / 47) + 1))[..size];
 
         int Work(string text)
         {
@@ -1817,9 +1817,9 @@ public class TextLayoutTests
 
     private static readonly string[] Words =
     [
-        "Mersin", "Port", "container", "24.300", "kg,", "AVATAR", "To", "office", "waffle", "Consignee", "Trading", "123", "-", "(x)",
-        "شركة", "النور", "للتجارة", "ميناء", "جدة", "رقم", "الحاوية", "4821", "بنتسلبنتسل",
-        "上海港", "货物", "舱单", "中文", "，", "。",
+        "Corner", "Book", "catalogue", "24.300", "pp,", "AVATAR", "To", "office", "waffle", "Paperback", "Reading", "123", "-", "(x)",
+        "شركة", "النثر", "للقراءة", "مكتبة", "حرة", "رقم", "الطلبية", "4821", "بنتسلبنتسل",
+        "文物单", "文物", "上文", "中文", "，", "。",
         " ", "  ", "\t", "\n", "\r\n", "\n\n", "\U00002029", "\U000000A0", "\U0000200B", "e\U00000301", "\U00000301", "\uD800", "\0", "\U0001F600", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
         " \U0000200F", " \U0000200E", "\U0000200F", "\U0000061C", "  \U0000200E",
     ];

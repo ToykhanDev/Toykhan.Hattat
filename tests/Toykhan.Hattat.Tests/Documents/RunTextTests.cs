@@ -31,7 +31,7 @@ public class RunTextTests
 
     [Theory]
     [InlineData("Hello, world")]
-    [InlineData("caf\u00E9 \u0130stanbul \u0131")]
+    [InlineData("caf\u00E9 \u0130nceleme \u0131")]
     [InlineData("a \U0001F600 b")] // a pair of surrogates
     [InlineData("a\u200Bb\u200C\u200D\u200E\uFEFF\u00ADc")] // the characters that the shaper hides are given as they are
     [InlineData("")]

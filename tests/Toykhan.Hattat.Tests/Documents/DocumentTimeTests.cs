@@ -15,7 +15,7 @@ public class DocumentTimeTests
 
     // Paragraphs of 47 characters each, so that a text of any length is that many paragraphs of a line or two in a box of 200 pt.
     private static string Make(int size) =>
-        string.Concat(Enumerable.Repeat("Mersin Port 24.300 kg, AVATAR To fi ffi waffle\n", (size / 47) + 1))[..size];
+        string.Concat(Enumerable.Repeat("Book Corner 24.300 pp, AVATAR To fi ffi waffle\n", (size / 47) + 1))[..size];
 
     private static TextBox BoxOf(string text, Length height) => new() { Width = Length.Pt(200), Height = height, Text = text, Style = Style };
 
