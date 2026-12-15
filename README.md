@@ -42,7 +42,7 @@ installed on the machine. It carries no fonts: the application gives the fonts i
 
 A page with a title, a line, and text in two scripts, saved as a PDF and as a PNG image. Everything is in the
 `Toykhan.Hattat` namespace (`using Toykhan.Hattat;`). The code below is compiled and run by the tests of this
-repository.
+repository. The names, places and figures in the examples are invented.
 
 <!-- sample: readme-example -->
 ```csharp

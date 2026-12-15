@@ -3,7 +3,7 @@
 This page builds a document step by step. Every block of code on it is compiled and run by the tests of the repository, so it is
 code that works. The examples are complete: each can be run on its own. Everything is in the `Toykhan.Hattat` namespace
 (`using Toykhan.Hattat;`), and the examples read `fontFolder` and `outputFolder` as the folder of your font files and the folder to
-write to.
+write to. The names, places and figures in the examples are invented.
 
 ## Install
 

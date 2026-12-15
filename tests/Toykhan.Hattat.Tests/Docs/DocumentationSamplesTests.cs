@@ -593,6 +593,18 @@ public sealed class DocumentationSamplesTests
         }
     }
 
+    // The sample documents of a public repository are invented, and the two pages that show them say so (CONTRIBUTING.md asks the same of sample documents and
+    // test data): without the sentence, "Cargo manifest" and a consignee read as the papers of a real company.
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("docs/getting-started.md")]
+    public void The_pages_that_show_an_example_say_that_the_names_places_and_figures_in_it_are_invented(string path)
+    {
+        const string Sentence = "The names, places and figures in the examples are invented.";
+
+        Assert.True(Words(path).Contains(Sentence, StringComparison.Ordinal), $"{path} shows examples and does not say '{Sentence}'.");
+    }
+
     // The readme of the package is shown on the page of the package on nuget.org, far from the repository: a link that is relative would lead nowhere there.
     // Each link is absolute, and one into the repository names a file that is in it.
     [Fact]
