@@ -1,6 +1,9 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Toykhan.Hattat.Skia;
+using Toykhan.Hattat.Tests.Support;
+using Toykhan.Hattat.Unicode;
 using UglyToad.PdfPig;
 
 namespace Toykhan.Hattat.Tests.Docs;
@@ -123,18 +126,53 @@ public sealed class DocumentationSamplesTests
         }
     }
 
+    // Each number that a page of the documents gives as a limit, a default or a version is compared with the code. Where the library keeps a number
+    // to itself (a private constant, or one that is only the way a method behaves), it is found from what the library does, and so what is locked is the
+    // behavior that the page describes. A sentence that a line break cuts in two is still the sentence (see Words).
     [Fact]
     public void The_limits_that_the_docs_name_are_those_of_the_code()
     {
-        var fonts = File.ReadAllText(Path.Combine(RepositoryRoot, "docs", "fonts.md"));
-        var output = File.ReadAllText(Path.Combine(RepositoryRoot, "docs", "output.md"));
         var count = FontCollection.MaxFacesPerFile.ToString(CultureInfo.InvariantCulture);
+        var dpi = $"{SkiaImageRenderer.MinDpi.ToString(CultureInfo.InvariantCulture)} to {SkiaImageRenderer.MaxDpi.ToString(CultureInfo.InvariantCulture)}";
 
         Assert.Equal("256", count);
-        Assert.Contains($"at most {count} faces", fonts, StringComparison.Ordinal);
-        Assert.Contains($"from 1 to {SkiaImageRenderer.MaxDpi.ToString(CultureInfo.InvariantCulture)}", output, StringComparison.Ordinal);
-        Assert.Contains($"at most {(SkiaImageRenderer.MaxPixels / 1_000_000).ToString(CultureInfo.InvariantCulture)} megapixels", output, StringComparison.Ordinal);
-        Assert.Contains($"at most {SkiaDisplayListRenderer.MaxGlyphsPerDraw.ToString(CultureInfo.InvariantCulture)} glyphs", output, StringComparison.Ordinal);
+        AssertSays("docs/fonts.md", $"at most {count} faces");
+        AssertSays("docs/output.md", $"from {dpi}");
+        AssertSays("docs/output.md", $"at most {(SkiaImageRenderer.MaxPixels / 1_000_000).ToString(CultureInfo.InvariantCulture)} megapixels");
+        AssertSays("docs/output.md", $"at most {SkiaDisplayListRenderer.MaxGlyphsPerDraw.ToString(CultureInfo.InvariantCulture)} glyphs");
+
+        // The range of the resolution of an image is said again where the pages name what the version has.
+        foreach (var path in new[] { "README.md", "src/Toykhan.Hattat/PACKAGE-README.md", "CHANGELOG.md" })
+        {
+            AssertSays(path, $"at {dpi} dpi");
+        }
+
+        // So is the version of Unicode, which the tables of the library were generated from: each page that names it names that one, wherever it does.
+        var unicode = UnicodeProperties.UnicodeVersion;
+        foreach (var path in new[] { "README.md", "src/Toykhan.Hattat/PACKAGE-README.md", "CHANGELOG.md", "docs/text-layout.md", "THIRD-PARTY-NOTICES.md" })
+        {
+            var named = Regex.Matches(Words(path), @"Unicode (?:Character Database |version is )?(\d+\.\d+\.\d+)", RegexOptions.CultureInvariant)
+                .Select(match => match.Groups[1].Value)
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+            Assert.True(named.Count == 1 && string.Equals(named[0], unicode, StringComparison.Ordinal), $"{path} names the Unicode version(s) [{string.Join(", ", named)}], and the tables are those of {unicode}.");
+        }
+
+        Assert.True(File.Exists(Path.Combine(RepositoryRoot, "tools", "unicode", $"ucd-{unicode}.sha256")), $"The file of the digests of the data files of Unicode {unicode} (tools/unicode/ucd-{unicode}.sha256, which THIRD-PARTY-NOTICES.md names) is not there.");
+    }
+
+    [Fact]
+    public void The_weights_and_the_defaults_of_size_and_resolution_that_the_docs_name_are_those_of_the_code()
+    {
+        var (lowest, highest) = WeightsThatAStyleMayHave();
+        var size = new TextStyle { FontFamily = TestCollections.LatinFamily }.Size.ToString(CultureInfo.InvariantCulture);
+        var dpi = ResolutionOfAnImageWithoutOne().ToString(CultureInfo.InvariantCulture);
+        var range = $"{SkiaImageRenderer.MinDpi.ToString(CultureInfo.InvariantCulture)} to {SkiaImageRenderer.MaxDpi.ToString(CultureInfo.InvariantCulture)}";
+
+        AssertSays("docs/fonts.md", $"is a number from {lowest} to {highest} (`TextStyle.Weight`");
+        AssertSays("docs/getting-started.md", $"(`TextStyle.Size`, {size} by default)");
+        AssertSays("docs/getting-started.md", $"{dpi} dpi if no dpi is given");
+        AssertSays("docs/output.md", $"is from {range} and is {dpi} when it is not given");
     }
 
     // K20: the rule for a face that has the family, weight and italic of one that is registered is said in the summary of each of the
@@ -203,6 +241,91 @@ public sealed class DocumentationSamplesTests
         }
 
         return directory?.FullName ?? throw new InvalidOperationException("The folder of Toykhan.Hattat.slnx was not found above the test assembly.");
+    }
+
+    // The text of a document (a path from the root of the repository, with /) with each run of white space taken for one space: a sentence that a line break and the
+    // indentation of a list cut in two is still the sentence.
+    private static string Words(string path) =>
+        Regex.Replace(File.ReadAllText(Path.Combine(RepositoryRoot, path.Replace('/', Path.DirectorySeparatorChar))), @"\s+", " ", RegexOptions.CultureInvariant);
+
+    // That a document says a sentence (see Words); the message names the document and the sentence.
+    private static void AssertSays(string path, string sentence) =>
+        Assert.True(Words(path).Contains(sentence, StringComparison.Ordinal), $"{path} does not say '{sentence}': the page and the code differ.");
+
+    // The lowest and the highest weight that a style may have, found from what the library does: a weight outside them is refused when a text is laid out. The limits are the
+    // library's own (it does not give them to a caller), so the edge of the weights that are accepted is looked for by halving the distance to a weight that is refused.
+    private static (int Lowest, int Highest) WeightsThatAStyleMayHave()
+    {
+        using var fonts = TestCollections.LatinArabic();
+
+        bool Accepted(int weight)
+        {
+            try
+            {
+                TextLayout.Create("a", new TextStyle { FontFamily = TestCollections.LatinFamily, Weight = weight }, fonts);
+                return true;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return false;
+            }
+        }
+
+        // The weights that are accepted are one run of whole numbers, and 400 (the default) is in it; the ends of the range of an int are not.
+        Assert.True(Accepted(400), "The weight 400, which is the default, is refused.");
+        Assert.False(Accepted(int.MinValue), "The weight int.MinValue is accepted.");
+        Assert.False(Accepted(int.MaxValue), "The weight int.MaxValue is accepted.");
+
+        int refused = int.MinValue, accepted = 400;
+        while ((long)accepted - refused > 1)
+        {
+            var middle = (int)(((long)refused + accepted) / 2);
+            if (Accepted(middle))
+            {
+                accepted = middle;
+            }
+            else
+            {
+                refused = middle;
+            }
+        }
+
+        var lowest = accepted;
+        refused = int.MaxValue;
+        accepted = 400;
+        while ((long)refused - accepted > 1)
+        {
+            var middle = (int)(((long)refused + accepted) / 2);
+            if (Accepted(middle))
+            {
+                accepted = middle;
+            }
+            else
+            {
+                refused = middle;
+            }
+        }
+
+        return (lowest, accepted);
+    }
+
+    // The resolution that RenderPage takes when it is given none, found from the image that it makes: a page that is one inch (72 points) wide is as many pixels wide as the
+    // resolution is dots to the inch. The image of the overload with a stream is the same, and so is the image of the resolution that was found.
+    private static int ResolutionOfAnImageWithoutOne()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        document.AddPage(new PageSize(Length.Pt(72), Length.Pt(72)), Length.Zero);
+
+        var image = document.RenderPage(0);
+        using var stream = new MemoryStream();
+        document.RenderPage(0, stream);
+        Assert.Equal(image, stream.ToArray());
+
+        // The width of a PNG file is at byte 16: after the 8 bytes of the signature and the 8 of the header of the first chunk (its length and the name IHDR).
+        var width = BinaryPrimitives.ReadInt32BigEndian(image.AsSpan(16, 4));
+        Assert.Equal(image, document.RenderPage(0, width));
+        return width;
     }
 
     // The name in the line just before the fence, or null.
