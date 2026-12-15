@@ -392,6 +392,71 @@ check "two packages are a usage error (the glob of the workflow has to find one)
 HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag
 check "--tag without a tag is a usage error" 2 "usage:"
 
+# ---- the smoke test of the package stops when it is told to ------------------------------------------------------------------
+
+# A shell that has run the trap for a signal goes on with the script, unless the trap ends it. The smoke test cleans up at HUP, INT and TERM; if it did not
+# leave afterwards, the loop over the target frameworks went on with the next "dotnet run" in the folder of the repository (the cleanup goes there before
+# it removes the temporary folder). The cases run the script with a "dotnet" of their own that notes the folder it runs in and, the first time, sends the
+# signal to the script that called it. The script must then stop with 128 plus the number of the signal, have run "dotnet" once, and have removed its
+# folder. Both shells that run it are tried: sh (dash on Ubuntu, ash on Alpine) and bash (Windows and macOS).
+smoke="$root/tools/smoke-test-package.sh"
+fake_dotnet="$work/fake-dotnet"
+smoke_log="$work/smoke-dotnet.log"
+mkdir -p "$fake_dotnet" "$work/smoke-feed"
+printf 'this is not a package\n' > "$work/smoke-feed/Toykhan.Hattat.0.1.0.nupkg"
+printf 'this is not a font\n' > "$work/smoke-font.ttf"
+cat > "$fake_dotnet/dotnet" <<'EOF'
+#!/bin/sh
+echo "$PWD" >> "$FAKE_DOTNET_LOG"
+if [ "$FAKE_SIGNAL" != none ] && [ ! -f "$FAKE_DOTNET_LOG.signalled" ]; then
+    : > "$FAKE_DOTNET_LOG.signalled"
+    kill -s "$FAKE_SIGNAL" "$PPID"
+fi
+exit 0
+EOF
+chmod +x "$fake_dotnet/dotnet"
+
+# A signal that was ignored when this script began cannot be trapped by the shells that it starts (a job that runs in the background ignores INT).
+catches() { [ "$("$1" -c "trap 'echo caught' $2; kill -s $2 \$\$" 2> /dev/null)" = caught ]; }
+
+for shell in sh bash; do
+    for entry in HUP:129 INT:130 TERM:143; do
+        signal=${entry%%:*}
+        expected=${entry##*:}
+        if ! catches "$shell" "$signal"; then
+            echo "skip  $signal ends the smoke test under $shell ($signal is ignored where this runs, so a shell cannot trap it)"
+            continue
+        fi
+
+        rm -f "$smoke_log" "$smoke_log.signalled"
+        PATH="$fake_dotnet:$PATH" FAKE_DOTNET_LOG=$smoke_log FAKE_SIGNAL=$signal SMOKE_FONT="$work/smoke-font.ttf" run "$shell" "$smoke" "$work/smoke-feed" net8.0 net10.0
+        check "$signal ends the smoke test under $shell with the status $expected" "$expected"
+
+        runs=$(wc -l < "$smoke_log" | tr -d ' ')
+        if [ "$runs" -eq 1 ]; then
+            echo "ok    after $signal the smoke test does not run the next framework ($shell)"
+        else
+            echo "FAIL  after $signal the smoke test ran dotnet $runs times under $shell, once was expected; the folders were: $(tr '\n' ' ' < "$smoke_log")"
+            failures=$((failures + 1))
+        fi
+
+        folder=$(sed -n 1p "$smoke_log")
+        if [ -n "$folder" ] && [ ! -e "$folder" ]; then
+            echo "ok    after $signal the smoke test has removed its folder ($shell)"
+        else
+            echo "FAIL  after $signal the folder of the smoke test is still there under $shell: $folder"
+            failures=$((failures + 1))
+        fi
+    done
+done
+
+# Without a signal the script runs every framework and ends with the status of the last one, as before.
+rm -f "$smoke_log" "$smoke_log.signalled"
+PATH="$fake_dotnet:$PATH" FAKE_DOTNET_LOG=$smoke_log FAKE_SIGNAL=none SMOKE_FONT="$work/smoke-font.ttf" run sh "$smoke" "$work/smoke-feed" net8.0 net10.0
+check "the smoke test runs each framework when nothing interrupts it" 0 "smoke-test-package: ok"
+runs=$(wc -l < "$smoke_log" | tr -d ' ')
+if [ "$runs" -eq 2 ]; then echo "ok    and dotnet ran twice"; else echo "FAIL  dotnet ran $runs times, twice was expected"; failures=$((failures + 1)); fi
+
 # ---- the notes of a release --------------------------------------------------------------------------------------------------
 
 cat > "$work/changelog.md" <<'EOF'

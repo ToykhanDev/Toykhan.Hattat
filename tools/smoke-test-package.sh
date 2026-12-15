@@ -45,7 +45,13 @@ cleanup() {
     cd "$root" > /dev/null 2>&1
     rm -rf "$work"
 }
-trap cleanup EXIT HUP INT TERM
+# The folder is removed when the script ends, however it ends (the trap of EXIT). A signal must end the script: a shell that has run the trap for a
+# signal goes on with the script unless the trap ends it, and the loop below would run the next framework in the folder of the repository, which the
+# cleanup leaves for (the trap of the signal ends the script with 128 plus the number of the signal, and so brings about the trap of EXIT).
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 mkdir -p "$work/feed" "$work/app"
 cp "$package" "$work/feed/"
 cp "$font" "$work/app/font.ttf"
