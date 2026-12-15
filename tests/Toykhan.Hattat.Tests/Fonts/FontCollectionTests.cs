@@ -424,6 +424,7 @@ public class FontCollectionTests
         foreach (var face in faces)
         {
             Assert.Throws<ObjectDisposedException>(() => face.Acquire());
+            Assert.False(face.Source.IsPinned); // the copy of the file that the faces shared is released with the last of them
         }
     }
 
@@ -688,22 +689,34 @@ public class FontCollectionTests
     // ObjectDisposedException and nothing else (no crash, no other exception). Every resolution that begins after
     // Dispose has returned must fail, which also ends the workers. A race is only likely to show a missing lease, not
     // certain to, so the lease that protects a lookup is locked on its own, with no threads racing, by
-    // FontMatcherTests.TryGetGlyph_keeps_the_native_objects_until_the_lookup_is_over.
-    [Fact]
-    public void Dispose_during_resolve_does_not_crash()
+    // FontMatcherTests.TryGetGlyph_keeps_the_native_objects_until_the_lookup_is_over. The faces are in three files, or in one file whose
+    // faces share one copy of the bytes: the copy has to stay until the last face has let go of it, whichever thread that is.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Dispose_during_resolve_does_not_crash(bool facesShareOneFile)
     {
         var regular = TestFonts.Bytes(Regular);
         var arabic = TestFonts.Bytes(Arabic);
         var cjk = TestFonts.Bytes(Cjk);
+        var oneFile = TestFonts.BuildTrueTypeCollection(regular, arabic, cjk);
         int[] codePoints = ['A', 0x0634, 0x4E2D, 0x1F600];
         const int resolvers = 4;
 
         for (var round = 0; round < 100; round++)
         {
             var fonts = new FontCollection();
-            fonts.Add(regular);
-            fonts.Add(arabic);
-            fonts.Add(cjk);
+            if (facesShareOneFile)
+            {
+                fonts.Add(oneFile);
+            }
+            else
+            {
+                fonts.Add(regular);
+                fonts.Add(arabic);
+                fonts.Add(cjk);
+            }
+
             fonts.SetFallback("Noto Sans", "Noto Sans Arabic", CjkFamily);
             var matcher = fonts.Matcher;
             using var disposed = new ManualResetEventSlim();

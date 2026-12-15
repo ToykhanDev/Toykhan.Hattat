@@ -27,9 +27,11 @@ namespace Toykhan.Hattat;
 /// for example by laying out text in parallel.
 /// </para>
 /// <para>
-/// <b>Memory.</b> Each face keeps a private copy of the bytes of its file, so the caller may reuse its buffer at once. A
-/// file with several faces keeps one copy for each of them: a file of 20 MB with five faces takes about 100 MB. A file
-/// may list at most 256 faces.
+/// <b>Memory.</b> The collection keeps a private copy of the bytes of each file that it is given, so the caller may reuse
+/// its buffer at once. The faces of one file share that copy: a file of 20 MB with five faces takes 20 MB, and a file may
+/// list at most 256 faces. The copy is kept as long as one of the faces of its file is registered; a face that is ignored
+/// because its family, weight and italic are registered already takes no memory of its own, and a file that has no face
+/// to register is not kept.
 /// </para>
 /// <para>
 /// <b>Disposing.</b> <see cref="Dispose"/> releases the native font objects. A layout or document that is using a face at
@@ -39,8 +41,9 @@ namespace Toykhan.Hattat;
 public sealed class FontCollection : IDisposable
 {
     /// <summary>
-    /// The most faces one file may list. The count comes from the file, and each face is a copy of the whole file, so a
-    /// file that claimed millions of faces would use all the memory. No font collection in common use comes near this.
+    /// The most faces one file may list. The count comes from the file, and each face has native objects of its own and a
+    /// table directory to read (the bytes of the file are shared by its faces, see <see cref="FontFile"/>), so a file that
+    /// claimed millions of faces would use all the memory and a long time. No font collection in common use comes near this.
     /// </summary>
     internal const int MaxFacesPerFile = 256;
 
@@ -261,9 +264,9 @@ public sealed class FontCollection : IDisposable
     }
 
     /// <summary>
-    /// Loads every face of the file into <paramref name="faces"/> and reads the metadata of each. Either all of it works or
-    /// nothing is kept: when anything fails, every face that was loaded is released (it stays in <paramref name="faces"/>,
-    /// which the caller drops with the exception).
+    /// Loads every face of the file into <paramref name="faces"/> and reads the metadata of each. The file is copied once, for all of its
+    /// faces. Either all of it works or nothing is kept: when anything fails, every face that was loaded is released (it stays in
+    /// <paramref name="faces"/>, which the caller drops with the exception), and the copy of the file with the last of them.
     /// </summary>
     /// <returns>The metadata of the faces, in the order of <paramref name="faces"/>.</returns>
     internal static FontMetadata[] LoadFaces(ReadOnlyMemory<byte> data, List<FontFace> faces)
@@ -271,9 +274,13 @@ public sealed class FontCollection : IDisposable
         try
         {
             var count = CountFaces(data.Span);
+
+            // The faces hold the copy; this holds it while they are loaded, and lets go when they are, so that a file none of whose faces
+            // is kept (all of them are ignored) is released as soon as the faces are.
+            using var file = FontFile.Copy(data);
             for (var index = 0; index < count; index++)
             {
-                faces.Add(FontFace.Load(data, index));
+                faces.Add(FontFace.Load(file, index));
             }
 
             return faces.Select(FontMetadataReader.Read).ToArray();

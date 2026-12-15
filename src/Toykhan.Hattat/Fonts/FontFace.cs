@@ -1,12 +1,11 @@
 using System.Buffers.Binary;
-using System.Runtime.InteropServices;
 using HarfBuzzSharp;
 
 namespace Toykhan.Hattat.Fonts;
 
 /// <summary>
-/// One face of a font file supplied by the application. Owns a private, pinned copy of the
-/// bytes and the HarfBuzz objects built on it. Safe to read from several threads at once.
+/// One face of a font file supplied by the application. Shares a private, pinned copy of the bytes of the file with the other faces
+/// of that file (<see cref="FontFile"/>) and owns the HarfBuzz objects built on it. Safe to read from several threads at once.
 /// </summary>
 internal sealed class FontFace : IDisposable
 {
@@ -30,17 +29,15 @@ internal sealed class FontFace : IDisposable
     private const uint HeadMagicNumber = 0x5F0F3CF5;
 
     private readonly object _gate = new();
-    private readonly byte[] _bytes;
-    private readonly Blob _blob;
+    private readonly FontFile _file;
     private readonly Face _face;
     private readonly Font _font;
     private int _users;
     private bool _disposeRequested;
 
-    private FontFace(byte[] bytes, Blob blob, Face face, Font font, int faceIndex, bool hasTrueTypeOutlines)
+    private FontFace(FontFile file, Face face, Font font, int faceIndex, bool hasTrueTypeOutlines)
     {
-        _bytes = bytes;
-        _blob = blob;
+        _file = file;
         _face = face;
         _font = font;
         FaceIndex = faceIndex;
@@ -49,8 +46,14 @@ internal sealed class FontFace : IDisposable
         GlyphCount = face.GlyphCount;
     }
 
-    /// <summary>The font file bytes this face was loaded from (a private copy).</summary>
-    public ReadOnlyMemory<byte> Data => _bytes;
+    /// <summary>
+    /// The font file bytes this face was loaded from (a private copy). The other faces of the same file read the same array, so it is the
+    /// whole file, with the data of every face in it.
+    /// </summary>
+    public ReadOnlyMemory<byte> Data => _file.Data;
+
+    /// <summary>The file that this face was loaded from, with the copy of its bytes that the faces of the file share. For tests.</summary>
+    internal FontFile Source => _file;
 
     public int FaceIndex { get; }
 
@@ -136,28 +139,40 @@ internal sealed class FontFace : IDisposable
     }
 
     /// <summary>
-    /// Loads a face. Data that is not a usable font is rejected here, before any native shaping or drawing sees it.
-    /// Failures that are not about the font itself (the native library cannot be loaded, memory runs out) are not
-    /// wrapped; see <see cref="IsPassThrough"/>.
+    /// Loads a face from a copy that is made of the bytes. Data that is not a usable font is rejected here, before any native shaping or
+    /// drawing sees it. A file with several faces is better loaded with <see cref="Load(FontFile, int)"/>, which copies it once for all of
+    /// them. Failures that are not about the font itself (the native library cannot be loaded, memory runs out) are not wrapped; see
+    /// <see cref="IsPassThrough"/>.
     /// </summary>
     /// <exception cref="HattatFontException">The bytes are not a font, the font is damaged, or the face index is outside the file.</exception>
     public static FontFace Load(ReadOnlyMemory<byte> data, int faceIndex = 0)
     {
         // The caller's buffer is read once, here. The checks and everything after them work on the private copy,
         // so the caller can reuse or clear its array and a change to it cannot slip in between a check and its use.
-        var bytes = data.ToArray();
-        var hasTrueTypeOutlines = ValidateDirectory(bytes, faceIndex, out var unitsPerEm);
+        using var file = FontFile.Copy(data);
+        return Load(file, faceIndex);
+    }
 
-        var pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
-        Blob? blob = null;
+    /// <summary>
+    /// Loads a face of a file that has been copied: the face takes a hold on the file and shares its bytes with the other faces of the same
+    /// file, and the file is released when the last of them has been disposed (and the code that made it has disposed it). Data that is not a
+    /// usable font is rejected here, before any native shaping or drawing sees it. Failures that are not about the font itself (the native
+    /// library cannot be loaded, memory runs out) are not wrapped; see <see cref="IsPassThrough"/>.
+    /// </summary>
+    /// <exception cref="HattatFontException">The bytes are not a font, the font is damaged, or the face index is outside the file.</exception>
+    public static FontFace Load(FontFile file, int faceIndex)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var hasTrueTypeOutlines = ValidateDirectory(file.Data.Span, faceIndex, out var unitsPerEm);
+
+        // The face's hold on the file is given back when the face is destroyed, or here when the load fails. The copy is pinned until
+        // HarfBuzz lets go of the blob, which can be later than the disposal of the face (a subset in progress holds a reference).
+        file.Retain();
         Face? face = null;
         Font? font = null;
         try
         {
-            // The pin is released by HarfBuzz when the last reference to the blob goes away, which can be
-            // later than Dispose (a subset in progress holds one) and also covers a face that is never disposed.
-            blob = new Blob(pin.AddrOfPinnedObject(), bytes.Length, MemoryMode.ReadOnly, () => pin.Free());
-            face = new Face(blob, faceIndex);
+            face = new Face(file.Blob, faceIndex);
             if (face.GlyphCount <= 0)
             {
                 throw new HattatFontException("The font has no glyphs.");
@@ -179,22 +194,15 @@ internal sealed class FontFace : IDisposable
             font = new Font(face);
             font.SetFunctionsOpenType();
             font.SetScale(face.UnitsPerEm, face.UnitsPerEm);
-            return new FontFace(bytes, blob, face, font, faceIndex, hasTrueTypeOutlines);
+            return new FontFace(file, face, font, faceIndex, hasTrueTypeOutlines);
         }
         catch (Exception ex)
         {
-            // Whatever the failure, the native objects and the pin are released first; a filter on the catch
+            // Whatever the failure, the native objects and the hold on the file are released first; a filter on the catch
             // would run before this cleanup, so the decision is made after it.
             font?.Dispose();
             face?.Dispose();
-            if (blob is not null)
-            {
-                blob.Dispose();
-            }
-            else
-            {
-                pin.Free();
-            }
+            file.Release();
 
             if (IsPassThrough(ex))
             {
@@ -255,7 +263,7 @@ internal sealed class FontFace : IDisposable
     {
         _font.Dispose();
         _face.Dispose();
-        _blob.Dispose();
+        _file.Release(); // the copy of the file goes with the last face that was loaded from it
     }
 
     private void ThrowIfDisposed()

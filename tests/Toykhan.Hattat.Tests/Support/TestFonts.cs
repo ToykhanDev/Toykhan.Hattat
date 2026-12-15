@@ -84,23 +84,58 @@ internal static class TestFonts
         }
 
         var collection = new byte[position];
-        BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(0), TagTtcf);
-        BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(4), 0x00010000);
-        BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(8), (uint)fonts.Length);
+        WriteCollectionHeader(collection, fonts.Length);
         for (var i = 0; i < fonts.Length; i++)
         {
             BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(12 + (4 * i)), (uint)offsets[i]);
             fonts[i].CopyTo(collection, offsets[i]);
-
-            int tableCount = BinaryPrimitives.ReadUInt16BigEndian(collection.AsSpan(offsets[i] + 4));
-            for (var t = 0; t < tableCount; t++)
-            {
-                var field = collection.AsSpan(offsets[i] + 12 + (16 * t) + 8, 4); // the record's offset field
-                BinaryPrimitives.WriteUInt32BigEndian(field, BinaryPrimitives.ReadUInt32BigEndian(field) + (uint)offsets[i]);
-            }
+            MoveTableRecords(collection, offsets[i]);
         }
 
         return collection;
+    }
+
+    /// <summary>
+    /// Builds a font collection of <paramref name="faceCount"/> faces that are all the one face of <paramref name="font"/>: the header
+    /// gives the same offset for each of them, and the file holds the font once. Each of its faces is a font that loads, and a file
+    /// claims as many faces as it likes for the price of four bytes each (the most that a file may list is
+    /// <c>FontCollection.MaxFacesPerFile</c>): a collection of that many faces without that many fonts.
+    /// </summary>
+    public static byte[] BuildTrueTypeCollectionOfOneFace(byte[] font, int faceCount)
+    {
+        var start = 12 + (4 * faceCount);
+        var collection = new byte[start + ((font.Length + 3) & ~3)];
+        WriteCollectionHeader(collection, faceCount);
+        for (var i = 0; i < faceCount; i++)
+        {
+            BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(12 + (4 * i)), (uint)start);
+        }
+
+        font.CopyTo(collection, start);
+        MoveTableRecords(collection, start);
+        return collection;
+    }
+
+    /// <summary>The start of a font collection file: 'ttcf', version 1.0 and the face count. The offsets of the faces follow.</summary>
+    private static void WriteCollectionHeader(byte[] collection, int faceCount)
+    {
+        BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(0), TagTtcf);
+        BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(4), 0x00010000);
+        BinaryPrimitives.WriteUInt32BigEndian(collection.AsSpan(8), (uint)faceCount);
+    }
+
+    /// <summary>
+    /// The table records of a font that was copied into a collection hold an offset from the start of the font file. Each is moved by
+    /// the position that the font has in the collection.
+    /// </summary>
+    private static void MoveTableRecords(byte[] collection, int fontStart)
+    {
+        int tableCount = BinaryPrimitives.ReadUInt16BigEndian(collection.AsSpan(fontStart + 4));
+        for (var t = 0; t < tableCount; t++)
+        {
+            var field = collection.AsSpan(fontStart + 12 + (16 * t) + 8, 4); // the record's offset field
+            BinaryPrimitives.WriteUInt32BigEndian(field, BinaryPrimitives.ReadUInt32BigEndian(field) + (uint)fontStart);
+        }
     }
 
     /// <summary>

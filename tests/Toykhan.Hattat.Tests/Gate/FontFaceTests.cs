@@ -324,7 +324,7 @@ public class FontFaceTests
     /// put where the freed and the moved arrays were: some of the given size (the large object heap) and 2 MB of small ones. The
     /// arrays are kept in <paramref name="reused"/>.
     /// </summary>
-    private static void CollectAndReuseMemory(int size, List<byte[]> reused)
+    internal static void CollectAndReuseMemory(int size, List<byte[]> reused)
     {
         GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
