@@ -5,6 +5,10 @@ name: release
 # job. After the approval the package goes to nuget.org, and a draft of the GitHub release is made with the notes of the version from CHANGELOG.md.
 # The draft is published by a person.
 #
+# What is published is the package that was tested: the job verify builds, tests, packs and checks it and keeps it as an artifact, and the job publish,
+# which is the only one with the key, takes that file, checks it again and pushes it. It does not build anything: no restore of NuGet packages, no
+# Nerdbank.GitVersioning, no analyzer and no code of the repository runs in a job that has the key, other than the scripts of tools/ that read the package.
+#
 # The tag has to name the version that was built: the version of a package comes from version.json and from the tag (Nerdbank.GitVersioning), and
 # tools/check-package.sh --tag stops a release in which the two differ (a tag v0.1.0-rc1 is built as the version 0.1.0, for one).
 #
@@ -34,8 +38,9 @@ env:
 
 jobs:
   # Everything that can be checked before a person is asked: the tag is on main, the code builds, the tests pass, the package is what it has to be, and
-  # the changelog has the notes of the version. No key and no write permission is here. The history is fetched in full because
-  # Nerdbank.GitVersioning counts commits, and no credentials are kept in the checkout.
+  # the changelog has the notes of the version. The package that this job makes and checks is kept as the artifact "packages", for the job publish.
+  # No key and no write permission is here. The history is fetched in full because Nerdbank.GitVersioning counts commits, and no credentials are kept
+  # in the checkout.
   verify:
     name: verify
     runs-on: ubuntu-24.04
@@ -103,9 +108,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # The job that the environment holds: it does not start until it is approved. It makes the package again from the same commit and checks it before
-  # it is pushed (the build is the same, since the commit, the SDK in global.json and the versions of the packages are; what is pushed is what
-  # was checked here, not what the job above made). No test code is run in it, which is why it is the only job that has the key.
+  # The job that the environment holds: it does not start until it is approved. It takes the package that verify made and checked, checks it once more
+  # against the tag, and pushes that file. Nothing is built here (no restore, no build, no Nerdbank.GitVersioning, no analyzer), so that the code that runs
+  # next to the key is the scripts of tools/ and the .NET command that pushes, and what is pushed is the package that the tests were run for.
   publish:
     name: publish
     needs: verify
@@ -113,6 +118,7 @@ jobs:
     timeout-minutes: 20
     environment: nuget
     steps:
+      # The checkout is for the scripts and for the check that the tag is on main, which needs the history; the repository is not built.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -123,11 +129,15 @@ jobs:
             echo "The tag $GITHUB_REF_NAME is not on a commit of main. A release is made from main only."
             exit 1
           fi
+      # The .NET command that pushes: the SDK that global.json names, and nothing is restored or built with it.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Pack
-        run: dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages
+      - name: Download the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/packages
       - name: Check the package
         env:
           HATTAT_FORBIDDEN_PATTERNS: ${{ secrets.HATTAT_FORBIDDEN_PATTERNS }}

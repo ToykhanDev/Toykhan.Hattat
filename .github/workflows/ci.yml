@@ -175,8 +175,9 @@ jobs:
           retention-days: 14
 
   # The package: what "dotnet pack" makes of the library, looked through by tools/check-package.sh (the files that are in it, its license, its
-  # dependencies, nothing in it that must not be published). It is kept as an artifact so that what a pull request would publish can be looked
-  # at. Nothing is published from here; that is done by release.yml, for a tag, after the approval of a person.
+  # dependencies, nothing in it that must not be published). It is kept as an artifact (packages), which the smoke tests below take and try, so
+  # that what is tried is the package that was checked and not another that a job made for itself; and what a pull request would publish can be
+  # looked at. Nothing is published from here; that is done by release.yml, for a tag, after the approval of a person.
   # The history is fetched in full because Nerdbank.GitVersioning counts commits, and no credentials are kept in the checkout.
   pack:
     name: pack
@@ -219,10 +220,13 @@ jobs:
 
   # The smoke test of the package (tools/smoke-test-package.sh): what a person who installs it does. A console project outside the repository takes
   # the package from a local source with a PackageReference, restores the dependencies from nuget.org, makes a one-page document and writes it as a
-  # PDF and as a PNG image. It runs on one system of each kind (Linux, Windows, macOS here, Alpine below), on both frameworks, and does not wait for
-  # the jobs build-test and musl. Each job packs the library for itself, so that the package that is tried is built on the system that tries it.
+  # PDF and as a PNG image. It runs on one system of each kind (Linux, Windows, macOS here, Alpine below), on both frameworks.
+  # The package is the artifact of the job pack, which made it and checked it: no job here packs the library for itself, so the package that is tried
+  # is the one that was checked (and the one that a release would publish is the one that its own checks made, see release.yml). The jobs wait for the
+  # job pack, and not for build-test and musl.
   package-smoke:
     name: package-smoke (${{ matrix.name }})
+    needs: pack
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -233,16 +237,19 @@ jobs:
           - { name: windows-x64, runner: windows-2025 }
           - { name: macos-arm64, runner: macos-15 }
     steps:
+      # The checkout is for the script and for the font that it uses; no history is needed, as nothing is versioned here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 8.0.x
           global-json-file: global.json
-      - name: Pack
-        run: dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages
+      - name: Download the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/packages
       - name: Smoke test of the package
         shell: bash
         run: bash tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
@@ -251,22 +258,27 @@ jobs:
   # run with "docker run" for the reason that is given there.
   package-smoke-musl:
     name: package-smoke (alpine-x64)
+    needs: pack
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
+      - name: Download the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/packages
       - name: Make the image with the SDK and both runtimes
         run: docker build -t hattat-musl -f tools/ci/alpine.Dockerfile tools/ci
-      - name: Pack and smoke test on Alpine (musl)
+      - name: Smoke test on Alpine (musl)
         run: >
           docker run --rm
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
           hattat-musl
-          sh -c "dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages && sh tools/smoke-test-package.sh artifacts/packages net8.0 net10.0"
+          sh tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
 
   # The Unicode tables in src/Toykhan.Hattat/Unicode are generated from the Unicode data files, which are pinned by
   # SHA-256 digest. This job fetches the files, generates the tables again and fails if the committed ones differ.
@@ -364,6 +376,7 @@ jobs:
       # The tests of the package checker and of the script of the release notes. They build packages by hand (zip and unzip are on the runner).
       - name: Package tests
         run: bash tools/tests/package.test.sh
-      # The rules of the workflow files for the image and the jobs of Alpine (pinned actions and images, both frameworks on Alpine).
+      # The rules of the workflow files for the jobs that try and publish the package and for the image of the Alpine jobs (pinned actions and images,
+      # the package that is tried and published is the one that was checked, both frameworks on Alpine).
       - name: Workflow tests
         run: bash tools/tests/workflows.test.sh
