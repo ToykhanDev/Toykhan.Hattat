@@ -15,7 +15,8 @@
 #      in the symbols package) and the like are not part of what is published.
 #   6. No file name and no file content has a forbidden pattern (binary files too, read as bytes, and the libraries also with
 #      the zero bytes of their UTF-16 strings taken out, so that a string of the code is read as well).
-#   7. No library has the path of a machine in it (/home/, /Users/, C:\Users\).
+#   7. No library has the path of a machine in it: where the files of a person are (/home/, /Users/, /root/, C:\Users\) or where a build runs
+#      (/__w/, D:\a\, /tmp/, /var/folders/). Case does not matter, either slash is taken for the other, and a drive can be any letter.
 # A symbols package that sits beside the package (the same name with .snupkg) is checked for 6 and 7 as well, with one limit. The portable PDB of
 # a library keeps, as embedded sources, the files that the build generated (the assembly attributes, the version information of Nerdbank.GitVersioning,
 # the global usings: EmbedUntrackedSources), and the compiler deflates each of them that is longer than about 200 bytes. grep reads the bytes of a
@@ -100,6 +101,19 @@ grep_failed() {
     echo "check-package: grep failed with exit status $1; the pattern list cannot be applied. Check that every pattern is a valid extended regular expression (the patterns are never printed)." >&2
     exit 2
 }
+
+# The paths of a machine that a library must not have in it, each as the form that a message names, a tab, and an extended regular expression that
+# finds it whatever the case, with either slash, and with any letter for a drive. The forms of Windows come first: a path such as C:\Users\x has
+# \Users\ in it too, which the general form finds, and the message names the first form that matches.
+machine_paths=$(printf '%s\t%s\n' \
+    'C:\Users\' '[A-Za-z]:[/\\]Users[/\\]' \
+    'D:\a\' '[A-Za-z]:[/\\]a[/\\]' \
+    '/home/' '[/\\]home[/\\]' \
+    '/Users/' '[/\\]Users[/\\]' \
+    '/root/' '[/\\]root[/\\]' \
+    '/__w/' '[/\\]__w[/\\]' \
+    '/tmp/' '[/\\]tmp[/\\]' \
+    '/var/folders/' '[/\\]var[/\\]folders[/\\]')
 
 pkg="$work/package"
 mkdir -p "$pkg"
@@ -245,12 +259,16 @@ scan() {
                     bad=1
                 fi
 
-                for path in '/home/' '/Users/' 'C:\Users\'; do
-                    if grep -a -q -F -e "$path" "$folder/$each" || tr -d '\000' < "$folder/$each" | grep -a -q -F -e "$path"; then
-                        echo "check-package: $label: $each has a path of a machine in it ($path)"
+                # The first form that is found is named; the C locale, so that the bytes of a library are read as bytes.
+                while IFS=$'\t' read -r shape regex; do
+                    if LC_ALL=C grep -a -q -i -E -e "$regex" "$folder/$each" || tr -d '\000' < "$folder/$each" | LC_ALL=C grep -a -q -i -E -e "$regex"; then
+                        echo "check-package: $label: $each has a path of a machine in it ($shape)"
                         bad=1
+                        break
                     fi
-                done
+                done <<EOT
+$machine_paths
+EOT
                 ;;
         esac
     done <<EOT

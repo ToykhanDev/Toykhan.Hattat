@@ -282,6 +282,49 @@ new_package "$pkg"
 printf 'MZ\000\000built in /Users/someone/source\n' > "$pkg/lib/net8.0/Toykhan.Hattat.dll"
 case_package "a path under /Users/ in a library is rejected" 1 "has a path of a machine in it (/Users/)"
 
+# The paths of a machine that are looked for: where the files of a person are (/home/, /Users/, /root/, C:\Users\), where a build runs (the folders of a runner of
+# GitHub: /__w/ in a container, D:\a\ on Windows; the temporary folders /tmp/ and /var/folders/). Case does not matter, a drive can be any letter, and
+# either slash can be used (the message names the form that is in the list, with the drive C: or D:).
+
+# utf16 <text>: the text with a zero byte after each character, as a string of a library is stored.
+utf16() {
+    local text=$1 i
+    for ((i = 0; i < ${#text}; i++)); do
+        printf '%s\000' "${text:i:1}"
+    done
+}
+
+path_case() {
+    # path_case <the text in the library> <what the message names> [utf16]
+    new_package "$pkg"
+    if [ "${3:-}" = utf16 ]; then
+        { printf 'MZ\000\000'; utf16 "built in $1"; printf '\n'; } > "$pkg/lib/net8.0/Toykhan.Hattat.dll"
+    else
+        printf 'MZ\000\000built in %s\n' "$1" > "$pkg/lib/net8.0/Toykhan.Hattat.dll"
+    fi
+    case_package "a path of a machine in a library is rejected: $1${3:+ ($3)}" 1 "lib/net8.0/Toykhan.Hattat.dll has a path of a machine in it ($2)"
+}
+
+path_case '/root/work/library' '/root/'
+path_case '/__w/library/library/src' '/__w/'
+path_case '/tmp/build-1234/obj' '/tmp/'
+path_case '/var/folders/ab/cd/T/build' '/var/folders/'
+path_case 'D:\a\library\library\src' 'D:\a\'
+path_case 'd:/a/library/library/src' 'D:\a\'
+path_case 'c:\users\someone\source' 'C:\Users\'
+path_case 'C:/Users/someone/source' 'C:\Users\'
+path_case 'E:\USERS\SOMEONE' 'C:\Users\'
+path_case '/HOME/someone/src' '/home/'
+path_case '/users/someone/src' '/Users/'
+path_case '/Root/work' '/root/'
+path_case '/tmp/build' '/tmp/' utf16
+path_case 'c:\users\someone' 'C:\Users\' utf16
+
+# A name that only looks like one of them is not one: the folder has to be the whole of a part of the path.
+new_package "$pkg"
+printf 'MZ\000\000homework /homework/ /temporary/ /tmpfile /rooted/ /var/foldersx/ lib\\a\\path a:/b/ Users\n' > "$pkg/lib/net8.0/Toykhan.Hattat.dll"
+case_package "text that is only like a path of a machine is not one" 0
+
 new_package "$pkg"
 printf 'The sample says /home/someone in a text.\n' >> "$pkg/PACKAGE-README.md"
 case_package "a path in a text file is not a path in a library" 0
