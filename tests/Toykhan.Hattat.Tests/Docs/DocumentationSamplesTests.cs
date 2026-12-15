@@ -13,7 +13,8 @@ namespace Toykhan.Hattat.Tests.Docs;
 /// the package, and any file that is added later: all the files are looked for, none is named here) is
 /// announced by a line <c>&lt;!-- sample: NAME --&gt;</c> just before its fence, and must be, byte for byte, the region
 /// <c>// &lt;sample NAME&gt;</c> ... <c>// &lt;/sample&gt;</c> of a method of this file. A fence that names the language as GitHub takes it for C# (csharp, cs, c#, csx, in any case,
-/// with backticks or tildes, indented or not) is a block of C#. The region is taken without the indentation of its
+/// with backticks or tildes, indented or not) is a block of C#. A block of C# stands at the top level of a page, and a list item may indent its fence with spaces: a block in a quote,
+/// or with a list marker or a tab before its fence, is reported, because the lock does not read it. The region is taken without the indentation of its
 /// first line (the body of a method is indented, a block of a document is not). The block is read from its document as it is: the
 /// fences are left out, and the end of the last line; line ends are not changed (the repository keeps its files with LF). The methods
 /// are run, and what each writes is checked: a PDF that a reader opens, and PNG files, and what the sample says of its result.
@@ -27,6 +28,9 @@ public sealed class DocumentationSamplesTests
     // The names that a fence may give to C#, in lower case. GitHub, which shows the README and the pages, takes each of them for C# (the first two for the name of the language and its
     // alias, the others for the extension of a file).
     private static readonly string[] NamesOfCSharp = ["csharp", "c#", "cs", "csx"];
+
+    // What may come before an opening fence: spaces, and what a quote or a list puts at the start of its lines (a quote mark, a list marker, a tab).
+    private static readonly Regex OpeningFence = new("^(?<prefix>(?:[ \\t]|>|(?:[-+*]|[0-9]{1,9}[.)])[ \\t])*)(?<fence>`{3,}|~{3,})(?<info>.*)$", RegexOptions.CultureInvariant);
 
     // The samples by name. A sample is a method of this file with a region of the same name; it is given the folder of the font files
     // and a folder to write to, which are what the examples of the documents say they are.
@@ -101,6 +105,83 @@ public sealed class DocumentationSamplesTests
         }
     }
 
+    // A fence after a quote mark, after a list marker or after a tab is a fence for a renderer of markdown too, and the block that it opens is shown as code of the language that it names: for C#, a block that
+    // nobody has compiled. The lock does not know what the quote or the list takes off each line of such a block, so it does not read the block: it reports it, and asks for the fence at the top level of the
+    // page. The blocks that come after it are read as before.
+    [Theory]
+    [InlineData("> ```csharp", "> var a = 1;", "> ```")]
+    [InlineData(">```csharp", ">var a = 1;", ">```")]
+    [InlineData("> > ```cs", "> > var a = 1;", "> > ```")]
+    [InlineData("\t```csharp", "\tvar a = 1;", "\t```")]
+    [InlineData(" \t```csharp", " \tvar a = 1;", " \t```")]
+    [InlineData("- ```csharp", "  var a = 1;", "  ```")]
+    [InlineData("* ~~~csharp", "  var a = 1;", "  ~~~")]
+    [InlineData("1. ```csharp", "   var a = 1;", "   ```")]
+    [InlineData("2) ~~~c#", "   var a = 1;", "   ~~~")]
+    [InlineData("> - ```csharp", ">   var a = 1;", ">   ```")]
+    [InlineData("-\t```csharp", "\tvar a = 1;", "\t```")]
+    public void A_block_of_C_sharp_in_a_quote_or_after_a_list_marker_or_a_tab_is_reported(string opening, string code, string closing)
+    {
+        var regions = new Dictionary<string, string>(StringComparer.Ordinal) { ["second"] = "var b = 2;" };
+
+        var found = CheckPage($"A page.\n\n{opening}\n{code}\n{closing}\n\n<!-- sample: second -->\n```csharp\nvar b = 2;\n```\n", regions, "second");
+
+        // The two blocks are found. What is wrong is the first one; the second is a sample as it should be, and it is still read.
+        Assert.Equal(2, found.Blocks);
+        var problem = Assert.Single(found.Problems);
+        Assert.StartsWith("page.md:3: ", problem, StringComparison.Ordinal);
+        Assert.Contains("top level of the page", problem, StringComparison.Ordinal);
+        OrdinalAssert.Equal(["second"], found.Shown);
+    }
+
+    // What the lock leaves alone in a container: a block that is not C#. It is no reason to lose the block that comes after it: the closing fence of a block in a list item is a line like the opening fence of a
+    // block at the top level, and taken for one it would carry the next block off.
+    [Theory]
+    [InlineData("> ```bash", "> echo one", "> ```")]
+    [InlineData("> ```", "> text", "> ```")]
+    [InlineData("\t```text", "\ttext", "\t```")]
+    [InlineData("- ```json", "  {}", "  ```")]
+    [InlineData("1. ~~~", "   text", "   ~~~")]
+    public void A_block_in_a_quote_or_a_list_that_is_not_C_sharp_is_left_alone_and_does_not_hide_the_block_after_it(string opening, string code, string closing)
+    {
+        var regions = new Dictionary<string, string>(StringComparer.Ordinal) { ["second"] = "var b = 2;" };
+
+        var found = CheckPage($"A page.\n\n{opening}\n{code}\n{closing}\n\n<!-- sample: second -->\n```csharp\nvar b = 2;\n```\n", regions, "second");
+
+        Assert.Equal(1, found.Blocks);
+        Assert.Empty(found.Problems);
+        OrdinalAssert.Equal(["second"], found.Shown);
+    }
+
+    // A fence in a container that nothing closes does not go on to the end of the page, as a fence at the top level does: it is reported, and the block that comes after it is read.
+    [Theory]
+    [InlineData("- ```csharp", "  var a = 1;")]
+    [InlineData("> ```csharp", "> var a = 1;")]
+    public void A_block_in_a_container_that_nothing_closes_does_not_hide_the_block_after_it(string opening, string code)
+    {
+        var regions = new Dictionary<string, string>(StringComparer.Ordinal) { ["second"] = "var b = 2;" };
+
+        var found = CheckPage($"A page.\n\n{opening}\n{code}\n\n<!-- sample: second -->\n```csharp\nvar b = 2;\n```\n", regions, "second");
+
+        Assert.Equal(2, found.Blocks);
+        var problem = Assert.Single(found.Problems);
+        Assert.StartsWith("page.md:3: ", problem, StringComparison.Ordinal);
+        OrdinalAssert.Equal(["second"], found.Shown);
+    }
+
+    // A fence of a list item that only spaces come before is read as it was: this is the way to give a sample in a list item.
+    [Fact]
+    public void A_block_of_C_sharp_in_a_list_item_that_spaces_indent_is_a_sample_like_any_other()
+    {
+        var regions = new Dictionary<string, string>(StringComparer.Ordinal) { ["step"] = "var a = 1;\n\nvar b = 2;" };
+
+        var found = CheckPage("1. The first step:\n\n   <!-- sample: step -->\n   ```csharp\n   var a = 1;\n\n   var b = 2;\n   ```\n", regions, "step");
+
+        Assert.Equal(1, found.Blocks);
+        Assert.Empty(found.Problems);
+        OrdinalAssert.Equal(["step"], found.Shown);
+    }
+
     [Fact]
     public void The_documents_that_are_looked_at_are_the_markdown_files_of_the_repository_and_no_copy_that_a_build_made()
     {
@@ -166,7 +247,7 @@ public sealed class DocumentationSamplesTests
     }
 
     [Fact]
-    public void The_blocks_are_found_as_a_renderer_of_markdown_finds_them()
+    public void The_blocks_at_the_top_level_are_found_as_a_renderer_of_markdown_finds_them()
     {
         var lines = string.Join(
             '\n',
@@ -199,6 +280,101 @@ public sealed class DocumentationSamplesTests
         Assert.Equal(new[] { 3, 8, 13, 16 }, blocks.Select(block => block.Line).ToArray());
         Assert.Equal(new[] { true, true, true, false }, blocks.Select(block => block.IsClosed).ToArray());
         Assert.Null(blocks[0].Sample);
+        Assert.DoesNotContain(blocks, block => block.InContainer);
+    }
+
+    // A fence that a quote mark, a list marker or a tab comes before opens a block in a container: it is found, with the language that it names, and there is no code and no sample to read. A fence that only
+    // spaces come before is read (a list item may indent its fence with them, and four or more are taken for a fence as well).
+    [Theory]
+    [InlineData("> ```csharp", "> code", "> ```", "csharp", true)]
+    [InlineData(">~~~cs", ">code", ">~~~", "cs", true)]
+    [InlineData("> > ```C#", "> > code", "> > ```", "c#", true)]
+    [InlineData("\t```csharp", "\tcode", "\t```", "csharp", true)]
+    [InlineData("  \t```bash", "  \tcode", "  \t```", "bash", true)]
+    [InlineData("- ```csharp", "  code", "  ```", "csharp", true)]
+    [InlineData("+ ~~~text", "  code", "  ~~~", "text", true)]
+    [InlineData("12. ```", "    code", "    ```", "", true)]
+    [InlineData("3) ```csharp", "   code", "   ```", "csharp", true)]
+    [InlineData("> * ```csharp", ">   code", ">   ```", "csharp", true)]
+    [InlineData("-\t```csharp", "\tcode", "\t```", "csharp", true)]
+    [InlineData("```csharp", "code", "```", "csharp", false)]
+    [InlineData("  ```csharp", "  code", "  ```", "csharp", false)]
+    [InlineData("   ~~~cs", "   code", "   ~~~", "cs", false)]
+    [InlineData("    ```csharp", "    code", "    ```", "csharp", false)]
+    public void A_fence_is_a_block_in_a_container_if_a_quote_mark_or_a_list_marker_or_a_tab_comes_before_it_and_is_read_if_only_spaces_do(string opening, string code, string closing, string language, bool inContainer)
+    {
+        var block = Assert.Single(BlocksOf(["<!-- sample: some -->", opening, code, closing]));
+
+        Assert.Equal(inContainer, block.InContainer);
+        Assert.Equal(language, block.Language);
+        Assert.Equal(2, block.Line);
+        Assert.True(block.IsClosed);
+        Assert.Equal(inContainer ? null : "some", block.Sample);
+        Assert.Equal(inContainer ? string.Empty : "code", block.Code);
+    }
+
+    // The block of a container ends at its closing fence, which is a line of the container: the lines that come after it are read as any other (the closing fence of a block in a list item is not taken for the opening
+    // fence of a block at the top level), and so is the block that comes after one that nothing closes, which covers its opening line only.
+    [Fact]
+    public void A_block_in_a_container_ends_at_its_closing_fence_and_one_that_nothing_closes_covers_its_opening_line_only()
+    {
+        var lines = string.Join(
+            '\n',
+            "- ```bash",
+            "  echo one",
+            "  ```",
+            "```csharp",
+            "var a = 1;",
+            "```",
+            "> ```text",
+            "> inside",
+            "> ```",
+            "- ```cs",
+            "  var b = 2;",
+            "",
+            "```csharp",
+            "var c = 3;",
+            "```",
+            "> ~~~csharp",
+            "> var d = 4;",
+            "",
+            "```csharp",
+            "var e = 5;",
+            "```").Split('\n');
+
+        var blocks = BlocksOf(lines);
+
+        Assert.Equal(new[] { 1, 4, 7, 10, 13, 16, 19 }, blocks.Select(block => block.Line).ToArray());
+        OrdinalAssert.Equal(["bash", "csharp", "text", "cs", "csharp", "csharp", "csharp"], blocks.Select(block => block.Language));
+        Assert.Equal(new[] { true, false, true, true, false, true, false }, blocks.Select(block => block.InContainer).ToArray());
+        Assert.Equal(new[] { true, true, true, false, true, false, true }, blocks.Select(block => block.IsClosed).ToArray());
+        OrdinalAssert.Equal(["var a = 1;", "var c = 3;", "var e = 5;"], blocks.Where(block => !block.InContainer).Select(block => block.Code));
+    }
+
+    // A line of a quote inside the block of a list item is code, and a fence in it does not close the block.
+    [Fact]
+    public void A_block_in_a_list_item_is_not_closed_by_a_fence_that_has_a_quote_mark()
+    {
+        var blocks = BlocksOf(["- ```bash", "  > ```", "  echo", "  ```", "```csharp", "var a = 1;", "```"]);
+
+        Assert.Equal(new[] { 1, 5 }, blocks.Select(block => block.Line).ToArray());
+        OrdinalAssert.Equal(["bash", "csharp"], blocks.Select(block => block.Language));
+        Assert.Equal(new[] { true, false }, blocks.Select(block => block.InContainer).ToArray());
+        Assert.Equal("var a = 1;", blocks[1].Code);
+    }
+
+    // Nothing closes the block of the list item (a fence of tildes does not close a fence of backticks): its lines are read as those of a page, so that the fence with a language in it opens a block that its own
+    // closing fence closes.
+    [Fact]
+    public void The_lines_after_a_block_in_a_container_that_nothing_closes_are_read_as_the_lines_of_a_page()
+    {
+        var blocks = BlocksOf(["- ```text", "  one", "  ~~~csharp", "  var a = 1;", "  ~~~", "", "Text."]);
+
+        OrdinalAssert.Equal(["text", "csharp"], blocks.Select(block => block.Language));
+        Assert.Equal(new[] { 1, 3 }, blocks.Select(block => block.Line).ToArray());
+        Assert.Equal(new[] { true, false }, blocks.Select(block => block.InContainer).ToArray());
+        Assert.Equal(new[] { false, true }, blocks.Select(block => block.IsClosed).ToArray());
+        Assert.Equal("var a = 1;", blocks[1].Code);
     }
 
     [Theory]
@@ -441,7 +617,8 @@ public sealed class DocumentationSamplesTests
 
     // A block of code in a document: the line of its opening fence (counted from 1), the language that the fence names in lower case ("" if it names none), the sample that the
     // line before the fence names (<!-- sample: NAME -->) or null, the code between the fences without the indentation of the opening one, and whether a closing fence was found.
-    private sealed record Block(int Line, string Language, string? Sample, string Code, bool IsClosed);
+    // A block in a quote or a list item (a quote mark, a list marker or a tab comes before its fence) is only found, and not read: InContainer is true, there is no sample and no code.
+    private sealed record Block(int Line, string Language, string? Sample, string Code, bool IsClosed, bool InContainer = false);
 
     // What CheckBlocksOfDocuments found: what is wrong (a sentence for each), the samples that the documents show, and how many blocks of C# there are.
     private sealed record Findings(List<string> Problems, HashSet<string> Shown, int Blocks);
@@ -449,7 +626,8 @@ public sealed class DocumentationSamplesTests
     private static bool IsCSharp(Block block) => NamesOfCSharp.Contains(block.Language, StringComparer.Ordinal);
 
     // What is wrong with the blocks of C# in the markdown files under a folder. A block of C# needs its line, its region, an entry in the samples that are run, and the same
-    // text as its region, and may be shown once; a file that has a block of C# has to be one with LF, because the blocks are compared as they are. The regions are those of
+    // text as its region, and may be shown once; it stands at the top level of the page (a list item may indent its fence with spaces, but a quote mark, a list marker or a tab
+    // before the fence makes a block that is not read); a file that has a block of C# has to be one with LF, because the blocks are compared as they are. The regions are those of
     // the samples (by name), and run is the names of the samples that are run.
     private static Findings CheckBlocksOfDocuments(string root, IReadOnlyDictionary<string, string> regions, IEnumerable<string> run)
     {
@@ -470,7 +648,11 @@ public sealed class DocumentationSamplesTests
             {
                 blocks++;
                 var where = $"{path}:{block.Line}";
-                if (block.Sample is not { } name)
+                if (block.InContainer)
+                {
+                    problems.Add($"{where}: a block of C# with a quote mark, a list marker or a tab before its fence is not read; put the fence on a line of its own at the top level of the page (in a list item, spaces may indent it).");
+                }
+                else if (block.Sample is not { } name)
                 {
                     problems.Add($"{where}: a block of C# needs the line '<!-- sample: NAME -->' just before it.");
                 }
@@ -505,6 +687,21 @@ public sealed class DocumentationSamplesTests
         return new Findings(problems, shown, blocks);
     }
 
+    // What the lock finds in a page that is the only document of a folder made for it (page.md). The regions are those of the samples that the page may name, and run is the names of the samples that are run.
+    private static Findings CheckPage(string page, IReadOnlyDictionary<string, string>? regions = null, params string[] run)
+    {
+        var root = Directory.CreateTempSubdirectory("hattat-docs-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(root, "page.md"), page);
+            return CheckBlocksOfDocuments(root, regions ?? new Dictionary<string, string>(StringComparer.Ordinal), run);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     // The markdown files under a folder, as paths from it with / (the way a message names a document), in order. A folder that holds what a build makes is not looked into.
     private static List<string> MarkdownDocumentsUnder(string root)
     {
@@ -534,15 +731,19 @@ public sealed class DocumentationSamplesTests
         return found;
     }
 
-    // The blocks of code of a document, as CommonMark has them: a fence is three or more backticks or tildes, which spaces may come before; the block goes on to a line of the same
-    // mark, as many times or more, and nothing else, or to the end of the document if there is none; what is between is code, whatever it looks like, so a fence inside another is
-    // no block. The information after the fence of backticks has no backtick (```like``` this is a piece of code in a line of text).
+    // The blocks of code of a document, as CommonMark has them: a fence is three or more backticks or tildes, which spaces may come before; the block goes on to a line of the same mark, as many times or more,
+    // and nothing else, or to the end of the document if there is none; what is between is code, whatever it looks like, so a fence inside another is no block. The information after the fence of backticks has
+    // no backtick (```like``` this is a piece of code in a line of text). Where the lock is not a renderer of markdown:
+    // - It takes any number of spaces before a fence. A renderer takes four at the top level for an indented block of code, and in a list item for a fence; the lines of a page do not say which of the two it is.
+    // - A fence that a quote mark, a list marker or a tab comes before opens a block in a quote or a list item. It is found and not read: what the container takes off each line of the code is not known here, so
+    //   there is no code and no sample (InContainer). A line of the container with the same mark closes it (see EndOfBlockInContainer); if there is none, the block covers its opening line only.
+    // - A block that a page writes in HTML (<pre>) is not read.
     private static List<Block> BlocksOf(string[] lines)
     {
         var blocks = new List<Block>();
         for (var i = 0; i < lines.Length; i++)
         {
-            var opening = Regex.Match(lines[i], "^(?<indent> *)(?<fence>`{3,}|~{3,})(?<info>.*)$", RegexOptions.CultureInvariant);
+            var opening = OpeningFence.Match(lines[i]);
             if (!opening.Success)
             {
                 continue;
@@ -555,7 +756,18 @@ public sealed class DocumentationSamplesTests
                 continue;
             }
 
-            var indent = opening.Groups["indent"].Length;
+            var prefix = opening.Groups["prefix"].Value;
+            if (prefix.Any(character => character != ' '))
+            {
+                // The closing fence has what a line of the container has before it: quote marks in a quote, and nothing but spaces and tabs in a list item (a line of a quote in a block of a list item is code).
+                var isQuote = prefix.Contains('>');
+                var containerClosing = new Regex($"^{(isQuote ? "[ \\t>]*" : "[ \\t]*")}{Regex.Escape(fence[..1])}{{{fence.Length},}}[ \\t]*$", RegexOptions.CultureInvariant);
+                var (last, isClosed) = EndOfBlockInContainer(lines, i, isQuote, containerClosing);
+                blocks.Add(new Block(i + 1, LanguageOf(info), null, string.Empty, isClosed, InContainer: true));
+                i = last;
+                continue;
+            }
+
             var closing = new Regex($"^ *{Regex.Escape(fence[..1])}{{{fence.Length},}} *$", RegexOptions.CultureInvariant);
             var end = i + 1;
             while (end < lines.Length && !closing.IsMatch(lines[end]))
@@ -563,13 +775,33 @@ public sealed class DocumentationSamplesTests
                 end++;
             }
 
-            var code = string.Join('\n', lines[(i + 1)..end].Select(line => WithoutIndent(line, indent)));
+            var code = string.Join('\n', lines[(i + 1)..end].Select(line => WithoutIndent(line, prefix.Length)));
             blocks.Add(new Block(i + 1, LanguageOf(info), MarkerBefore(lines, i), code, end < lines.Length));
             i = end;
         }
 
         return blocks;
     }
+
+    // The closing fence of a block that a quote or a list item holds, given the line of its opening fence: the first line of the container that has the mark as many times or more, and nothing else. A line of a quote has a
+    // quote mark; a line of a list item is blank or starts with a space or a tab (a blank line ends a quote, and does not end a list item); the search ends at the first line that is none of this. Gives the line of the closing fence,
+    // or the line of the opening fence if nothing closes the block: a renderer ends such a block where its container ends, and what the lock takes for that place may be a line too far, so what comes after the
+    // opening fence is looked at as the lines of a page are.
+    private static (int Last, bool IsClosed) EndOfBlockInContainer(string[] lines, int opening, bool isQuote, Regex closing)
+    {
+        for (var end = opening + 1; end < lines.Length && IsLineOfContainer(lines[end], isQuote); end++)
+        {
+            if (closing.IsMatch(lines[end]))
+            {
+                return (end, true);
+            }
+        }
+
+        return (opening, false);
+    }
+
+    private static bool IsLineOfContainer(string line, bool isQuote) =>
+        isQuote ? Regex.IsMatch(line, "^[ \\t]*>", RegexOptions.CultureInvariant) : line.Length == 0 || line[0] is ' ' or '\t';
 
     // The language that the information of a fence names: its first word, in lower case, without the braces and the dot of the form {.cs}.
     private static string LanguageOf(string information)
