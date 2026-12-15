@@ -21,7 +21,7 @@
 # matched) is printed only when no pattern is in it. Nor is the pattern list printed: when git grep or grep cannot use a
 # pattern, it prints the pattern in its error message (git grep: "In '<file>' at 1, '<pattern>': Invalid regular
 # expression"; busybox grep: "bad regex '<pattern>'"). So the error output of those tools is thrown away, and a scan that
-# fails says only that it failed, with the exit status.
+# fails says only that it could not run, with the tool and the exit status (the list is one possible cause, git another).
 #
 # File names are listed with core.quotePath=false: by default git prints a name with non-ASCII characters
 # as "caf\303\251.txt", which no pattern written with the character would match.
@@ -49,11 +49,13 @@ found=0
 
 # grep exits 0 for a match, 1 for none and above 1 when it failed (a pattern it cannot use, for one). A failure
 # must not be read as "no match", or a list that cannot be applied would let everything through. The message names
-# the tool and the exit status and nothing else; the patterns are not in it (see the top of this file), and every
-# command that reads the pattern list runs with its standard error thrown away (2>/dev/null) for the same reason.
+# the tool and the exit status, and that the scan could not run; it does not say why, because it cannot know: git grep
+# exits with 128 for a broken repository as it does for a pattern that is not valid, and a grep that fails for another
+# reason gives 2 as well. The patterns are not in it (see the top of this file), and every command that reads the
+# pattern list runs with its standard error thrown away (2>/dev/null) for the same reason.
 # scan_failed <tool> <exit status>
 scan_failed() {
-    echo "check-forbidden: $1 failed with exit status $2; the pattern list cannot be applied. Check that every pattern is a valid extended regular expression (the patterns are never printed)." >&2
+    echo "check-forbidden: the scan could not run: $1 failed with exit status $2. The pattern list may not be valid (every pattern has to be an extended regular expression), or git may have failed; the patterns are never printed." >&2
     exit 2
 }
 

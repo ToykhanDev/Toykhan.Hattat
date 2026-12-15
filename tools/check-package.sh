@@ -38,7 +38,7 @@
 # for any other name or value of the package that is printed in a message (a file that must not be there, the id and the
 # dependencies of the nuspec, the tag): if a forbidden pattern may be in it, it is not printed. Nor is the pattern list: grep
 # and git grep name the pattern in the message of a pattern that they cannot use. So the error output of every command that
-# reads the list is thrown away.
+# reads the list is thrown away, and a check that fails says only that it could not run, with the tool and the exit status.
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -99,10 +99,11 @@ fail() {
 }
 
 # grep exits 0 for a match, 1 for none and above 1 when it failed (a pattern it cannot use, for one). A failure must not be
-# read as "no match". The message names the exit status and nothing else (see the top of this file).
+# read as "no match". The message names the exit status and says that the check could not run; it does not say why, because it
+# cannot know (see the top of this file).
 # grep_failed <exit status>
 grep_failed() {
-    echo "check-package: grep failed with exit status $1; the pattern list cannot be applied. Check that every pattern is a valid extended regular expression (the patterns are never printed)." >&2
+    echo "check-package: the check could not run: grep failed with exit status $1. The pattern list may not be valid (every pattern has to be an extended regular expression), or grep may have failed; the patterns are never printed." >&2
     exit 2
 }
 

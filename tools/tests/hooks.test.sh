@@ -448,6 +448,17 @@ check "a link whose target has the private word is rejected in the tree" 1 "forb
 check_absent "and the scan of the tree does not print the name of the link either" "$secret"
 reset_tree
 
+# 25. A scan that fails because git did (here there is no repository for git grep to read) does not say that the pattern list is at fault: it
+# cannot know which of the two it was. The message names the tool and its exit status, and neither part of it is the pattern list.
+mkdir -p "$work/not-a-repository"
+out=$(cd "$work/not-a-repository" && HATTAT_FORBIDDEN_PATTERNS=$harmless bash "$repo/tools/check-forbidden.sh" --staged 2>&1); rc=$?
+check "a git that fails makes the scan fail with exit 2" 2 "the scan could not run: git grep failed with exit status"
+check_absent "and the message does not blame the list of patterns" "cannot be applied"
+HATTAT_FORBIDDEN_PATTERNS=$invalid run bash tools/check-forbidden.sh --staged
+check "a pattern list that git grep cannot read says that the scan could not run" 2 "the scan could not run"
+check_absent "and it does not print the pattern list either" "$secret"
+check_absent "or claim that the list is what failed" "cannot be applied"
+
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"
     exit 1

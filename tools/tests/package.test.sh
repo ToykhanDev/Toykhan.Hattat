@@ -440,8 +440,9 @@ check "the pattern list can be a file" 0
 # public, and the list is private. "zz-secret-zz" stands for a private word; no message of the script contains it.
 invalid="fine"$'\n'"$secret["
 HATTAT_FORBIDDEN_PATTERNS=$invalid run bash "$checker" "$nupkg"
-check "a pattern list that grep cannot use fails the check with exit 2" 2 "the pattern list cannot be applied"
+check "a pattern list that grep cannot use fails the check with exit 2" 2 "the check could not run: grep failed with exit status 2"
 check_absent "the failed check does not print the pattern" "$secret"
+check_absent "and it does not say what failed beyond the tool and its status (it may be the list, it may be grep)" "cannot be applied"
 
 # A grep that prints the pattern list that it was given when it fails, as busybox grep does. FAKE_GREP_FAILS names the kind of call that fails:
 # the names of the files, the content of the files, or the strings of a library (each is made by a call with other options).
