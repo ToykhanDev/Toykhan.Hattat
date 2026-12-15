@@ -25,6 +25,21 @@ public class DocumentTimeTests
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
+    // The least of three runs. The line breaker rents an array of 12 bytes for each character of the text from the shared pool of arrays (1.5 MB for
+    // 100,000 characters). The pool lets go of its arrays at a collection of generation 2 when the memory load of the machine is high, and the layout of
+    // the whole text, which comes before, may have such a collection in it: the run that follows then allocates the array again, and the next one does
+    // not. That is not what a box costs, and it is not the same in every run, so the run that it does not touch is the one that counts.
+    private static long LeastAllocated(Action work)
+    {
+        var least = long.MaxValue;
+        for (var run = 0; run < 3; run++)
+        {
+            least = Math.Min(least, Allocated(work));
+        }
+
+        return least;
+    }
+
     // The work of a layout is in what it allocates (the arrays of the glyphs, the lines and the clusters of each paragraph), and that does not
     // vary with the speed of the machine, which the time of a short run does. The text has about 2,000 paragraphs; the box has room for three lines.
     [Fact]
@@ -42,10 +57,10 @@ public class DocumentTimeTests
         Assert.True(TextLayout.Create(text, Style, fonts, options).LineCount > 2_000);
 
         var whole = Allocated(() => TextLayout.Create(text, Style, fonts, options));
-        var cut = Allocated(() => page.AddText(box));
+        var cut = LeastAllocated(() => page.AddText(box));
 
-        // What is left to the cut box is to find where the paragraphs of the whole text end (a byte for each character), and its own lines.
-        Assert.True(cut * 20 < whole, $"The box that a height cuts allocated {cut:N0} bytes and a layout of all of its text {whole:N0}: not a twentieth of it.");
+        // What is left to the cut box is to find where the paragraphs of the whole text end (a byte for each character, twice), and its own lines.
+        Assert.True(cut * 20 < whole, $"The box that a height cuts allocated {cut:N0} bytes at the least of three runs and a layout of all of its text {whole:N0}: not a twentieth of it.");
     }
 
     [Fact]
