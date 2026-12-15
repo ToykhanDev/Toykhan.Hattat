@@ -12,7 +12,7 @@ namespace Toykhan.Hattat.Tests.Docs;
 /// Locks the code of the documents to code that compiles and runs. Each block of C# in a markdown file of the repository (the README, the pages under docs/, the readme of
 /// the package, and any file that is added later: all the files are looked for, none is named here) is
 /// announced by a line <c>&lt;!-- sample: NAME --&gt;</c> just before its fence, and must be, byte for byte, the region
-/// <c>// &lt;sample NAME&gt;</c> ... <c>// &lt;/sample&gt;</c> of a method of this file. A fence that names the language as GitHub takes it for C# (csharp, cs, c#, csx, in any case,
+/// <c>// &lt;sample NAME&gt;</c> ... <c>// &lt;/sample&gt;</c> of a method of this file. A fence that names C# by one of the names in NamesOfCSharp (csharp, cs, c# and the others, in any case,
 /// with backticks or tildes, indented or not) is a block of C#. A block of C# stands at the top level of a page, and a list item may indent its fence with spaces: a block in a quote,
 /// or with a list marker or a tab before its fence, is reported, because the lock does not read it. The region is taken without the indentation of its
 /// first line (the body of a method is indented, a block of a document is not). The block is read from its document as it is: the
@@ -25,9 +25,11 @@ public sealed class DocumentationSamplesTests
     // the test assembly, and that copy is no document).
     private static readonly string[] FoldersWithoutDocuments = [".git", "bin", "obj", "node_modules", "artifacts", "out", "TestResults", ".vs", ".idea", ".vscode"];
 
-    // The names that a fence may give to C#, in lower case. GitHub, which shows the README and the pages, takes each of them for C# (the first two for the name of the language and its
-    // alias, the others for the extension of a file).
-    private static readonly string[] NamesOfCSharp = ["csharp", "c#", "cs", "csx"];
+    // The names that a fence may give to C#, in lower case. They are what the data of Linguist (languages.yml, version 9.8.2) has for C#: the name of the language (c#), its aliases (csharp, cake, cakescript) and the
+    // extensions of its files without the dot (.cs, .cake, .cs.pp, .csx, .linq). GitHub, which shows the README and the pages, finds the language of a fenced block with that data. The file says that the aliases are
+    // used in fenced blocks, and does not say it of the extensions; they are here as well, for a fence is often written with one (cs), and a name too many costs a block only the line that names its sample,
+    // where a name too few leaves a block that nobody has compiled. The reading of a fence stops at a dot, so cs.pp is read as cs.
+    private static readonly string[] NamesOfCSharp = ["csharp", "c#", "cs", "csx", "cake", "cakescript", "linq"];
 
     // What may come before an opening fence: spaces, and what a quote or a list puts at the start of its lines (a quote mark, a list marker, a tab).
     private static readonly Regex OpeningFence = new("^(?<prefix>(?:[ \\t]|>|(?:[-+*]|[0-9]{1,9}[.)])[ \\t])*)(?<fence>`{3,}|~{3,})(?<info>.*)$", RegexOptions.CultureInvariant);
@@ -198,13 +200,20 @@ public sealed class DocumentationSamplesTests
         Assert.DoesNotContain(documents, document => document.Split('/').Any(part => part is "bin" or "obj" or ".git" or "artifacts" or "node_modules"));
     }
 
+    // Each name that the data of Linguist (languages.yml, version 9.8.2) has for C#: the name of the language and its aliases, and the extensions of its files (see NamesOfCSharp); the names in any
+    // case, with backticks or tildes, indented or not, and with words after the name; and names that are near these and are not C#.
     [Theory]
-    [InlineData("```csharp", true)]
-    [InlineData("```cs", true)]
     [InlineData("```c#", true)]
+    [InlineData("```csharp", true)]
+    [InlineData("```cake", true)]
+    [InlineData("```cakescript", true)]
+    [InlineData("```cs", true)]
     [InlineData("```csx", true)]
-    [InlineData("```CSharp", true)]
+    [InlineData("```linq", true)]
+    [InlineData("```cs.pp", true)]
     [InlineData("```C#", true)]
+    [InlineData("```CSharp", true)]
+    [InlineData("```CakeScript", true)]
     [InlineData("``` csharp", true)]
     [InlineData("```csharp title=\"Program.cs\"", true)]
     [InlineData("```{.cs}", true)]
@@ -215,8 +224,11 @@ public sealed class DocumentationSamplesTests
     [InlineData("```text", false)]
     [InlineData("```csv", false)]
     [InlineData("```csharpx", false)]
+    [InlineData("```cshtml", false)]
+    [InlineData("```csproj", false)]
+    [InlineData("```fsharp", false)]
     [InlineData("```", false)]
-    public void A_fence_names_C_sharp_in_each_of_the_ways_that_GitHub_takes_for_it(string fence, bool isCSharp)
+    public void A_fence_names_C_sharp_by_each_of_the_names_that_the_data_of_Linguist_has_for_it(string fence, bool isCSharp)
     {
         var opening = fence.TrimStart();
         var mark = opening[0];
