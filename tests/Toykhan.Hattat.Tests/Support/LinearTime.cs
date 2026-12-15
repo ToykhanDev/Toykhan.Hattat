@@ -42,6 +42,10 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, L
 /// without the pauses of the garbage collector (see below). The tests that use it are in the
 /// collection <see cref="LinearTimeCollection"/>, which runs apart from all other tests. Linear work gives a ratio near 10, quadratic
 /// work one near 100. A limit of <see cref="HangLimit"/> on every single run remains, for work that does not end at all.
+/// <see cref="AssertConstant"/> is the same measurement for work that is not to depend on the size of its input (a box of text that a height cuts does
+/// not go through the text that it cuts off): the large input is 100 times the small one, as a text of a million characters is to one of 10,000, and the
+/// time of the large run may be at most <see cref="MaxConstantRatio"/> times that of the small run (which is held up to the noise floor, as it is for
+/// <see cref="AssertLinear"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -90,6 +94,12 @@ internal static class LinearTime
     public const double MaxRatio = 25;
 
     /// <summary>
+    /// The most that an input of a size that is far larger (100 times) may cost in time, for work that does not depend on the size of its input: about 1 for such work, and 5 leaves room for the timer, the
+    /// scheduler and the caches. Work that goes through its input, even with the little that a vectorized search costs, is where the time of the large run is five times the noise floor or more.
+    /// </summary>
+    public const double MaxConstantRatio = 5;
+
+    /// <summary>
     /// A run of the small input that takes less than this counts as taking this long: the timer, the scheduler and the
     /// garbage collector are not exact at that scale, and a ratio of two very small times means nothing.
     /// </summary>
@@ -111,11 +121,22 @@ internal static class LinearTime
     /// (default <see cref="GC.GetTotalPauseDuration"/>); what it grows by during a run is taken off the time of that run.
     /// </summary>
     public static LinearTimeResult<TResult> Measure<TInput, TResult>(
-        int size, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null)
+        int size, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null) =>
+        Measure(size / Factor, size, MaxRatio, create, work, hangLimit, totalPause);
+
+    /// <summary>
+    /// Like <see cref="Measure{TInput, TResult}(int, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?)"/> for two sizes that are given: the work is run on inputs of the sizes
+    /// <paramref name="smallSize"/> and <paramref name="largeSize"/>, and the measurement is repeated once if the ratio is above <paramref name="maxRatio"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="smallSize"/> is not above 0 or <paramref name="largeSize"/> is not above it.</exception>
+    public static LinearTimeResult<TResult> Measure<TInput, TResult>(
+        int smallSize, int largeSize, double maxRatio, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(smallSize);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(largeSize, smallSize);
         var limit = hangLimit ?? HangLimit;
         var pauses = totalPause ?? GC.GetTotalPauseDuration;
-        var smallSize = size / Factor;
+        var size = largeSize;
         var small = create(smallSize);
         var large = create(size);
 
@@ -128,7 +149,7 @@ internal static class LinearTime
         Run(work, large, size, limit, pauses, out _);
 
         var measurement = Round(work, small, smallSize, large, size, limit, pauses);
-        if (measurement.Ratio > MaxRatio)
+        if (measurement.Ratio > maxRatio)
         {
             // Something other than the work may have held up the large runs: all three at once is what a burst of load on
             // the machine does. Work that really grows too fast does so every time.
@@ -174,6 +195,27 @@ internal static class LinearTime
             $"{what}: {size} took {result.LargeTime.TotalMilliseconds:F1} ms and {size / Factor} took {result.SmallTime.TotalMilliseconds:F1} ms, " +
             $"not counting the pauses of the garbage collector ({result.LargePause.TotalMilliseconds:F1} ms and {result.SmallPause.TotalMilliseconds:F1} ms); " +
             $"the ratio is {result.Ratio:F1}, at most {MaxRatio} is allowed (linear work gives about {Factor}, quadratic work about {Factor * Factor}).");
+
+        return result;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on inputs of the sizes <paramref name="smallSize"/> and <paramref name="largeSize"/> as <see cref="Measure{TInput, TResult}(int, int, double, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?)"/>
+    /// does, and fails if the time for the large input is more than <see cref="MaxConstantRatio"/> times the time for the small one: work that does not depend on the size of its input (the large size is for
+    /// the log, and for the message). <paramref name="what"/> names the work in the message.
+    /// </summary>
+    public static LinearTimeResult<TResult> AssertConstant<TInput, TResult>(
+        string what, int smallSize, int largeSize, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null)
+    {
+        var result = Measure(smallSize, largeSize, MaxConstantRatio, create, work, hangLimit, totalPause);
+        Log(what, largeSize, result);
+
+        Assert.True(
+            result.Ratio <= MaxConstantRatio,
+            $"{what}: {largeSize} took {result.LargeTime.TotalMilliseconds:F1} ms and {smallSize} took {result.SmallTime.TotalMilliseconds:F1} ms, " +
+            $"not counting the pauses of the garbage collector ({result.LargePause.TotalMilliseconds:F1} ms and {result.SmallPause.TotalMilliseconds:F1} ms); " +
+            $"the ratio is {result.Ratio:F1}, at most {MaxConstantRatio} is allowed (work that does not depend on the size of its input gives about 1, work that goes through all of it about {largeSize / smallSize}), " +
+            "so the work depends on the size of its input.");
 
         return result;
     }

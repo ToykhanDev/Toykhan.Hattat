@@ -108,4 +108,28 @@ public class DocumentTimeTests
 
         Assert.Equal(3, result.Large);
     }
+
+    // What a box that a height cuts costs in time does not depend on the length of the text: the same box, in a text of 10,000 characters and in one of a million, takes as long. The test above lets a
+    // time through that grows in step with the text (it is a test of linear time, and so is the one before it, which sees only what is allocated), so a box that goes through all of its text to find
+    // where the paragraphs end would pass both if it went through the text with an array that it rents from the shared pool of arrays, as one that broke the whole text into lines for it did (at
+    // about 80 ms for a million characters: it allocates nothing after the first call, which the test of the allocation does not count). This is the test of the time of such a box: the limit of the
+    // ratio is 5, and the time of the large run is held up to the noise floor of 5 ms for it, so that the box has to take less than 25 ms (it takes about half a millisecond).
+    [Fact]
+    public void The_time_of_a_box_that_a_height_cuts_does_not_depend_on_the_length_of_the_text()
+    {
+        using var fonts = TestFonts.Collection();
+        var height = TextLayout.Create("X", Style, fonts).Lines[0].Height * 3.5;
+
+        int Work(string text)
+        {
+            var layout = new Document(new DocumentOptions { Fonts = fonts }).AddPage(PageSize.A4, Length.Mm(10)).AddText(BoxOf(text, height));
+            Assert.True(layout.IsTruncated);
+            return layout.LineCount;
+        }
+
+        var result = LinearTime.AssertConstant("a box that a height cuts", 10_000, 1_000_000, Make, Work);
+
+        Assert.Equal(3, result.Small);
+        Assert.Equal(3, result.Large);
+    }
 }

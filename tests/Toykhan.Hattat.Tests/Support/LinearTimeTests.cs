@@ -192,6 +192,93 @@ public class LinearTimeTests
         Assert.Contains("test of the helper: disturbed always: 10000 took", failure.Message, StringComparison.Ordinal);
     }
 
+    // ---- work that does not depend on the size of its input -----------------------------------------------------------------------------
+
+    // Work that takes the time that the function gives for the size of its input, by spinning on the clock (see Sleeper for why not Thread.Sleep).
+    private static Func<int, int> Spinning(Func<int, TimeSpan> cost) => size =>
+    {
+        SpinFor(cost(size));
+        return size;
+    };
+
+    [Fact]
+    public void Work_that_does_not_depend_on_the_size_of_its_input_passes_a_constant_measurement_and_its_results_are_returned()
+    {
+        var result = LinearTime.AssertConstant("test of the helper: constant", 1_000, 100_000, size => size, Spinning(_ => TimeSpan.FromMilliseconds(10)));
+
+        Assert.Equal((1_000, 100_000), (result.Small, result.Large));
+        Assert.True(result.Ratio <= LinearTime.MaxConstantRatio, $"The ratio was {result.Ratio:F1}.");
+    }
+
+    [Fact]
+    public void Work_that_goes_through_its_input_fails_a_constant_measurement_with_the_ratio_in_the_message()
+    {
+        // The work takes a millisecond for each thousand items: 1 ms for the small input and 100 ms for the large one, which is 20 times the noise floor of 5 ms (the small time is held up to
+        // that floor) and four times the limit of 5, so that the outcome does not depend on where the small time falls, nor on a core that is a few times faster than this one.
+        var failure = Assert.Throws<TrueException>(() => LinearTime.AssertConstant(
+            "test of the helper: through the input", 1_000, 100_000, size => size, Spinning(size => TimeSpan.FromMilliseconds(size / 1_000))));
+
+        Assert.Contains("test of the helper: through the input: 100000 took", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("the ratio is", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("so the work depends on the size of its input", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_constant_measurement_is_made_again_if_the_ratio_is_above_its_limit_and_below_that_of_linear_work()
+    {
+        // The work takes 10 ms; the calls 2 to 4 on the large input (the three that are measured first: the first call is the warm up) take 100 ms longer. The ratio of the first measurement is
+        // 11: above the 5 that a constant measurement allows and below the 25 that is allowed for linear work, so that it is the limit of the measurement that decides whether it is made again.
+        var largeCalls = 0;
+        int Work(int size)
+        {
+            var extra = TimeSpan.Zero;
+            if (size == 100_000)
+            {
+                extra = Interlocked.Increment(ref largeCalls) is >= 2 and <= 4 ? TimeSpan.FromMilliseconds(100) : TimeSpan.Zero;
+            }
+
+            SpinFor(TimeSpan.FromMilliseconds(10) + extra);
+            return size;
+        }
+
+        var result = LinearTime.AssertConstant("test of the helper: constant, disturbed once", 1_000, 100_000, size => size, Work);
+
+        Assert.Equal(7, Volatile.Read(ref largeCalls));
+        Assert.True(result.Ratio <= LinearTime.MaxConstantRatio, $"The ratio was {result.Ratio:F1}.");
+    }
+
+    [Theory]
+    [InlineData(0, 100)]
+    [InlineData(-1, 100)]
+    [InlineData(100, 100)]
+    [InlineData(100, 50)]
+    public void The_sizes_of_a_constant_measurement_are_above_zero_and_the_second_is_above_the_first(int small, int large)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => LinearTime.AssertConstant("sizes", small, large, size => size, size => size));
+    }
+
+    [Fact]
+    public void A_constant_measurement_is_written_to_the_log_with_the_size_of_the_large_input()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hattat-linear-time-{Guid.NewGuid():N}.log");
+        var before = Environment.GetEnvironmentVariable(LinearTime.LogVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(LinearTime.LogVariable, path);
+            LinearTime.AssertConstant("constant written", 1_000, 100_000, size => size, Spinning(_ => TimeSpan.FromMilliseconds(5)));
+
+            var line = Assert.Single(File.ReadAllLines(path));
+            var fields = line.Split('\t');
+            Assert.Equal(12, fields.Length);
+            OrdinalAssert.Equal(["constant written", "100000"], fields[..2]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(LinearTime.LogVariable, before);
+            File.Delete(path);
+        }
+    }
+
     // ---- the pauses of the garbage collector --------------------------------------------------------------------------------------------
 
     // Spins on the clock for the time given, for the reason that Sleeper does.
