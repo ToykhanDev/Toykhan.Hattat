@@ -24,7 +24,7 @@ The first gate, which came before the feature work, is described in [docs/design
 - **Text that is right in every script.** A field may receive data in any language. Bidirectional text, line
   breaking, script itemization and font fallback are implemented in this library and measured against the
   conformance files that Unicode publishes. A missing glyph is reported; it is never silently dropped.
-- **The same layout on every system.** The application supplies the fonts; system fonts are off by default.
+- **The same layout on every system.** The application supplies the fonts; the library never reads the fonts of the system.
   The same input gives the same pages on Linux, Windows and macOS.
 - **Banded reports (planned for 0.3).** Report header, page header, group headers and footers, detail and footers; grouping,
   sorting, aggregates, rows that grow with their content, and pagination.
@@ -42,7 +42,7 @@ installed on the machine. It carries no fonts: the application gives the fonts i
 
 A page with a title, a line, and text in two scripts, saved as a PDF and as a PNG image. Everything is in the
 `Toykhan.Hattat` namespace (`using Toykhan.Hattat;`). The code below is compiled and run by the tests of this
-repository. The names, places and figures in the examples are invented.
+repository. The shop, the names and the figures in the examples are invented.
 
 <!-- sample: readme-example -->
 ```csharp
@@ -59,7 +59,7 @@ var page = document.AddPage(PageSize.A4, Length.Mm(20));
 var title = page.AddText(new TextBox
 {
     Width = page.ContentWidth,
-    Text = "Cargo manifest",
+    Text = "Order summary",
     Style = new TextStyle { FontFamily = "Noto Sans", Size = 20, Weight = 700 },
 });
 var ruleY = title.Height + Length.Mm(2);
@@ -68,16 +68,16 @@ page.AddText(new TextBox
 {
     Y = ruleY + Length.Mm(4),
     Width = page.ContentWidth,
-    Text = "Container 481 left Mersin for Jeddah (جدة), consignee: شركة النور للتجارة.",
+    Text = "Order 481 for Hattat Books (مكتبة الخطاط): two books, 45.50 in total.",
     Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
 });
 
-using (var pdf = File.Create(Path.Combine(outputFolder, "manifest.pdf")))
+using (var pdf = File.Create(Path.Combine(outputFolder, "order.pdf")))
 {
     document.SavePdf(pdf);
 }
 
-File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
+File.WriteAllBytes(Path.Combine(outputFolder, "order.png"), document.RenderPage(0, dpi: 144));
 ```
 
 The fonts are the application's choice. The step by step guide is [docs/getting-started.md](docs/getting-started.md), and

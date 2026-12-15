@@ -3,7 +3,7 @@
 This page builds a document step by step. Every block of code on it is compiled and run by the tests of the repository, so it is
 code that works. The examples are complete: each can be run on its own. Everything is in the `Toykhan.Hattat` namespace
 (`using Toykhan.Hattat;`), and the examples read `fontFolder` and `outputFolder` as the folder of your font files and the folder to
-write to. The names, places and figures in the examples are invented.
+write to. The shop, the names and the figures in the examples are invented.
 
 ## Install
 
@@ -35,7 +35,7 @@ var title = page.AddText(new TextBox
     X = Length.Zero,
     Y = Length.Zero,
     Width = page.ContentWidth,
-    Text = "Cargo manifest",
+    Text = "Order summary",
     Style = new TextStyle { FontFamily = "Noto Sans", Size = 20, Weight = 700 },
 });
 
@@ -57,7 +57,7 @@ page.AddText(new TextBox
     X = Length.Mm(3),
     Y = ruleY + Length.Mm(7),
     Width = page.ContentWidth - Length.Mm(6),
-    Text = "Consignee: شركة النور للتجارة",
+    Text = "Shop: مكتبة الخطاط",
     Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
 });
 
@@ -68,12 +68,12 @@ foreach (var warning in document.Warnings)
 }
 
 // 6. The output: a PDF in a stream, and a page as a PNG image.
-using (var pdf = File.Create(Path.Combine(outputFolder, "manifest.pdf")))
+using (var pdf = File.Create(Path.Combine(outputFolder, "order.pdf")))
 {
     document.SavePdf(pdf);
 }
 
-File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
+File.WriteAllBytes(Path.Combine(outputFolder, "order.png"), document.RenderPage(0, dpi: 144));
 ```
 
 1. **Fonts.** A `FontCollection` holds the fonts that the library may use. It never looks at the fonts of the system, so the same
@@ -153,7 +153,7 @@ using var fonts = new FontCollection();
 fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
 fonts.SetFallback("Noto Sans");
 var style = new TextStyle { FontFamily = "Noto Sans", Weight = 700 };
-const string text = "Latin and Arabic: شركة";
+const string text = "Latin and Arabic: مكتبة";
 
 // By default a character that no font has is drawn as the placeholder glyph of its font, and reported. Here the Arabic letters
 // are missing, and the bold weight was not registered, so the regular face stands in for it.

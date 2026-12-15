@@ -49,8 +49,7 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "fonts.pdf")))
 - The bytes are copied: the caller may reuse its buffer at once. Add a font once and keep the collection for the life of the
   application; a collection can be shared by several documents (see the rules for threads in [getting-started.md](getting-started.md)).
 - A file may hold several faces (a font collection, usually `.ttc`). Every face of it is registered. A file may list at most 256 faces;
-  a file that lists more is refused with a `HattatFontException`, and nothing of it is registered. Each face keeps a copy of
-  the whole file, so a file of 20 MB with five faces takes about 100 MB of memory.
+  a file that lists more is refused with a `HattatFontException`, and nothing of it is registered. The faces of a file share one copy of it, so a file of 20 MB with five faces takes about 20 MB of memory; a face that is skipped as a duplicate keeps no copy.
 - A file that is not a font, or is damaged, is refused with a `HattatFontException` and nothing of it is registered.
 - `Dispose` releases the native font objects. A layout or a document that is using a face at that moment finishes the step it is in; any later use of
   the collection throws `ObjectDisposedException`. Dispose the collection after the documents that use it are done.

@@ -1,6 +1,6 @@
 using Toykhan.Hattat;
 
-// A small document with text in three scripts. The fonts are those that the tests of the library use; an application
+// A small document with text in three scripts. The texts are invented. The fonts are those that the tests of the library use; an application
 // supplies its own. The files are written to the "out" folder at the root of the repository.
 var root = FindRepositoryRoot();
 var fontFolder = Path.Combine(root, "tests", "Toykhan.Hattat.Tests", "assets", "fonts");
@@ -29,7 +29,7 @@ page.AddText(new TextBox
 {
     Y = ruleY + Length.Mm(4),
     Width = page.ContentWidth,
-    Text = "Text in one box may hold several scripts: English, Turkish (İstanbul, ışık) and Arabic (شركة النور للتجارة).",
+    Text = "Text in one box may hold several scripts: English, Turkish (İstanbul, ışık) and Arabic (مكتبة الخطاط).",
     Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
 });
 

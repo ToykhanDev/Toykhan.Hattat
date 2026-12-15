@@ -18,7 +18,7 @@ on the machine. It carries no fonts: the application gives the fonts that it wan
 ## Example
 
 A page with a line of text in two scripts, saved as a PDF file. Everything is in the `Toykhan.Hattat` namespace
-(`using Toykhan.Hattat;`).
+(`using Toykhan.Hattat;`). The shop, the names and the figures in the examples are invented.
 
 <!-- sample: package-readme -->
 ```csharp

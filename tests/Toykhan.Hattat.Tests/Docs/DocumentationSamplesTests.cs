@@ -593,17 +593,63 @@ public sealed class DocumentationSamplesTests
         }
     }
 
-    // The sample documents of a public repository are invented, and the two pages that show them say so (CONTRIBUTING.md asks the same of sample documents and
-    // test data): without the sentence, "Cargo manifest" and a consignee read as the papers of a real company.
+    // The sample documents of a public repository are invented, and the pages that show them say so (CONTRIBUTING.md asks the same of sample documents and
+    // test data): without the sentence, an order and a shop read as the papers of a real business.
     [Theory]
     [InlineData("README.md")]
     [InlineData("docs/getting-started.md")]
-    public void The_pages_that_show_an_example_say_that_the_names_places_and_figures_in_it_are_invented(string path)
+    [InlineData("src/Toykhan.Hattat/PACKAGE-README.md")]
+    public void The_pages_that_show_an_example_say_that_the_shop_the_names_and_the_figures_in_it_are_invented(string path)
     {
-        const string Sentence = "The names, places and figures in the examples are invented.";
+        const string Sentence = "The shop, the names and the figures in the examples are invented.";
 
         Assert.True(Words(path).Contains(Sentence, StringComparison.Ordinal), $"{path} shows examples and does not say '{Sentence}'.");
     }
+
+    // The examples show an invented bookshop and its order. What belongs to a real trade, a real place or a real company is not in a page, a document of the design or the
+    // sample program; the words are those of the earlier shipping theme (a cargo manifest, a container, a consignee, two ports and an Arabic company name).
+    [Theory]
+    [InlineData("README.md")]
+    [InlineData("docs/getting-started.md")]
+    [InlineData("src/Toykhan.Hattat/PACKAGE-README.md")]
+    [InlineData("samples/HelloHattat/Program.cs")]
+    public void The_examples_do_not_use_the_shipping_theme_of_the_first_drafts(string path)
+    {
+        var text = Words(path);
+        string[] stale = ["Mersin", "Jeddah", "Cargo", "manifest", "Container", "Consignee", "\u0627\u0644\u0646\u0648\u0631", "\u062C\u062F\u0629"];
+
+        foreach (var word in stale)
+        {
+            Assert.False(text.Contains(word, StringComparison.OrdinalIgnoreCase), $"{path} still has '{word}', a word of the shipping theme.");
+        }
+    }
+
+    // The sample program says that its texts are invented, as the pages do.
+    [Fact]
+    public void The_sample_program_says_that_its_texts_are_invented()
+    {
+        Assert.True(Words("samples/HelloHattat/Program.cs").Contains("The texts are invented.", StringComparison.Ordinal), "The sample program does not say that its texts are invented.");
+    }
+
+    // Sentences that the code has left behind are not in the pages: the library never reads the fonts of the system (there is no switch for them), the faces of a font file share
+    // one copy of it, and U+0000 is not the only character that is not read back as it was put in.
+    [Theory]
+    [InlineData("README.md", "system fonts are off by default")]
+    [InlineData("docs/fonts.md", "Each face keeps a copy of")]
+    [InlineData("docs/fonts.md", "about 100 MB of memory")]
+    [InlineData("docs/output.md", "There is one exception")]
+    [InlineData("docs/pdf-text-extraction.md", "with one exception")]
+    public void The_pages_do_not_say_what_the_code_no_longer_does(string path, string sentence)
+    {
+        Assert.False(Words(path).Contains(sentence, StringComparison.Ordinal), $"{path} still says '{sentence}'.");
+    }
+
+    [Theory]
+    [InlineData("README.md", "the library never reads the fonts of the system.")]
+    [InlineData("docs/fonts.md", "The faces of a file share one copy of it, so a file of 20 MB with five faces takes about 20 MB of memory; a face that is skipped as a duplicate keeps no copy.")]
+    [InlineData("docs/output.md", "There are two exceptions")]
+    [InlineData("docs/pdf-text-extraction.md", "with two exceptions")]
+    public void The_pages_say_what_the_code_does(string path, string sentence) => AssertSays(path, sentence);
 
     // The readme of the package is shown on the page of the package on nuget.org, far from the repository: a link that is relative would lead nowhere there.
     // Each link is absolute, and one into the repository names a file that is in it.
@@ -1032,7 +1078,7 @@ public sealed class DocumentationSamplesTests
         var title = page.AddText(new TextBox
         {
             Width = page.ContentWidth,
-            Text = "Cargo manifest",
+            Text = "Order summary",
             Style = new TextStyle { FontFamily = "Noto Sans", Size = 20, Weight = 700 },
         });
         var ruleY = title.Height + Length.Mm(2);
@@ -1041,16 +1087,16 @@ public sealed class DocumentationSamplesTests
         {
             Y = ruleY + Length.Mm(4),
             Width = page.ContentWidth,
-            Text = "Container 481 left Mersin for Jeddah (جدة), consignee: شركة النور للتجارة.",
+            Text = "Order 481 for Hattat Books (مكتبة الخطاط): two books, 45.50 in total.",
             Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
         });
 
-        using (var pdf = File.Create(Path.Combine(outputFolder, "manifest.pdf")))
+        using (var pdf = File.Create(Path.Combine(outputFolder, "order.pdf")))
         {
             document.SavePdf(pdf);
         }
 
-        File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
+        File.WriteAllBytes(Path.Combine(outputFolder, "order.png"), document.RenderPage(0, dpi: 144));
         // </sample>
 
         // The example is what a reader copies: the fonts have what it prints, and nothing is reported about it.
@@ -1105,7 +1151,7 @@ public sealed class DocumentationSamplesTests
             X = Length.Zero,
             Y = Length.Zero,
             Width = page.ContentWidth,
-            Text = "Cargo manifest",
+            Text = "Order summary",
             Style = new TextStyle { FontFamily = "Noto Sans", Size = 20, Weight = 700 },
         });
 
@@ -1127,7 +1173,7 @@ public sealed class DocumentationSamplesTests
             X = Length.Mm(3),
             Y = ruleY + Length.Mm(7),
             Width = page.ContentWidth - Length.Mm(6),
-            Text = "Consignee: شركة النور للتجارة",
+            Text = "Shop: مكتبة الخطاط",
             Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
         });
 
@@ -1138,12 +1184,12 @@ public sealed class DocumentationSamplesTests
         }
 
         // 6. The output: a PDF in a stream, and a page as a PNG image.
-        using (var pdf = File.Create(Path.Combine(outputFolder, "manifest.pdf")))
+        using (var pdf = File.Create(Path.Combine(outputFolder, "order.pdf")))
         {
             document.SavePdf(pdf);
         }
 
-        File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
+        File.WriteAllBytes(Path.Combine(outputFolder, "order.png"), document.RenderPage(0, dpi: 144));
         // </sample>
 
         // Step 5 loops over the warnings of the document; with the three fonts of the example there are none.
@@ -1201,7 +1247,7 @@ public sealed class DocumentationSamplesTests
         fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
         fonts.SetFallback("Noto Sans");
         var style = new TextStyle { FontFamily = "Noto Sans", Weight = 700 };
-        const string text = "Latin and Arabic: شركة";
+        const string text = "Latin and Arabic: مكتبة";
 
         // By default a character that no font has is drawn as the placeholder glyph of its font, and reported. Here the Arabic letters
         // are missing, and the bold weight was not registered, so the regular face stands in for it.

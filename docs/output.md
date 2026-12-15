@@ -17,9 +17,8 @@ complete example is in [getting-started.md](getting-started.md).
   (usually an `.otf` file) is written as a Type 3 font (see [pdf-text-extraction.md](pdf-text-extraction.md)).
 - **The text of the file is the text that was put in.** What is read back from the file is the source text, character for character: a tab is a tab
   (it is drawn as a space), a control character such as U+0001 or U+007F is itself (it is drawn as nothing), the end of a paragraph (a line feed, say)
-  is at the end of its line, and a character that no font has is drawn as the placeholder glyph of its font and is read back as itself. There is one
-  exception: **U+0000 is not in the file.** Many readers take it for the end of a string and would cut the text there, so the text of a line is read back
-  without it (a text that is nothing but U+0000 draws nothing and has no text). A surrogate that has no pair is not text, and is read back as U+FFFD,
+  is at the end of its line, and a character that no font has is drawn as the placeholder glyph of its font and is read back as itself. There are two exceptions. First, **U+0000 is not in the file.** Many readers take it for the end of a string and would cut the text there, so the text of a line is read back
+  without it (a text that is nothing but U+0000 draws nothing and has no text). Second, a surrogate that has no pair is not text, and is read back as U+FFFD,
   the replacement character.
 - **The size of a page** is written in whole points, to the nearest: A4 is 595 x 842 pt in the file, though it is 595.28 x 841.89 pt as a `PageSize`.
   What is drawn on a page hangs from its top edge, so the distances from the top are exact and the bottom edge may be up to half a point from where it
