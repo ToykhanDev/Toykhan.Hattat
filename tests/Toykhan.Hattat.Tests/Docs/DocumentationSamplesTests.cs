@@ -422,6 +422,9 @@ public sealed class DocumentationSamplesTests
 
         File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
         // </sample>
+
+        // The example is what a reader copies: the fonts have what it prints, and nothing is reported about it.
+        Assert.Empty(document.Warnings);
         return Task.CompletedTask;
     }
 
@@ -446,6 +449,9 @@ public sealed class DocumentationSamplesTests
         using var pdf = File.Create(Path.Combine(outputFolder, "hello.pdf"));
         document.SavePdf(pdf);
         // </sample>
+
+        // The example is what a reader copies: the fonts have what it prints, and nothing is reported about it.
+        Assert.Empty(document.Warnings);
         return Task.CompletedTask;
     }
 
@@ -509,6 +515,9 @@ public sealed class DocumentationSamplesTests
 
         File.WriteAllBytes(Path.Combine(outputFolder, "manifest.png"), document.RenderPage(0, dpi: 144));
         // </sample>
+
+        // Step 5 loops over the warnings of the document; with the three fonts of the example there are none.
+        Assert.Empty(document.Warnings);
         return Task.CompletedTask;
     }
 
@@ -548,6 +557,10 @@ public sealed class DocumentationSamplesTests
             document.SavePdf(pdf);
         }
         // </sample>
+
+        // What the sample says of the box with a height: the layout says that it cut the text, and what it keeps is no higher than the box.
+        Assert.True(cut.IsTruncated);
+        Assert.True(cut.LineCount >= 1 && cut.Height.Points <= Length.Mm(10).Points, $"The box of 10 mm keeps {cut.LineCount} line(s) that are {cut.Height.Millimetres} mm high.");
         return Task.CompletedTask;
     }
 
@@ -586,6 +599,19 @@ public sealed class DocumentationSamplesTests
             document.SavePdf(pdf);
         }
         // </sample>
+
+        // What the comments of the sample say. The Arabic letters are missing and the bold weight was not registered, and those two are what is reported (a report
+        // for each different letter that is missing, and one for the face that stands in for the weight).
+        Assert.Equal(
+            new[] { HattatWarningKind.MissingGlyph, HattatWarningKind.FontWeightSubstituted },
+            document.Warnings.Select(warning => warning.Kind).Distinct().Order().ToArray());
+        Assert.Equal(1, document.Warnings.Count(warning => warning.Kind == HattatWarningKind.FontWeightSubstituted));
+
+        // The other choice, the exception, is what the try block caught: the text was not put on the page, and nothing was reported for it. The same call throws again.
+        Assert.Single(strict.Pages);
+        Assert.Empty(strict.Pages[0].BuildDisplayList().Items);
+        Assert.Empty(strict.Warnings);
+        Assert.Throws<HattatFontException>(() => strict.Pages[0].AddText(new TextBox { Width = Length.Mm(100), Text = text, Style = style }));
         return Task.CompletedTask;
     }
 
@@ -625,6 +651,13 @@ public sealed class DocumentationSamplesTests
         // A page as a PNG image (pages count from 0): 96 dpi if no dpi is given.
         File.WriteAllBytes(Path.Combine(outputFolder, "page-1.png"), document.RenderPage(0, 144));
         // </sample>
+
+        // Both ways of saving give a file of the three pages.
+        foreach (var name in new[] { "whole.pdf", "paged.pdf" })
+        {
+            using var read = PdfDocument.Open(File.ReadAllBytes(Path.Combine(outputFolder, name)));
+            Assert.Equal(3, read.NumberOfPages);
+        }
     }
 
     private static Task Threads(string fontFolder, string outputFolder)
@@ -650,6 +683,15 @@ public sealed class DocumentationSamplesTests
 
         File.WriteAllBytes(Path.Combine(outputFolder, "threads.pdf"), files[0]);
         // </sample>
+
+        // Every call gave the same bytes, and the bytes that a call gives when it is alone. (That the calls really overlap in time, and that none of them
+        // changes what another gives, is what PdfOutputTests.Output_of_one_finished_document_from_many_threads_gives_what_a_call_of_its_own_gives shows, with
+        // a barrier; this sample says what its readers do, and what it says of the result is checked here.)
+        using var alone = new MemoryStream();
+        document.SavePdf(alone);
+        var expected = alone.ToArray();
+        Assert.NotEmpty(expected);
+        Assert.All(files, file => Assert.Equal(expected, file));
         return Task.CompletedTask;
     }
 
@@ -690,6 +732,13 @@ public sealed class DocumentationSamplesTests
             document.SavePdf(pdf);
         }
         // </sample>
+
+        // What the comments of the sample say: the families that the first call registered, none for the face that was there already, and the families in the order of
+        // their first registration. "noto sans" found the family, and weight 700 its own face (nothing is reported about the family or the weight).
+        OrdinalAssert.Equal(["Noto Sans"], regular);
+        Assert.Empty(again);
+        OrdinalAssert.Equal(["Noto Sans", "Noto Sans Arabic"], fonts.Families);
+        Assert.Empty(document.Warnings);
         return Task.CompletedTask;
     }
 }
