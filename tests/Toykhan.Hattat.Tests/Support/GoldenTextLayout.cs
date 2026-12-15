@@ -25,6 +25,9 @@ internal static class GoldenTextLayout
     // The samples: a left-to-right text that wraps (with a kerned pair and ligatures), a right-to-left text, a mixed one with a line height,
     // Chinese aligned at the right, text that is cut by the number of lines (left to right and right to left), a text of several
     // paragraphs (an empty one, the line ends of three kinds, a paragraph of Arabic and the next one of Latin), and a text that is not wrapped.
+    // The cut texts are cut after a whole word (ellipsis) and inside a word (ellipsis-rtl loses the last letter of its last word, and no-wrap
+    // keeps the first digit of a number). The widths of the last two are chosen so, with more than 2 points to spare on each side: at 90 points
+    // both would be cut after a whole word, by less than a point (see GoldenSamplesTests).
     private static readonly Sample[] Samples =
     [
         new("ltr", "Book Corner 24.300 pp, AVATAR To fi ffi waffle", null, new() { MaxWidth = Length.Pt(150) }),
@@ -32,7 +35,7 @@ internal static class GoldenTextLayout
         new("mixed", TestText.MixedParagraph, 1.5, new() { MaxWidth = Length.Pt(100), Align = TextAlign.Center }),
         new("cjk", TestText.CjkParagraph, null, new() { MaxWidth = Length.Pt(72), Align = TextAlign.Right }),
         new("ellipsis", "The paperback arrived at Book Corner in the morning and was on the shelf by the afternoon", null, new() { MaxWidth = Length.Pt(120), MaxLines = 2 }),
-        new("ellipsis-rtl", string.Join(" ", Enumerable.Repeat(TestText.ArabicNoLigature, 3)), null, new() { MaxWidth = Length.Pt(90), MaxLines = 2 }),
+        new("ellipsis-rtl", string.Join(" ", Enumerable.Repeat(TestText.ArabicNoLigature, 3)), null, new() { MaxWidth = Length.Pt(87), MaxLines = 2 }),
         new(
             "paragraphs",
             "Book Corner\n\nAVATAR To fi ffi waffle\r\n" + TestText.ArabicNoLigature + "\U00002029Reading 123",
@@ -42,7 +45,7 @@ internal static class GoldenTextLayout
             "no-wrap",
             "Book Corner 24.300 pp, AVATAR To fi ffi waffle\nshort\nAVATAR To",
             null,
-            new() { Wrap = false, MaxWidth = Length.Pt(90), Align = TextAlign.Right }),
+            new() { Wrap = false, MaxWidth = Length.Pt(94), Align = TextAlign.Right }),
     ];
 
     public static void AssertMatches(string fileName)
@@ -76,14 +79,21 @@ internal static class GoldenTextLayout
         }
     }
 
+    /// <summary>The layout of each sample, with the name of the sample and its text: what the golden file keeps is made of them.</summary>
+    /// <param name="fonts">The fonts of the layouts: the collection of <see cref="TestCollections.LatinArabicCjk"/>.</param>
+    internal static IReadOnlyList<(string Name, string Text, TextLayout Layout)> LayOut(FontCollection fonts) =>
+        Samples.Select(sample =>
+        {
+            var style = new TextStyle { FontFamily = TestCollections.LatinFamily, Size = SizePt, LineHeight = sample.LineHeight };
+            return (sample.Name, sample.Text, HangGuard.Run("TextLayout.Create", () => TextLayout.Create(sample.Text, style, fonts, sample.Options)));
+        }).ToList();
+
     private static List<Layout> Build()
     {
         using var fonts = TestCollections.LatinArabicCjk();
         var layouts = new List<Layout>();
-        foreach (var sample in Samples)
+        foreach (var (name, _, layout) in LayOut(fonts))
         {
-            var style = new TextStyle { FontFamily = TestCollections.LatinFamily, Size = SizePt, LineHeight = sample.LineHeight };
-            var layout = HangGuard.Run("TextLayout.Create", () => TextLayout.Create(sample.Text, style, fonts, sample.Options));
             var lines = new List<Line>();
             for (var i = 0; i < layout.LineCount; i++)
             {
@@ -99,7 +109,7 @@ internal static class GoldenTextLayout
                     inner.Fragments.Select(fragment => new Fragment(fragment.TextStart, fragment.TextLength, fragment.Level, fragment.XFixed, fragment.AdvanceFixed)).ToList()));
             }
 
-            layouts.Add(new Layout(sample.Name, Fixed64(layout.Width), Fixed64(layout.Height), layout.IsTruncated, lines));
+            layouts.Add(new Layout(name, Fixed64(layout.Width), Fixed64(layout.Height), layout.IsTruncated, lines));
         }
 
         return layouts;

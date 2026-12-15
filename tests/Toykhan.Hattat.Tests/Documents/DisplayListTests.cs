@@ -365,7 +365,7 @@ public class DisplayListTests
         var page = document.AddPage(PageSize.A4, Length.Mm(10));
         var text = string.Join(" ", Enumerable.Repeat(TestText.ArabicNoLigature, 3));
 
-        var layout = page.AddText(new TextBox { Width = Length.Pt(90), MaxLines = 2, Text = text, Style = ArabicStyle });
+        var layout = page.AddText(new TextBox { Width = Length.Pt(87), MaxLines = 2, Text = text, Style = ArabicStyle }); // as wide as the sample of the golden text layout: the line is cut inside its last word
 
         Assert.True(layout.IsTruncated);
         Assert.True(layout.Lines[0].IsRightToLeft);

@@ -21,8 +21,11 @@ internal static class SampleDocument
     /// <summary>The fill of the grey rectangle.</summary>
     public static readonly Color LightGrey = Color.FromHex("#F2F2F2");
 
-    /// <summary>The text of the box that is cut: it needs more than two lines of 50 mm.</summary>
-    public const string LongEnglish = "The paperback arrived at Book Corner in the morning and was on the shelf by the afternoon";
+    /// <summary>
+    /// The text of the box that is cut: it needs more than two lines of 50 mm, and its second line is so full that the mark does not fit after it, so that the line is cut inside its last word ("Monda" and
+    /// the mark). The golden display list and the golden image keep a cut of that kind (see GoldenSamplesTests).
+    /// </summary>
+    public const string LongEnglish = "The paperback arrived at Book Corner on Monday and was on the shelf by the afternoon";
 
     public const string English = "Order TEST 481 listed at Book Corner, 24.300 pp";
 

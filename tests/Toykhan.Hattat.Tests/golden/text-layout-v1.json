@@ -99,19 +99,19 @@
       ]
     },
     {
-      "name": "ellipsis-rtl", "width64": 5736, "height64": 3244, "truncated": true,
+      "name": "ellipsis-rtl", "width64": 5425, "height64": 3244, "truncated": true,
       "lines": [
         {
           "start": 0, "length": 19, "width64": 5129, "baseline64": 1055, "height64": 1622, "rtl": true,
           "fragments": [
-            [0, 19, 1, 431, 5329]
+            [0, 19, 1, 239, 5329]
           ]
         },
         {
-          "start": 19, "length": 18, "width64": 5736, "baseline64": 2677, "height64": 1622, "rtl": true,
+          "start": 19, "length": 17, "width64": 5425, "baseline64": 2677, "height64": 1622, "rtl": true,
           "fragments": [
-            [37, 0, 1, 24, 607],
-            [19, 18, 1, 631, 5129]
+            [36, 0, 1, 143, 607],
+            [19, 17, 1, 750, 4818]
           ]
         }
       ]
@@ -158,25 +158,25 @@
       ]
     },
     {
-      "name": "no-wrap", "width64": 5015, "height64": 3138, "truncated": true,
+      "name": "no-wrap", "width64": 5777, "height64": 3138, "truncated": true,
       "lines": [
         {
-          "start": 0, "length": 11, "width64": 5015, "baseline64": 821, "height64": 1046, "rtl": false,
+          "start": 0, "length": 13, "width64": 5777, "baseline64": 821, "height64": 1046, "rtl": false,
           "fragments": [
-            [0, 11, 0, 745, 4408],
-            [11, 0, 0, 5153, 607]
+            [0, 13, 0, 239, 5170],
+            [13, 0, 0, 5409, 607]
           ]
         },
         {
           "start": 47, "length": 6, "width64": 1902, "baseline64": 1867, "height64": 1046, "rtl": false,
           "fragments": [
-            [47, 6, 0, 3858, 1902]
+            [47, 6, 0, 4114, 1902]
           ]
         },
         {
           "start": 53, "length": 9, "width64": 3707, "baseline64": 2913, "height64": 1046, "rtl": false,
           "fragments": [
-            [53, 9, 0, 2053, 3707]
+            [53, 9, 0, 2309, 3707]
           ]
         }
       ]

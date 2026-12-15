@@ -148,7 +148,7 @@ public class PdfOutputTests
     {
         using var fonts = TestFonts.Collection();
         var text = string.Join(" ", Enumerable.Repeat(TestText.ArabicNoLigature, 3));
-        var (document, layout) = OneBox(fonts, text, Arabic, widthPt: 90, maxLines: 2);
+        var (document, layout) = OneBox(fonts, text, Arabic, widthPt: 87, maxLines: 2); // as wide as the sample of the golden text layout: the line is cut inside its last word
 
         Assert.True(layout.IsTruncated);
         Assert.True(layout.Lines[0].IsRightToLeft);

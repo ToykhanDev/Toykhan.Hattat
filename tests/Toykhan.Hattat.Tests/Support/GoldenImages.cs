@@ -65,7 +65,7 @@ internal static class GoldenImages
     /// <summary>
     /// What a part of a page may differ from its golden image by on Linux x64, as the total of the grey differences of its pixels (see
     /// <see cref="InkDiff.Difference"/>). The golden images are made there, and Linux x64 gives their pixels exactly (CI: every part measured an ink ratio of 1,
-    /// a mean difference of 0 and a total difference of 0). A part of the sample pages has from 560 to 1,880 pixels of ink, and in Plan 1 the Linux systems were
+    /// a mean difference of 0 and a total difference of 0). A part of the sample pages has from 560 to 2,000 pixels of ink, and in Plan 1 the Linux systems were
     /// measured to give the pixels of the gate page to within 0.01 of a grey level on average over the ink, so that noise would be up to about 20 in all, which the
     /// limit has to let through (it is not "a few ones"); 100 is five times that. It is far under what the smallest mark of a letter makes (the dot of an Arabic letter
     /// is about 350, a dot of an i about 400, the dot of a capital I with a dot about 450, the dots of an o with an umlaut about 700). The ink ratio and the mean

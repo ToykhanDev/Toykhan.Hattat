@@ -22,8 +22,11 @@ internal static class TestText
     /// </summary>
     public const string ArabicLamAlef = "قائمة الإصدارات الكلاسيكية في المكتبة";
 
-    /// <summary>Nine ideographs (9 UTF-16 code units), each one that the test CJK font (<c>HattatTestCJK-Regular.otf</c>) has a glyph for: the font is a small subset.</summary>
-    public const string Chinese = "中文文物单上文中文";
+    /// <summary>
+    /// Nine ideographs (9 UTF-16 code units), each one that the test CJK font (<c>HattatTestCJK-Regular.otf</c>) has a glyph for: the font is a small subset, and the tests may draw five of its ideographs. The
+    /// five are all in it, and no two that are side by side are the same (see GoldenSamplesTests).
+    /// </summary>
+    public const string Chinese = "中文物单上中文物单";
 
     /// <summary>Latin, Arabic and Latin with digits, as one string in logical order (32 UTF-16 code units).</summary>
     public const string MixedParagraph = "Paperback كتاب النثر Reading 123";
@@ -35,10 +38,11 @@ internal static class TestText
     public const string LongToken = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
     /// <summary>
-    /// Chinese text that ends in an ideographic full stop (18 UTF-16 code units). Only characters that the test CJK font
-    /// (<c>HattatTestCJK-Regular.otf</c>) has a glyph for, so that it is shaped with real glyphs: the font is a small subset.
+    /// Chinese text that ends in an ideographic full stop (18 UTF-16 code units): seven ideographs, a fullwidth comma, nine ideographs and the full stop. Only characters that the test CJK font
+    /// (<c>HattatTestCJK-Regular.otf</c>) has a glyph for, so that it is shaped with real glyphs: the font is a small subset. It uses all five ideographs that the tests may draw, and no two that are
+    /// side by side are the same (see GoldenSamplesTests).
     /// </summary>
-    public const string CjkParagraph = "中文文物单上文，中文文物单上文中文。";
+    public const string CjkParagraph = "中文物单上中文，中文物单上中文物单。";
 
     public static readonly string[] MixedPieces = { "Paperback ", "كتاب النثر", " Reading 123" };
 }

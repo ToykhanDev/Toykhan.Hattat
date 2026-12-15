@@ -1235,7 +1235,7 @@ public class LineBuilderTests
 
         // Seven ideographs wide: the comma after the seventh does not fit and may not start a line, so the seventh moves with it.
         var laid = Lay(fonts, text, 7 * ideograph);
-        OrdinalAssert.Equal(["中文文物单上", "文，中文文物单", "上文中文。"], Texts(laid));
+        OrdinalAssert.Equal(["中文物单上中", "文，中文物单上", "中文物单。"], Texts(laid));
         Assert.Equal([(0, 6), (6, 7), (13, 5)], laid.Lines.Select(line => (line.TextStart, line.TextLength)));
 
         // Whatever the width, a line starts with a comma or a full stop only when nothing else can be done (a width of one ideograph).
