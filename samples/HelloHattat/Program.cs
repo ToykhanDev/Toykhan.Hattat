@@ -29,7 +29,7 @@ page.AddText(new TextBox
 {
     Y = ruleY + Length.Mm(4),
     Width = page.ContentWidth,
-    Text = "Text in one box may hold several scripts: English, Turkish (İstanbul, ışık) and Arabic (مكتبة الخطاط).",
+    Text = "Text in one box may hold several scripts: English, Turkish (İğne, ışık) and Arabic (مكتبة الخطاط).",
     Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
 });
 

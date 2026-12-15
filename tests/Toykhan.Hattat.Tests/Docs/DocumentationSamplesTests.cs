@@ -607,7 +607,8 @@ public sealed class DocumentationSamplesTests
     }
 
     // The examples show an invented bookshop and its order. What belongs to a real trade, a real place or a real company is not in a page, a document of the design or the
-    // sample program; the words are those of the earlier shipping theme (a cargo manifest, a container, a consignee, two ports and an Arabic company name).
+    // sample program; the words are those of the earlier shipping theme (a cargo manifest, a container, a consignee, two ports and an Arabic company name), and the name of
+    // the city that the Turkish line of the sample program had (the part after its first letter, which is the dotted capital I of Turkish).
     [Theory]
     [InlineData("README.md")]
     [InlineData("docs/getting-started.md")]
@@ -616,11 +617,11 @@ public sealed class DocumentationSamplesTests
     public void The_examples_do_not_use_the_shipping_theme_of_the_first_drafts(string path)
     {
         var text = Words(path);
-        string[] stale = ["Mersin", "Jeddah", "Cargo", "manifest", "Container", "Consignee", "\u0627\u0644\u0646\u0648\u0631", "\u062C\u062F\u0629"];
+        string[] stale = ["Mersin", "Jeddah", "Cargo", "manifest", "Container", "Consignee", "\u0627\u0644\u0646\u0648\u0631", "\u062C\u062F\u0629", "stanbul"];
 
         foreach (var word in stale)
         {
-            Assert.False(text.Contains(word, StringComparison.OrdinalIgnoreCase), $"{path} still has '{word}', a word of the shipping theme.");
+            Assert.False(text.Contains(word, StringComparison.OrdinalIgnoreCase), $"{path} still has '{word}', a word of the shipping theme or the name of a real place.");
         }
     }
 
@@ -629,6 +630,21 @@ public sealed class DocumentationSamplesTests
     public void The_sample_program_says_that_its_texts_are_invented()
     {
         Assert.True(Words("samples/HelloHattat/Program.cs").Contains("The texts are invented.", StringComparison.Ordinal), "The sample program does not say that its texts are invented.");
+    }
+
+    // The Turkish words of the sample program are those of no place (it says that its texts are invented, and the name of a city is not), and they show the letters that only
+    // Turkish has: the dotted capital I (U+0130), the dotless i (U+0131), the g with a breve (U+011F) and the s with a cedilla (U+015F).
+    [Fact]
+    public void The_Turkish_words_of_the_sample_program_have_the_letters_that_only_Turkish_has()
+    {
+        var match = Regex.Match(Words("samples/HelloHattat/Program.cs"), @"Turkish \(([^)]*)\)", RegexOptions.CultureInvariant);
+
+        Assert.True(match.Success, "The sample program has no Turkish words in parentheses after 'Turkish'.");
+        var words = match.Groups[1].Value;
+        foreach (var letter in new[] { 'İ', 'ı', 'ğ', 'ş' })
+        {
+            Assert.True(words.Contains(letter), $"The Turkish words of the sample program, '{words}', do not have U+{(int)letter:X4}.");
+        }
     }
 
     // Sentences that the code has left behind are not in the pages: the library never reads the fonts of the system (there is no switch for them), the faces of a font file share
