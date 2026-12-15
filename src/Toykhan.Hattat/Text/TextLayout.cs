@@ -1,7 +1,7 @@
+using System.Buffers;
 using System.Collections.ObjectModel;
 using Toykhan.Hattat.Fonts;
 using Toykhan.Hattat.Text.Layout;
-using Toykhan.Hattat.Text.LineBreaking;
 
 namespace Toykhan.Hattat;
 
@@ -47,6 +47,12 @@ namespace Toykhan.Hattat;
 public sealed class TextLayout
 {
     private static readonly TextLayoutOptions DefaultOptions = new();
+
+    // The characters after which UAX #14 makes a break mandatory (rules LB4 and LB5): the line feed, the carriage return, the line tabulation and
+    // the form feed and the line and paragraph separators (the class BK), and next line (NL). No other character has one of these classes (a test
+    // holds it over the whole code space), and the ends that they give are those that the line breaker gives (a test holds it for every character
+    // and every start).
+    private static readonly SearchValues<char> LineEnds = SearchValues.Create("\n\r\v\f\U00000085\U00002028\U00002029");
 
     private TextLayout(
         string text,
@@ -153,9 +159,10 @@ public sealed class TextLayout
         return Measure(text, placed, dropped || cut, warnings);
     }
 
-    // The lines of the paragraphs, in order, as many as are kept. The paragraphs end where a line must end; each is shaped and made into
-    // lines on its own, and none is looked at that comes after the last line that is kept. A paragraph that is not wrapped is made without
-    // a width, and is moved into it afterwards (see CutLines). dropped is whether there is text after the last line that is kept.
+    // The lines of the paragraphs, in order, as many as are kept. The paragraphs end where a line must end, which is found for each paragraph
+    // from where it starts (see ParagraphEnd); each is shaped and made into lines on its own, and none is looked at that comes after the
+    // last line that is kept, not even to find where it ends. A paragraph that is not wrapped is made without a width, and is moved into it
+    // afterwards (see CutLines). dropped is whether there is text after the last line that is kept.
     private static List<Placed> LayOutParagraphs(
         string text,
         TextStyle style,
@@ -166,8 +173,6 @@ public sealed class TextLayout
         out bool dropped)
     {
         var maxLines = options.MaxLines ?? int.MaxValue;
-        var breaks = new BreakOpportunity[text.Length + 1];
-        LineBreaker.FindBreaks(text, breaks);
         var placed = new List<Placed>();
         dropped = false;
         var start = 0;
@@ -179,7 +184,7 @@ public sealed class TextLayout
                 break;
             }
 
-            var end = ParagraphEnd(breaks, start);
+            var end = ParagraphEnd(text, start);
             var paragraph = ShapedParagraph.Shape(text, start, end - start, style, options.Direction, matcher, options.MissingGlyphs, warnings);
             var lines = LineBuilder.Build(paragraph, text, style, options.Wrap ? maxWidth : int.MaxValue, options.Align, matcher, options.MissingGlyphs, warnings);
             var (height, baseline) = Vertical(paragraph, style);
@@ -288,17 +293,26 @@ public sealed class TextLayout
     private static int WidthFixed(Length width) =>
         (int)Math.Min(Math.Round(width.Points * Fixed.One, MidpointRounding.AwayFromZero), int.MaxValue - 1);
 
-    // The end of the paragraph that starts at the index: the next place where a line must end (the end of the text is one), or the end of an empty text.
-    private static int ParagraphEnd(BreakOpportunity[] breaks, int start)
+    // The end of the paragraph that starts at the index: after the first character from there that ends a line, with the line feed that follows it
+    // if that is a carriage return, or else the end of the text (which is the end of an empty text too, and of any index that is at or past the
+    // end). These are the places where UAX #14 makes a break mandatory (LB4, LB5), found by looking at the characters from the start of the
+    // paragraph to its end, and not by breaking the whole text into lines: the text that comes after the last paragraph that is laid out is not
+    // gone through.
+    internal static int ParagraphEnd(string text, int start)
     {
-        var length = breaks.Length - 1;
-        var end = start + 1;
-        while (end < length && breaks[end] != BreakOpportunity.Mandatory)
+        if (start >= text.Length)
         {
-            end++;
+            return text.Length;
         }
 
-        return Math.Min(end, length);
+        var found = text.AsSpan(start).IndexOfAny(LineEnds);
+        if (found < 0)
+        {
+            return text.Length;
+        }
+
+        var end = start + found + 1;
+        return text[end - 1] == '\r' && end < text.Length && text[end] == '\n' ? end + 1 : end;
     }
 
     // The height of the lines of a paragraph, and the distance of their baseline from their top, in 1/64 of a point. The height is that

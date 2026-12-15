@@ -5,7 +5,8 @@ namespace Toykhan.Hattat.Tests.Documents;
 /// <summary>
 /// What a box of text that a height cuts costs. The height is that of a few lines and the text may be as long as a book: the box lays out the
 /// lines that it prints, as a box that MaxLines cuts does, and finds the height of a line with a layout of one line, not with a layout of all of
-/// the text.
+/// the text. The paragraphs after the last line that it prints are neither laid out nor gone through, not even to find where they end, so that what a
+/// box costs does not depend on how much text comes after its last printed line.
 /// </summary>
 [Collection(LinearTime.CollectionName)]
 public class DocumentTimeTests
@@ -25,10 +26,10 @@ public class DocumentTimeTests
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
 
-    // The least of three runs. The line breaker rents an array of 12 bytes for each character of the text from the shared pool of arrays (1.5 MB for
-    // 100,000 characters). The pool lets go of its arrays at a collection of generation 2 when the memory load of the machine is high, and the layout of
-    // the whole text, which comes before, may have such a collection in it: the run that follows then allocates the array again, and the next one does
-    // not. That is not what a box costs, and it is not the same in every run, so the run that it does not touch is the one that counts.
+    // The least of three runs, as a run may allocate what the work does not cost, and the next one does not: the page makes room for one more entry
+    // now and then, and the shared pool of arrays, which the line breaker rents from for a paragraph of more than 256 code units, lets go of its
+    // arrays at a collection of generation 2 when the memory load of the machine is high, so that the run that rents next allocates the array
+    // again. The run that none of it touches is the one that counts.
     private static long LeastAllocated(Action work)
     {
         var least = long.MaxValue;
@@ -59,8 +60,35 @@ public class DocumentTimeTests
         var whole = Allocated(() => TextLayout.Create(text, Style, fonts, options));
         var cut = LeastAllocated(() => page.AddText(box));
 
-        // What is left to the cut box is to find where the paragraphs of the whole text end (a byte for each character, twice), and its own lines.
+        // What is left to the cut box is its own lines: the paragraphs after them are not laid out, and where they end is not looked for.
         Assert.True(cut * 20 < whole, $"The box that a height cuts allocated {cut:N0} bytes at the least of three runs and a layout of all of its text {whole:N0}: not a twentieth of it.");
+    }
+
+    // What a box that a height cuts allocates is the same for a text of any length: the same box, in a text of 10,000 characters (about 200
+    // paragraphs) and in one of a million (about 21,000), lays out the same lines, finds where the same paragraphs end, and has nothing to do with
+    // the text after them. The limit of the difference, 4 KB, leaves room for what a run may allocate that is not the box. A box that goes through
+    // its text to find where the paragraphs end, as one that broke all of the text into lines for it did (a byte for each character, in each of its
+    // two layouts), is 2 MB apart.
+    [Fact]
+    public void A_box_that_a_height_cuts_allocates_the_same_for_a_text_of_any_length()
+    {
+        using var fonts = TestFonts.Collection();
+        var height = TextLayout.Create("X", Style, fonts).Lines[0].Height * 3.5;
+        var page = new Document(new DocumentOptions { Fonts = fonts }).AddPage(PageSize.A4, Length.Mm(10));
+        var shortBox = BoxOf(Make(10_000), height);
+        var longBox = BoxOf(Make(1_000_000), height);
+
+        // Each once before, so that what is made at the first call (tables, code that is compiled) is not counted.
+        Assert.Equal(3, page.AddText(shortBox).LineCount);
+        Assert.Equal(3, page.AddText(longBox).LineCount);
+
+        var small = LeastAllocated(() => page.AddText(shortBox));
+        var large = LeastAllocated(() => page.AddText(longBox));
+
+        Assert.True(
+            Math.Abs(large - small) < 4_096,
+            $"The box that a height cuts allocated {small:N0} bytes for a text of 10,000 characters and {large:N0} bytes for one of 1,000,000 " +
+            "(the least of three runs of each): 4 KB or more apart, so what the box does depends on the length of the text that it cuts off.");
     }
 
     [Fact]
