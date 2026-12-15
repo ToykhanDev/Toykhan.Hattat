@@ -16,7 +16,13 @@
 #   6. No file name and no file content has a forbidden pattern (binary files too, read as bytes, and the libraries also with
 #      the zero bytes of their UTF-16 strings taken out, so that a string of the code is read as well).
 #   7. No library has the path of a machine in it (/home/, /Users/, C:\Users\).
-# A symbols package that sits beside the package (the same name with .snupkg) is checked for 6 and 7 as well.
+# A symbols package that sits beside the package (the same name with .snupkg) is checked for 6 and 7 as well, with one limit. The portable PDB of
+# a library keeps, as embedded sources, the files that the build generated (the assembly attributes, the version information of Nerdbank.GitVersioning,
+# the global usings: EmbedUntrackedSources), and the compiler deflates each of them that is longer than about 200 bytes. grep reads the bytes of a
+# deflated stream and not the text in it, so a pattern or a path that is only in an embedded source is not found. What those files say is what the
+# project says about itself, and the library has the same values (as assembly attributes and as constants), which are read as 6 and 7 say. The names
+# of all the source files are in the PDB as they are, and are read. tools/tests/package.test.sh has a case that shows the limit, so that a change of
+# it is a change of this text too.
 #
 # Pattern source, first one that is set, as for tools/check-forbidden.sh (the list is kept outside the repository):
 #   1. HATTAT_FORBIDDEN_PATTERNS  one extended regular expression per line

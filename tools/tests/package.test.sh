@@ -306,6 +306,21 @@ printf 'BSJB built in /home/someone/src\n' > "$sym/lib/net8.0/Toykhan.Hattat.pdb
 pack "$sym" "$symbols"
 HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$nupkg"
 check "a path of a machine in the symbols package is rejected" 1 "the symbols package: lib/net8.0/Toykhan.Hattat.pdb has a path of a machine in it (/home/)"
+
+# A portable PDB deflates the sources that it embeds (the files that the build generated), and grep reads the bytes of a deflated stream and not the text in
+# it. This case states the limit that the header of check-package.sh names, so that a change of it is a change of that text too: the word is in a source that
+# is deflated here as the compiler deflates one, and the check does not find it. (The text is repeated so that deflate makes of it a stream and does not store it.)
+embedded="$work/embedded-source"
+yes 'internal const string Description = "has SecretWord in it";' | head -50 | gzip -c > "$embedded"
+if grep -a -q -i 'secretword' "$embedded"; then
+    echo "FAIL  the deflated source of the case has the word in it as it is, so the case shows nothing"
+    failures=$((failures + 1))
+else
+    { printf 'BSJB a debug file\n'; cat "$embedded"; } > "$sym/lib/net8.0/Toykhan.Hattat.pdb"
+    pack "$sym" "$symbols"
+    HATTAT_FORBIDDEN_PATTERNS=secretword run bash "$checker" "$nupkg"
+    check "a pattern that is only in a deflated embedded source of the symbols package is not found (a known limit, named in the header of check-package.sh)" 0
+fi
 rm -f "$symbols"
 
 # ---- no pattern source, a pattern list that cannot be used, a package that cannot be read -------------------------------
