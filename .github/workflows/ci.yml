@@ -99,10 +99,14 @@ jobs:
 
   # Alpine is run with "docker run" instead of a job container: JavaScript actions
   # do not start inside Alpine containers on arm64 runners.
+  #
+  # The tests of both frameworks run on musl, as they do on the other systems. The image (tools/ci/alpine.Dockerfile) is the SDK of .NET 10 with the runtime of
+  # .NET 8 next to the runtime of .NET 10: the library is built for both frameworks once, and the tests of net10.0 and of net8.0 are two runs of the same
+  # command, each on its own runtime (the line GATE of the measurements names it).
   musl:
     name: musl (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -124,20 +128,38 @@ jobs:
           key: ucd-tests-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
       - name: Fetch the Unicode conformance test files
         run: bash tools/unicode/fetch.sh --tests
+      # The images are pinned by digest, like the actions above (see the Dockerfile for how to move them).
+      - name: Make the image with the SDK and both runtimes
+        run: docker build -t hattat-musl -f tools/ci/alpine.Dockerfile tools/ci
+      - name: Build on Alpine (musl)
+        id: build
+        run: >
+          docker run --rm
+          -v "$PWD:/work" -w /work
+          -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
+          hattat-musl
+          dotnet build -c Release
       # The measurements are printed also when the tests fail (the exit status of the tests is kept), as the "Gate measurements" step of the
-      # other jobs does.
-      - name: Test on Alpine (musl)
-        # The image is pinned by digest, like the actions above: the digest is that of the tag's manifest list, which
-        # covers both runners (linux/amd64 and linux/arm64). To move to a newer image, take the digest from
-        # "docker buildx imagetools inspect mcr.microsoft.com/dotnet/sdk:10.0-alpine" and change it here.
+      # other jobs does. The tests of net8.0 run also when those of net10.0 have failed, so that a failure of one framework does not hide the other.
+      - name: Test on Alpine (musl), net10.0
         run: >
           docker run --rm
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
           -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
           -e HATTAT_IMAGE_DIFF_LOG=/tmp/image-diff.log
-          mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7
-          sh -c "dotnet test -c Release -f net10.0 --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
+          hattat-musl
+          sh -c "dotnet test -c Release -f net10.0 --no-build --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results/net10.0; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
+      - name: Test on Alpine (musl), net8.0
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: >
+          docker run --rm
+          -v "$PWD:/work" -w /work
+          -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
+          -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
+          -e HATTAT_IMAGE_DIFF_LOG=/tmp/image-diff.log
+          hattat-musl
+          sh -c "dotnet test -c Release -f net8.0 --no-build --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results/net8.0; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net8.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
       # The container runs as root, so what it leaves in the checkout belongs to root: the runner takes it over, to read it.
       - name: Take over the crash and hang data of the tests
         if: failure()
@@ -225,8 +247,8 @@ jobs:
         shell: bash
         run: bash tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
 
-  # The same on Alpine (musl), in the image of the musl job and run with "docker run" for the reason that is given there. The image has the
-  # runtime of .NET 10 only, so the project runs on net10.0.
+  # The same on Alpine (musl), in the image of the musl job (the SDK of .NET 10 with the runtime of .NET 8 added to it, so that both frameworks run) and
+  # run with "docker run" for the reason that is given there.
   package-smoke-musl:
     name: package-smoke (alpine-x64)
     runs-on: ubuntu-24.04
@@ -236,13 +258,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Make the image with the SDK and both runtimes
+        run: docker build -t hattat-musl -f tools/ci/alpine.Dockerfile tools/ci
       - name: Pack and smoke test on Alpine (musl)
         run: >
           docker run --rm
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
-          mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:0294f285d062afacc8b5f6d7febb0cd4ee879320e5585fa15f2f4ebf1feb9ba7
-          sh -c "dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages && sh tools/smoke-test-package.sh artifacts/packages net10.0"
+          hattat-musl
+          sh -c "dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages && sh tools/smoke-test-package.sh artifacts/packages net8.0 net10.0"
 
   # The Unicode tables in src/Toykhan.Hattat/Unicode are generated from the Unicode data files, which are pinned by
   # SHA-256 digest. This job fetches the files, generates the tables again and fails if the committed ones differ.
@@ -340,3 +364,6 @@ jobs:
       # The tests of the package checker and of the script of the release notes. They build packages by hand (zip and unzip are on the runner).
       - name: Package tests
         run: bash tools/tests/package.test.sh
+      # The rules of the workflow files for the image and the jobs of Alpine (pinned actions and images, both frameworks on Alpine).
+      - name: Workflow tests
+        run: bash tools/tests/workflows.test.sh
