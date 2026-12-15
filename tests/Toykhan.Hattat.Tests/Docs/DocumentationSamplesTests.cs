@@ -606,25 +606,6 @@ public sealed class DocumentationSamplesTests
         Assert.True(Words(path).Contains(Sentence, StringComparison.Ordinal), $"{path} shows examples and does not say '{Sentence}'.");
     }
 
-    // The examples show an invented bookshop and its order. What belongs to a real trade, a real place or a real company is not in a page, a document of the design or the
-    // sample program; the words are those of the earlier shipping theme (a cargo manifest, a container, a consignee, two ports and an Arabic company name), and the name of
-    // the city that the Turkish line of the sample program had (the part after its first letter, which is the dotted capital I of Turkish).
-    [Theory]
-    [InlineData("README.md")]
-    [InlineData("docs/getting-started.md")]
-    [InlineData("src/Toykhan.Hattat/PACKAGE-README.md")]
-    [InlineData("samples/HelloHattat/Program.cs")]
-    public void The_examples_do_not_use_the_shipping_theme_of_the_first_drafts(string path)
-    {
-        var text = Words(path);
-        string[] stale = ["Mersin", "Jeddah", "Cargo", "manifest", "Container", "Consignee", "\u0627\u0644\u0646\u0648\u0631", "\u062C\u062F\u0629", "stanbul"];
-
-        foreach (var word in stale)
-        {
-            Assert.False(text.Contains(word, StringComparison.OrdinalIgnoreCase), $"{path} still has '{word}', a word of the shipping theme or the name of a real place.");
-        }
-    }
-
     // The sample program says that its texts are invented, as the pages do.
     [Fact]
     public void The_sample_program_says_that_its_texts_are_invented()

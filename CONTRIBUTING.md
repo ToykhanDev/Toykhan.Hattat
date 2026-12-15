@@ -96,6 +96,11 @@ building and testing may carry another permissive license. Please discuss a new 
 Sample documents and test data are invented and labelled as such. Do not add real documents, logos, names or
 data that belong to a company or a person.
 
+The invented theme of the examples and the tests is one bookshop (Hattat Books) with its books and its orders. No real
+place, company or person is named in it, and the business of a shipping company is not used for a sample. `SampleDataTests`
+fails for the words of that business and for a number that passes the check digit of an ISBN, because that may be the
+number of a real book.
+
 ## License of contributions
 
 By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).
