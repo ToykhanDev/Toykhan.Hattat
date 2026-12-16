@@ -474,7 +474,9 @@ internal static class TemplateValidator
                 }
             }
 
-            var plain = style with { Size = 10, Weight = 400, LineHeight = null };
+            // A family that is null is tried as an empty one: the layout refuses a null family before it looks at a value, so each try would
+            // stop on the family and tell it again, and hide what is wrong with the size, the weight and the line height.
+            var plain = style with { FontFamily = style.FontFamily ?? string.Empty, Size = 10, Weight = 400, LineHeight = null };
             var problems = new List<string>();
             var alones = new[]
             {

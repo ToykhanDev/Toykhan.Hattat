@@ -260,6 +260,22 @@ public class TemplateValidatorAllAtOnceTests
             (Detail(0), "line height"),
             (Detail(0), "no font family"));
         Pair(
+            "style-has-no-family-at-all",
+            () => Detailed<ColumnElement>(V(), 0, e => e with { Style = TemplateSamples.Style() with { FontFamily = null! } }),
+            (Detail(0), "no font family"));
+        Pair(
+            "style-has-no-family-at-all-and-no-size",
+            () => Detailed<ColumnElement>(V(), 0, e => e with { Style = TemplateSamples.Style(0) with { FontFamily = null! } }),
+            (Detail(0), "font size"),
+            (Detail(0), "no font family"));
+        Pair(
+            "style-has-no-family-at-all-no-weight-and-no-line-height",
+            () => Detailed<ColumnElement>(V(), 0,
+                e => e with { Style = TemplateSamples.Style() with { FontFamily = null!, Weight = 0, LineHeight = 0 } }),
+            (Detail(0), "font weight"),
+            (Detail(0), "line height"),
+            (Detail(0), "no font family"));
+        Pair(
             "style-has-no-size-no-weight-and-no-line-height",
             () => Detailed<ColumnElement>(V(), 0, e => e with { Style = TemplateSamples.Style(0) with { Weight = 0, LineHeight = 0 } }),
             (Detail(0), "font size"),
