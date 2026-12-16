@@ -70,9 +70,10 @@ where the layout stops. How to use it is in [getting-started.md](getting-started
 - **`MaxLines`** prints at most that many lines. **`Wrap` off** makes a paragraph one line and cuts it where it is wider than the box.
 - **A box with a `Height` is a box with `MaxLines`.** It prints as many lines as fit in the height (the height divided by the height of the
   first line, without the remainder, and at least one line), or `MaxLines` if that is smaller, and ends the last line with the ellipsis if
-  there is more text. The warnings, and the exception of `MissingGlyphBehavior.ThrowException`, come only from the lines that are
-  printed: a character that no font has, in a paragraph after the last printed line, is neither reported nor an error. The height of a line is found with
-  a layout of one line, so the paragraphs that are cut off are not laid out at all.
+  there is more text. The warnings, and the exception of `MissingGlyphBehavior.ThrowException`, come from every paragraph that has a
+  printed line, also from the part of it that is cut off. A character that no font has in a paragraph that starts after the last printed
+  line is neither reported nor an error. The height of a line is found with a layout of one line, so the paragraphs that are cut off are
+  not laid out at all.
 - **`TextLayout.Text`** is the text that was given; `TextLine.TextStart` and `TextLength` show the part that a line keeps, and the
   ellipsis is only in the glyphs of the line. `IsTruncated` tells that something was cut.
 

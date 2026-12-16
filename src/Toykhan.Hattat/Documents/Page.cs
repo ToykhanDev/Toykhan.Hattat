@@ -214,7 +214,8 @@ public sealed class Page
     // The layout of the box. Without a height it is the layout in the width with the options of the box. With one, the height of the first
     // line is found with a layout of one line (the one line that the box prints at least, with no ellipsis: what that layout says is not kept),
     // and the box is laid out with as many lines as that height fits in it (at least one, and at most MaxLines). So it is the box that MaxLines
-    // cuts to that number of lines, and its warnings and its errors are those of the lines that it prints, not of the text that it cuts off.
+    // cuts to that number of lines. Its warnings and its errors are those of the paragraphs that have a printed line (the part of the last one
+    // that is cut off too), not of the paragraphs that start after it.
     // The numbers are whole 1/64 of a point.
     private TextLayout LayOut(TextBox box)
     {
