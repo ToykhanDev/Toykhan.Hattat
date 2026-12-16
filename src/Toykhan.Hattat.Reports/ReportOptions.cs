@@ -31,14 +31,12 @@ public sealed record ReportValue(ReportValueSource Source, string? Name, Aggrega
 
 /// <summary>
 /// What a report is made with besides its template and its rows: the fonts, the culture, the parameters, the images and the ways of the application
-/// to write
-/// values and to compare texts.
+/// to write values and to compare texts.
 /// </summary>
 /// <remarks>
 /// <b>Threads.</b> <see cref="Images"/>, <see cref="Formatter"/> and <see cref="TextComparer"/> are called by the thread that calls
 /// <see cref="Report.Render"/>, one call at a time; an exception that one of them throws comes out of <c>Render</c> as it is. The options are read
-/// while the report is
-/// made: <see cref="Parameters"/> is not copied, so it is not changed by another thread until <c>Render</c> returns.
+/// while the report is made: <see cref="Parameters"/> is not copied, so it is not changed by another thread until <c>Render</c> returns.
 /// </remarks>
 public sealed record ReportOptions
 {
@@ -47,15 +45,13 @@ public sealed record ReportOptions
 
     /// <summary>
     /// The fonts of the report: every text is laid out with them, and the template is checked against them. The collection is frozen when the
-    /// template is checked
-    /// (see <see cref="FontCollection"/>).
+    /// template is checked (see <see cref="FontCollection"/>).
     /// </summary>
     public required FontCollection Fonts { get; init; }
 
     /// <summary>
     /// The culture that gives the separators of numbers and dates, or null for the invariant culture. The culture of the thread is never read, so the
-    /// same report
-    /// is the same on every machine.
+    /// same report is the same on every machine.
     /// </summary>
     public CultureInfo? Culture { get; init; }
 
@@ -74,8 +70,7 @@ public sealed record ReportOptions
 
     /// <summary>
     /// Writes a value as a text, for a column, a parameter and an aggregate. The text it gives is printed as it is. When it gives null the engine
-    /// writes the value with the
-    /// format that is in the <see cref="ReportValue"/>.
+    /// writes the value with the format that is in the <see cref="ReportValue"/>.
     /// </summary>
     public Func<ReportValue, string?>? Formatter { get; init; }
 

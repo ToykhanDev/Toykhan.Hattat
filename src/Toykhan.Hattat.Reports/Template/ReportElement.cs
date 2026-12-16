@@ -126,8 +126,7 @@ public sealed record AggregateElement : ReportTextElement
 
     /// <summary>
     /// The column that the values are taken from. A sum needs one. A count of no column counts the rows, and a count of a column counts the values
-    /// that are not
-    /// empty. If it is given it is not empty.
+    /// that are not empty. If it is given it is not empty.
     /// </summary>
     public string? Column { get; init; }
 

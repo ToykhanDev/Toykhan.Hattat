@@ -13,12 +13,12 @@ namespace Toykhan.Hattat.Reports;
 /// </para>
 /// <para>
 /// <b>Not found.</b> Each call of <see cref="Find"/> with a key that finds no image is a <see cref="ReportWarningKind.MissingImage"/>
-/// (<see cref="WarningCollector"/> counts them). The drawing calls it once for each element of each block of the flow, as the block is laid out: a header
-/// that is repeated on a page is not a block, it uses the answer of the call that its group header had, so it adds nothing. An image in the page
-/// header or the page footer is asked for on every page, as the other values of them are (<see cref="IReportValues"/>), so it adds one on every page
-/// that it is printed on. The name of the warning is the key if the element has one, and the column of the element if the key comes from a column.
-/// The value of a row that is the key of a column is never in a warning. Without a function every key is not found. A key that is null or empty is
-/// not asked for and is no warning: it is an image that is not to be printed.
+/// (<see cref="WarningCollector"/> counts them). The drawing calls it once for each element of each block of the flow, as the block is laid
+/// out: a header that is repeated on a page is not a block, it uses the answer of the call that its group header had, so it adds nothing. An image
+/// in the page header or the page footer is asked for on every page, as the other values of them are (<see cref="IReportValues"/>), so it adds one
+/// on every page that it is printed on. The name of the warning is the key if the element has one, and the column of the element if the key comes
+/// from a column. The value of a row that is the key of a column is never in a warning. Without a function every key is not found. A key that is
+/// null or empty is not asked for and is no warning: it is an image that is not to be printed.
 /// </para>
 /// <para>An object is for one report and one thread.</para>
 /// </remarks>

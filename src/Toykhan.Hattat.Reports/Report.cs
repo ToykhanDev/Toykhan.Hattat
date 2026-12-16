@@ -17,6 +17,8 @@ public static class Report
     /// defined values.</exception>
     /// <exception cref="ReportTemplateException">The template is not right. It tells every error.</exception>
     /// <exception cref="ReportDataException">A row does not have a value for each column, or a value cannot be worked with.</exception>
+    /// <exception cref="HattatFontException">A text has a character that no font has, and <see cref="ReportOptions.MissingGlyphs"/> is
+    /// <see cref="MissingGlyphBehavior.ThrowException"/>.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public static ReportResult Render(ReportTemplate template, ReportData data, ReportOptions options, CancellationToken cancellationToken = default)
     {

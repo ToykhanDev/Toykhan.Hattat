@@ -43,6 +43,10 @@ namespace Toykhan.Hattat;
 /// A layout can be made from any number of threads at once with the same <see cref="FontCollection"/>, which is frozen when the first
 /// one is made (fonts and the fallback chain can no longer be added). A layout and its lines can be read from any number of threads.
 /// </para>
+/// <para>
+/// A layout keeps the collection that it was made with (its glyphs belong to the fonts of it), so the collection stays in memory as long as any
+/// layout of it does.
+/// </para>
 /// </remarks>
 public sealed class TextLayout
 {

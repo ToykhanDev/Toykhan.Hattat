@@ -15,8 +15,14 @@ namespace Toykhan.Hattat.Reports;
 /// </para>
 /// <para>
 /// <b>Check.</b> <see cref="Report.Render"/> checks the whole template before it reads a row, and reports all that is wrong with it at once
-/// in a <see cref="ReportTemplateException"/>; the paths of its errors are <c>PageSize</c>, <c>MarginLeft</c>, <c>Groups[0]</c>,
-/// <c>Sorting[1]</c>, <c>Sections[2]</c> and <c>Sections[2].Elements[5]</c>.
+/// in a <see cref="ReportTemplateException"/>; the paths of its errors are <c>PageSize</c>, <c>MarginLeft</c>, <c>Groups</c> (more keys than the
+/// most), <c>Groups[0]</c>, <c>Sorting[1]</c>, <c>Sections[2]</c> and <c>Sections[2].Elements[5]</c>. A width, a height or a length is above 0 when
+/// it is at least one unit of the engine, 1/65,536 of a point: a size that is above 0 and less than that is an error.
+/// </para>
+/// <para>
+/// <b>Equality.</b> Two templates are equal with <c>==</c> when their fields are, and the lists are compared as objects, not by what they hold: two
+/// templates that are made apart from the same content are not equal, and a template is equal to the copy that <c>with</c> makes of it where it
+/// changes no list.
 /// </para>
 /// <para>
 /// <b>Order of the sections.</b> What a section is for is told by its kind and its group level, and the order of <see cref="Sections"/> does not

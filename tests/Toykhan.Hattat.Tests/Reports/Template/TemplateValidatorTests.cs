@@ -6,8 +6,7 @@ namespace Toykhan.Hattat.Tests.Reports.Template;
 
 /// <summary>
 /// The templates that the tests of the reports work with: a right template of a bookshop order list that has every kind of section and every kind of
-/// element,
-/// and what is needed to change a part of it.
+/// element, and what is needed to change a part of it.
 /// </summary>
 internal static class TemplateSamples
 {
@@ -37,9 +36,8 @@ internal static class TemplateSamples
 
     /// <summary>
     /// A4 with margins of 10 mm (a content area of 190 mm by 277 mm), one group (the shelf of a book), the books of a shelf in order of their titles,
-    /// and a section of
-    /// every kind: seven sections, whose places are the constants of this class. The detail has six elements: a title, a price, a date, an image, a
-    /// line and a rectangle.
+    /// and a section of every kind: seven sections, whose places are the constants of this class. The detail has six elements: a title, a price, a
+    /// date, an image, a line and a rectangle.
     /// </summary>
     internal static ReportTemplate Valid() => new()
     {

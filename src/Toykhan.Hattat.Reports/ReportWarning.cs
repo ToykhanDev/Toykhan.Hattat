@@ -27,11 +27,13 @@ public enum ReportWarningKind
 
 /// <summary>
 /// A thing about a report that its maker has to know and that does not stop it: what was left out or cut. A warning says it once for a kind and an
-/// element, and tells how many times it happened. A message has no value of any row in it.
+/// element, and tells how many times it happened; a column or a parameter that is missing is one warning for its name, however many places use
+/// it, and has the path of the first place that met it. A message has no value of any row in it.
 /// </summary>
 /// <param name="Kind">What the warning says.</param>
 /// <param name="Path">The element or section of the template that it is about, as the check of the template writes a path
-/// (<c>Sections[2].Elements[5]</c>).</param>
+/// (<c>Sections[2].Elements[5]</c>); for a column that is missing it may also be a key of the groups or of the sorting (<c>Groups[2]</c>,
+/// <c>Sorting[0]</c>).</param>
 /// <param name="Name">The column, the parameter or the key that it is about, or null.</param>
 /// <param name="Count">How many times it happened. At least 1.</param>
 /// <param name="Message">A readable description in English.</param>

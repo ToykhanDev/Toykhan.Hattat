@@ -4,7 +4,8 @@ using System.Text;
 namespace Toykhan.Hattat.Reports;
 
 /// <summary>An error of a template: where it is, and what is wrong.</summary>
-/// <param name="Path">The place in the template: <c>PageSize</c>, <c>Groups[0]</c>, <c>Sections[2]</c> or <c>Sections[2].Elements[5]</c>.</param>
+/// <param name="Path">The place in the template: <c>PageSize</c>, <c>MarginLeft</c>, <c>Groups</c> (more keys than the most), <c>Groups[0]</c>,
+/// <c>Sorting[1]</c>, <c>Sections[2]</c> or <c>Sections[2].Elements[5]</c>.</param>
 /// <param name="Message">What is wrong, in English. It has no value of any row in it.</param>
 public sealed record ReportTemplateError(string Path, string Message);
 

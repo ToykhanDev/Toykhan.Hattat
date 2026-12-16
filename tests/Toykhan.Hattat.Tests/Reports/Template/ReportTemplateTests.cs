@@ -53,6 +53,20 @@ public class ReportTemplateTests
     }
 
     [Fact]
+    public void Two_templates_that_are_made_apart_from_the_same_content_are_not_equal_and_a_template_is_equal_to_the_copy_that_changes_nothing()
+    {
+        var one = TemplateSamples.Valid();
+        var other = TemplateSamples.Valid();
+
+        // The lists are compared as objects and each template has a copy of its own, so the same content is not the same template.
+        Assert.False(one == other);
+        Assert.False(one.Equals(other));
+        Assert.True(one == one with { });
+        Assert.True(one == one with { MarginLeft = one.MarginLeft });
+        Assert.False(one == one with { MarginLeft = Length.Mm(1) });
+    }
+
+    [Fact]
     public void The_lists_of_a_template_cannot_be_changed_through_their_interfaces()
     {
         var template = TemplateSamples.Valid();
