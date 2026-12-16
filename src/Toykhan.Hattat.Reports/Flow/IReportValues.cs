@@ -49,6 +49,13 @@ namespace Toykhan.Hattat.Reports;
 /// printing of an element in a block of the flow; the repeated header uses the answer of the first.</item>
 /// </list>
 /// <para>
+/// <b>Empty and number.</b> A value of a column is empty when it is <see langword="null"/> or <see cref="DBNull"/>, and only then: an empty
+/// string is a text, which a count counts and a sum does not add (it is not a number). A number is a value of any integer type of .NET,
+/// <see cref="decimal"/>, <see cref="double"/>, <see cref="float"/> or <see cref="Half"/>; a <see cref="double"/>, a <see cref="float"/> or a
+/// <see cref="Half"/> that is not a number (<c>NaN</c>) or is infinite is not one, and is a <see cref="ReportWarningKind.NotANumber"/> warning
+/// in a sum. A text that reads as a number ("12") is a text.
+/// </para>
+/// <para>
 /// <b>What is wrong.</b> A value is never refused. A column that the data does not have, and a parameter that is not given, print the empty text;
 /// a sum over a column that the data does not have is empty and a count over it is "0" (the count of a column is that of its values that are
 /// not empty, and there are none). In a sum, a value that is empty is left out without a warning, a value that is not a number is left out with a

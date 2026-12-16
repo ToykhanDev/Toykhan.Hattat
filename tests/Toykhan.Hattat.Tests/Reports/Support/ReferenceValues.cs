@@ -51,11 +51,54 @@ internal sealed class ReferenceValues(
         return element.Column is null || Value(element.Column, path, valueRow) is not { } value ? null : Write(value);
     }
 
-    private static string Write(object value) => value is IFormattable number
-        ? number.ToString(null, CultureInfo.InvariantCulture)
-        : value.ToString() ?? string.Empty;
+    // A decimal is written with the digits of its value, not of its scale (1.50 is "1.5").
+    private static string Write(object value) => value switch
+    {
+        decimal number => (number / 1.0000000000000000000000000000m).ToString(null, CultureInfo.InvariantCulture),
+        IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? string.Empty,
+    };
 
-    private static bool IsEmpty(object? value) => value is null || (value is string text && text.Length == 0);
+    // Empty is null and DBNull and nothing else: an empty string is a text.
+    private static bool IsEmpty(object? value) => value is null || value is DBNull;
+
+    // A number: any integer type, decimal, double, float and Half; NaN and an infinity are not numbers.
+    private static bool TryNumber(object value, out decimal number)
+    {
+        number = 0;
+        switch (value)
+        {
+            case sbyte or byte or short or ushort or int or uint or long or ulong or decimal:
+                number = Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+                return true;
+            case nint native:
+                number = native;
+                return true;
+            case nuint native:
+                number = native;
+                return true;
+            case Int128 big:
+                number = (decimal)big;
+                return true;
+            case UInt128 big:
+                number = (decimal)big;
+                return true;
+            case System.Numerics.BigInteger big:
+                number = (decimal)big;
+                return true;
+            case double real when double.IsFinite(real):
+                number = (decimal)real;
+                return true;
+            case float real when float.IsFinite(real):
+                number = (decimal)real;
+                return true;
+            case Half real when Half.IsFinite(real):
+                number = (decimal)(float)real;
+                return true;
+            default:
+                return false;
+        }
+    }
 
     // The value of a column in a row: null for none (no row, an empty value) and a warning for a column that the data does not have.
     private object? Value(string column, string path, int row)
@@ -106,9 +149,9 @@ internal sealed class ReferenceValues(
         var any = false;
         foreach (var value in range)
         {
-            if (value is int or long or decimal or short or byte)
+            if (TryNumber(value!, out var number))
             {
-                sum += Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+                sum += number;
                 any = true;
             }
             else

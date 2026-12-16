@@ -18,6 +18,9 @@ public class ValueContractTests
         ["price"] = [10, 20, "n/a", null, "", 5.5m, "free"],
         ["title"] = ["A", "B", "C", "D", "E", "F", "G"],
         ["note"] = [null, null, null, null, null, null, null],
+        ["tag"] = ["A", string.Empty, null, DBNull.Value, "B", null, DBNull.Value],
+        ["number"] = [1.5, 2.5f, (Half)1, 3u, 4ul, (sbyte)5, (short)6],
+        ["unlike"] = [1.5, double.NaN, double.PositiveInfinity, float.NaN, (Half)2, double.NegativeInfinity, 1],
     };
 
     private static ReportTextElement Column(string column) =>
@@ -76,7 +79,7 @@ public class ValueContractTests
 
         var warning = Assert.Single(warnings.ToList());
         Assert.Equal(ReportWarningKind.NotANumber, warning.Kind);
-        Assert.Equal(2, warning.Count);
+        Assert.Equal(3, warning.Count);
     }
 
     [Fact]
@@ -98,7 +101,7 @@ public class ValueContractTests
         var (values, _) = Make();
 
         OrdinalAssert.Equal(["7"], [values.GetText(Count(null), "Sections[2].Elements[0]", -1, 0, 6)]);
-        OrdinalAssert.Equal(["5"], [values.GetText(Count("price"), "Sections[2].Elements[1]", -1, 0, 6)]);
+        OrdinalAssert.Equal(["6"], [values.GetText(Count("price"), "Sections[2].Elements[1]", -1, 0, 6)]);
         OrdinalAssert.Equal(["3"], [values.GetText(Count(null), "Sections[2].Elements[2]", -1, 2, 4)]);
     }
 
@@ -120,20 +123,20 @@ public class ValueContractTests
         var (values, warnings) = Make();
         const string Footer = "Sections[4].Elements[0]";
 
-        // The two values that are not numbers (rows 2 and 6) are told once, however many times the same sum is asked for: the footer of a page is
-        // asked for on every page.
+        // The three values that are not numbers (rows 2, 4 and 6) are told once, however many times the same sum is asked for: the footer of a
+        // page is asked for on every page.
         for (var page = 0; page < 5; page++)
         {
             OrdinalAssert.Equal(["35.5"], [values.GetText(Sum("price"), Footer, -1, 0, 6)]);
         }
 
-        Assert.Equal(2, Assert.Single(warnings.ToList()).Count);
+        Assert.Equal(3, Assert.Single(warnings.ToList()).Count);
 
         // Another range, or another path, is another sum, and its values are told again.
         values.GetText(Sum("price"), Footer, -1, 0, 3);
         values.GetText(Sum("price"), "Sections[5].Elements[0]", -1, 0, 6);
         OrdinalAssert.Equal(
-            [$"{Footer} 3", "Sections[5].Elements[0] 2"],
+            [$"{Footer} 4", "Sections[5].Elements[0] 3"],
             warnings.ToList().Select(w => $"{w.Path} {w.Count}"));
     }
 
@@ -152,6 +155,45 @@ public class ValueContractTests
         values.GetText(Column("isbn"), "Sections[1].Elements[0]", 0, 0, 2);
 
         Assert.Equal(6, Assert.Single(warnings.ToList()).Count);
+    }
+
+    [Fact]
+    public void A_value_is_empty_when_it_is_null_or_DBNull_and_not_when_it_is_an_empty_text()
+    {
+        var (values, warnings) = Make();
+
+        // "A", "", "B" are values; null and DBNull (twice) are not.
+        OrdinalAssert.Equal(["3"], [values.GetText(Count("tag"), "Sections[2].Elements[0]", -1, 0, 6)]);
+        OrdinalAssert.Equal(["2"], [values.GetText(Count("tag"), "Sections[2].Elements[1]", -1, 0, 3)]);
+        OrdinalAssert.Equal(["1"], [values.GetText(Count("tag"), "Sections[2].Elements[2]", -1, 4, 6)]);
+        OrdinalAssert.Equal(["0"], [values.GetText(Count("tag"), "Sections[2].Elements[7]", -1, 2, 3)]);
+        Assert.Empty(values.GetText(Column("tag"), "Sections[2].Elements[3]", 3, 0, 6));
+        Assert.Empty(values.GetText(Column("tag"), "Sections[2].Elements[4]", 1, 0, 6));
+        OrdinalAssert.Equal(["A"], [values.GetText(Column("tag"), "Sections[2].Elements[5]", 0, 0, 6)]);
+        var byTag = new ImageElement { Width = Length.Mm(5), Height = Length.Mm(5), Column = "tag" };
+        Assert.Null(values.GetImageKey(byTag, "Sections[0].Elements[0]", 3));
+
+        // The empty text is not a number: a sum over the three values counts "" once as not a number; null and DBNull are left out quietly.
+        Assert.Empty(values.GetText(Sum("tag"), "Sections[2].Elements[6]", -1, 0, 6));
+        Assert.Equal(3, Assert.Single(warnings.ToList()).Count);
+    }
+
+    [Fact]
+    public void A_sum_adds_every_kind_of_number_and_leaves_out_what_is_not_finite_with_a_warning()
+    {
+        var (values, warnings) = Make();
+
+        // 1.5 + 2.5f + (Half)1 + 3u + 4ul + (sbyte)5 + (short)6
+        OrdinalAssert.Equal(["23"], [values.GetText(Sum("number"), "Sections[2].Elements[0]", -1, 0, 6)]);
+        Assert.Empty(warnings.ToList());
+
+        // 1.5 + (Half)2 + 1 are numbers; NaN (a double and a float) and the two infinities are not.
+        OrdinalAssert.Equal(["4.5"], [values.GetText(Sum("unlike"), "Sections[2].Elements[1]", -1, 0, 6)]);
+        Assert.Equal(4, Assert.Single(warnings.ToList()).Count);
+
+        // Only the values that are not numbers: no sum, and a warning for each.
+        Assert.Empty(values.GetText(Sum("unlike"), "Sections[2].Elements[2]", -1, 1, 3));
+        OrdinalAssert.Equal(["Sections[2].Elements[1] 4", "Sections[2].Elements[2] 3"], warnings.ToList().Select(w => $"{w.Path} {w.Count}"));
     }
 
     [Fact]
