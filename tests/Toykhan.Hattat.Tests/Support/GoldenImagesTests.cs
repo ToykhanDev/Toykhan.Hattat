@@ -249,10 +249,14 @@ public class GoldenImagesTests
         // The limits of Windows and macOS do not see one lost mark, but they have to see a gross fault: a part of the golden page that is blank in
         // the image (a box of text, the line or the rectangle gone), and the lower half of a box of several lines. Each is measured as the golden
         // test measures it. A box that is all blank has no ink at all, so any limit of the ink ratio above 0 sees it: the lower half of a box of
-        // several lines is what tests the limits of a box of text (the words of a box of one line are in the next test).
+        // several lines is what tests the limits of a box of text (the words of a box of one line are in the next test). The box of Chinese is
+        // one word, and the line and the rectangle are one mark each, so for these three the right half, the right quarter and the right eighth of
+        // the ink of each are painted white in turn (the line and the rectangle also the right thirty-second): a part that is gone and not all of it,
+        // which a limit that is loose by the loss of an eighth of the ink of a box of Chinese, or of a thirty-second of a mark, does not see.
         using var fonts = TestFonts.Collection();
         var (_, regions) = SampleDocument.BuildWithRegions(fonts);
         var several = new[] { "mixed", "ellipsis", "page-two" };
+        var oneMark = new[] { "chinese", "rule", "rectangle" };
         var names = new[] { "page-sample-1.png", "page-sample-2.png" };
 
         foreach (var region in regions)
@@ -263,6 +267,28 @@ public class GoldenImagesTests
             if (several.Contains(region.Name))
             {
                 faults.Add(("lower half missing", Blanked(golden, x, y + (height / 2), width, height - (height / 2))));
+            }
+
+            if (oneMark.Contains(region.Name))
+            {
+                var ink = InkExtent(golden, x, y, width, height);
+                var parts = new List<(string Fault, int Kept, int Of)>
+                {
+                    ("right half of the ink missing", 1, 2),
+                    ("right quarter of the ink missing", 3, 4),
+                    ("right eighth of the ink missing", 7, 8),
+                };
+                if (region.Name != "chinese")
+                {
+                    // A mark of one piece loses nothing else than that piece, and its limits are as strict as those of Linux (ink ratio of 0.99).
+                    parts.Add(("right thirty-second of the ink missing", 31, 32));
+                }
+
+                foreach (var (fault, kept, of) in parts)
+                {
+                    var from = ink.X + (ink.Width * kept / of);
+                    faults.Add((fault, Blanked(golden, from, y, x + width - from, height)));
+                }
             }
 
             foreach (var (fault, image) in faults)
@@ -394,6 +420,32 @@ public class GoldenImagesTests
         }
 
         return words;
+    }
+
+    // The rectangle that the ink of a part of a golden image is in (what WordsOf counts as ink: a pixel that is not nearly white).
+    private static (int X, int Y, int Width, int Height) InkExtent(byte[] png, int x, int y, int width, int height)
+    {
+        using var bitmap = SKBitmap.Decode(png) ?? throw new InvalidOperationException("The PNG could not be decoded.");
+        var right = Math.Min(bitmap.Width, x + width);
+        var bottom = Math.Min(bitmap.Height, y + height);
+        int left = right, top = bottom, last = x - 1, lowest = y - 1;
+        for (var row = y; row < bottom; row++)
+        {
+            for (var column = x; column < right; column++)
+            {
+                var colour = bitmap.GetPixel(column, row);
+                if ((colour.Red + colour.Green + colour.Blue) / 3 < 250)
+                {
+                    left = Math.Min(left, column);
+                    top = Math.Min(top, row);
+                    last = Math.Max(last, column);
+                    lowest = Math.Max(lowest, row);
+                }
+            }
+        }
+
+        Assert.True(last >= left, "the part has no ink");
+        return (left, top, last - left + 1, lowest - top + 1);
     }
 
     // The golden image with a rectangle of it painted white.
