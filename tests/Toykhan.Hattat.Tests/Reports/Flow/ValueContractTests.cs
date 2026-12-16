@@ -49,9 +49,9 @@ public class ValueContractTests
         Assert.Empty(values.GetText(Parameter("year"), "Sections[2].Elements[1]", 1, 0, 6));
         Assert.Empty(values.GetText(Column("note"), "Sections[2].Elements[2]", 1, 0, 6));
 
-        Assert.Equal(
+        OrdinalAssert.Equal(
             ["MissingColumn isbn 1", "MissingParameter year 1"],
-            warnings.ToList().Select(w => $"{w.Kind} {w.Name} {w.Count}").ToArray());
+            warnings.ToList().Select(w => $"{w.Kind} {w.Name} {w.Count}"));
     }
 
     [Fact]
@@ -132,9 +132,9 @@ public class ValueContractTests
         // Another range, or another path, is another sum, and its values are told again.
         values.GetText(Sum("price"), Footer, -1, 0, 3);
         values.GetText(Sum("price"), "Sections[5].Elements[0]", -1, 0, 6);
-        Assert.Equal(
-            [(Footer, 3), ("Sections[5].Elements[0]", 2)],
-            warnings.ToList().Select(w => (w.Path, w.Count)).ToArray());
+        OrdinalAssert.Equal(
+            [$"{Footer} 3", "Sections[5].Elements[0] 2"],
+            warnings.ToList().Select(w => $"{w.Path} {w.Count}"));
     }
 
     [Fact]
