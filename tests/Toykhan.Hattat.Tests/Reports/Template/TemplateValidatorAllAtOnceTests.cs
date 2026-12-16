@@ -124,6 +124,89 @@ public class TemplateValidatorAllAtOnceTests
             (Detail(4), "thickness of the line"),
             (Detail(4), Content));
 
+        // the place of an element that has no size, or has a size that is wrong: what it says of where it begins is still true
+        Pair(
+            "text-has-no-width-and-is-left-of-the-content-area",
+            () => Detailed<ColumnElement>(V(), 0, e => e with { Width = Length.Zero, X = Length.Mm(-50) }),
+            (Detail(0), Elements),
+            (Detail(0), Content));
+        Pair(
+            "text-has-no-width-and-begins-right-of-the-content-area",
+            () => Detailed<ColumnElement>(V(), 0, e => e with { Width = Length.Zero, X = Length.Mm(500) }),
+            (Detail(0), Elements),
+            (Detail(0), Content));
+        Pair(
+            "text-has-no-height-and-is-above-its-section",
+            () => Detailed<ColumnElement>(V(), 0, e => e with { Height = Length.Zero, Y = Length.Mm(-50) }),
+            (Detail(0), Elements),
+            (Detail(0), Section));
+        Pair(
+            "text-has-no-height-and-begins-below-its-section",
+            () => Detailed<ColumnElement>(V(), 0, e => e with { Height = Length.Zero, Y = Length.Mm(50) }),
+            (Detail(0), Elements),
+            (Detail(0), Section));
+        Pair(
+            "rectangle-has-no-height-and-is-above-its-section",
+            () => Detailed<RectangleElement>(V(), 5, e => e with { Height = Length.Zero, Y = Length.Mm(-50) }),
+            (Detail(5), "width and the height of the rectangle"),
+            (Detail(5), Section));
+        Pair(
+            "image-has-no-width-and-begins-right-of-the-content-area",
+            () => Detailed<ImageElement>(V(), 3, e => e with { Width = Length.Zero, X = Length.Mm(500) }),
+            (Detail(3), "width and the height of the image"),
+            (Detail(3), Content));
+        Pair(
+            "section-has-no-height-and-an-element-is-above-it",
+            () => TemplateSamples.EditElement<ColumnElement>(
+                TemplateSamples.EditSection(V(), TemplateSamples.Detail, s => s with { Height = Length.Zero }),
+                TemplateSamples.Detail,
+                0,
+                e => e with { Y = Length.Mm(-50) }),
+            ($"Sections[{TemplateSamples.Detail}]", "height of the section is not above 0"),
+            (Detail(0), Section));
+        Pair(
+            "left-margin-below-zero-and-element-is-left-of-the-content-area",
+            () => Detailed<ColumnElement>(V() with { MarginLeft = Length.Mm(-1) }, 0, e => e with { X = Length.Mm(-50) }),
+            ("MarginLeft", "below 0"),
+            (Detail(0), Content));
+        Pair(
+            "left-margin-below-zero-and-element-is-too-wide",
+            () => Detailed<ColumnElement>(V() with { MarginLeft = Length.Mm(-50) }, 0, e => e with { Width = Length.Mm(205) }),
+            ("MarginLeft", "below 0"),
+            (Detail(0), Content));
+        Pair(
+            "line-has-no-orientation-and-is-left-of-the-content-area",
+            () => Detailed<LineElement>(V(), 4, e => e with { Orientation = (LineOrientation)9, X = Length.Mm(-50) }),
+            (Detail(4), "orientation of the line"),
+            (Detail(4), Content));
+        Pair(
+            "line-has-no-orientation-and-is-above-its-section",
+            () => Detailed<LineElement>(V(), 4, e => e with { Orientation = (LineOrientation)9, Y = Length.Mm(-50) }),
+            (Detail(4), "orientation of the line"),
+            (Detail(4), Section));
+
+        // a margin that fills the page by itself is told even when the other margin is wrong
+        Pair(
+            "left-margin-below-zero-and-right-margin-wider-than-the-page",
+            () => V() with { MarginLeft = Length.Mm(-50), MarginRight = Length.Mm(220) },
+            ("MarginLeft", "below 0"),
+            ("MarginRight", "left and the right margin"));
+        Pair(
+            "top-margin-below-zero-and-bottom-margin-higher-than-the-page",
+            () => V() with { MarginTop = Length.Mm(-50), MarginBottom = Length.Mm(300) },
+            ("MarginTop", "below 0"),
+            ("MarginBottom", "top and the bottom margin"));
+        Pair(
+            "right-margin-below-zero-and-left-margin-wider-than-the-page",
+            () => V() with { MarginLeft = Length.Mm(220), MarginRight = Length.Mm(-50) },
+            ("MarginRight", "below 0"),
+            ("MarginRight", "left and the right margin"));
+        Pair(
+            "bottom-margin-below-zero-and-top-margin-higher-than-the-page",
+            () => V() with { MarginTop = Length.Mm(300), MarginBottom = Length.Mm(-50) },
+            ("MarginBottom", "below 0"),
+            ("MarginBottom", "top and the bottom margin"));
+
         // the pieces of a format
         Pair(
             "format-has-eleven-decimals-and-a-date-pattern-that-is-not-one",
@@ -154,11 +237,48 @@ public class TemplateValidatorAllAtOnceTests
             (Detail(0), "line height"),
             (Detail(0), "'No Such Family'"));
         Pair(
+            "style-has-no-family-and-no-size",
+            () => Detailed<ColumnElement>(V(), 0, e => e with { Style = TemplateSamples.Style(0) with { FontFamily = string.Empty } }),
+            (Detail(0), "font size"),
+            (Detail(0), "no font family"));
+        Pair(
+            "style-has-no-family-and-no-weight",
+            () => Detailed<ColumnElement>(V(), 0, e => e with { Style = TemplateSamples.Style() with { FontFamily = " ", Weight = 0 } }),
+            (Detail(0), "font weight"),
+            (Detail(0), "no font family"));
+        Pair(
+            "style-has-no-family-and-no-line-height",
+            () => Detailed<ColumnElement>(V(), 0, e => e with { Style = TemplateSamples.Style() with { FontFamily = string.Empty, LineHeight = 0 } }),
+            (Detail(0), "line height"),
+            (Detail(0), "no font family"));
+        Pair(
+            "style-has-no-family-no-size-no-weight-and-no-line-height",
+            () => Detailed<ColumnElement>(V(), 0,
+                e => e with { Style = TemplateSamples.Style(0) with { FontFamily = string.Empty, Weight = 0, LineHeight = 0 } }),
+            (Detail(0), "font size"),
+            (Detail(0), "font weight"),
+            (Detail(0), "line height"),
+            (Detail(0), "no font family"));
+        Pair(
             "style-has-no-size-no-weight-and-no-line-height",
             () => Detailed<ColumnElement>(V(), 0, e => e with { Style = TemplateSamples.Style(0) with { Weight = 0, LineHeight = 0 } }),
             (Detail(0), "font size"),
             (Detail(0), "font weight"),
             (Detail(0), "line height"));
+
+        Pair(
+            "section-has-no-kind-and-a-level-that-no-kind-has",
+            () => TemplateSamples.EditSection(V(), TemplateSamples.Detail, s => s with { Kind = (ReportSectionKind)99, GroupLevel = 7 }),
+            ($"Sections[{TemplateSamples.Detail}]", "kind of the section"),
+            ($"Sections[{TemplateSamples.Detail}]", "group level of a section is from 0 to 3"));
+
+        // an aggregate
+        Pair(
+            "aggregate-has-no-function-and-an-empty-column",
+            () => TemplateSamples.EditElement<AggregateElement>(V(), TemplateSamples.GroupFooter, 1,
+                e => e with { Function = (AggregateFunction)99, Column = string.Empty }),
+            ("Sections[4].Elements[1]", "function of the aggregate"),
+            ("Sections[4].Elements[1]", "column of the aggregate is empty"));
 
         // the order: the template's, whatever the order in which the rules are found
         Pair(
@@ -304,6 +424,7 @@ public class TemplateValidatorAllAtOnceTests
                 "Sections[0].Elements[0]",
                 "Sections[0].Elements[0]",
                 "Sections[1]",
+                "Sections[2].Elements[0]",
                 "Sections[2].Elements[0]",
             ],
             errors.Select(e => e.Path));

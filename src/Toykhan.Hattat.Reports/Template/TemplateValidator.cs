@@ -121,28 +121,30 @@ internal static class TemplateValidator
                 "The top and the bottom margin together must be less than the height of the page.");
         }
 
-        // The right (or the bottom) margin: it is not below 0, and with the left (the top) margin it leaves some of the page. Returns what is left
-        // in points, or null when it cannot be told (a side of the page or a margin is wrong, which has its own error) or there is none.
+        // The right (or the bottom) margin: it is not below 0, and with the left (the top) margin it leaves some of the page. A margin below 0 is
+        // its own error and is not counted in what the margins take (it is no less than 0 when it is put right), so a margin that fills the page by
+        // itself is told whatever the other is. Returns what is left in points, or null when it cannot be told (a side of the page is wrong, which
+        // has its own error) or there is none.
         private double? CheckFarMargin(string name, Length near, Length far, double? extent, string message)
         {
             if (far.Points < 0)
             {
                 Add(name, "A margin is not below 0.");
-                return null;
             }
 
-            if (near.Points < 0 || extent is not { } page)
+            if (extent is not { } page)
             {
                 return null;
             }
 
-            if (near.Points + far.Points >= page)
+            var taken = Math.Max(near.Points, 0) + Math.Max(far.Points, 0);
+            if (taken >= page)
             {
                 Add(name, message);
                 return null;
             }
 
-            return page - near.Points - far.Points;
+            return page - taken;
         }
 
         // The column of a key is named once in the groups and the sorting together; the second naming is the error, in the place of that key.
@@ -226,6 +228,11 @@ internal static class TemplateValidator
                     Add(path, "The group level of a section that is not a group header or a group footer is 0.");
                     levelIsRight = false;
                 }
+            }
+            else if (section.GroupLevel < 0 || section.GroupLevel > MaxGroups)
+            {
+                // The kind is not known, so what the level has to be is not; but no kind has a level that is below 0 or above the most groups.
+                Add(path, $"The group level of a section is from 0 to {Number(MaxGroups)}.");
             }
 
             if (kindIsDefined && levelIsRight && !firstOf.TryAdd((section.Kind, section.GroupLevel), index))
@@ -396,7 +403,9 @@ internal static class TemplateValidator
             {
                 Add(path, "The function of the aggregate is not one of the defined values.");
             }
-            else if (aggregate.Function == AggregateFunction.Sum && string.IsNullOrEmpty(aggregate.Column))
+
+            // The column does not depend on the function being right: an empty name is wrong whatever is counted with it.
+            if (aggregate.Function == AggregateFunction.Sum && string.IsNullOrEmpty(aggregate.Column))
             {
                 Add(path, "A sum needs the name of a column.");
             }
@@ -445,24 +454,24 @@ internal static class TemplateValidator
         }
 
         // The layout says the first value that it refuses and stops, and it does not look for the family then. So a style that it refuses is tried
-        // again with each of its values alone (the others are the defaults of a style), and the family alone: what is wrong with each is told.
+        // again with each of its values alone (the others are the defaults of a style), and the family alone: what is wrong with each is told. A
+        // family that is empty is told after the values, whatever they are: the layout takes no family for the family of the fallback chain, and
+        // a template says which font its text is set in, but that does not make a size, a weight or a line height right.
         private IReadOnlyList<string> TryStyle(TextStyle style)
         {
-            // The layout takes no family for the family of the fallback chain; a template says which font its text is set in.
-            if (string.IsNullOrWhiteSpace(style.FontFamily))
+            var hasFamily = !string.IsNullOrWhiteSpace(style.FontFamily);
+            if (hasFamily)
             {
-                return ["The text style is not right: it has no font family."];
-            }
+                var (isValueProblem, problem) = Try(style);
+                if (problem is null)
+                {
+                    return [];
+                }
 
-            var (isValueProblem, problem) = Try(style);
-            if (problem is null)
-            {
-                return [];
-            }
-
-            if (!isValueProblem)
-            {
-                return [problem];
+                if (!isValueProblem)
+                {
+                    return [problem];
+                }
             }
 
             var plain = style with { Size = 10, Weight = 400, LineHeight = null };
@@ -481,7 +490,11 @@ internal static class TemplateValidator
                 }
             }
 
-            if (Try(plain).Problem is { } family)
+            if (!hasFamily)
+            {
+                problems.Add("The text style is not right: it has no font family.");
+            }
+            else if (Try(plain).Problem is { } family)
             {
                 problems.Add(family);
             }
@@ -540,20 +553,17 @@ internal static class TemplateValidator
                 Add(path, "A horizontal line cannot be stretched to the section.");
             }
 
-            // The length is the width of a horizontal line and the height of a vertical one, and the thickness is the other; what the orientation
-            // does not say is not placed.
-            if (orientationIsRight)
-            {
-                var horizontal = line.Orientation == LineOrientation.Horizontal;
-                CheckPlace(
-                    section,
-                    line,
-                    path,
-                    horizontal ? line.Length : line.Thickness,
-                    horizontal ? lengthIsRight : thicknessIsRight,
-                    horizontal ? line.Thickness : line.Length,
-                    horizontal ? thicknessIsRight : lengthIsRight);
-            }
+            // The length is the width of a horizontal line and the height of a vertical one, and the thickness is the other; when the orientation is
+            // not one of the defined values the line has no size to place, only where it begins.
+            var horizontal = line.Orientation == LineOrientation.Horizontal;
+            CheckPlace(
+                section,
+                line,
+                path,
+                horizontal ? line.Length : line.Thickness,
+                orientationIsRight && (horizontal ? lengthIsRight : thicknessIsRight),
+                horizontal ? line.Thickness : line.Length,
+                orientationIsRight && (horizontal ? thicknessIsRight : lengthIsRight));
         }
 
         private void CheckRectangle(ReportSection section, RectangleElement rectangle, string path)
@@ -599,22 +609,25 @@ internal static class TemplateValidator
             CheckPlace(section, image, path, image.Width, widthIsRight, image.Height, heightIsRight);
         }
 
-        // The part lies inside the content area and inside the section, with a margin of 0.1 mm on each side. The two directions are checked apart,
-        // and each only when what it needs is right: the width of the part for the horizontal place and the width of the content area (a side of
-        // the page that is wrong is its own error), the height of the part and of the section for the vertical.
+        // The part lies inside the content area and inside the section, with a margin of 0.1 mm on each side. The two directions are checked apart.
+        // Where the part begins (its X and its Y) is told whatever its size is, and whatever the orientation of a line is: a part that begins left
+        // of the content area, above the section, or past the far edge of either is outside whatever it is made into. The far edge of a part is
+        // told only when its size is right (a part that has none is taken as a point), and the height of the section and the width of the content
+        // area are right (a section or a page that is wrong is its own error).
         private void CheckPlace(ReportSection section, ReportElement element, string path, Length width, bool widthIsRight, Length height,
             bool heightIsRight)
         {
             var x = element.X.Points;
             var y = element.Y.Points;
-            if (widthIsRight && _contentWidth is { } contentWidth
-                && (Passes(-x) > FitTolerance || Passes(x + width.Points - contentWidth) > FitTolerance))
+            var extentX = widthIsRight ? width.Points : 0;
+            var extentY = heightIsRight ? height.Points : 0;
+            if (Passes(-x) > FitTolerance || (_contentWidth is { } contentWidth && Passes(x + extentX - contentWidth) > FitTolerance))
             {
                 Add(path, "The element is not inside the width of the content area.");
             }
 
-            if (heightIsRight && section.Height.Points > 0
-                && (Passes(-y) > FitTolerance || Passes(y + height.Points - section.Height.Points) > FitTolerance))
+            if (Passes(-y) > FitTolerance
+                || (section.Height.Points > 0 && Passes(y + extentY - section.Height.Points) > FitTolerance))
             {
                 Add(path, "The element is not inside the height of the section.");
             }
