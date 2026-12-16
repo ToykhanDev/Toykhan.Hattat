@@ -38,7 +38,8 @@ internal sealed record ReportPage(PlacedSection? ReportHeader, long PageHeaderTo
 /// detail with the footers of the groups and the report footer that follow it at once, whether or not it has headers before it. A section that starts
 /// a page cuts a chain before it and starts the next. For each chain, in turn: (1) if its first section starts a page and the page is not empty, a
 /// new page is opened; (2) if the chain fits what is left of the page it is put there; (3) otherwise, if the page is not empty and the chain fits a
-/// new page together with the headers that are printed again on it, a new page is opened and the chain is put there; (4) otherwise the sections are
+/// new page together with the headers that are printed again on it (those that the page leaves out for the first section of the chain are
+/// not on it), a new page is opened and the chain is put there; (4) otherwise the sections are
 /// put one by one, and each that does not fit goes on a new page if the page is not empty; (5) a section that does not fit an empty page is put
 /// there all the same, with a <see cref="ReportWarningKind.SectionTooTall"/>. A page that has only the headers that are printed again, or nothing,
 /// is empty, and the report header makes the first page not empty. An empty page is never left for a new one, so the pages are at most as many as
@@ -248,7 +249,7 @@ internal static class Paginator
                 OpenPage(start);
             }
 
-            if (!ReportUnits.Fits(_page.Used + total, _body) && _page.HasBody && ReportUnits.Fits(HeightOfRepeats(first) + total, _body))
+            if (!ReportUnits.Fits(_page.Used + total, _body) && _page.HasBody && ReportUnits.Fits(HeightOfRepeats(start) + total, _body))
             {
                 OpenPage(start);
             }
@@ -314,35 +315,23 @@ internal static class Paginator
             return _repeats;
         }
 
-        private long HeightOfRepeats(FlowBlock block)
+        // The height of the headers that are printed again on a page that is opened for the section at a place of the flow: those that stay, and
+        // not those that the page leaves out for it (the rule is that of the page that is opened, in one place).
+        private long HeightOfRepeats(int place)
         {
-            long sum = 0;
-            foreach (var placed in RepeatsFor(block))
-            {
-                sum += placed.Layout.Height;
-            }
-
-            return sum;
+            LeftOut(RepeatsFor(_flow.Body[place]), place, out var kept);
+            return kept;
         }
 
         // Ends the page and opens the next, for the section at a place of the flow: the headers that are printed again come first, and the
         // outermost are left out, and told, as long as they and the section do not fit together.
         private void OpenPage(int place)
         {
-            var next = _flow.Body[place];
-            var repeats = RepeatsFor(next);
-            long sum = 0;
-            foreach (var placed in repeats)
+            var repeats = RepeatsFor(_flow.Body[place]);
+            var skip = LeftOut(repeats, place, out _);
+            for (var i = 0; i < skip; i++)
             {
-                sum += placed.Layout.Height;
-            }
-
-            var skip = 0;
-            while (skip < repeats.Count && !ReportUnits.Fits(sum + _layouts[place].Height, _body))
-            {
-                _warnings.Add(ReportWarningKind.RepeatedHeaderDropped, ReportPaths.Section(repeats[skip].Block.SectionIndex), null);
-                sum -= repeats[skip].Layout.Height;
-                skip++;
+                _warnings.Add(ReportWarningKind.RepeatedHeaderDropped, ReportPaths.Section(repeats[i].Block.SectionIndex), null);
             }
 
             Close();
@@ -352,6 +341,26 @@ internal static class Paginator
                 var again = repeats[i];
                 Put(again.Block, again.Layout, repeated: true);
             }
+        }
+
+        // How many of the headers that are printed again, from the outermost, a new page leaves out for the section at a place of the flow, so
+        // that the others and the section fit together; and the height of the others.
+        private int LeftOut(List<PlacedSection> repeats, int place, out long kept)
+        {
+            kept = 0;
+            foreach (var placed in repeats)
+            {
+                kept += placed.Layout.Height;
+            }
+
+            var skip = 0;
+            while (skip < repeats.Count && !ReportUnits.Fits(kept + _layouts[place].Height, _body))
+            {
+                kept -= repeats[skip].Layout.Height;
+                skip++;
+            }
+
+            return skip;
         }
 
         private void TellTooTall(FlowBlock block) =>

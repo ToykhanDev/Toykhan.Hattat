@@ -224,6 +224,21 @@ public sealed class PaginatorPropertyTests
         .Select(header => header!)
         .ToList();
 
+    // The height of the headers that stay on a page that is opened for a block: those of Repeats, the outermost left out as long as they do not fit
+    // with the block. A header that is left out is not on the page, so it does not count against a chain that goes to it.
+    private static long KeptRepeats(FlowBlock block, Func<FlowBlock, long> height, long body)
+    {
+        var repeats = Repeats(block);
+        var sum = repeats.Sum(height);
+        for (var left = 0; left < repeats.Count && !ReportUnits.Fits(sum + height(block), body); left++)
+        {
+            sum -= height(repeats[left]);
+        }
+
+        return sum;
+    }
+
+
     private static void Verify(Made made, Run run, string label, Seen seen)
     {
         var flow = made.Flow;
@@ -382,7 +397,7 @@ public sealed class PaginatorPropertyTests
             var at = place[x];
             var start = chainStart[at];
             var total = chainTotal[start];
-            var repeatsOfStart = Repeats(blocks[start]).Sum(H);
+            var repeatsOfStart = KeptRepeats(blocks[start], H, body);
             var room = used[k - 1];
 
             // Why the page ended before this section.
@@ -451,7 +466,7 @@ public sealed class PaginatorPropertyTests
             if (pageOf[start] != pageOf[chainEnd[start]])
             {
                 seen.Split++;
-                if (ReportUnits.Fits(Repeats(blocks[start]).Sum(H) + chainTotal[start], body))
+                if (ReportUnits.Fits(KeptRepeats(blocks[start], H, body) + chainTotal[start], body))
                 {
                     Fail($"the chain {start}..{chainEnd[start]} is on pages {pageOf[start]} and {pageOf[chainEnd[start]]}, and fits a new page");
                 }

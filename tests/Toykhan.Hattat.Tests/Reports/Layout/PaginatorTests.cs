@@ -362,6 +362,44 @@ public sealed class PaginatorTests
     }
 
     [Fact]
+    public void A_header_that_is_left_out_of_the_new_page_does_not_keep_a_footer_from_it()
+    {
+        // The second row and the footer of the list are 6 together, in a page of 10. The header of the list (6) and the header of the shelf (1)
+        // do not fit with the row (4) on a new page, so the list is left out there, and what is left (1 + 6) fits. The chain is then put on a new
+        // page whole: a header that is not printed on its page does not count against it, and the footer is not left alone.
+        var rig = new PaginatorRig(2, Header(1, Cells(6), repeat: true), Header(2, Cells(1), repeat: true), Detail(Cells(4)), Footer(1, Cells(2)));
+        var flow = rig.Flow(2).Open(1, 0, 1).Open(2, 0, 1).Detail(0).Detail(1).Close(2).Close(1).Done();
+
+        var run = rig.Paginate(flow, Cells(10));
+
+        OrdinalAssert.Equal(["GH1 GH2", "GH2* D", "GH2* D GF1"], run.Lines);
+        OrdinalAssert.Equal([ReportPaths.Section(0) + " 2"], Told(run, ReportWarningKind.RepeatedHeaderDropped));
+    }
+
+    [Fact]
+    public void A_header_that_is_left_out_of_the_new_page_does_not_cut_the_chain_that_has_a_header_of_its_own()
+    {
+        // The second shelf is a header (3) and a row (4). The header of the list (7) and of the group (1) do not fit with the shelf on a new page, so
+        // the list is left out there, and the shelf and its row fit with the group (1 + 7). So they go to a new page together, and the header of the
+        // shelf is not left at the end of a page without its row.
+        var rig = new PaginatorRig(
+            3,
+            Header(1, Cells(7), repeat: true),
+            Header(2, Cells(1), repeat: true),
+            Header(3, Cells(3)),
+            Detail(Cells(1)));
+        var flow = rig.Flow(2)
+            .Open(1, 0, 1).Open(2, 0, 1).Open(3, 0, 0).Detail(0).Close(3).Open(3, 1, 1).Detail(1).Close(3).Close(2).Close(1)
+            .Done();
+
+        var run = rig.Paginate(flow, Cells(10), height: block => block.Section.Kind == ReportSectionKind.GroupHeader
+            ? Cells(block.Section.GroupLevel switch { 1 => 7, 2 => 1, _ => 3 })
+            : block.ValueRow == 1 ? Cells(4) : Cells(1));
+
+        OrdinalAssert.Equal(["GH1 GH2", "GH2* GH3 D", "GH2* GH3 D"], run.Lines);
+    }
+
+    [Fact]
     public void A_chain_that_does_not_fit_a_new_page_with_the_repeated_headers_starts_where_the_page_has_room()
     {
         // The second shelf is a header (2) and a row (5): 7 do not fit the 2 that are left, and with the header of the list that is printed again
