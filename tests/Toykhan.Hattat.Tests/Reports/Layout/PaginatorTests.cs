@@ -334,16 +334,16 @@ public sealed class PaginatorTests
     [Fact]
     public void A_chain_that_fits_a_new_page_is_not_cut()
     {
-        // The chain of two headers (4 and 3) and a row (2) is 9: not in the 5 that are left, and in a page of 10.
-        var rig = new PaginatorRig(2, Header(1, Cells(4)), Header(2, Cells(3)), Detail(Cells(5)));
+        // The chain of two headers (2 and 2) and a row (2) is 6: the first is in a page of 10, and 4 is what is left for the second. Its two headers
+        // would fit there one by one, and its row would be on the next page alone; the chain fits a page of its own, so it goes there whole.
+        var rig = new PaginatorRig(2, Header(1, Cells(2)), Header(2, Cells(2)), Detail(Cells(2)));
         var flow = rig.Flow(2)
             .Open(1, 0, 0).Open(2, 0, 0).Detail(0).Close(2).Close(1)
             .Open(1, 1, 1).Open(2, 1, 1).Detail(1).Close(2).Close(1)
             .Done();
 
-        var run = rig.Paginate(flow, Cells(12));
+        var run = rig.Paginate(flow, Cells(10));
 
-        // The first chain is 12 (the whole page); the second is 12 again, and does not fit the page that is full.
         OrdinalAssert.Equal(["GH1 GH2 D", "GH1 GH2 D"], run.Lines);
     }
 

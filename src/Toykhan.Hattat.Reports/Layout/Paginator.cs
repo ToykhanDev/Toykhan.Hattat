@@ -14,7 +14,8 @@ internal sealed record PlacedSection(FlowBlock Block, LaidOutSection Layout, lon
 /// the height of the report header (0 when it has none), and at the top on every other page. The page footer stands at the bottom of the content
 /// area.</param>
 /// <param name="Body">The sections of the body, from the top to the bottom: the headers that are printed again first, and then the others, in the
-/// order of the flow. The first stands under the page header. The list is empty only for the page of a report that has nothing in its body.</param>
+/// order of the flow. The first stands under the page header. The list is empty only for the first page when the report header is all that the
+/// page has, and for the page of a report that has no section to print in its body.</param>
 /// <param name="HeaderRow">The row of the values of the first section of the page, the report header included and the headers that are printed again
 /// left out; the row that the page header is asked for. For a page that has no section, the row of the report header, or else 0 if the report has
 /// rows and -1 if it has none.</param>

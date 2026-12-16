@@ -248,7 +248,6 @@ public sealed class PaginatorPropertyTests
         return sum;
     }
 
-
     private static void Verify(Made made, Run run, string label, Seen seen)
     {
         var flow = made.Flow;

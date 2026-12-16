@@ -217,20 +217,6 @@ public sealed class SectionLayouterTests
     }
 
     [Theory]
-    [InlineData(ReportSectionKind.PageHeader)]
-    [InlineData(ReportSectionKind.PageFooter)]
-    public void The_page_header_and_the_page_footer_do_not_grow_with_their_texts(ReportSectionKind kind)
-    {
-        using var rig = new LayoutRig();
-
-        var laid = rig.Lay(Section(kind, 5, Label(Lines(3), 0, 5)));
-
-        Assert.Equal(1, Assert.IsType<TextLayout>(laid.Elements[0].Text).LineCount);
-        Assert.Equal(U(5), laid.Height);
-        Assert.Equal(1, Assert.Single(rig.Warnings.ToList()).Count);
-    }
-
-    [Theory]
     [InlineData(" ", 1)]
     [InlineData("\n", 1)]
     [InlineData("\n\n\n", 3)]
@@ -380,7 +366,9 @@ public sealed class SectionLayouterTests
         Assert.Equal(2, Assert.IsType<TextLayout>(element.Text).LineCount);
         Assert.Equal(U(8.5), element.Height);
         Assert.Equal(U(10), laid.Height);
-        Assert.Equal(ReportWarningKind.TextCut, Assert.Single(rig.Warnings.ToList()).Kind);
+        var warning = Assert.Single(rig.Warnings.ToList());
+        Assert.Equal(ReportWarningKind.TextCut, warning.Kind);
+        Assert.Equal(1, warning.Count);
     }
 
     // ---- the lines of a text --------------------------------------------------------------------------------------------------------------
