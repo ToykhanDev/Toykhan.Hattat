@@ -136,7 +136,7 @@ public class SampleDataTests
 
                 Assert.Equal(number, Assert.Single(IsbnsIn(number)));
                 Assert.Equal(number, Assert.Single(IsbnsIn($"The book {number} is on the shelf.")));
-                Assert.Equal([number, number], IsbnsIn($"({number}), and {number}."));
+                OrdinalAssert.Equal([number, number], IsbnsIn($"({number}), and {number}."));
                 Assert.Equal(number.ToLowerInvariant(), Assert.Single(IsbnsIn(number.ToLowerInvariant()))); // x for 10 is read as X is
                 Assert.Single(IsbnsIn($"ISBN {number}")); // the word and the number are one number and not two
                 Assert.Single(IsbnsIn($"isbn-10: {number}"));
