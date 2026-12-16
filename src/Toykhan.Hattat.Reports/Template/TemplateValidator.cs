@@ -3,9 +3,10 @@ using System.Globalization;
 namespace Toykhan.Hattat.Reports;
 
 /// <summary>
-/// Checks a template before any row is read, and finds all that is wrong with it, not only the first. The errors are in the order of the template
-/// (the page,
-/// the groups, the sorting, then each section followed by its elements), so the same template has the same errors in the same order.
+/// Checks a template before any row is read, and finds all that is wrong with it, not only the first: an error is not a reason to skip a check
+/// that does not depend on it (a margin below 0 does not hide an element that is too wide, a size of 0 does not hide the place). The errors are in
+/// the order of the template (the page, the groups, the sorting, then each section followed by its elements), so the same template has the same
+/// errors in the same order.
 /// </summary>
 internal static class TemplateValidator
 {
@@ -14,6 +15,11 @@ internal static class TemplateValidator
     // The units of the report are 1/65,536 of a point, whole numbers; a length is rounded down to them (ReportUnits). A part that lies outside
     // what it is in by 0.1 mm or less is in: a form that is designed to the edge of a page is not refused for the rounding of its measures.
     private const long FitTolerance = ReportUnits.FitTolerance;
+
+    // The most points that the overshoot of an element is measured as: what a length in units holds (ReportUnits.Limit), so that the sum of two
+    // lengths that are far out does not leave the range that a length has.
+    private const double MostPoints = (double)ReportUnits.Limit / ReportUnits.PerPoint;
+
     /// <summary>Finds the errors of a template.</summary>
     /// <param name="template">The template.</param>
     /// <param name="fonts">The fonts that the styles of the texts are tried with; the collection is frozen by it, as by any layout.</param>
@@ -30,6 +36,11 @@ internal static class TemplateValidator
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
     private static long Units(Length length) => ReportUnits.Of(length);
+
+    // How far a part passes the edge that it is inside of, in units rounded down (a part that is inside has a number that is 0 or below). The
+    // distance is found in points and made a number of units once, so that the margin of 0.1 mm is applied to the distance itself: a part that is
+    // 0.1 mm out is in, whatever the rounding of the two measures it is made of.
+    private static long Passes(double points) => Units(Length.Pt(Math.Clamp(points, -MostPoints, MostPoints)));
 
     // The text of an error that a library call gave: its own message, without what the runtime adds to it (the name of the parameter and the value,
     // which are
@@ -54,84 +65,88 @@ internal static class TemplateValidator
         private readonly List<ReportTemplateError> _errors = [];
 
         // The result of the trial of a style, which is made once for each style.
-        private readonly Dictionary<TextStyle, string?> _styles = [];
+        private readonly Dictionary<TextStyle, IReadOnlyList<string>> _styles = [];
 
-        // The width of the content area of the page in units, or null when the page and the margins do not make one.
-        private long? _contentWidth;
+        // The width and the height of the content area of the page in points, or null when the page and the margins do not make one. They are
+        // found apart: a side that is wrong does not hide the other.
+        private double? _contentWidth;
+        private double? _contentHeight;
 
         public IReadOnlyList<ReportTemplateError> Errors => _errors;
 
         public void Check()
         {
             CheckPage();
-            CheckKeys(template.Groups, "Groups", MaxGroups);
-            CheckKeys(template.Sorting, "Sorting", int.MaxValue);
-            CheckColumnsUsedOnce();
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            CheckKeys(template.Groups, "Groups", MaxGroups, keys);
+            CheckKeys(template.Sorting, "Sorting", int.MaxValue, keys);
             CheckSections();
         }
 
         private void Add(string path, string message) => _errors.Add(new ReportTemplateError(path, message));
 
         // The conditions of Document.AddPage, which a page of the report would be refused for: a size that was not made, a margin below 0, and
-        // margins that take all of a side.
+        // margins that take all of a side. The errors come in the order of the fields of the template; the width and the height are checked apart.
         private void CheckPage()
         {
             var size = template.PageSize;
-            var sizeIsRight = size.Width.Points > 0 && size.Height.Points > 0;
-            if (!sizeIsRight)
+            var widthIsRight = size.Width.Points > 0;
+            var heightIsRight = size.Height.Points > 0;
+            if (!widthIsRight || !heightIsRight)
             {
                 Add("PageSize", "The page size has no width or no height.");
             }
 
-            var marginsAreRight = true;
-            foreach (var (name, margin) in new[] { ("MarginLeft", template.MarginLeft), ("MarginTop", template.MarginTop), ("MarginRight",
-                template.MarginRight), ("MarginBottom", template.MarginBottom) })
+            if (template.MarginLeft.Points < 0)
             {
-                if (margin.Points < 0)
-                {
-                    Add(name, "A margin is not below 0.");
-                    marginsAreRight = false;
-                }
+                Add("MarginLeft", "A margin is not below 0.");
             }
 
-            if (!sizeIsRight || !marginsAreRight)
+            if (template.MarginTop.Points < 0)
             {
-                return;
+                Add("MarginTop", "A margin is not below 0.");
             }
 
-            var contentIsRight = true;
-            if (template.MarginLeft.Points + template.MarginRight.Points >= size.Width.Points)
-            {
-                Add("MarginRight", "The left and the right margin together must be less than the width of the page.");
-                contentIsRight = false;
-            }
-
-            if (template.MarginTop.Points + template.MarginBottom.Points >= size.Height.Points)
-            {
-                Add("MarginBottom", "The top and the bottom margin together must be less than the height of the page.");
-                contentIsRight = false;
-            }
-
-            if (contentIsRight)
-            {
-                _contentWidth = Units(Length.Pt(size.Width.Points - template.MarginLeft.Points - template.MarginRight.Points));
-            }
+            _contentWidth = CheckFarMargin(
+                "MarginRight",
+                template.MarginLeft,
+                template.MarginRight,
+                widthIsRight ? size.Width.Points : null,
+                "The left and the right margin together must be less than the width of the page.");
+            _contentHeight = CheckFarMargin(
+                "MarginBottom",
+                template.MarginTop,
+                template.MarginBottom,
+                heightIsRight ? size.Height.Points : null,
+                "The top and the bottom margin together must be less than the height of the page.");
         }
 
-        // The height of the content area in units, or null when there is none.
-        private long? ContentHeight()
+        // The right (or the bottom) margin: it is not below 0, and with the left (the top) margin it leaves some of the page. Returns what is left
+        // in points, or null when it cannot be told (a side of the page or a margin is wrong, which has its own error) or there is none.
+        private double? CheckFarMargin(string name, Length near, Length far, double? extent, string message)
         {
-            var size = template.PageSize;
-            var marginsAreRight = template.MarginTop.Points >= 0 && template.MarginBottom.Points >= 0;
-            if (!(size.Height.Points > 0) || !marginsAreRight || template.MarginTop.Points + template.MarginBottom.Points >= size.Height.Points)
+            if (far.Points < 0)
+            {
+                Add(name, "A margin is not below 0.");
+                return null;
+            }
+
+            if (near.Points < 0 || extent is not { } page)
             {
                 return null;
             }
 
-            return Units(Length.Pt(size.Height.Points - template.MarginTop.Points - template.MarginBottom.Points));
+            if (near.Points + far.Points >= page)
+            {
+                Add(name, message);
+                return null;
+            }
+
+            return page - near.Points - far.Points;
         }
 
-        private void CheckKeys(IReadOnlyList<ReportSortKey> keys, string name, int most)
+        // The column of a key is named once in the groups and the sorting together; the second naming is the error, in the place of that key.
+        private void CheckKeys(IReadOnlyList<ReportSortKey> keys, string name, int most, HashSet<string> seen)
         {
             if (keys.Count > most)
             {
@@ -149,22 +164,9 @@ internal static class TemplateValidator
                 {
                     Add(path, "The name of the column is empty.");
                 }
-            }
-        }
-
-        // A column is named once in the groups and the sorting together; the second naming is the error.
-        private void CheckColumnsUsedOnce()
-        {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var (list, name) in new[] { (template.Groups, "Groups"), (template.Sorting, "Sorting") })
-            {
-                for (var i = 0; i < list.Count; i++)
+                else if (!seen.Add(keys[i].Column))
                 {
-                    var column = list[i]?.Column;
-                    if (!string.IsNullOrEmpty(column) && !seen.Add(column))
-                    {
-                        Add($"{name}[{i.ToString(CultureInfo.InvariantCulture)}]", "The column is already a key of the groups or the sorting.");
-                    }
+                    Add(path, "The column is already a key of the groups or the sorting.");
                 }
             }
         }
@@ -173,6 +175,7 @@ internal static class TemplateValidator
         {
             var sections = template.Sections;
             var firstOf = new Dictionary<(ReportSectionKind, int), int>();
+            var bandError = FindPageBandError();
             for (var i = 0; i < sections.Count; i++)
             {
                 var path = $"Sections[{i.ToString(CultureInfo.InvariantCulture)}]";
@@ -184,13 +187,18 @@ internal static class TemplateValidator
                 }
 
                 CheckSection(section, path, i, firstOf);
+                if (i == bandError)
+                {
+                    Add(
+                        path,
+                        "The page header and the page footer are not shorter than the content area together, so there is no room for the body.");
+                }
+
                 for (var j = 0; j < section.Elements.Count; j++)
                 {
                     CheckElement(section, section.Elements[j], $"{path}.Elements[{j.ToString(CultureInfo.InvariantCulture)}]");
                 }
             }
-
-            CheckPageBands();
         }
 
         private void CheckSection(ReportSection section, string path, int index, Dictionary<(ReportSectionKind, int), int> firstOf)
@@ -241,17 +249,18 @@ internal static class TemplateValidator
             }
         }
 
-        // The page header and the page footer that are printed have to leave a body: they are shorter than the content area together.
-        private void CheckPageBands()
+        // The page header and the page footer that are printed have to leave a body: they are shorter than the content area together, by more than
+        // the margin of 0.1 mm (a body of that height is no body: every section goes on a page of its own). Returns the place of the section that
+        // the error belongs to (the footer, or the header when there is no footer), so that it comes in the order of the sections, or -1.
+        private int FindPageBandError()
         {
-            var contentHeight = ContentHeight();
-            if (contentHeight is not { } content)
+            if (_contentHeight is not { } contentHeight)
             {
-                return;
+                return -1;
             }
 
             long total = 0;
-            string? last = null;
+            var last = -1;
             foreach (var kind in new[] { ReportSectionKind.PageHeader, ReportSectionKind.PageFooter })
             {
                 for (var i = 0; i < template.Sections.Count; i++)
@@ -260,16 +269,13 @@ internal static class TemplateValidator
                     if (section is { Print: true } && section.Kind == kind && section.Height.Points > 0)
                     {
                         total += Units(section.Height);
-                        last = $"Sections[{i.ToString(CultureInfo.InvariantCulture)}]";
+                        last = i;
                         break;
                     }
                 }
             }
 
-            if (last is not null && total >= content)
-            {
-                Add(last, "The page header and the page footer are not shorter than the content area together, so there is no room for the body.");
-            }
+            return last >= 0 && total + FitTolerance >= Units(Length.Pt(contentHeight)) ? last : -1;
         }
 
         private void CheckElement(ReportSection section, ReportElement? element, string path)
@@ -299,11 +305,11 @@ internal static class TemplateValidator
 
         private void CheckText(ReportSection section, ReportTextElement text, string path)
         {
-            var sizeIsRight = true;
-            if (!(text.Width.Points > 0) || !(text.Height.Points > 0))
+            var widthIsRight = text.Width.Points > 0;
+            var heightIsRight = text.Height.Points > 0;
+            if (!widthIsRight || !heightIsRight)
             {
                 Add(path, "The width and the height of the text are not above 0.");
-                sizeIsRight = false;
             }
 
             if (text.MaxLines is < 1)
@@ -336,10 +342,7 @@ internal static class TemplateValidator
 
             CheckStyle(text.Style, path);
             CheckKind(section, text, path);
-            if (sizeIsRight)
-            {
-                CheckPlace(section, text, path, text.Width, text.Height);
-            }
+            CheckPlace(section, text, path, text.Width, widthIsRight, text.Height, heightIsRight);
         }
 
         // What each kind of text needs besides what all texts need.
@@ -407,16 +410,20 @@ internal static class TemplateValidator
 
         private void CheckFormat(ReportFormat? format, string path)
         {
-            if (format is not null && ReportFormatRules.Problem(format) is { } problem)
+            if (format is null)
+            {
+                return;
+            }
+
+            foreach (var problem in ReportFormatRules.Problems(format))
             {
                 Add(path, problem);
             }
         }
 
-        // A style is tried with an empty text, once for each style: the layout refuses a size or a weight that is outside what is allowed, and it
-        // says that a family is
-        // not registered, which is an error here even when the fallback chain would draw the text. The other things that a layout says about fonts
-        // are not errors.
+        // A style is tried with an empty text, once for each style: the layout refuses a size, a weight or a line height that is outside what is
+        // allowed, and it says that a family is not registered, which is an error here even when the fallback chain would draw the text. The other
+        // things that a layout says about fonts are not errors.
         private void CheckStyle(TextStyle? style, string path)
         {
             if (style is null)
@@ -425,26 +432,66 @@ internal static class TemplateValidator
                 return;
             }
 
-            if (!_styles.TryGetValue(style, out var problem))
+            if (!_styles.TryGetValue(style, out var problems))
             {
-                problem = TryStyle(style);
-                _styles.Add(style, problem);
+                problems = TryStyle(style);
+                _styles.Add(style, problems);
             }
 
-            if (problem is not null)
+            foreach (var problem in problems)
             {
                 Add(path, problem);
             }
         }
 
-        private string? TryStyle(TextStyle style)
+        // The layout says the first value that it refuses and stops, and it does not look for the family then. So a style that it refuses is tried
+        // again with each of its values alone (the others are the defaults of a style), and the family alone: what is wrong with each is told.
+        private IReadOnlyList<string> TryStyle(TextStyle style)
         {
             // The layout takes no family for the family of the fallback chain; a template says which font its text is set in.
             if (string.IsNullOrWhiteSpace(style.FontFamily))
             {
-                return "The text style is not right: it has no font family.";
+                return ["The text style is not right: it has no font family."];
             }
 
+            var (isValueProblem, problem) = Try(style);
+            if (problem is null)
+            {
+                return [];
+            }
+
+            if (!isValueProblem)
+            {
+                return [problem];
+            }
+
+            var plain = style with { Size = 10, Weight = 400, LineHeight = null };
+            var problems = new List<string>();
+            var alones = new[]
+            {
+                plain with { Size = style.Size },
+                plain with { Weight = style.Weight },
+                plain with { LineHeight = style.LineHeight },
+            };
+            foreach (var alone in alones)
+            {
+                if (Try(alone) is (true, { } value))
+                {
+                    problems.Add(value);
+                }
+            }
+
+            if (Try(plain).Problem is { } family)
+            {
+                problems.Add(family);
+            }
+
+            return problems;
+        }
+
+        // Tries a style: the text of what is wrong with it, and whether it is a value of the style (a size, a weight, a line height) that is wrong.
+        private (bool IsValueProblem, string? Problem) Try(TextStyle style)
+        {
             try
             {
                 var layout = TextLayout.Create(string.Empty, style, fonts);
@@ -452,41 +499,40 @@ internal static class TemplateValidator
                 {
                     if (warning.Kind == HattatWarningKind.FontFamilyNotFound)
                     {
-                        return $"The font family '{style.FontFamily}' of the text style is not registered in the fonts of the report.";
+                        return (false, $"The font family '{style.FontFamily}' of the text style is not registered in the fonts of the report.");
                     }
                 }
 
-                return null;
+                return (false, null);
             }
             catch (ArgumentException exception)
             {
-                return $"The text style is not right: {Plain(exception.Message)}";
+                return (true, $"The text style is not right: {Plain(exception.Message)}");
             }
             catch (HattatFontException exception)
             {
-                return $"The font of the text style cannot be used: {exception.Message}";
+                return (false, $"The font of the text style cannot be used: {exception.Message}");
             }
         }
 
         private void CheckLine(ReportSection section, LineElement line, string path)
         {
-            var sizeIsRight = true;
-            if (!Enum.IsDefined(line.Orientation))
+            var orientationIsRight = Enum.IsDefined(line.Orientation);
+            if (!orientationIsRight)
             {
                 Add(path, "The orientation of the line is not one of the defined values.");
-                sizeIsRight = false;
             }
 
-            if (!(line.Length.Points > 0))
+            var lengthIsRight = line.Length.Points > 0;
+            if (!lengthIsRight)
             {
                 Add(path, "The length of the line is not above 0.");
-                sizeIsRight = false;
             }
 
-            if (line.Thickness.Points < 0)
+            var thicknessIsRight = line.Thickness.Points >= 0;
+            if (!thicknessIsRight)
             {
                 Add(path, "The thickness of the line is below 0.");
-                sizeIsRight = false;
             }
 
             if (line.StretchToSection && line.Orientation == LineOrientation.Horizontal)
@@ -494,20 +540,29 @@ internal static class TemplateValidator
                 Add(path, "A horizontal line cannot be stretched to the section.");
             }
 
-            if (sizeIsRight)
+            // The length is the width of a horizontal line and the height of a vertical one, and the thickness is the other; what the orientation
+            // does not say is not placed.
+            if (orientationIsRight)
             {
                 var horizontal = line.Orientation == LineOrientation.Horizontal;
-                CheckPlace(section, line, path, horizontal ? line.Length : line.Thickness, horizontal ? line.Thickness : line.Length);
+                CheckPlace(
+                    section,
+                    line,
+                    path,
+                    horizontal ? line.Length : line.Thickness,
+                    horizontal ? lengthIsRight : thicknessIsRight,
+                    horizontal ? line.Thickness : line.Length,
+                    horizontal ? thicknessIsRight : lengthIsRight);
             }
         }
 
         private void CheckRectangle(ReportSection section, RectangleElement rectangle, string path)
         {
-            var sizeIsRight = true;
-            if (!(rectangle.Width.Points > 0) || !(rectangle.Height.Points > 0))
+            var widthIsRight = rectangle.Width.Points > 0;
+            var heightIsRight = rectangle.Height.Points > 0;
+            if (!widthIsRight || !heightIsRight)
             {
                 Add(path, "The width and the height of the rectangle are not above 0.");
-                sizeIsRight = false;
             }
 
             if (rectangle.StrokeWidth.Points < 0)
@@ -515,19 +570,16 @@ internal static class TemplateValidator
                 Add(path, "The width of the outline is below 0.");
             }
 
-            if (sizeIsRight)
-            {
-                CheckPlace(section, rectangle, path, rectangle.Width, rectangle.Height);
-            }
+            CheckPlace(section, rectangle, path, rectangle.Width, widthIsRight, rectangle.Height, heightIsRight);
         }
 
         private void CheckImage(ReportSection section, ImageElement image, string path)
         {
-            var sizeIsRight = true;
-            if (!(image.Width.Points > 0) || !(image.Height.Points > 0))
+            var widthIsRight = image.Width.Points > 0;
+            var heightIsRight = image.Height.Points > 0;
+            if (!widthIsRight || !heightIsRight)
             {
                 Add(path, "The width and the height of the image are not above 0.");
-                sizeIsRight = false;
             }
 
             var hasKey = !string.IsNullOrEmpty(image.Key);
@@ -544,25 +596,25 @@ internal static class TemplateValidator
                 Add(path, "The alignment of the image is not one of the defined values.");
             }
 
-            if (sizeIsRight)
-            {
-                CheckPlace(section, image, path, image.Width, image.Height);
-            }
+            CheckPlace(section, image, path, image.Width, widthIsRight, image.Height, heightIsRight);
         }
 
-        // The part lies inside the content area and inside the section, with a margin of 0.1 mm on each side. The vertical place of the elements of a
-        // section that has
-        // no height is not looked at (the section is the error), and nor is the horizontal place when the page has no content area (the page is).
-        private void CheckPlace(ReportSection section, ReportElement element, string path, Length width, Length height)
+        // The part lies inside the content area and inside the section, with a margin of 0.1 mm on each side. The two directions are checked apart,
+        // and each only when what it needs is right: the width of the part for the horizontal place and the width of the content area (a side of
+        // the page that is wrong is its own error), the height of the part and of the section for the vertical.
+        private void CheckPlace(ReportSection section, ReportElement element, string path, Length width, bool widthIsRight, Length height,
+            bool heightIsRight)
         {
-            var left = Units(element.X);
-            var top = Units(element.Y);
-            if (_contentWidth is { } contentWidth && (left < -FitTolerance || left + Units(width) > contentWidth + FitTolerance))
+            var x = element.X.Points;
+            var y = element.Y.Points;
+            if (widthIsRight && _contentWidth is { } contentWidth
+                && (Passes(-x) > FitTolerance || Passes(x + width.Points - contentWidth) > FitTolerance))
             {
                 Add(path, "The element is not inside the width of the content area.");
             }
 
-            if (section.Height.Points > 0 && (top < -FitTolerance || top + Units(height) > Units(section.Height) + FitTolerance))
+            if (heightIsRight && section.Height.Points > 0
+                && (Passes(-y) > FitTolerance || Passes(y + height.Points - section.Height.Points) > FitTolerance))
             {
                 Add(path, "The element is not inside the height of the section.");
             }

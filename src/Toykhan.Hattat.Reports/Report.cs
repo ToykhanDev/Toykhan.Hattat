@@ -34,9 +34,9 @@ public static class Report
                 "The behavior for missing characters is not one of the defined values.");
         }
 
-        if (ReportFormatRules.Problem(defaultFormat) is { } problem)
+        if (ReportFormatRules.Problems(defaultFormat) is { Count: > 0 } problems)
         {
-            throw new ArgumentException($"The default format of the options is not right: {problem}", nameof(options));
+            throw new ArgumentException($"The default format of the options is not right: {string.Join(" ", problems)}", nameof(options));
         }
 
         var errors = TemplateValidator.Validate(template, options.Fonts);

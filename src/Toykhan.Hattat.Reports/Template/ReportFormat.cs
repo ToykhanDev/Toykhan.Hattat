@@ -28,31 +28,34 @@ internal static class ReportFormatRules
     // The date that a pattern is tried with. A pattern is tried with the invariant culture, so that the thread of the caller makes no difference.
     private static readonly DateTime SampleDate = new(2001, 2, 3, 4, 5, 6, DateTimeKind.Unspecified);
 
-    /// <summary>What is wrong with a format, or null when it is right.</summary>
-    internal static string? Problem(ReportFormat format)
+    /// <summary>Everything that is wrong with a format, in the order of its fields; empty when it is right.</summary>
+    internal static IReadOnlyList<string> Problems(ReportFormat format)
     {
+        var problems = new List<string>();
         if (format.Decimals is { } decimals && (decimals < 0 || decimals > MaxDecimals))
         {
-            return "Format.Decimals is not from 0 to 10.";
+            problems.Add("Format.Decimals is not from 0 to 10.");
         }
 
         if (format.DatePattern is { } pattern)
         {
             if (string.IsNullOrWhiteSpace(pattern))
             {
-                return "Format.DatePattern is empty.";
+                problems.Add("Format.DatePattern is empty.");
             }
-
-            try
+            else
             {
-                _ = SampleDate.ToString(pattern, CultureInfo.InvariantCulture);
-            }
-            catch (FormatException)
-            {
-                return "Format.DatePattern is not a date pattern that .NET accepts.";
+                try
+                {
+                    _ = SampleDate.ToString(pattern, CultureInfo.InvariantCulture);
+                }
+                catch (FormatException)
+                {
+                    problems.Add("Format.DatePattern is not a date pattern that .NET accepts.");
+                }
             }
         }
 
-        return null;
+        return problems;
     }
 }

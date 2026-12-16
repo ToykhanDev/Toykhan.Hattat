@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Toykhan.Hattat.Reports;
 using Toykhan.Hattat.Tests.Support;
 
@@ -101,6 +102,16 @@ internal static class TemplateSamples
         {
         }
     }
+
+    /// <summary>A text of a kind that the library does not have: it has every field of a text, which the check of a text finds right.</summary>
+    internal sealed record UnknownText : ReportTextElement
+    {
+        [SetsRequiredMembers]
+        internal UnknownText(ReportTextElement original)
+            : base(original)
+        {
+        }
+    }
 }
 
 public class TemplateValidatorTests
@@ -145,6 +156,14 @@ public class TemplateValidatorTests
             "left and the right margin"));
         Rule("top-and-bottom-margins-leave-no-height", () => V() with { MarginTop = Length.Mm(150), MarginBottom = Length.Mm(150) }, ("MarginBottom",
             "top and the bottom margin"));
+        Rule(
+            "side-margins-are-the-whole-width",
+            () => V() with { MarginLeft = Length.Pt(PageSize.A4.Width.Points / 2), MarginRight = Length.Pt(PageSize.A4.Width.Points / 2) },
+            ("MarginRight", "left and the right margin"));
+        Rule(
+            "top-and-bottom-margins-are-the-whole-height",
+            () => V() with { MarginTop = Length.Pt(PageSize.A4.Height.Points / 2), MarginBottom = Length.Pt(PageSize.A4.Height.Points / 2) },
+            ("MarginBottom", "top and the bottom margin"));
 
         // the groups and the sorting
         Rule("more-than-three-groups", () => V() with { Groups = [new("a"), new("b"), new("c"), new("d")] }, ("Groups", "most is 3"));
@@ -201,6 +220,20 @@ public class TemplateValidatorTests
             ("Sections[6]", "no room for the body"));
         Rule("page-header-alone-fills-the-page", () => Sectioned(TemplateSamples.PageHeader, s => s with { Height = Length.Mm(277) }),
             ("Sections[6]", "no room for the body"));
+        Rule(
+            "page-header-and-footer-are-the-content-area",
+            () => TemplateSamples.EditSection(Sectioned(TemplateSamples.PageHeader, s => s with { Height = Length.Mm(100) }),
+                TemplateSamples.PageFooter, s => s with { Height = Length.Mm(177) }),
+            ("Sections[6]", "no room for the body"));
+        Rule(
+            "page-header-and-footer-leave-less-than-the-tolerance",
+            () => TemplateSamples.EditSection(Sectioned(TemplateSamples.PageHeader, s => s with { Height = Length.Mm(200) }),
+                TemplateSamples.PageFooter, s => s with { Height = Length.Mm(76.95) }),
+            ("Sections[6]", "no room for the body"));
+        Rule("group-footer-is-repeated-on-every-page", () => Sectioned(TemplateSamples.GroupFooter, s => s with { RepeatOnEveryPage = true }),
+            ("Sections[4]", "repeated"));
+        Rule("report-footer-starts-a-page", () => Sectioned(TemplateSamples.ReportFooter, s => s with { StartOnNewPage = true }), ("Sections[5]",
+            "new page"));
 
         // an element: what all of them need
         Rule("element-is-null", () => TemplateSamples.AddElement(V(), TemplateSamples.Detail, null!), (Detail(6), "element is null"));
@@ -212,11 +245,17 @@ public class TemplateValidatorTests
         Rule("element-is-right-of-the-content-area", () => Detailed<ColumnElement>(0, e => e with { X = Length.Mm(100) }), (Detail(0), Content));
         Rule("element-is-above-its-section", () => Detailed<ColumnElement>(0, e => e with { Y = Length.Mm(-1) }), (Detail(0), Section));
         Rule("element-is-below-its-section", () => Detailed<ColumnElement>(0, e => e with { Y = Length.Mm(3) }), (Detail(0), Section));
+        Rule(
+            "element-is-of-a-kind-of-text-the-library-does-not-have",
+            () => TemplateSamples.AddElement(V(), TemplateSamples.Detail, new TemplateSamples.UnknownText(TemplateSamples.Column("x"))),
+            (Detail(6), "not one that this library knows"));
 
         // a text
         Rule("text-has-no-width", () => Detailed<ColumnElement>(0, e => e with { Width = Length.Zero }), (Detail(0),
             "width and the height of the text"));
         Rule("text-has-no-height", () => Detailed<ColumnElement>(0, e => e with { Height = Length.Zero }), (Detail(0),
+            "width and the height of the text"));
+        Rule("text-has-a-negative-width", () => Detailed<ColumnElement>(0, e => e with { Width = Length.Mm(-5) }), (Detail(0),
             "width and the height of the text"));
         Rule("text-has-no-lines", () => Detailed<ColumnElement>(0, e => e with { MaxLines = 0 }), (Detail(0), "most lines"));
         Rule("text-alignment-is-not-defined", () => Detailed<ColumnElement>(0, e => e with { Align = (TextAlign)99 }), (Detail(0),
@@ -334,6 +373,10 @@ public class TemplateValidatorTests
             (Detail(4), Content));
         Rule("rectangle-has-no-width", () => Detailed<RectangleElement>(5, e => e with { Width = Length.Zero }), (Detail(5),
             "width and the height of the rectangle"));
+        Rule("rectangle-has-no-height", () => Detailed<RectangleElement>(5, e => e with { Height = Length.Zero }), (Detail(5),
+            "width and the height of the rectangle"));
+        Rule("rectangle-is-right-of-the-content-area", () => Detailed<RectangleElement>(5, e => e with { X = Length.Mm(185) }), (Detail(5), Content));
+        Rule("rectangle-is-above-its-section", () => Detailed<RectangleElement>(5, e => e with { Y = Length.Mm(-1) }), (Detail(5), Section));
         Rule("rectangle-has-a-negative-outline", () => Detailed<RectangleElement>(5, e => e with { StrokeWidth = Length.Mm(-1) }), (Detail(5),
             "outline is below 0"));
         Rule("image-has-no-key-or-column", () => Detailed<ImageElement>(3, e => e with { Key = null }), (Detail(3), "neither a key nor a column"));
@@ -342,6 +385,10 @@ public class TemplateValidatorTests
             "neither a key nor a column"));
         Rule("image-has-no-height", () => Detailed<ImageElement>(3, e => e with { Height = Length.Zero }), (Detail(3),
             "width and the height of the image"));
+        Rule("image-has-no-width", () => Detailed<ImageElement>(3, e => e with { Width = Length.Zero }), (Detail(3),
+            "width and the height of the image"));
+        Rule("image-is-left-of-the-content-area", () => Detailed<ImageElement>(3, e => e with { X = Length.Mm(-1) }), (Detail(3), Content));
+        Rule("image-is-below-its-section", () => Detailed<ImageElement>(3, e => e with { Y = Length.Mm(2) }), (Detail(3), Section));
         Rule("image-alignment-is-not-defined", () => Detailed<ImageElement>(3, e => e with { Align = (ImageAlign)99 }), (Detail(3),
             "alignment of the image"));
 
@@ -512,14 +559,18 @@ public class TemplateValidatorTests
     [Theory]
     [InlineData("left", 0.0, true)]
     [InlineData("left", 0.09, true)]
+    [InlineData("left", 0.1, true)]
     [InlineData("left", 0.11, false)]
     [InlineData("top", 0.09, true)]
+    [InlineData("top", 0.1, true)]
     [InlineData("top", 0.11, false)]
     [InlineData("right", 0.0, true)]
     [InlineData("right", 0.09, true)]
+    [InlineData("right", 0.1, true)]
     [InlineData("right", 0.11, false)]
     [InlineData("bottom", 0.0, true)]
     [InlineData("bottom", 0.09, true)]
+    [InlineData("bottom", 0.1, true)]
     [InlineData("bottom", 0.11, false)]
     public void An_element_may_pass_its_section_by_a_tenth_of_a_millimetre(string side, double overshootMm, bool accepted)
     {
