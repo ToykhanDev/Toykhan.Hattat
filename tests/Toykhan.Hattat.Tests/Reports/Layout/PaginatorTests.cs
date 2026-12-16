@@ -693,6 +693,19 @@ public sealed class PaginatorTests
     }
 
     [Fact]
+    public void The_warning_of_a_report_header_that_is_too_tall_names_its_section_wherever_it_is_in_the_template()
+    {
+        // The template does not put its sections in an order: here the report header is the last, after a detail and a report footer.
+        var rig = new PaginatorRig(0, Detail(Cells(3)), ReportFooter(Cells(2)), ReportHeader(Cells(12)));
+        var flow = rig.Flow(1).ReportHeader().Detail(0).ReportFooter().Done();
+
+        var run = rig.Paginate(flow, Cells(10));
+
+        OrdinalAssert.Equal(["RH", "D RF"], run.Lines);
+        OrdinalAssert.Equal(["Sections[2] 1"], Told(run, ReportWarningKind.SectionTooTall));
+    }
+
+    [Fact]
     public void Nothing_to_print_is_one_page()
     {
         var rig = new PaginatorRig(0, Detail(Cells(3)));

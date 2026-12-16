@@ -117,6 +117,16 @@ public sealed class PaginatorPropertyTests
             specs.Add(ReportFooter(0, print: random.Next(6) != 0));
         }
 
+        // The template does not put its sections in an order, so the cases do not either: the places of the sections are mixed now and then.
+        if (random.Next(4) == 0)
+        {
+            for (var at = specs.Count - 1; at > 0; at--)
+            {
+                var other = random.Next(at + 1);
+                (specs[at], specs[other]) = (specs[other], specs[at]);
+            }
+        }
+
         var rig = new PaginatorRig(groups, specs.ToArray());
         var cells = specs.Select(_ => random.Next(1, 6)).ToArray();
         var rows = random.Next(8) == 0 ? 0 : random.Next(1, 31);
