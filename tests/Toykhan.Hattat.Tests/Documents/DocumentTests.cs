@@ -483,6 +483,62 @@ public class DocumentTests
         Assert.Equal(1, page.AddText(Box("first\nsecond", height: line * 1.5)).LineCount);
     }
 
+    // One paragraph that wraps to several lines at this width; the character that no font has is at its end, in the lines that are cut.
+    private const string WrappedThenMissing = "aaa bbb ccc ddd eee fff ggg hhh \u4E2D";
+    private const string NextParagraphMissing = "first\n\u4E2D";
+
+    [Fact]
+    public void A_character_in_the_cut_part_of_the_last_printed_paragraph_is_reported()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var line = LineHeight(fonts);
+
+        // The paragraph is reported as a whole: its lines that are cut off are looked at, as the paragraph is shaped before it is cut.
+        foreach (var box in new[] { Box(WrappedThenMissing, widthPt: 40, maxLines: 1), Box(WrappedThenMissing, widthPt: 40, height: line * 1.5) })
+        {
+            var document = NewDocument(fonts);
+            var cut = document.AddPage(PageSize.A4, Length.Mm(10)).AddText(box);
+            Assert.Equal(1, cut.LineCount);
+            Assert.True(cut.IsTruncated);
+            Assert.Contains("U+4E2D", Assert.Single(document.Warnings).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_character_in_the_cut_part_of_the_last_printed_paragraph_is_an_error_for_ThrowException()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var line = LineHeight(fonts);
+
+        foreach (var box in new[] { Box(WrappedThenMissing, widthPt: 40, maxLines: 1), Box(WrappedThenMissing, widthPt: 40, height: line * 1.5) })
+        {
+            var document = NewDocument(fonts, MissingGlyphBehavior.ThrowException);
+            var page = document.AddPage(PageSize.A4, Length.Mm(10));
+            Assert.Throws<HattatFontException>(() => page.AddText(box));
+            Assert.Empty(document.Warnings);
+            Assert.Empty(document.BuildDisplayLists()[0].Items);
+        }
+    }
+
+    [Fact]
+    public void A_character_in_a_paragraph_after_the_last_printed_one_is_neither_reported_nor_an_error()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var line = LineHeight(fonts);
+
+        foreach (var box in new[] { Box(NextParagraphMissing, maxLines: 1), Box(NextParagraphMissing, height: line * 1.5) })
+        {
+            foreach (var missing in new[] { MissingGlyphBehavior.WarnAndUsePlaceholder, MissingGlyphBehavior.ThrowException })
+            {
+                var document = NewDocument(fonts, missing);
+                var cut = document.AddPage(PageSize.A4, Length.Mm(10)).AddText(box);
+                Assert.Equal(1, cut.LineCount);
+                Assert.True(cut.IsTruncated);
+                Assert.Empty(document.Warnings);
+            }
+        }
+    }
+
     [Fact]
     public void A_character_in_the_one_line_that_a_height_prints_is_an_error_for_ThrowException()
     {
