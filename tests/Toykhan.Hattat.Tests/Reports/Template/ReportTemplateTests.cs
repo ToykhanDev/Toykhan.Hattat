@@ -311,6 +311,18 @@ public class ReportTemplateTests
     }
 
     [Fact]
+    public void A_default_format_that_is_wrong_in_two_ways_tells_both()
+    {
+        using var fonts = TestFonts.Collection();
+        var options = new ReportOptions { Fonts = fonts, DefaultFormat = new ReportFormat { Decimals = 11, DatePattern = "%" } };
+
+        var exception = Assert.Throws<ArgumentException>(() => Report.Render(TemplateSamples.Valid(), NoRows(), options));
+
+        Assert.Contains("Decimals", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("DatePattern", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_options_are_looked_at_before_the_template()
     {
         using var fonts = TestFonts.Collection();

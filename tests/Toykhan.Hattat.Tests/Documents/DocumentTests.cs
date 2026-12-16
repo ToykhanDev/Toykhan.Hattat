@@ -651,8 +651,10 @@ public class DocumentTests
     [Fact]
     public void A_disposed_collection_stops_a_layout_that_is_made_already_as_it_stops_a_box()
     {
-        var fonts = TestFonts.Collection();
-        var layout = TextLayout.Create("a", Style, fonts);
+        var fonts = TestFonts.LatinOnlyCollection();
+        // The layout has a warning of its own (a character that no font has), which the page would add to the document if it did not stop.
+        var layout = TextLayout.Create("a\u4E2D", Style, fonts);
+        Assert.NotEmpty(layout.Warnings);
         var document = NewDocument(fonts);
         var page = document.AddPage(PageSize.A4, Length.Mm(10));
         fonts.Dispose();

@@ -384,6 +384,11 @@ public class TemplateValidatorTests
 
         // a line, a rectangle and an image
         Rule("line-has-no-length", () => Detailed<LineElement>(4, e => e with { Length = Length.Zero }), (Detail(4), "length of the line"));
+        Rule("line-has-a-negative-length", () => Detailed<LineElement>(4, e => e with { Length = Length.Mm(-5) }), (Detail(4), "length of the line"));
+        Rule(
+            "vertical-line-has-a-negative-length",
+            () => Detailed<LineElement>(4, e => e with { Orientation = LineOrientation.Vertical, Y = Length.Zero, Length = Length.Mm(-5) }),
+            (Detail(4), "length of the line"));
         Rule("line-has-a-negative-thickness", () => Detailed<LineElement>(4, e => e with { Thickness = Length.Mm(-0.1) }), (Detail(4),
             "thickness of the line"));
         Rule("line-orientation-is-not-defined", () => Detailed<LineElement>(4, e => e with { Orientation = (LineOrientation)99 }), (Detail(4),
@@ -406,6 +411,10 @@ public class TemplateValidatorTests
             (Detail(4), Content));
         Rule("rectangle-has-no-width", () => Detailed<RectangleElement>(5, e => e with { Width = Length.Zero }), (Detail(5),
             "width and the height of the rectangle"));
+        Rule("rectangle-has-a-negative-width", () => Detailed<RectangleElement>(5, e => e with { Width = Length.Mm(-5) }), (Detail(5),
+            "width and the height of the rectangle"));
+        Rule("rectangle-has-a-negative-height", () => Detailed<RectangleElement>(5, e => e with { Height = Length.Mm(-5) }), (Detail(5),
+            "width and the height of the rectangle"));
         Rule("rectangle-has-no-height", () => Detailed<RectangleElement>(5, e => e with { Height = Length.Zero }), (Detail(5),
             "width and the height of the rectangle"));
         Rule("rectangle-is-right-of-the-content-area", () => Detailed<RectangleElement>(5, e => e with { X = Length.Mm(185) }), (Detail(5), Content));
@@ -417,6 +426,10 @@ public class TemplateValidatorTests
         Rule("image-has-an-empty-key", () => Detailed<ImageElement>(3, e => e with { Key = string.Empty }), (Detail(3),
             "neither a key nor a column"));
         Rule("image-has-no-height", () => Detailed<ImageElement>(3, e => e with { Height = Length.Zero }), (Detail(3),
+            "width and the height of the image"));
+        Rule("image-has-a-negative-height", () => Detailed<ImageElement>(3, e => e with { Height = Length.Mm(-5) }), (Detail(3),
+            "width and the height of the image"));
+        Rule("image-has-a-negative-width", () => Detailed<ImageElement>(3, e => e with { Width = Length.Mm(-5) }), (Detail(3),
             "width and the height of the image"));
         Rule("image-has-no-width", () => Detailed<ImageElement>(3, e => e with { Width = Length.Zero }), (Detail(3),
             "width and the height of the image"));

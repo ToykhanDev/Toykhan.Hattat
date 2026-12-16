@@ -446,6 +446,9 @@ public class TemplateValidatorAllAtOnceTests
     [InlineData("%d")]
     [InlineData("%U")]
     [InlineData("yyyy 'U'")]
+    [InlineData("'\\' z'")]
+    [InlineData("\"\\\" z\"")]
+    [InlineData("yyyy 'it\\'s z'")]
     public void A_date_pattern_that_does_not_read_the_time_zone_is_right(string pattern)
     {
         using var fonts = TestFonts.Collection();
