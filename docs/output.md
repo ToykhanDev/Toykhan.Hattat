@@ -89,6 +89,17 @@ stream.
   a mark of a letter is seen on Linux arm64 as well, and on Windows and macOS only a gross fault is; the code that draws is the same on every system, so a
   drawing fault that loses a mark is seen on Linux x64.
 
+## Pictures
+
+- A picture is a PNG or a JPEG file, read with `DocumentImage.Load`. Another format (GIF, WebP, SVG, BMP or TIFF, for example)
+  is refused, and the message gives its name. A file that is incomplete or damaged is refused, and so is a picture of more than 100 million pixels,
+  which is refused from its header before it is decoded.
+- `Page.AddImage` puts a picture in an `ImageBox`. The picture keeps its proportions and is made as large as the box allows,
+  so a small picture is enlarged. Where it stands when the box has room over is given by `ImageAlign`; the middle is the default.
+- `ImageBox.Grayscale` draws the picture in grey tones. The transparency of the picture is kept, so what is under it shows.
+- The PDF file and the page image draw a picture in the same place. A JPEG that is drawn in colour and has no turn is written
+  into the file byte for byte, and a picture that is used on many pages is in the file once.
+
 ## Long lines
 
 A line of text can be as long as the box is wide, which is not limited by the page. The drawing library takes time in proportion to the square of

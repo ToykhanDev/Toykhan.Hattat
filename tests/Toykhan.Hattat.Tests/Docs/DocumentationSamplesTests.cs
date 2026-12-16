@@ -599,6 +599,7 @@ public sealed class DocumentationSamplesTests
     [InlineData("README.md")]
     [InlineData("docs/getting-started.md")]
     [InlineData("src/Toykhan.Hattat/PACKAGE-README.md")]
+    [InlineData("docs/reports.md")]
     public void The_pages_that_show_an_example_say_that_the_shop_the_names_and_the_figures_in_it_are_invented(string path)
     {
         const string Sentence = "The shop, the names and the figures in the examples are invented.";

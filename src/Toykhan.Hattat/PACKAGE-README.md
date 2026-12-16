@@ -2,9 +2,10 @@
 
 Hattat is an MIT-licensed .NET library that lays out multilingual text itself and writes documents as PDF files and as PNG page
 images. Latin, Arabic, Hebrew, Chinese and other scripts can share a line, and the same input gives the same lines on every
-supported system. A banded report engine is planned for version 0.3.
+supported system. A banded report engine is in the package [Toykhan.Hattat.Reports](https://www.nuget.org/packages/Toykhan.Hattat.Reports),
+of the same version.
 
-**Version 0.1. The API may still change before 1.0.**
+**Version 0.3, a first preview. The API may still change before 1.0.**
 
 ## Install
 
@@ -41,18 +42,19 @@ using var pdf = File.Create(Path.Combine(outputFolder, "hello.pdf"));
 document.SavePdf(pdf);
 ```
 
-## What is in version 0.1
+## What is in this version
 
 - Text layout written for this library: the Unicode bidirectional algorithm (UAX #9), line breaking (UAX #14), script itemization
   (UAX #24), per-character font fallback, shaping through HarfBuzz, wrapping, alignment, a maximum number of lines or a height
   with an ellipsis, and measurement. Unicode 17.0.0.
-- Documents built in code: pages of any size with margins, text boxes, lines and rectangles.
+- Documents built in code: pages of any size with margins, text boxes, lines, rectangles and pictures.
+- PNG and JPEG pictures, placed in a box at the largest size that keeps their proportions, and drawn in grey tones if asked.
 - PDF output with real text that can be selected and searched (fonts are embedded as subsets), and PNG output of a page at 1 to
   2400 dpi.
 - Fonts supplied by the application. Nothing is drawn from the fonts of the system, and a character that no font has is reported,
   never silently dropped.
 
-Not in version 0.1: images, SVG, links, PDF metadata, the banded report engine, and more than one style in a text box.
+Not in this version: SVG, links, PDF metadata, and more than one style in a text box.
 
 ## Supported systems
 
@@ -64,5 +66,6 @@ Linux (x64 and arm64, glibc and musl), Windows (x64 and arm64) and macOS (arm64 
 - [Text layout](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/text-layout.md)
 - [Fonts](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/fonts.md)
 - [Output: PDF and images](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/output.md)
+- [Reports: the banded report engine](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/reports.md)
 - [Changelog](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/CHANGELOG.md)
 - [License (MIT)](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/LICENSE) and [third-party notices](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/THIRD-PARTY-NOTICES.md)
