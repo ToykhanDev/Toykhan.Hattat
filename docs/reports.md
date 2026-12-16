@@ -193,8 +193,8 @@ A section that does not fit on an empty page is printed on it anyway, and a `Sec
 does not move from an empty page to a new one. A report therefore has at most as many pages as it has printed sections,
 and at least one page.
 
-**Repeated headers.** When a new page starts in the middle of a group, the group headers that are marked to repeat are
-printed again at the top of the page, starting with the outermost group. If they do not fit together with the next
+**Repeated headers.** When a new page starts, the headers of the groups that the next section is in are printed again at the
+top of the page, if they are marked to repeat and were printed before. They are printed starting with the outermost group. If they do not fit together with the next
 section, the headers are left out of that page, starting with the outermost, and a `RepeatedHeaderDropped` warning is
 given.
 
