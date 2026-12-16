@@ -114,7 +114,8 @@ columns. A value that is null or `DBNull` is empty.
   warning. These two warnings are given once for each name, not once for each element that uses it; the place of the warning is the
   first one that met the name.
 - A column of `Groups` or of `Sorting` that the data does not have is empty in every row, and gives a `MissingColumn` warning. All the rows
-  are then equal in that key, so with a group column that is missing all the rows are in one group.
+  are then equal in that key, so with a group column that is missing all the rows are in one group, and a sort column that is missing
+  does not change the order. The warning is the same one as for an element that uses that name: one for the name, with the place that met it first.
 
 ### Order and groups
 
@@ -271,11 +272,12 @@ is given by `Align`. The default is the middle.
 
 `ReportResult.Warnings` says what the report has to say about its data and its template. What the fonts need is said by
 `Document.Warnings`. A warning is given once for each kind of warning and element, with the number of times it happened.
-A warning never contains a value of a row. A warning does not stop the report.
+The exceptions are `MissingColumn` and `MissingParameter`: each is given once for each name, however many elements use that name, and its
+place is the first one that met it. A warning never contains a value of a row. A warning does not stop the report.
 
 | Warning | Meaning |
 | --- | --- |
-| `MissingColumn` | A column that the template uses is not in the data. Its value is empty. |
+| `MissingColumn` | A column that the template uses (in an element, `Groups` or `Sorting`) is not in the data. Its value is empty in every row. |
 | `MissingParameter` | A parameter that the template uses is not given. Its value is empty. |
 | `NotANumber` | A value that is summed is not a finite number. It is left out of the sum. |
 | `MissingImage` | The images have no image for a key. Nothing is drawn. |
