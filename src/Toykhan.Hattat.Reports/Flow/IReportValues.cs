@@ -14,11 +14,10 @@ namespace Toykhan.Hattat.Reports;
 /// </para>
 /// <para>
 /// <b>The page header and the page footer.</b> The layout gives the three for them, and they are asked on every page, so each page is one more call.
-/// The range is the whole report. The row is that of the first section of the body of the page for the header, and of the last for the footer, with
-/// these rules: a section of a repeated header is not counted (it is not in the body of the page, it is a copy of the header of a group of an
-/// earlier page); the report header is counted (it is a section of the body of the first page); and a page whose body has no section at all, which is
-/// one that has only the report header or nothing, has the row of the report header if the flow has one, or else 0 if the report has rows, or
-/// else -1.
+/// The range is the whole report. The row is that of the first section on the page for the header, and of the last for the footer. The sections
+/// on a page are those of the body that are printed on it and, on the first page, the report header, which comes before the body; a section of a
+/// repeated header is not one of them (it is not in the body of the page, it is a copy of the header of a group of an earlier page). A page that
+/// has none of them has the row of the report header if the flow has one, or else 0 if the report has rows, or else -1.
 /// </para>
 /// <para>
 /// <b>Dates.</b> A date that a column or a parameter holds, of any of the types that a date can be (<see cref="DateTime"/>,
@@ -53,7 +52,8 @@ namespace Toykhan.Hattat.Reports;
 /// values that are not numbers in the rows of a sum are a count of 3, in a group footer and in the page footers of a report of five pages
 /// alike.</item>
 /// <item>An image that is not found counts one for each time that <see cref="ImageResolver.Find"/> is called for it, which is once for each
-/// printing of an element in a block of the flow; the repeated header uses the answer of the first.</item>
+/// printing of an element in a block of the flow, and once for each page for an element of the page header or the page footer; the repeated
+/// header uses the answer of the first.</item>
 /// </list>
 /// <para>
 /// <b>Empty and number.</b> A value of a column is empty when it is <see langword="null"/> or <see cref="DBNull"/>, and only then: an empty

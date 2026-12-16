@@ -86,8 +86,8 @@ internal sealed record FlowBlock(
 /// sections that are printed. A header comes before the rows of its group, and a footer after. The page header and the page footer are not in it: the
 /// layout takes them from the template and asks for their values with the row that it chooses (<see cref="IReportValues.GetText"/>), the first
 /// section of a page for the header and the last for the footer, with the whole report for the range of their sums. The sections of a repeated
-/// header are not counted for that, the report header is, and a page that has no section in its body has the row of the report header, or else 0
-/// if there are rows, or else -1.</param>
+/// header are not counted for that, the report header is (on the first page), and a page that has none of those sections has the row of the report
+/// header, or else 0 if there are rows, or else -1.</param>
 /// <param name="RowCount">The number of the rows of the data. 0 when there is none; then the flow has the report header and the report footer, if
 /// they are printed, and nothing else.</param>
 internal sealed record ReportFlow(FlowBlock? ReportHeader, IReadOnlyList<FlowBlock> Body, int RowCount);

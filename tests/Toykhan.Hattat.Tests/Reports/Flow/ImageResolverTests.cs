@@ -71,6 +71,25 @@ public class ImageResolverTests
     }
 
     [Fact]
+    public void An_image_of_the_page_header_that_is_not_found_is_a_warning_on_every_page_and_is_asked_for_once()
+    {
+        var shelf = new Shelf();
+        var warnings = new WarningCollector();
+        var resolver = new ImageResolver(shelf.Find, warnings);
+
+        // The element of the page header is asked for on each of the five pages, and an element of a block on one.
+        for (var page = 0; page < 5; page++)
+        {
+            Assert.Null(resolver.Find("logo", ByKey, Path));
+        }
+
+        Assert.Null(resolver.Find("logo", ByKey, OtherPath));
+
+        OrdinalAssert.Equal(["logo"], shelf.Asked);
+        Assert.Equal([5, 1], warnings.ToList().Select(warning => warning.Count));
+    }
+
+    [Fact]
     public void Keys_that_differ_in_case_or_in_a_space_are_different_keys()
     {
         var shelf = new Shelf("cover-01", "Cover-01", "cover-01 ");
