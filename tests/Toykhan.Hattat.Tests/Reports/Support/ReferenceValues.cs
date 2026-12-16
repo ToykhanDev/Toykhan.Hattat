@@ -54,10 +54,18 @@ internal sealed class ReferenceValues(
         return element.Column is null || Value(element.Column, path, valueRow) is not { } value ? null : Write(value);
     }
 
-    // A decimal is written with the digits of its value, not of its scale (1.50 is "1.5").
+    // A value as it is written without a format, with the invariant culture. A decimal is written with the digits of its value, not of its scale
+    // (1.50 is "1.5"); a negative zero is "0"; a date is read as a clock and a calendar (the offset of a DateTimeOffset is not applied) and is
+    // written with the short pattern and without the time.
     private static string Write(object value) => value switch
     {
         decimal number => (number / 1.0000000000000000000000000000m).ToString(null, CultureInfo.InvariantCulture),
+        double number => (number == 0 ? 0.0 : number).ToString(null, CultureInfo.InvariantCulture),
+        float number => (number == 0 ? 0f : number).ToString(null, CultureInfo.InvariantCulture),
+        Half number => (number == Half.Zero ? Half.Zero : number).ToString(null, CultureInfo.InvariantCulture),
+        DateTime date => date.ToString("d", CultureInfo.InvariantCulture),
+        DateTimeOffset date => date.DateTime.ToString("d", CultureInfo.InvariantCulture),
+        DateOnly date => date.ToString("d", CultureInfo.InvariantCulture),
         IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? string.Empty,
     };

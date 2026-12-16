@@ -106,9 +106,16 @@ internal interface IReportValues
     /// <remarks>
     /// The value of a column is a key, and not a text that is printed: the <see cref="ReportOptions.Formatter"/> is not asked, and neither the
     /// format of the element nor <see cref="ReportOptions.DefaultFormat"/> is applied, and the culture of the report is not used. A text is the
-    /// key as it is (its spaces are kept). A value of any other type is written as it is without a format, with the invariant culture: a number
-    /// with its own digits and without a separator of thousands (12 is "12", 1234567.5 is "1234567.5"), so that the same data has the same keys
-    /// whatever the culture of the report or of the machine.
+    /// key as it is (its spaces are kept). A value of any other type is written as it is without a format, with the invariant culture, so that the
+    /// same data has the same keys whatever the culture of the report or of the machine:
+    /// <list type="bullet">
+    /// <item>A number is written with its own digits and without a separator of thousands (12 is "12", 1234567.5 is "1234567.5"). A floating point
+    /// number has the shortest digits that read back as the same value, in the exponent form that .NET writes for a very large or a very small one
+    /// (1E+20, 1E-07); a negative zero is "0", as it is in a text that is printed.</item>
+    /// <item>A date is first read as a clock and a calendar as in "Dates" above (the offset of a <see cref="DateTimeOffset"/> is not applied), and
+    /// is then written as a date that has no format is: with the short date pattern of the invariant culture (December 3, 2026 is "12/03/2026") and
+    /// without the time, so a <see cref="DateTime"/> at 10:30 and one at midnight have the same key.</item>
+    /// </list>
     /// </remarks>
     /// <param name="element">The element.</param>
     /// <param name="path">The path of the element in the template, which the warnings that this call has are for.</param>

@@ -200,7 +200,9 @@ public sealed record ImageElement : ReportElement
 
     /// <summary>The name of a column whose value is the key of the image. Either this or <see cref="Key"/> is given, not both, and not
     /// empty. The value is not printed, so it is not formatted: a text is the key as it is, and a value of another type is written without a
-    /// format and with the invariant culture (a number with its own digits and no separator of thousands), whatever the culture of the report.
+    /// format and with the invariant culture, whatever the culture of the report: a number with its own digits and no separator of thousands (a
+    /// negative zero is "0"), and a date, after it is read as a clock and a calendar, with the short date pattern of the invariant culture and
+    /// without the time ("12/03/2026" for December 3, 2026, at any hour).
     /// </summary>
     public string? Column { get; init; }
 

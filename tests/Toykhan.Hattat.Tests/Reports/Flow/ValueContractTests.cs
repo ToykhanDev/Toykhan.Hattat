@@ -403,4 +403,55 @@ public class ValueContractTests
             written.Select(key => key ?? "-"));
         Assert.Empty(warnings.ToList());
     }
+
+    [Fact]
+    public void The_key_of_an_image_from_a_date_is_the_short_date_of_the_invariant_culture_without_the_time_and_the_offset()
+    {
+        // The value is read as a clock and a calendar first (the offset is not applied), and then written as a date that is not formatted is:
+        // with the short pattern of the culture (here the invariant one) and without the time.
+        object?[] keys =
+        [
+            new DateTime(2026, 12, 3, 10, 30, 0, DateTimeKind.Unspecified),
+            new DateTime(2026, 12, 3, 23, 59, 59, DateTimeKind.Utc),
+            new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Local),
+            new DateTimeOffset(2026, 12, 3, 23, 30, 0, TimeSpan.FromHours(3)),
+            new DateTimeOffset(2026, 12, 3, 1, 30, 0, TimeSpan.FromHours(-8)),
+            new DateOnly(2026, 12, 3),
+        ];
+
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+
+            OrdinalAssert.Equal(Enumerable.Repeat("12/03/2026", keys.Length), KeysOf(keys));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Fact]
+    public void The_key_of_an_image_from_a_floating_point_number_is_its_shortest_digits_and_a_negative_zero_is_0()
+    {
+        object?[] keys = [0.1 + 0.2, 1e20, 1e-7, -0.0, 0.0, -0f, (Half)(-0.0), -2.5, double.NaN, double.PositiveInfinity, 1234567.5f];
+
+        OrdinalAssert.Equal(
+            ["0.30000000000000004", "1E+20", "1E-07", "0", "0", "0", "0", "-2.5", "NaN", "Infinity", "1234567.5"],
+            KeysOf(keys));
+    }
+
+    // The keys that a column of an image element has in the rows that are all of it.
+    private static IEnumerable<string> KeysOf(object?[] column)
+    {
+        var values = new ReferenceValues(
+            new Dictionary<string, object?[]>(StringComparer.Ordinal) { ["cover"] = column },
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            column.Length,
+            new WarningCollector());
+        var element = new ImageElement { Width = Length.Mm(5), Height = Length.Mm(5), Column = "cover" };
+
+        return Enumerable.Range(0, column.Length).Select(row => values.GetImageKey(element, "Sections[2].Elements[3]", row) ?? "-").ToList();
+    }
 }
