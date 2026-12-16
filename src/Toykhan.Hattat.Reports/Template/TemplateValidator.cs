@@ -37,6 +37,10 @@ internal static class TemplateValidator
 
     private static long Units(Length length) => ReportUnits.Of(length);
 
+    // A width, a height or a length is above 0 in the units of the engine, not only in points: one that is above 0 and less than a unit is 0 units
+    // (a layout that is made from it is refused, and there is nothing to print). A thickness may be 0, and is not told with this.
+    private static bool IsAbove0(Length length) => Units(length) > 0;
+
     // How far a part passes the edge that it is inside of, in units rounded down (a part that is inside has a number that is 0 or below). The
     // distance is found in points and made a number of units once, so that the margin of 0.1 mm is applied to the distance itself: a part that is
     // 0.1 mm out is in, whatever the rounding of the two measures it is made of.
@@ -90,8 +94,8 @@ internal static class TemplateValidator
         private void CheckPage()
         {
             var size = template.PageSize;
-            var widthIsRight = size.Width.Points > 0;
-            var heightIsRight = size.Height.Points > 0;
+            var widthIsRight = IsAbove0(size.Width);
+            var heightIsRight = IsAbove0(size.Height);
             if (!widthIsRight || !heightIsRight)
             {
                 Add("PageSize", "The page size has no width or no height.");
@@ -240,7 +244,7 @@ internal static class TemplateValidator
                 Add(path, $"A section of this kind and level is already Sections[{Number(firstOf[(section.Kind, section.GroupLevel)])}].");
             }
 
-            if (!(section.Height.Points > 0))
+            if (!IsAbove0(section.Height))
             {
                 Add(path, "The height of the section is not above 0.");
             }
@@ -273,7 +277,7 @@ internal static class TemplateValidator
                 for (var i = 0; i < template.Sections.Count; i++)
                 {
                     var section = template.Sections[i];
-                    if (section is { Print: true } && section.Kind == kind && section.Height.Points > 0)
+                    if (section is { Print: true } && section.Kind == kind && IsAbove0(section.Height))
                     {
                         total += Units(section.Height);
                         last = i;
@@ -312,8 +316,8 @@ internal static class TemplateValidator
 
         private void CheckText(ReportSection section, ReportTextElement text, string path)
         {
-            var widthIsRight = text.Width.Points > 0;
-            var heightIsRight = text.Height.Points > 0;
+            var widthIsRight = IsAbove0(text.Width);
+            var heightIsRight = IsAbove0(text.Height);
             if (!widthIsRight || !heightIsRight)
             {
                 Add(path, "The width and the height of the text are not above 0.");
@@ -538,7 +542,7 @@ internal static class TemplateValidator
                 Add(path, "The orientation of the line is not one of the defined values.");
             }
 
-            var lengthIsRight = line.Length.Points > 0;
+            var lengthIsRight = IsAbove0(line.Length);
             if (!lengthIsRight)
             {
                 Add(path, "The length of the line is not above 0.");
@@ -570,8 +574,8 @@ internal static class TemplateValidator
 
         private void CheckRectangle(ReportSection section, RectangleElement rectangle, string path)
         {
-            var widthIsRight = rectangle.Width.Points > 0;
-            var heightIsRight = rectangle.Height.Points > 0;
+            var widthIsRight = IsAbove0(rectangle.Width);
+            var heightIsRight = IsAbove0(rectangle.Height);
             if (!widthIsRight || !heightIsRight)
             {
                 Add(path, "The width and the height of the rectangle are not above 0.");
@@ -587,8 +591,8 @@ internal static class TemplateValidator
 
         private void CheckImage(ReportSection section, ImageElement image, string path)
         {
-            var widthIsRight = image.Width.Points > 0;
-            var heightIsRight = image.Height.Points > 0;
+            var widthIsRight = IsAbove0(image.Width);
+            var heightIsRight = IsAbove0(image.Height);
             if (!widthIsRight || !heightIsRight)
             {
                 Add(path, "The width and the height of the image are not above 0.");
@@ -629,7 +633,7 @@ internal static class TemplateValidator
             }
 
             if (Passes(-y) > FitTolerance
-                || (section.Height.Points > 0 && Passes(y + extentY - section.Height.Points) > FitTolerance))
+                || (IsAbove0(section.Height) && Passes(y + extentY - section.Height.Points) > FitTolerance))
             {
                 Add(path, "The element is not inside the height of the section.");
             }

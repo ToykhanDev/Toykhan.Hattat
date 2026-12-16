@@ -648,6 +648,78 @@ public class TemplateValidatorTests
         Assert.True(accepted == (errors.Count == 0), $"{side} by {overshootMm} mm: {(accepted ? "refused" : "accepted")}. {Show(errors)}");
     }
 
+    // The size that is the least that the engine has: one unit (1/65,536 of a point), and half of it, which is above 0 and is 0 units.
+    private static readonly Length OneUnit = Length.Pt(1.0 / 65_536);
+    private static readonly Length HalfUnit = Length.Pt(0.5 / 65_536);
+
+    private static ReportTemplate WithSize(string what, Length size)
+    {
+        var template = TemplateSamples.Valid();
+        return what switch
+        {
+            "page-width" => template with { PageSize = new PageSize(size, PageSize.A4.Height) },
+            "page-height" => template with { PageSize = new PageSize(PageSize.A4.Width, size) },
+            "section-height" => TemplateSamples.EditSection(template, TemplateSamples.Detail, s => s with { Height = size, Elements = [] }),
+            "text-width" => TemplateSamples.EditElement<ColumnElement>(template, TemplateSamples.Detail, 0, e => e with { Width = size }),
+            "text-height" => TemplateSamples.EditElement<ColumnElement>(template, TemplateSamples.Detail, 0, e => e with { Height = size }),
+            "horizontal-line-length" => TemplateSamples.EditElement<LineElement>(template, TemplateSamples.Detail, 4, e => e with { Length = size }),
+            "vertical-line-length" => TemplateSamples.EditElement<LineElement>(
+                template,
+                TemplateSamples.Detail,
+                4,
+                e => e with { Orientation = LineOrientation.Vertical, Y = Length.Zero, Length = size }),
+            "rectangle-width" => TemplateSamples.EditElement<RectangleElement>(template, TemplateSamples.Detail, 5, e => e with { Width = size }),
+            "rectangle-height" => TemplateSamples.EditElement<RectangleElement>(template, TemplateSamples.Detail, 5, e => e with { Height = size }),
+            "image-width" => TemplateSamples.EditElement<ImageElement>(template, TemplateSamples.Detail, 3, e => e with { Width = size }),
+            "image-height" => TemplateSamples.EditElement<ImageElement>(template, TemplateSamples.Detail, 3, e => e with { Height = size }),
+            _ => throw new ArgumentOutOfRangeException(nameof(what), what, null),
+        };
+    }
+
+    public static TheoryData<string> SizeNames() =>
+    [
+        "page-width", "page-height", "section-height", "text-width", "text-height", "horizontal-line-length", "vertical-line-length",
+        "rectangle-width", "rectangle-height", "image-width", "image-height",
+    ];
+
+    private static string MessageOfSize(string what) => what switch
+    {
+        "page-width" or "page-height" => "no width or no height",
+        "section-height" => "height of the section is not above 0",
+        "text-width" or "text-height" => "of the text are not above 0",
+        "horizontal-line-length" or "vertical-line-length" => "length of the line is not above 0",
+        "rectangle-width" or "rectangle-height" => "of the rectangle are not above 0",
+        _ => "of the image are not above 0",
+    };
+
+    [Theory]
+    [MemberData(nameof(SizeNames))]
+    public void A_width_a_height_or_a_length_that_is_above_0_and_is_no_unit_of_the_engine_is_refused(string what)
+    {
+        using var fonts = TestFonts.Collection();
+
+        var errors = TemplateValidator.Validate(WithSize(what, HalfUnit), fonts);
+
+        Assert.True(
+            errors.Any(e => e.Message.Contains(MessageOfSize(what), StringComparison.Ordinal)),
+            $"{what}: it is not refused for its size. {Show(errors)}");
+    }
+
+    [Theory]
+    [MemberData(nameof(SizeNames))]
+    public void A_width_a_height_or_a_length_of_one_unit_of_the_engine_is_not_refused_for_its_size(string what)
+    {
+        // A page of one unit has no content area, and an element in a section of one unit is outside it: those are errors of the places and not of
+        // the sizes, so what is looked for is the message of the size.
+        using var fonts = TestFonts.Collection();
+
+        var errors = TemplateValidator.Validate(WithSize(what, OneUnit), fonts);
+
+        Assert.True(
+            errors.All(e => !e.Message.Contains(MessageOfSize(what), StringComparison.Ordinal)),
+            $"{what}: it is refused for its size. {Show(errors)}");
+    }
+
     [Fact]
     public void A_section_that_is_not_printed_is_checked_but_does_not_take_room_of_the_body()
     {
