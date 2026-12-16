@@ -1,0 +1,93 @@
+namespace Toykhan.Hattat.Reports;
+
+/// <summary>
+/// Collects the warnings of a report. A warning is told once for a kind, a place and a name, with the number of times that it happened, and the list
+/// has them in the order in which each was first met. The one that adds says what happened and where, and the message is made here, in one place, so
+/// that it never has the value of a row in it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>What a warning is.</b> The kind, the path (the element or the section of the template, as <see cref="ReportPaths"/> writes it) and the name
+/// (the column, the parameter or the key that it is about, or null) tell it apart; paths and names are told apart by their UTF-16 code units. A
+/// column that the data does not have, or a parameter that is not given, is one warning for the name however many elements use it: the path is that
+/// of the one that met it first. <see cref="ReportWarning.Count"/> is the number of times that <see cref="Add"/> was called for the warning: one for
+/// each time that something was printed or read with it, and it stops at <see cref="int.MaxValue"/>.
+/// </para>
+/// <para>An object is for one report and one thread.</para>
+/// </remarks>
+internal sealed class WarningCollector
+{
+    // A warning is told apart by its kind, its path and its name; a column or a parameter that is missing has no path to tell it apart by.
+    private readonly Dictionary<(ReportWarningKind Kind, string Path, string? Name), int> _places = [];
+    private readonly List<Entry> _entries = [];
+
+    private sealed class Entry(ReportWarningKind kind, string path, string? name)
+    {
+        internal ReportWarningKind Kind { get; } = kind;
+
+        internal string Path { get; } = path;
+
+        internal string? Name { get; } = name;
+
+        internal int Count { get; set; }
+    }
+
+    /// <summary>Tells a warning, one time more.</summary>
+    /// <param name="kind">What the warning is.</param>
+    /// <param name="path">The place in the template that it is about (<see cref="ReportPaths"/>): an element, a section, or a key of the groups or of
+    /// the sorting. For a missing column and a missing parameter, the place that met it; only the first place that does is kept.</param>
+    /// <param name="name">The column, the parameter or the key that it is about. It has to be given for <see cref="ReportWarningKind.MissingColumn"/>
+    /// and <see cref="ReportWarningKind.MissingParameter"/>; it may be null for the others.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null, or the name is null for a kind that needs it.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not one of the kinds.</exception>
+    internal void Add(ReportWarningKind kind, string path, string? name)
+    {
+        if (!Enum.IsDefined(kind))
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "The kind of a warning is not one of the kinds.");
+        }
+
+        ArgumentNullException.ThrowIfNull(path);
+        var byName = kind is ReportWarningKind.MissingColumn or ReportWarningKind.MissingParameter;
+        if (byName && name is null)
+        {
+            throw new ArgumentNullException(nameof(name), "A missing column and a missing parameter have a name.");
+        }
+
+        var key = (kind, byName ? string.Empty : path, name);
+        if (!_places.TryGetValue(key, out var place))
+        {
+            place = _entries.Count;
+            _places.Add(key, place);
+            _entries.Add(new Entry(kind, path, name));
+        }
+
+        var entry = _entries[place];
+        if (entry.Count < int.MaxValue)
+        {
+            entry.Count++;
+        }
+    }
+
+    /// <summary>
+    /// The warnings as they are now: one for each kind, place and name, in the order in which each was first told. A list that is not changed by what
+    /// is added after.
+    /// </summary>
+    /// <returns>The warnings.</returns>
+    internal IReadOnlyList<ReportWarning> ToList() => Array.AsReadOnly(
+        _entries.Select(entry => new ReportWarning(entry.Kind, entry.Path, entry.Name, entry.Count, MessageOf(entry.Kind, entry.Name))).ToArray());
+
+    // The text of a warning: from the kind and the name only, so that no value of a row is in it.
+    private static string MessageOf(ReportWarningKind kind, string? name) => kind switch
+    {
+        ReportWarningKind.MissingColumn => $"The data has no column \"{name}\"; its value is empty.",
+        ReportWarningKind.MissingParameter => $"The parameters have no parameter \"{name}\"; its value is empty.",
+        ReportWarningKind.NotANumber when name is null => "A value that is summed is not a number; it is left out of the sum.",
+        ReportWarningKind.NotANumber => $"A value of the column \"{name}\" is not a number; it is left out of the sum.",
+        ReportWarningKind.MissingImage when name is null => "No image was found; nothing is drawn.",
+        ReportWarningKind.MissingImage => $"No image was found for \"{name}\"; nothing is drawn.",
+        ReportWarningKind.TextCut => "A text is cut with an ellipsis, because it is wider than its box or has more lines than may be printed.",
+        ReportWarningKind.SectionTooTall => "A section is higher than the body of a page; it is cut or goes beyond the page.",
+        _ => "A header that is to be repeated does not fit on a page with what follows it; it is left out of the page.",
+    };
+}

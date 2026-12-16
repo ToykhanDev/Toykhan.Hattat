@@ -11,12 +11,9 @@ internal static class TemplateValidator
 {
     private const int MaxGroups = 3;
 
-    // The units of the report are 1/65,536 of a point, whole numbers; a length is rounded down to them. A part that lies outside what it is in by 0.1
-    // mm or less
-    // is in: a form that is designed to the edge of a page is not refused for the rounding of its measures.
-    private const double UnitsPerPoint = 65_536;
-    private const long FitTolerance = 18_577;
-
+    // The units of the report are 1/65,536 of a point, whole numbers; a length is rounded down to them (ReportUnits). A part that lies outside
+    // what it is in by 0.1 mm or less is in: a form that is designed to the edge of a page is not refused for the rounding of its measures.
+    private const long FitTolerance = ReportUnits.FitTolerance;
     /// <summary>Finds the errors of a template.</summary>
     /// <param name="template">The template.</param>
     /// <param name="fonts">The fonts that the styles of the texts are tried with; the collection is frozen by it, as by any layout.</param>
@@ -32,7 +29,7 @@ internal static class TemplateValidator
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    private static long Units(Length length) => (long)Math.Floor(length.Points * UnitsPerPoint);
+    private static long Units(Length length) => ReportUnits.Of(length);
 
     // The text of an error that a library call gave: its own message, without what the runtime adds to it (the name of the parameter and the value,
     // which are

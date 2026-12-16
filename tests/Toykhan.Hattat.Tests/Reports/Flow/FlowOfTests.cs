@@ -1,0 +1,387 @@
+using Toykhan.Hattat.Reports;
+using Toykhan.Hattat.Tests.Reports.Support;
+using Toykhan.Hattat.Tests.Reports.Template;
+using Toykhan.Hattat.Tests.Support;
+using Xunit;
+
+namespace Toykhan.Hattat.Tests.Reports.Flow;
+
+public class FlowOfTests
+{
+    // The flow of the acceptance layout as the design shows it, a line for each block: its place in the body, the kind and level of its section, the
+    // place of the section, the row of its values, its range of rows, and the groups that it is in (level#which group of the level@the place of its
+    // header).
+    private static readonly string[] AcceptanceLines =
+    [
+        "rows 8",
+        "0: GroupHeader 1 s1 row 0 of 0..5 in []",
+        "1: GroupHeader 2 s2 row 0 of 0..5 in [1#1@0]",
+        "2: GroupHeader 3 s3 row 0 of 0..2 in [1#1@0 2#1@1]",
+        "3: Detail s4 row 0 of 0..0 in [1#1@0 2#1@1 3#1@2]",
+        "4: Detail s4 row 1 of 1..1 in [1#1@0 2#1@1 3#1@2]",
+        "5: Detail s4 row 2 of 2..2 in [1#1@0 2#1@1 3#1@2]",
+        "6: GroupHeader 3 s3 row 3 of 3..4 in [1#1@0 2#1@1]",
+        "7: Detail s4 row 3 of 3..3 in [1#1@0 2#1@1 3#2@6]",
+        "8: Detail s4 row 4 of 4..4 in [1#1@0 2#1@1 3#2@6]",
+        "9: GroupHeader 3 s3 row 5 of 5..5 in [1#1@0 2#1@1]",
+        "10: Detail s4 row 5 of 5..5 in [1#1@0 2#1@1 3#3@9]",
+        "11: GroupFooter 2 s5 row 5 of 0..5 in [1#1@0 2#1@1]",
+        "12: GroupHeader 1 s1 row 6 of 6..7 in []",
+        "13: GroupHeader 2 s2 row 6 of 6..7 in [1#2@12]",
+        "14: GroupHeader 3 s3 row 6 of 6..7 in [1#2@12 2#2@13]",
+        "15: Detail s4 row 6 of 6..6 in [1#2@12 2#2@13 3#4@14]",
+        "16: Detail s4 row 7 of 7..7 in [1#2@12 2#2@13 3#4@14]",
+        "17: GroupFooter 2 s5 row 7 of 6..7 in [1#2@12 2#2@13]",
+    ];
+
+    private static string[] Lines(ReportFlow flow) => FlowOf.Describe(flow).Split('\n');
+
+    [Fact]
+    public void FlowOf_builds_the_flow_of_the_acceptance_layout()
+    {
+        var flow = FlowOf.AcceptanceLayout();
+
+        OrdinalAssert.Equal(AcceptanceLines, Lines(flow));
+        Assert.Equal(AcceptanceSample.RowCount, flow.RowCount);
+        Assert.Null(flow.ReportHeader);
+    }
+
+    [Fact]
+    public void The_acceptance_flow_can_be_made_over_the_sections_of_a_template_that_is_given()
+    {
+        var template = AcceptanceSample.Template();
+
+        var flow = AcceptanceSample.Flow(template);
+
+        OrdinalAssert.Equal(AcceptanceLines, Lines(flow));
+        Assert.All(flow.Body, block => Assert.Same(template.Sections[block.SectionIndex], block.Section));
+        Assert.Empty(FlowOf.Problems(flow, template));
+    }
+
+    [Fact]
+    public void The_template_of_the_acceptance_layout_is_right()
+    {
+        using var fonts = TestFonts.Collection();
+
+        Assert.Empty(TemplateValidator.Validate(AcceptanceSample.Template(), fonts));
+    }
+
+    [Fact]
+    public void The_sections_of_the_acceptance_template_are_at_the_places_that_are_named()
+    {
+        var sections = AcceptanceSample.Template().Sections;
+
+        (ReportSectionKind Kind, int Level) Of(int place) => (sections[place].Kind, sections[place].GroupLevel);
+
+        Assert.Equal((ReportSectionKind.PageHeader, 0), Of(AcceptanceSample.PageHeader));
+        Assert.Equal((ReportSectionKind.GroupHeader, 1), Of(AcceptanceSample.Form));
+        Assert.Equal((ReportSectionKind.GroupHeader, 2), Of(AcceptanceSample.ListHeader));
+        Assert.Equal((ReportSectionKind.GroupHeader, 3), Of(AcceptanceSample.ShelfHeader));
+        Assert.Equal((ReportSectionKind.Detail, 0), Of(AcceptanceSample.Book));
+        Assert.Equal((ReportSectionKind.GroupFooter, 2), Of(AcceptanceSample.ListFooter));
+        Assert.Equal((ReportSectionKind.PageFooter, 0), Of(AcceptanceSample.PageFooter));
+        Assert.True(sections[AcceptanceSample.ListHeader].StartOnNewPage);
+        Assert.True(sections[AcceptanceSample.ListHeader].RepeatOnEveryPage);
+    }
+
+    [Fact]
+    public void The_data_of_the_acceptance_layout_put_in_order_makes_the_groups_of_its_flow()
+    {
+        var data = AcceptanceSample.Data();
+        var columns = data.Columns.ToList();
+        var rows = ReadRows(data)
+            .OrderBy(row => (string)row[columns.IndexOf("order")]!, StringComparer.Ordinal)
+            .ThenBy(row => (string)row[columns.IndexOf("list")]!, StringComparer.Ordinal)
+            .ThenBy(row => (string)row[columns.IndexOf("shelf")]!, StringComparer.Ordinal)
+            .ThenBy(row => (string)row[columns.IndexOf("title")]!, StringComparer.Ordinal)
+            .ToList();
+        var flow = AcceptanceSample.Flow();
+        Assert.Equal(flow.RowCount, rows.Count);
+
+        // The titles run from A to H.
+        OrdinalAssert.Equal(
+            ["A", "B", "C", "D", "E", "F", "G", "H"],
+            rows.Select(row => ((string)row[columns.IndexOf("title")]!)[..1]));
+
+        string[] Key(int row, int level) =>
+            new[] { "order", "list", "shelf" }.Take(level).Select(name => (string)rows[row][columns.IndexOf(name)]!).ToArray();
+
+        foreach (var block in flow.Body.Where(block => block.Section.Kind is ReportSectionKind.GroupHeader or ReportSectionKind.GroupFooter))
+        {
+            var level = block.Section.GroupLevel;
+            for (var row = block.FirstRow; row <= block.LastRow; row++)
+            {
+                OrdinalAssert.Equal(Key(block.FirstRow, level), Key(row, level));
+            }
+
+            if (block.FirstRow > 0)
+            {
+                Assert.NotEqual(string.Join("/", Key(block.FirstRow, level)), string.Join("/", Key(block.FirstRow - 1, level)));
+            }
+
+            if (block.LastRow < rows.Count - 1)
+            {
+                Assert.NotEqual(string.Join("/", Key(block.LastRow, level)), string.Join("/", Key(block.LastRow + 1, level)));
+            }
+        }
+    }
+
+    private static List<object?[]> ReadRows(ReportData data) => data.Rows.Select(row => row.ToArray()).ToList();
+
+    [Fact]
+    public void A_group_is_one_object_for_all_its_blocks()
+    {
+        var flow = FlowOf.AcceptanceLayout();
+
+        // The groups of the order A: the same object in every block that is in it, and the header of the group is the block of its header.
+        var order = flow.Body[1].Inside[0];
+        Assert.Same(flow.Body[0], order.Header);
+        Assert.All(flow.Body.Skip(1).Take(11), block => Assert.Same(order, block.Inside[0]));
+        Assert.NotSame(order, flow.Body[13].Inside[0]);
+        Assert.Equal(1, order.Level);
+
+        var list = flow.Body[2].Inside[1];
+        Assert.Same(flow.Body[1], list.Header);
+        Assert.Equal(2, list.Level);
+        Assert.All(flow.Body.Skip(2).Take(10), block => Assert.Same(list, block.Inside[1]));
+
+        // The shelves are three groups of one level, and the details of a shelf share theirs.
+        var shelves = new[] { flow.Body[3].Inside[2], flow.Body[7].Inside[2], flow.Body[10].Inside[2] };
+        Assert.Equal(3, shelves.Distinct().Count());
+        Assert.Same(shelves[0], flow.Body[5].Inside[2]);
+        Assert.Same(shelves[1], flow.Body[8].Inside[2]);
+        Assert.Same(flow.Body[6], shelves[1].Header);
+    }
+
+    [Fact]
+    public void A_block_is_the_same_as_another_only_when_it_is_the_same_object()
+    {
+        var template = AcceptanceSample.Template();
+        var one = new FlowBlock(template.Sections[AcceptanceSample.Book], AcceptanceSample.Book, 2, 2, 2, []);
+        var same = new FlowBlock(template.Sections[AcceptanceSample.Book], AcceptanceSample.Book, 2, 2, 2, []);
+
+        Assert.False(one.Equals(same));
+        Assert.True(one.Equals(one));
+        Assert.NotEqual(one, same);
+        Assert.Single(new HashSet<FlowBlock> { one, one });
+        Assert.Equal(2, new HashSet<FlowBlock> { one, same }.Count);
+    }
+
+    [Fact]
+    public void A_group_is_the_same_as_another_only_when_it_is_the_same_object()
+    {
+        Assert.NotEqual(new FlowGroup(2), new FlowGroup(2));
+        Assert.Throws<ArgumentOutOfRangeException>("level", () => new FlowGroup(0));
+        Assert.Throws<ArgumentOutOfRangeException>("level", () => new FlowGroup(4));
+        Assert.Equal(3, new FlowGroup(3).Level);
+        Assert.Null(new FlowGroup(1).Header);
+    }
+
+    [Fact]
+    public void A_block_is_written_with_its_kind_its_place_its_row_and_its_range_and_not_with_its_groups()
+    {
+        var block = FlowOf.AcceptanceLayout().Body[11];
+
+        OrdinalAssert.Equal(["GroupFooter Sections[5] row 5 of 0..5"], [block.ToString()]);
+    }
+
+    [Fact]
+    public void Inside_has_the_groups_that_a_repeated_header_is_chosen_from_from_the_outer_to_the_inner()
+    {
+        var flow = FlowOf.AcceptanceLayout();
+        var levels = flow.Body.Select(block => string.Join(",", block.Inside.Select(group => group.Level))).ToArray();
+
+        // A detail has all the levels; a footer of level l has 1 to l; a header of level l has 1 to l - 1.
+        OrdinalAssert.Equal(
+            [
+                string.Empty, "1", "1,2", "1,2,3", "1,2,3", "1,2,3", "1,2", "1,2,3", "1,2,3", "1,2", "1,2,3", "1,2",
+                string.Empty, "1", "1,2", "1,2,3", "1,2,3", "1,2",
+            ],
+            levels);
+    }
+
+    [Fact]
+    public void The_page_header_and_the_page_footer_are_not_in_the_flow()
+    {
+        var flow = FlowOf.AcceptanceLayout();
+
+        Assert.DoesNotContain(flow.Body, block => block.Section.Kind is ReportSectionKind.PageHeader or ReportSectionKind.PageFooter);
+        Assert.DoesNotContain(flow.Body, block => block.Section.Kind == ReportSectionKind.ReportHeader);
+    }
+
+    [Fact]
+    public void A_section_that_is_not_printed_is_not_in_the_flow_and_its_group_is_there_without_a_header()
+    {
+        var template = TemplateSamples.EditSection(
+            AcceptanceSample.Template(),
+            AcceptanceSample.ShelfHeader,
+            section => section with { Print = false });
+
+        var flow = AcceptanceSample.Flow(template);
+
+        Assert.DoesNotContain(flow.Body, block => block.Section.GroupLevel == 3 && block.Section.Kind == ReportSectionKind.GroupHeader);
+        Assert.Equal(14, flow.Body.Count);
+        var detail = flow.Body.First(block => block.Section.Kind == ReportSectionKind.Detail);
+        Assert.Equal(3, detail.Inside.Count);
+        Assert.Null(detail.Inside[2].Header);
+        Assert.NotNull(detail.Inside[1].Header);
+        Assert.Empty(FlowOf.Problems(flow, template));
+    }
+
+    [Fact]
+    public void A_report_that_has_no_row_has_the_report_header_and_the_report_footer_with_no_row_and_an_empty_range()
+    {
+        var template = TemplateSamples.Valid();
+
+        var flow = FlowOf.For(template, 0).ReportHeader().ReportFooter().Done();
+
+        OrdinalAssert.Equal(
+            [
+                "rows 0",
+                "R: ReportHeader s0 row -1 of 0..-1 in []",
+                "0: ReportFooter s5 row -1 of 0..-1 in []",
+            ],
+            Lines(flow));
+        Assert.Empty(FlowOf.Problems(flow, template));
+    }
+
+    [Fact]
+    public void The_report_header_and_the_report_footer_have_the_whole_report_for_their_range_and_its_first_and_last_row_for_their_values()
+    {
+        var template = TemplateSamples.Valid();
+
+        var flow = FlowOf.For(template, 5)
+            .ReportHeader()
+            .Open(1, 0, 4).Detail(0).Detail(1).Detail(2).Detail(3).Detail(4).Close(1)
+            .ReportFooter()
+            .Done();
+
+        OrdinalAssert.Equal(
+            [
+                "rows 5",
+                "R: ReportHeader s0 row 0 of 0..4 in []",
+                "0: GroupHeader 1 s2 row 0 of 0..4 in []",
+                "1: Detail s3 row 0 of 0..0 in [1#1@0]",
+                "2: Detail s3 row 1 of 1..1 in [1#1@0]",
+                "3: Detail s3 row 2 of 2..2 in [1#1@0]",
+                "4: Detail s3 row 3 of 3..3 in [1#1@0]",
+                "5: Detail s3 row 4 of 4..4 in [1#1@0]",
+                "6: GroupFooter 1 s4 row 4 of 0..4 in [1#1@0]",
+                "7: ReportFooter s5 row 4 of 0..4 in []",
+            ],
+            Lines(flow));
+        Assert.Empty(FlowOf.Problems(flow, template));
+    }
+
+    [Fact]
+    public void A_report_header_or_a_report_footer_that_is_not_printed_is_not_in_the_flow()
+    {
+        var template = TemplateSamples.EditSection(
+            TemplateSamples.EditSection(TemplateSamples.Valid(), TemplateSamples.ReportHeader, section => section with { Print = false }),
+            TemplateSamples.ReportFooter,
+            section => section with { Print = false });
+
+        var flow = FlowOf.For(template, 0).ReportHeader().ReportFooter().Done();
+
+        Assert.Null(flow.ReportHeader);
+        Assert.Empty(flow.Body);
+        Assert.Equal(0, flow.RowCount);
+    }
+
+    [Fact]
+    public void A_report_that_has_no_groups_has_details_that_have_no_groups()
+    {
+        var template = TemplateSamples.Valid() with { Groups = [], Sections = [TemplateSamples.Section(ReportSectionKind.Detail, 0, 7)] };
+
+        var flow = FlowOf.For(template, 2).Detail(0).Detail(1).Done();
+
+        OrdinalAssert.Equal(
+            ["rows 2", "0: Detail s0 row 0 of 0..0 in []", "1: Detail s0 row 1 of 1..1 in []"],
+            Lines(flow));
+    }
+
+    [Fact]
+    public void The_flow_is_not_changed_by_what_the_builder_does_after_it()
+    {
+        var builder = FlowOf.For(TemplateSamples.Valid(), 1).Open(1, 0, 0).Detail(0).Close(1);
+        var flow = builder.Done();
+        var before = FlowOf.Describe(flow);
+
+        builder.ReportFooter();
+
+        OrdinalAssert.Equal([before], [FlowOf.Describe(flow)]);
+        Assert.Equal(3, flow.Body.Count);
+    }
+
+    [Fact]
+    public void The_builder_refuses_what_a_flow_cannot_be()
+    {
+        var template = AcceptanceSample.Template();
+
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 3).Open(2, 0, 2));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 3).Open(1, 0, 2).Open(1, 0, 2));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 3).Open(1, 0, 2).Open(2, 0, 2).Open(3, 0, 2).Open(4, 0, 2));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 3).Detail(0));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 3).Open(1, 0, 2).Close(2));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 3).Open(1, 0, 2).ReportFooter());
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 3).Open(1, 0, 2).Done());
+        Assert.Throws<ArgumentOutOfRangeException>("lastRow", () => FlowOf.For(template, 3).Open(1, 0, 3));
+        Assert.Throws<ArgumentOutOfRangeException>("lastRow", () => FlowOf.For(template, 3).Open(1, 2, 1));
+        Assert.Throws<ArgumentOutOfRangeException>("row", () => FlowOf.For(template, 3).Open(1, 0, 2).Open(2, 0, 2).Open(3, 0, 2).Detail(3));
+    }
+
+    [Fact]
+    public void The_check_of_a_flow_finds_nothing_in_a_flow_that_is_right_and_something_in_every_flow_that_is_not()
+    {
+        var template = AcceptanceSample.Template();
+        var good = AcceptanceSample.Flow(template);
+        Assert.Empty(FlowOf.Problems(good, template));
+
+        var detail = good.Body[3];
+        var footer = good.Body[11];
+
+        // A detail that is not in all the groups, and one whose row of values is not its row.
+        AssertProblem(Replace(good, 3, detail with { Inside = detail.Inside.Take(2).ToArray() }), template, "Body[3]");
+        AssertProblem(Replace(good, 3, detail with { ValueRow = 1 }), template, "Body[3]");
+
+        // A group footer whose row of values is the first row of the group and not the last.
+        AssertProblem(Replace(good, 11, footer with { ValueRow = 0 }), template, "Body[11]");
+
+        // A section that is not the section of the template at its place, and one that is the page header.
+        AssertProblem(Replace(good, 3, detail with { SectionIndex = AcceptanceSample.ShelfHeader }), template, "Body[3]");
+        var pageHeader = good.Body[0] with { Section = template.Sections[AcceptanceSample.PageHeader], SectionIndex = AcceptanceSample.PageHeader };
+        AssertProblem(
+            Replace(good, 0, pageHeader),
+            template,
+            "Body[0]");
+
+        // A header of a group that is not a block of the body.
+        var fresh = AcceptanceSample.Flow(template);
+        var group = fresh.Body[3].Inside[2];
+        group.Header = new FlowBlock(template.Sections[AcceptanceSample.ShelfHeader], AcceptanceSample.ShelfHeader, 0, 0, 2, fresh.Body[2].Inside);
+        AssertProblem(fresh, template, "Body[3]");
+
+        // A group that has no header where the template prints one.
+        var headless = AcceptanceSample.Flow(template);
+        headless.Body[3].Inside[2].Header = null;
+        AssertProblem(headless, template, "Body[3]");
+
+        // A report that has no rows and a detail.
+        AssertProblem(new ReportFlow(null, [detail with { ValueRow = -1, FirstRow = 0, LastRow = -1 }], 0), template, "Body[0]");
+
+        // A report that has rows and a report header of the wrong rows.
+        var withHeader = TemplateSamples.Valid();
+        var reportHeader = new FlowBlock(withHeader.Sections[TemplateSamples.ReportHeader], TemplateSamples.ReportHeader, 0, 0, 1, []);
+        AssertProblem(new ReportFlow(reportHeader, [], 3), withHeader, "the report header");
+    }
+
+    private static void AssertProblem(ReportFlow flow, ReportTemplate template, string startsWith) =>
+        Assert.Contains(FlowOf.Problems(flow, template), problem => problem.StartsWith(startsWith, StringComparison.Ordinal));
+
+    private static ReportFlow Replace(ReportFlow flow, int place, FlowBlock block)
+    {
+        var body = flow.Body.ToArray();
+        body[place] = block;
+        return flow with { Body = body };
+    }
+}
