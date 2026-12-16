@@ -555,6 +555,164 @@ public class DocumentImageTests
         Assert.Equal(40, TestImages.Load([.. file[..^2], 0xFF, 0xFF, 0xD9, 0xFF, 0xFF]).PixelWidth);
     }
 
+    // Where a marker is in a JPEG, found by passing the blocks of the file by their lengths from its start (the bytes of a block, which may hold any
+    // value, are not searched). The first block of that code, or the first scan for 0xDA.
+    private static int IndexOfBlock(byte[] file, byte code)
+    {
+        var at = 2;
+        while (file[at + 1] != code)
+        {
+            at += 2 + ((file[at + 2] << 8) | file[at + 3]);
+        }
+
+        return at;
+    }
+
+    // The file with 0xFF put once more before each 0xFF that is followed by a code that the test asks for, in the data of its scans (not in its
+    // blocks).
+    private static byte[] WithFillBefore(byte[] file, Func<byte, bool> code)
+    {
+        var sos = IndexOfBlock(file, 0xDA);
+        var start = sos + 2 + ((file[sos + 2] << 8) | file[sos + 3]);
+        var result = new List<byte>(file[..start]);
+        for (var at = start; at < file.Length; at++)
+        {
+            if (file[at] == 0xFF && at + 1 < file.Length && code(file[at + 1]))
+            {
+                result.Add(0xFF);
+            }
+
+            result.Add(file[at]);
+        }
+
+        return [.. result];
+    }
+
+    [Fact]
+    public void A_JPEG_may_have_fill_bytes_before_each_restart_marker_in_its_data()
+    {
+        // The format allows any number of 0xFF before any marker (ITU T.81 B.1.1.2), also before a restart marker, and the decoder reads the file
+        // as it was without them.
+        var file = TestImages.RestartJpeg();
+        var one = WithFillBefore(file, code => code is >= 0xD0 and <= 0xD7);
+        var many = WithFillBefore(WithFillBefore(WithFillBefore(file, code => code is >= 0xD0 and <= 0xD7), code => code is >= 0xD0 and <= 0xD7),
+            code => code is >= 0xD0 and <= 0xD7);
+        Assert.True(one.Length > file.Length, "the file has restart markers, and fill was put before them");
+        Assert.True(many.Length > one.Length);
+
+        Assert.Equal(40, TestImages.Load(one).PixelWidth);
+        Assert.Equal(40, TestImages.Load(many).PixelWidth);
+        for (var length = 3; length < one.Length; length++)
+        {
+            var cut = one[..length];
+            Assert.Throws<HattatImageException>(() => TestImages.Load(cut));
+        }
+    }
+
+    [Fact]
+    public void A_JPEG_may_have_fill_bytes_before_a_stuffed_zero_in_its_data()
+    {
+        // 0xFF 0xFF 0x00 is a byte of 0xFF in the data, as 0xFF 0x00 is, because the fill comes before the code.
+        var noise = new Random(7);
+        var file = TestImages.Jpeg(
+            48, 48, (_, _) => new SkiaSharp.SKColor((byte)noise.Next(256), (byte)noise.Next(256), (byte)noise.Next(256)), quality: 100);
+        var filled = WithFillBefore(file, code => code == 0x00);
+        Assert.True(filled.Length > file.Length, "the file has stuffed zeros, and fill was put before them");
+
+        Assert.Equal(48, TestImages.Load(filled).PixelWidth);
+        Assert.Throws<HattatImageException>(() => TestImages.Load(filled[..^2]));
+    }
+
+    [Theory]
+    [MemberData(nameof(ProgressiveFiles))]
+    public void A_progressive_JPEG_may_have_fill_bytes_before_the_codes_in_its_data(string kind)
+    {
+        var file = ProgressiveFile(kind);
+        var filled = WithFillBefore(file, code => code == 0x00 || code is >= 0xD0 and <= 0xD7);
+
+        Assert.Equal(40, TestImages.Load(filled).PixelWidth);
+        for (var length = 3; length < filled.Length; length++)
+        {
+            var cut = filled[..length];
+            Assert.Throws<HattatImageException>(() => TestImages.Load(cut));
+        }
+    }
+
+    [Theory]
+    [InlineData(2, 0x00)]
+    [InlineData(1, 0x00)]
+    [InlineData(2, 0x41)]
+    [InlineData(1, 0x41)]
+    [InlineData(3, 0xD0)]
+    public void A_JPEG_that_has_bytes_between_its_blocks_after_its_frame_is_loaded_as_the_decoder_reads_it(int count, int value)
+    {
+        // The decoder looks for the next 0xFF when the bytes after a block are not a marker, so it reads the file; the walk of the library did not
+        // pass them over and the file was refused as damaged, which a file that was loaded before the walk is not to be.
+        var plain = TestImages.Jpeg(24, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 10), (byte)(y * 10), 80));
+        var sos = IndexOfBlock(plain, 0xDA);
+        var stray = Enumerable.Repeat((byte)value, count).ToArray();
+
+        Assert.Equal(24, TestImages.Load([.. plain.AsSpan(0, sos), .. stray, .. plain.AsSpan(sos)]).PixelWidth);
+
+        var progressive = TestImages.ProgressiveJpeg();
+        var second = SecondScan(progressive);
+        Assert.Equal(40, TestImages.Load([.. progressive.AsSpan(0, second), .. stray, .. progressive.AsSpan(second)]).PixelWidth);
+    }
+
+    // Where the second scan of a file starts: the first marker after the data of the first one that is not a part of it.
+    private static int SecondScan(byte[] file)
+    {
+        var sos = IndexOfBlock(file, 0xDA);
+        var at = sos + 2 + ((file[sos + 2] << 8) | file[sos + 3]);
+        while (!(file[at] == 0xFF && file[at + 1] is not (0x00 or (>= 0xD0 and <= 0xD7))))
+        {
+            at++;
+        }
+
+        return at;
+    }
+
+    [Fact]
+    public void A_JPEG_that_has_a_stuffed_zero_between_its_blocks_is_loaded_as_the_decoder_reads_it()
+    {
+        var plain = TestImages.Jpeg(24, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 10), (byte)(y * 10), 80));
+        var sos = IndexOfBlock(plain, 0xDA);
+
+        Assert.Equal(24, TestImages.Load([.. plain.AsSpan(0, sos), 0xFF, 0x00, .. plain.AsSpan(sos)]).PixelWidth);
+        Assert.Equal(24, TestImages.Load([.. plain.AsSpan(0, sos), 0xFF, 0xFF, 0x00, .. plain.AsSpan(sos)]).PixelWidth);
+
+        var progressive = TestImages.ProgressiveJpeg();
+        var second = SecondScan(progressive);
+        Assert.Equal(40, TestImages.Load([.. progressive.AsSpan(0, second), 0xFF, 0x00, .. progressive.AsSpan(second)]).PixelWidth);
+    }
+
+    [Fact]
+    public void A_JPEG_that_ends_in_stray_bytes_with_no_end_marker_is_not_complete()
+    {
+        // The bytes that are passed over are not a way to an end: the file has to have its end marker.
+        var progressive = TestImages.ProgressiveJpeg();
+
+        var failure = Assert.Throws<HattatImageException>(() => TestImages.Load([.. progressive[..^2], 0x00, 0x00, 0xFF, 0x00]));
+
+        Assert.Contains("not complete", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_block_of_a_JPEG_after_its_frame_that_has_a_length_below_two_is_refused_as_damaged(int length)
+    {
+        // The length counts its own two bytes, so a block cannot have less than 2. A comment block is put right before the data of the scan.
+        var plain = TestImages.Jpeg(24, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 10), (byte)(y * 10), 80));
+        var sos = IndexOfBlock(plain, 0xDA);
+        byte[] block = [0xFF, 0xFE, 0x00, (byte)length, 0x41, 0x41, 0x41, 0x41];
+
+        var failure = Assert.Throws<HattatImageException>(() => TestImages.Load([.. plain.AsSpan(0, sos), .. block, .. plain.AsSpan(sos)]));
+
+        Assert.Contains("damaged", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("length", failure.Message, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0x01)]
     [InlineData(0xD0)]

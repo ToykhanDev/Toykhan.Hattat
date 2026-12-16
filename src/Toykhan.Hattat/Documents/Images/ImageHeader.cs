@@ -101,23 +101,21 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
     /// Walks a JPEG file from its start to its end marker (EOI) and refuses it if the bytes end before. The decoder of Skia takes a progressive file
     /// that is cut after its first scan as whole, and a file of that kind prints blurred, or not at all in some viewers, so the end is looked for
     /// here: the blocks are passed by their lengths, the data of a scan up to the next marker that is not a stuffed zero (0xFF 0x00) or a restart
-    /// (RST). What comes after the end marker is not read.
+    /// (RST), either of them with any number of fill bytes (0xFF) before its code. Bytes between two blocks that are not a marker, and a stuffed zero
+    /// between two blocks, are passed over up to the next 0xFF, as the decoder does. What comes after the end marker is not read.
     /// </summary>
     /// <param name="bytes">The whole file.</param>
-    /// <exception cref="HattatImageException">The file ends before its end marker, or has bytes between its blocks that are not a marker.</exception>
+    /// <exception cref="HattatImageException">The file ends before its end marker, or has a block with a length that is not valid.</exception>
     public static void RequireWholeJpeg(ReadOnlySpan<byte> bytes)
     {
         var at = 2; // past the start of the file (SOI), which the format check has seen
         while (true)
         {
-            if (at >= bytes.Length)
+            // The decoder looks for the next 0xFF where the bytes are not a marker, and so does this walk (a file of that kind was loaded before the
+            // walk was made).
+            while (at < bytes.Length && bytes[at] != 0xFF)
             {
-                throw NotWhole();
-            }
-
-            if (bytes[at] != 0xFF)
-            {
-                throw new HattatImageException("The JPEG image is damaged: a marker is not where it is to be.");
+                at++;
             }
 
             while (at < bytes.Length && bytes[at] == 0xFF)
@@ -136,14 +134,9 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
                 return;
             }
 
-            if (marker == 0x00)
+            if (marker is 0x00 or 0x01 or 0xD8 or (>= 0xD0 and <= 0xD7))
             {
-                throw new HattatImageException("The JPEG image is damaged: a marker is not where it is to be.");
-            }
-
-            if (marker is 0x01 or 0xD8 or (>= 0xD0 and <= 0xD7))
-            {
-                continue; // these have no length and no data
+                continue; // a stuffed zero, and the markers that have no length and no data
             }
 
             if (bytes.Length - at < 2)
@@ -170,8 +163,9 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
         }
     }
 
-    // Where the data of a scan ends: at the next 0xFF that is not followed by a zero (a stuffed byte) or by a restart marker, or at the end of the
-    // bytes when there is none.
+    // Where the data of a scan ends: at the next run of 0xFF whose code is not a zero (a stuffed byte) or a restart marker, or at the end of the
+    // bytes when there is none. Any number of 0xFF may come before the code (ITU T.81 B.1.1.2), so the run is passed and its code is the one that is
+    // looked at. The place that is given is the start of the run, which the walk passes as the fill that it is.
     private static int EndOfScanData(ReadOnlySpan<byte> bytes, int at)
     {
         while (true)
@@ -183,14 +177,20 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
             }
 
             at += found;
-            if (at + 1 >= bytes.Length)
+            var code = at + 1;
+            while (code < bytes.Length && bytes[code] == 0xFF)
+            {
+                code++;
+            }
+
+            if (code >= bytes.Length)
             {
                 return at;
             }
 
-            if (bytes[at + 1] == 0x00 || bytes[at + 1] is >= 0xD0 and <= 0xD7)
+            if (bytes[code] == 0x00 || bytes[code] is >= 0xD0 and <= 0xD7)
             {
-                at += 2;
+                at = code + 1;
                 continue;
             }
 
