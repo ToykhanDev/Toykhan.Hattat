@@ -83,18 +83,49 @@ internal sealed class SkiaImageCache : IDisposable
     }
 
     // The file as it is: Skia keeps its bytes and decodes them when the picture is drawn. That is also what lets the PDF take a JPEG that is not
-    // turned as it is. The image has the turn that the file asks for applied, as the size of the document image has.
+    // turned as it is. The image has the turn that the file asks for applied, as the size of the document image has. A PNG of one channel of grey
+    // that has a profile or a gamma is the exception: the PDF writes such a picture as DeviceGray and leaves the profile out, so the tone of the
+    // file would be shown as it is there and as the profile gives it in the page image. It is made here as pixels of one channel in the sRGB
+    // space, which both outputs show alike.
     private static SKImage MakeColour(DocumentImage image)
     {
         using var data = SKData.CreateCopy(image.Bytes.Span);
         var made = SKImage.FromEncodedData(data) ?? throw Undrawable(image);
-        if (made.Width != image.PixelWidth || made.Height != image.PixelHeight)
+        try
+        {
+            if (made.Width != image.PixelWidth || made.Height != image.PixelHeight)
+            {
+                throw Undrawable(image);
+            }
+
+            if (image.Format == ImageFormat.Png && made.ColorType == SKColorType.Gray8 && made.ColorSpace is { IsSrgb: false })
+            {
+                var converted = MakeSrgbGray(image, made);
+                made.Dispose();
+                return converted;
+            }
+
+            return made;
+        }
+        catch
         {
             made.Dispose();
+            throw;
+        }
+    }
+
+    // The tone of each pixel as the colour space of the file gives it, in the sRGB space, as a picture of one channel.
+    private static SKImage MakeSrgbGray(DocumentImage image, SKImage source)
+    {
+        using var srgb = SKColorSpace.CreateSrgb();
+        using var gray = new SKBitmap(new SKImageInfo(image.PixelWidth, image.PixelHeight, SKColorType.Gray8, SKAlphaType.Opaque, srgb));
+        if (!source.ReadPixels(gray.Info, gray.GetPixels(), gray.RowBytes, 0, 0))
+        {
             throw Undrawable(image);
         }
 
-        return made;
+        gray.SetImmutable();
+        return SKImage.FromBitmap(gray) ?? throw Undrawable(image);
     }
 
     // The pixels of the picture (as they are seen: with the turn applied, not premultiplied) with the grey tone of each in place of its colour. A

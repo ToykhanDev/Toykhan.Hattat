@@ -378,6 +378,42 @@ public class ImageElementTests
         Assert.InRange(Pixel(grey, 1, 1).R, 186, 190);
     }
 
+    // The grey of a picture of one channel that has a profile or a gamma, as the page image and the PDF show it. The sample of the PDF is read
+    // without the PDF being drawn, so it is the tone that a viewer draws only if the PDF has no colour space of its own that changes it; the
+    // picture of a grey of one channel is written as DeviceGray, so the sample is the tone.
+    public static TheoryData<string, int> GreyFilesWithAColourSpace => new()
+    {
+        { "profile of gamma 1.8", 147 },
+        { "gamma of 0.55556", 146 },
+        { "gamma of 1", 188 },
+        { "16 bits and gamma of 1", 188 },
+    };
+
+    private static byte[] GreyFileWithAColourSpace(string kind) => kind switch
+    {
+        "profile of gamma 1.8" => TestImages.PngGrayWithProfile(128, 1.8),
+        "gamma of 0.55556" => TestImages.WithGamma(TestImages.PngGray(4, 4, (_, _) => 128), 55_556),
+        "gamma of 1" => TestImages.WithGamma(TestImages.PngGray(4, 4, (_, _) => 128), 100_000),
+        _ => TestImages.WithGamma(TestImages.PngGray16(4, 4, (_, _) => 32_896), 100_000),
+    };
+
+    [Theory]
+    [MemberData(nameof(GreyFilesWithAColourSpace))]
+    public void A_png_of_one_channel_of_grey_that_has_a_profile_or_a_gamma_has_the_same_tone_in_the_pdf_and_the_page_image(string kind, int tone)
+    {
+        using var fonts = TestFonts.Collection();
+        var document = Pages(fonts, TestImages.Load(GreyFileWithAColourSpace(kind)), width: 4, height: 4);
+
+        using var raster = Raster(document);
+        var seen = Pixel(raster, 1, 1);
+        using var read = PdfDocument.Open(Pdf(document));
+        var image = Assert.Single(read.GetPage(1).GetImages());
+        Assert.True(image.TryGetBytesAsMemory(out var samples));
+
+        Assert.InRange(seen.R, tone - 2, tone + 2); // the tone that the colour space gives
+        Assert.InRange(samples.Span[0], seen.R - 1, seen.R + 1); // and the PDF is not left with the number of the file
+    }
+
     // ---- a picture that is thinner than a pixel of the page image ---------------------------------------------------------------
 
     // The darkest pixel of the rows of the page image that the box of the picture is in or touches.

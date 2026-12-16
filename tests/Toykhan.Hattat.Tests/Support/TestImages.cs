@@ -41,6 +41,91 @@ internal static class TestImages
     /// <summary>A PNG of one channel of grey (colour type 0).</summary>
     public static byte[] PngGray(int width, int height, Func<int, int, byte> pixel) => Png(width, height, PngKind.Gray, (x, y) => [pixel(x, y)]);
 
+    /// <summary>A PNG of one channel of grey with 16 bits (colour type 0): <paramref name="pixel"/> gives a value from 0 to 65,535.</summary>
+    public static byte[] PngGray16(int width, int height, Func<int, int, ushort> pixel)
+    {
+        var rows = new byte[height * ((width * 2) + 1)];
+        var at = 0;
+        for (var y = 0; y < height; y++)
+        {
+            rows[at++] = 0; // the filter of the row: none
+            for (var x = 0; x < width; x++)
+            {
+                BinaryPrimitives.WriteUInt16BigEndian(rows.AsSpan(at), pixel(x, y));
+                at += 2;
+            }
+        }
+
+        var header = new byte[13];
+        BinaryPrimitives.WriteInt32BigEndian(header, width);
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
+        header[8] = 16; // the bit depth
+        header[9] = (byte)PngKind.Gray;
+        using var file = new MemoryStream();
+        file.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        Chunk(file, "IHDR", header);
+        Chunk(file, "IDAT", Stored(rows));
+        Chunk(file, "IEND", []);
+        return file.ToArray();
+    }
+
+    /// <summary>
+    /// A PNG of one channel of grey (a square of 4 pixels) that holds a colour profile of a grey with a gamma, as a scanner or an editor writes. The
+    /// profile is made here (the encoder of Skia does not write one of a grey): the header of a profile of the class of a monitor, the space of grey,
+    /// and one tag that has the curve of tones, which is a power.
+    /// </summary>
+    public static byte[] PngGrayWithProfile(byte tone, double gamma)
+    {
+        var profile = new byte[192];
+        BinaryPrimitives.WriteUInt32BigEndian(profile, (uint)profile.Length);
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(8), 0x02400000); // version 2.4
+        Encoding.ASCII.GetBytes("mntr", profile.AsSpan(12)); // the class of the profile
+        Encoding.ASCII.GetBytes("GRAY", profile.AsSpan(16)); // the space of the data
+        Encoding.ASCII.GetBytes("XYZ ", profile.AsSpan(20)); // the space that the profile connects to
+        BinaryPrimitives.WriteUInt16BigEndian(profile.AsSpan(24), 2020); // the date: 1 January 2020
+        BinaryPrimitives.WriteUInt16BigEndian(profile.AsSpan(26), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(profile.AsSpan(28), 1);
+        Encoding.ASCII.GetBytes("acsp", profile.AsSpan(36));
+        WriteD50(profile.AsSpan(68)); // the light of the profile
+        // Two tags: the curve of tones (at 156, 14 bytes) and the white point (at 172, 20 bytes).
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(128), 2);
+        Encoding.ASCII.GetBytes("kTRC", profile.AsSpan(132));
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(136), 156);
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(140), 14);
+        Encoding.ASCII.GetBytes("wtpt", profile.AsSpan(144));
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(148), 172);
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(152), 20);
+        Encoding.ASCII.GetBytes("curv", profile.AsSpan(156));
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(164), 1); // one number: the power, with 8 bits after the point
+        BinaryPrimitives.WriteUInt16BigEndian(profile.AsSpan(168), (ushort)Math.Round(gamma * 256));
+        Encoding.ASCII.GetBytes("XYZ ", profile.AsSpan(172));
+        WriteD50(profile.AsSpan(180));
+
+        // The block of the profile: its name, a zero, the method of compression (0, deflate) and the compressed profile.
+        using var packed = new MemoryStream();
+        packed.Write(Encoding.ASCII.GetBytes("gray\0\0"));
+        using (var deflate = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            deflate.Write(profile);
+        }
+
+        var plain = PngGray(4, 4, (_, _) => tone);
+        const int AfterHeader = 8 + 4 + 4 + 13 + 4;
+        using var file = new MemoryStream();
+        file.Write(plain.AsSpan(0, AfterHeader));
+        Chunk(file, "iCCP", packed.ToArray());
+        file.Write(plain.AsSpan(AfterHeader));
+        return file.ToArray();
+    }
+
+    // The white of the light D50 (0.9642, 1 and 0.8249) as three numbers with 16 bits after the point.
+    private static void WriteD50(Span<byte> target)
+    {
+        BinaryPrimitives.WriteUInt32BigEndian(target, 0x0000F6D6);
+        BinaryPrimitives.WriteUInt32BigEndian(target[4..], 0x00010000);
+        BinaryPrimitives.WriteUInt32BigEndian(target[8..], 0x0000D32D);
+    }
+
     /// <summary>A PNG of a grey and an alpha (colour type 4).</summary>
     public static byte[] PngGrayAlpha(int width, int height, Func<int, int, (byte Gray, byte Alpha)> pixel) =>
         Png(width, height, PngKind.GrayAlpha, (x, y) =>
