@@ -414,8 +414,9 @@ public class ImageElementTests
         Assert.InRange(samples.Span[0], seen.R - 1, seen.R + 1); // and the PDF is not left with the number of the file
     }
 
-    // A JPEG is not remade for its colour space: the PDF has the file as it is and its profile, which a viewer applies as the page image does. (A PNG
-    // of one channel is the exception above, as the PDF writes it as DeviceGray and leaves its profile out.)
+    // A JPEG that is not turned is not remade for its colour space: the PDF has the file as it is and its profile, which a viewer applies as the page
+    // image does. (A PNG of one channel is the exception above, as the PDF writes it as DeviceGray and leaves its profile out; so is a JPEG that
+    // asks for a turn, below.)
     [Theory]
     [InlineData(1.8, 146)]
     [InlineData(1.0, 188)]
@@ -433,6 +434,33 @@ public class ImageElementTests
         Assert.Contains("/DCTDecode", dictionary, StringComparison.Ordinal);
         Assert.Contains("/ICCBased", Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
         Assert.InRange(Pixel(raster, 4, 4).R, tone - 3, tone + 3);
+    }
+
+    // A JPEG of grey that has a profile and asks for a turn is the exception to the above: Skia does not pass a turned JPEG through but writes its
+    // pixels as DeviceGray and leaves the profile out, so it is made here as pixels of one channel in the sRGB space, as a PNG of grey is.
+    [Theory]
+    [InlineData(1.8, 146, 2)]
+    [InlineData(1.0, 188, 2)]
+    [InlineData(1.8, 146, 6)]
+    [InlineData(1.0, 188, 6)]
+    [InlineData(1.8, 146, 8)]
+    public void A_jpeg_of_grey_that_has_a_profile_and_asks_for_a_turn_has_the_same_tone_in_the_pdf_and_the_page_image(
+        double gamma, int tone, int orientation)
+    {
+        using var fonts = TestFonts.Collection();
+        var file = TestImages.WithExifOrientation(TestImages.JpegGrayWithProfile(128, gamma), orientation);
+        var document = Pages(fonts, TestImages.Load(file), width: 16, height: 16);
+
+        var pdf = Pdf(document);
+        using var raster = Raster(document);
+
+        var seen = Pixel(raster, 4, 4);
+        Assert.True(pdf.AsSpan().IndexOf(file) < 0, "a JPEG that asks for a turn is not passed through");
+        using var read = PdfDocument.Open(pdf);
+        var image = Assert.Single(read.GetPage(1).GetImages());
+        Assert.True(image.TryGetBytesAsMemory(out var samples));
+        Assert.InRange(seen.R, tone - 3, tone + 3); // the tone that the profile gives
+        Assert.InRange(samples.Span[0], seen.R - 2, seen.R + 2); // and the PDF is not left with the number of the file
     }
 
     // ---- a picture that is thinner than a pixel of the page image ---------------------------------------------------------------

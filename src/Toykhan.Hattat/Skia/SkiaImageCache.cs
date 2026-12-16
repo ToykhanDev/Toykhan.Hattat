@@ -11,8 +11,8 @@ namespace Toykhan.Hattat.Skia;
 /// </summary>
 /// <remarks>
 /// A cache is made, used and disposed by one operation on one thread, as <see cref="SkiaTypefaceCache"/> is. A picture in colour is the file as it is
-/// (Skia decodes it when it is drawn, and a PDF can take a JPEG that has no turn into the file as it is); a picture in grey is made here from its
-/// pixels.
+/// (Skia decodes it when it is drawn, and a PDF can take a JPEG that has no turn into the file as it is), except a picture of one channel of grey
+/// that has a colour space other than sRGB and that the PDF cannot take as it is; a picture in grey is made here from its pixels.
 /// </remarks>
 internal sealed class SkiaImageCache : IDisposable
 {
@@ -83,10 +83,10 @@ internal sealed class SkiaImageCache : IDisposable
     }
 
     // The file as it is: Skia keeps its bytes and decodes them when the picture is drawn. That is also what lets the PDF take a JPEG that is not
-    // turned as it is. The image has the turn that the file asks for applied, as the size of the document image has. A PNG of one channel of grey
-    // that has a profile or a gamma is the exception: the PDF writes such a picture as DeviceGray and leaves the profile out, so the tone of the
-    // file would be shown as it is there and as the profile gives it in the page image. It is made here as pixels of one channel in the sRGB
-    // space, which both outputs show alike.
+    // turned as it is. The image has the turn that the file asks for applied, as the size of the document image has. A picture of one channel of
+    // grey that has a profile or a gamma is the exception when the PDF does not take the file as it is (a PNG, and a JPEG that asks for a turn):
+    // the PDF writes such a picture as DeviceGray and leaves the profile out, so the tone of the file would be shown as it is there and as the
+    // profile gives it in the page image. It is made here as pixels of one channel in the sRGB space, which both outputs show alike.
     private static SKImage MakeColour(DocumentImage image)
     {
         using var data = SKData.CreateCopy(image.Bytes.Span);
@@ -100,7 +100,7 @@ internal sealed class SkiaImageCache : IDisposable
 
             // Each read of the colour space makes a wrapper of its own, which nothing releases but the disposal here (as in SkiaImageDecoder).
             using var space = made.ColorSpace;
-            if (image.Format == ImageFormat.Png && made.ColorType == SKColorType.Gray8 && space is { IsSrgb: false })
+            if (made.ColorType == SKColorType.Gray8 && space is { IsSrgb: false } && (image.Format == ImageFormat.Png || IsTurned(data)))
             {
                 var converted = MakeSrgbGray(image, made);
                 made.Dispose();
@@ -114,6 +114,13 @@ internal sealed class SkiaImageCache : IDisposable
             made.Dispose();
             throw;
         }
+    }
+
+    // Whether the file asks for a turn (an orientation of its EXIF block other than the upright one), which Skia does not pass through to a PDF.
+    private static bool IsTurned(SKData data)
+    {
+        using var codec = SKCodec.Create(data);
+        return codec is not null && codec.EncodedOrigin != SKEncodedOrigin.TopLeft;
     }
 
     // The tone of each pixel as the colour space of the file gives it, in the sRGB space, as a picture of one channel.

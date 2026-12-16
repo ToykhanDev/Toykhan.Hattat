@@ -247,6 +247,8 @@ public class NativeObjectTests
         // A grey of one channel that has a profile: it is remade as pixels of the sRGB space, and the colour space of the file is one that Skia
         // hands out as a new object each time it is read.
         var greyProfile = TestImages.Load(TestImages.PngGrayWithProfile(128, 1.8));
+        // The same of a JPEG that asks for a turn (it is remade too, and the codec that finds the turn is released).
+        var greyJpegTurned = TestImages.Load(TestImages.WithExifOrientation(TestImages.JpegGrayWithProfile(128, 1.8), 6));
         var document = new Document(new DocumentOptions { Fonts = fonts });
         for (var i = 0; i < pages; i++)
         {
@@ -267,6 +269,10 @@ public class NativeObjectTests
             page.AddImage(new ImageBox
             {
                 X = Length.Pt(100), Y = Length.Pt(120), Width = Length.Pt(40), Height = Length.Pt(40), Image = greyProfile, Grayscale = true,
+            });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(100), Y = Length.Pt(70), Width = Length.Pt(40), Height = Length.Pt(40), Image = greyJpegTurned,
             });
             foreach (var image in more)
             {
