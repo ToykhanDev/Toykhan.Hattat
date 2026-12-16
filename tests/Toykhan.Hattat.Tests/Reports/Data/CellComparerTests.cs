@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using Toykhan.Hattat.Reports;
 using Xunit;
@@ -213,6 +214,196 @@ public class CellComparerTests
         // A whole number that is larger than any double is not told from the infinity that it is read as.
         Assert.Equal(0, Compare(BigInteger.Pow(10, 400), double.PositiveInfinity));
         Assert.Equal(0, Compare(-BigInteger.Pow(10, 400), double.NegativeInfinity));
+    }
+
+    // The least and the greatest value of every type of whole numbers, each with the number that it is.
+    private static (object Value, BigInteger Number)[] Limits() =>
+    [
+        (sbyte.MinValue, sbyte.MinValue), (sbyte.MaxValue, sbyte.MaxValue), (byte.MinValue, byte.MinValue), (byte.MaxValue, byte.MaxValue),
+        (short.MinValue, short.MinValue), (short.MaxValue, short.MaxValue), (ushort.MinValue, ushort.MinValue), (ushort.MaxValue, ushort.MaxValue),
+        (int.MinValue, int.MinValue), (int.MaxValue, int.MaxValue), (uint.MinValue, uint.MinValue), (uint.MaxValue, uint.MaxValue),
+        (long.MinValue, long.MinValue), (long.MaxValue, long.MaxValue), (ulong.MinValue, ulong.MinValue), (ulong.MaxValue, ulong.MaxValue),
+        (nint.MinValue, (BigInteger)(long)nint.MinValue), (nint.MaxValue, (BigInteger)(long)nint.MaxValue),
+        (nuint.MinValue, (BigInteger)(ulong)nuint.MinValue), (nuint.MaxValue, (BigInteger)(ulong)nuint.MaxValue),
+        (Int128.MinValue, (BigInteger)Int128.MinValue), (Int128.MaxValue, (BigInteger)Int128.MaxValue),
+        (UInt128.MinValue, (BigInteger)UInt128.MinValue), (UInt128.MaxValue, (BigInteger)UInt128.MaxValue),
+        (decimal.MinValue, new BigInteger(decimal.MinValue)), (decimal.MaxValue, new BigInteger(decimal.MaxValue)),
+        ((Int128)decimal.MinValue, new BigInteger(decimal.MinValue)), ((Int128)decimal.MaxValue, new BigInteger(decimal.MaxValue)),
+        ((UInt128)decimal.MaxValue, new BigInteger(decimal.MaxValue)),
+    ];
+
+    private static bool FitsDecimal(BigInteger number) => number >= new BigInteger(decimal.MinValue) && number <= new BigInteger(decimal.MaxValue);
+
+    [Fact]
+    public void The_least_and_the_greatest_value_of_every_type_of_whole_numbers_is_the_same_number_in_every_other_type_that_holds_it()
+    {
+        foreach (var (value, number) in Limits())
+        {
+            var name = value.GetType().Name + " " + number;
+
+            // The number as a BigInteger, and as a decimal where a decimal holds it, is the same number.
+            Assert.True(Compare(value, number) == 0 && Compare(number, value) == 0, $"{name} is not the BigInteger that it is.");
+            if (FitsDecimal(number))
+            {
+                Assert.True(Compare(value, (decimal)number) == 0, $"{name} is not the decimal that it is.");
+
+                // One more and one less are other numbers (a decimal holds them, or is the end of the decimals: one more than the greatest decimal
+                // is beyond all the decimals, and so more).
+                Assert.True(Compare(value, number + 1) < 0, $"{name} is not less than the number one more.");
+                Assert.True(Compare(value, number - 1) > 0, $"{name} is not more than the number one less.");
+                Assert.True(Compare(number + 1, value) > 0 && Compare(number - 1, value) < 0, $"{name}: the order is not the same the other way.");
+            }
+        }
+    }
+
+    [Fact]
+    public void Whole_numbers_of_different_types_are_put_in_the_order_of_the_numbers_that_they_are()
+    {
+        var limits = Limits();
+        foreach (var (left, a) in limits)
+        {
+            foreach (var (right, b) in limits)
+            {
+                // Two numbers that are both beyond the decimals are told apart by their doubles only, so a pair of them can be equal.
+                var expected = FitsDecimal(a) || FitsDecimal(b) || a == b ? a.CompareTo(b) : (int?)null;
+                if (expected is { } sign)
+                {
+                    Assert.True(
+                        Compare(left, right) == Math.Sign(sign),
+                        $"{left.GetType().Name} {a} and {right.GetType().Name} {b} are not in the order of their numbers.");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void The_edge_of_the_decimals_is_in_the_decimals_and_one_more_is_not()
+    {
+        BigInteger greatest = new(decimal.MaxValue);
+        BigInteger least = new(decimal.MinValue);
+
+        // A number of an integer type that is the greatest decimal is a decimal (the rank says it, and so the number is compared by its digits);
+        // the number one more is beyond the decimals, in every type that is wide enough to have it.
+        foreach (var edge in new object[] { (Int128)decimal.MaxValue, (UInt128)decimal.MaxValue, greatest, decimal.MaxValue })
+        {
+            Assert.Equal(NumberRank.Decimal, CellValue.Of(edge).Rank);
+        }
+
+        foreach (var edge in new object[] { (Int128)decimal.MinValue, least, decimal.MinValue })
+        {
+            Assert.Equal(NumberRank.Decimal, CellValue.Of(edge).Rank);
+        }
+
+        foreach (var beyond in new object[] { (Int128)decimal.MaxValue + 1, (UInt128)decimal.MaxValue + 1, greatest + 1 })
+        {
+            Assert.Equal(NumberRank.AboveDecimals, CellValue.Of(beyond).Rank);
+            Assert.Equal(-1, Compare(decimal.MaxValue, beyond));
+            Assert.Equal(1, Compare(beyond, decimal.MaxValue));
+        }
+
+        foreach (var beyond in new object[] { (Int128)decimal.MinValue - 1, least - 1 })
+        {
+            Assert.Equal(NumberRank.BelowDecimals, CellValue.Of(beyond).Rank);
+            Assert.Equal(1, Compare(decimal.MinValue, beyond));
+            Assert.Equal(-1, Compare(beyond, decimal.MinValue));
+        }
+    }
+
+    [Fact]
+    public void Numbers_beyond_the_decimals_that_are_of_the_type_that_has_no_decimal_are_in_their_own_order()
+    {
+        // Two different numbers of an unsigned type that no decimal holds, far enough from each other to be two doubles.
+        Assert.Equal(-1, Compare((UInt128)1 << 100, (UInt128)1 << 120));
+        Assert.Equal(1, Compare((UInt128)1 << 120, (UInt128)1 << 100));
+        Assert.Equal(-1, Compare((UInt128)1 << 100, UInt128.MaxValue));
+        Assert.Equal(-1, Compare((UInt128)decimal.MaxValue + 1, (UInt128)1 << 100));
+        Assert.Equal(-1, Compare((Int128)(-1) << 120, (Int128)(-1) << 100));
+        Assert.Equal(-1, Compare(Int128.MinValue, (Int128)(-1) << 120));
+        Assert.Equal(-1, Compare((UInt128)1 << 100, BigInteger.One << 101));
+        Assert.Equal(0, Compare((UInt128)1 << 100, BigInteger.One << 100));
+    }
+
+    [Fact]
+    public void A_value_whose_text_is_null_is_the_empty_text()
+    {
+        Assert.Equal(CellClass.Text, CellValue.Of(new NullText()).Class);
+        Assert.Equal(0, Compare(new NullText(), string.Empty));
+        Assert.Equal(1, Compare(new NullText(), null));
+        Assert.Equal(-1, Compare(new NullText(), "a"));
+        DataKit.Is(string.Empty, CellValue.Of(new NullText()).Text);
+    }
+
+    private sealed class NullText
+    {
+        public override string? ToString() => null;
+    }
+
+    [Fact]
+    public void A_whole_number_that_no_decimal_holds_is_the_same_number_in_every_type_that_can_hold_it()
+    {
+        // The double that a number is read as is the nearest to it, whatever the type: a BigInteger is not cut at the digits of the double, and an
+        // Int128 and a UInt128 are not rounded another way.
+        foreach (var exponent in new[] { 29, 30, 31, 32, 33, 34, 35, 36, 37, 38 })
+        {
+            var number = BigInteger.Pow(10, exponent);
+            object[] same = [number, (Int128)number, (UInt128)number, double.Parse("1E" + exponent, CultureInfo.InvariantCulture)];
+            foreach (var one in same)
+            {
+                foreach (var other in same)
+                {
+                    Assert.True(Compare(one, other) == 0, $"10^{exponent} as {one.GetType().Name} is not 10^{exponent} as {other.GetType().Name}.");
+                }
+            }
+
+            Assert.Equal(-1, Compare(-number, number));
+            Assert.Equal(0, Compare(-number, -(Int128)number));
+        }
+
+        Assert.Equal(0, Compare(BigInteger.Pow(10, 30), 1e30));
+        Assert.Equal(0, Compare(BigInteger.Pow(10, 30), (Int128)BigInteger.Pow(10, 30)));
+        Assert.Equal(0, Compare(BigInteger.Pow(10, 32), 1e32));
+        Assert.Equal(0, Compare(BigInteger.Pow(10, 36), (Int128)BigInteger.Pow(10, 36)));
+        Assert.Equal(0, Compare(-BigInteger.Pow(10, 30), -1e30));
+        Assert.Equal(0, Compare(-BigInteger.Pow(10, 36), (Int128)(-BigInteger.Pow(10, 36))));
+    }
+
+    [Fact]
+    public void A_float_that_no_decimal_holds_is_the_number_of_its_shortest_digits_as_a_double_and_a_whole_number_are()
+    {
+        // 1E+30 is what a float of that value is written as, so it is the number that a double and a whole number of 10^30 are: the float does not
+        // hold the digits of its own bits (1.0000000150474662E+30) here, as it does not hold them in the decimals (0.1f is 0.1).
+        Assert.Equal(0, Compare(1e30f, 1e30));
+        Assert.Equal(0, Compare(1e30f, BigInteger.Pow(10, 30)));
+        Assert.Equal(0, Compare(1e30f, (Int128)BigInteger.Pow(10, 30)));
+        Assert.Equal(0, Compare(-1e30f, -1e30));
+        Assert.Equal(0, Compare(float.MaxValue, 3.4028235E+38));
+        Assert.Equal(0, Compare(float.MaxValue, BigInteger.Parse("340282350000000000000000000000000000000", CultureInfo.InvariantCulture)));
+        Assert.Equal(-1, Compare(1e30f, 1.0000001e30));
+        Assert.Equal(1, Compare(float.PositiveInfinity, float.MaxValue));
+        Assert.Equal(-1, Compare(float.NegativeInfinity, -float.MaxValue));
+    }
+
+    [Fact]
+    public void A_whole_number_that_no_decimal_holds_is_never_more_than_the_next_number_in_another_type_for_any_number()
+    {
+        // 20,000 numbers of 29 to 127 bits from a seed that is fixed: a number is the same in a BigInteger, an Int128 and a UInt128 where there
+        // is one, and the number one more (or one less, if it is below 0) is not on the other side of it.
+        var random = new Random(20261218);
+        var bytes = new byte[16];
+        for (var round = 0; round < 20000; round++)
+        {
+            random.NextBytes(bytes);
+            var bits = random.Next(97, 128);
+            var wide = new UInt128(BitConverter.ToUInt64(bytes, 8), BitConverter.ToUInt64(bytes, 0)) >> (128 - bits);
+            var up = (BigInteger)wide;
+            var down = (Int128)wide;
+            Assert.True(Compare(down, up) == 0, $"{wide} is not one number as an Int128 and as a BigInteger.");
+            Assert.True(Compare(wide, up) == 0, $"{wide} is not one number as a UInt128 and as a BigInteger.");
+            Assert.True(Compare(down, up + 1) <= 0, $"{wide} as an Int128 is more than the number one more as a BigInteger.");
+            Assert.True(Compare(up, down + 1) <= 0, $"{wide} as a BigInteger is more than the number one more as an Int128.");
+            Assert.True(Compare(-down, -up - 1) >= 0, $"-{wide} as an Int128 is less than the number one less as a BigInteger.");
+            Assert.True(Compare(-up, -down - 1) >= 0, $"-{wide} as a BigInteger is less than the number one less as an Int128.");
+        }
     }
 
     [Fact]

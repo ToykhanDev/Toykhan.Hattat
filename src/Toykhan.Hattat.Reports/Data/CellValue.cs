@@ -184,7 +184,7 @@ internal static class DataNumber
                 else
                 {
                     rank = number < 0 ? NumberRank.BelowDecimals : NumberRank.AboveDecimals;
-                    large = (double)number;
+                    large = Nearest(number.ToString(CultureInfo.InvariantCulture));
                 }
 
                 return true;
@@ -196,7 +196,7 @@ internal static class DataNumber
                 else
                 {
                     rank = NumberRank.AboveDecimals;
-                    large = (double)number;
+                    large = Nearest(number.ToString(CultureInfo.InvariantCulture));
                 }
 
                 return true;
@@ -208,7 +208,7 @@ internal static class DataNumber
                 else
                 {
                     rank = number.Sign < 0 ? NumberRank.BelowDecimals : NumberRank.AboveDecimals;
-                    large = (double)number;
+                    large = Nearest(number.ToString(CultureInfo.InvariantCulture));
                 }
 
                 return true;
@@ -217,9 +217,14 @@ internal static class DataNumber
         }
     }
 
+    // The double that is nearest to a whole number, from its digits. The conversions of .NET do not agree: that of a BigInteger cuts the digits that do
+    // not fit, and those of an Int128 and a UInt128 cut or round to the nearest by the version of .NET, so the same number would be two doubles. The
+    // parsing of the digits rounds to the nearest everywhere, so a number is one double whatever its type and the runtime.
+    private static double Nearest(string digits) => double.Parse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+
     // A floating point number is the decimal that its shortest digits make, and not the decimal that the conversion of .NET makes (which keeps 15
     // digits): 0.1 + 0.2 is 0.30000000000000004, and 0.1f is 0.1. A number that has no decimal (more than a decimal holds) is beyond the decimals, in
-    // the order of its double; one that is less than the least decimal that is not 0 is 0.
+    // the order of the double of its digits; one that is less than the least decimal that is not 0 is 0.
     private static bool FromFloatingPoint(double approximate, string shortest, out NumberRank rank, out decimal exact, out double large)
     {
         exact = 0m;
@@ -237,8 +242,10 @@ internal static class DataNumber
             return true;
         }
 
+        // Beyond the decimals the number is the double of its shortest digits too: a float of 1E+30 is the double 1E+30 that its text says, and
+        // not the 1.0000000150474662E+30 that its bits hold, so that a float, a double and a whole number that are written the same are one number.
         rank = approximate < 0 ? NumberRank.BelowDecimals : NumberRank.AboveDecimals;
-        large = approximate;
+        large = double.IsInfinity(approximate) ? approximate : double.Parse(shortest, NumberStyles.Float, CultureInfo.InvariantCulture);
         return true;
     }
 }
