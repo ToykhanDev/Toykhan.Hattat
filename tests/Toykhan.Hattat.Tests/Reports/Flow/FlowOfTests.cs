@@ -633,7 +633,7 @@ public class FlowOfTests
             },
             "no group of level 1 is in it"),
         ["a-footer-is-missing-where-the-headers-and-the-footers-are-printed"] = (
-            1, true, flow => WithoutBlocks(flow, block => ReferenceEquals(block, flow.Body.Last(IsFooter))), "footer block(s)"),
+            1, true, flow => WithoutBlocks(flow, block => ReferenceEquals(block, flow.Body.Last(IsFooter))), "2 header block(s)"),
         ["no-footer-is-there-where-the-footers-alone-are-printed"] = (
             1, false, flow => WithoutBlocks(flow, IsFooter), "no group of level 1 is in it"),
         ["a-group-of-the-second-level-has-no-header-where-the-outer-footer-is-printed"] = (
@@ -641,7 +641,7 @@ public class FlowOfTests
         ["a-group-of-the-second-level-has-no-header-where-the-outer-header-is-not-printed"] = (
             2, false, flow => WithoutBlocks(flow, block => IsInnerHeaderOfTheFirstGroup(flow, block)), "no group of level 2 is in it"),
         ["an-outer-footer-is-missing-where-both-levels-are-printed"] = (
-            2, true, flow => WithoutBlocks(flow, block => ReferenceEquals(block, flow.Body.First(IsFooter))), "footer block(s)"),
+            2, true, flow => WithoutBlocks(flow, block => ReferenceEquals(block, flow.Body.First(IsFooter))), "has 0 footer(s) and should have 1"),
     };
 
     public static TheoryData<string> SummaryWrongNames()
@@ -689,6 +689,93 @@ public class FlowOfTests
         var template = Summary(levels, outerHeader);
 
         var problems = FlowOf.Problems(change(OnlyHeadersFlow(template)), template);
+
+        Assert.True(
+            problems.Any(problem => problem.Contains(fragment, StringComparison.Ordinal)),
+            $"{name}: wanted '{fragment}', got [{string.Join(" | ", problems)}]");
+    }
+
+    // Three levels of groups and no detail printed: a report that prints some of the headers and the footers of them. Six rows. The first group of
+    // the first level is the rows 0..3, over the groups 0..1 and 2..3 of the second level, and the second is the rows 4..5, over one group of the
+    // second level; each group of the third level is one row.
+    private static ReportTemplate ThreeLevels(params (ReportSectionKind Kind, int Level)[] printed) =>
+        new()
+        {
+            PageSize = PageSize.A4,
+            Groups = [TemplateSamples.Key("a"), TemplateSamples.Key("b"), TemplateSamples.Key("c")],
+            Sections =
+            [
+                .. printed.Select(section => TemplateSamples.Section(section.Kind, section.Level, 5)),
+                TemplateSamples.Section(ReportSectionKind.Detail, 0, 5) with { Print = false },
+            ],
+        };
+
+    private static ReportFlow ThreeLevelFlow(ReportTemplate template) =>
+        FlowOf.For(template, 6)
+            .Open(1, 0, 3).Open(2, 0, 1).Open(3, 0, 0).Detail(0).Close(3).Open(3, 1, 1).Detail(1).Close(3).Close(2)
+            .Open(2, 2, 3).Open(3, 2, 2).Detail(2).Close(3).Open(3, 3, 3).Detail(3).Close(3).Close(2).Close(1)
+            .Open(1, 4, 5).Open(2, 4, 5).Open(3, 4, 4).Detail(4).Close(3).Open(3, 5, 5).Detail(5).Close(3).Close(2).Close(1)
+            .Done();
+
+    private static bool IsFooterOfLevel(FlowBlock block, int level) => IsFooter(block) && block.Section.GroupLevel == level;
+
+    private static readonly Dictionary<string, ((ReportSectionKind Kind, int Level)[] Printed, Func<ReportFlow, ReportFlow> Change, string Fragment)>
+        ThreeLevelsWrong = new(StringComparer.Ordinal)
+    {
+        ["the-header-of-the-second-level-and-the-footer-of-the-third-level-are-printed-and-no-footer-is-there"] = (
+            [(ReportSectionKind.GroupHeader, 2), (ReportSectionKind.GroupFooter, 3)],
+            flow => WithoutBlocks(flow, IsFooter),
+            "there are 0 group(s) and 3 header block(s)"),
+        ["the-header-and-the-footer-of-the-second-level-are-printed-and-no-footer-is-there"] = (
+            [(ReportSectionKind.GroupHeader, 2), (ReportSectionKind.GroupFooter, 2)],
+            flow => WithoutBlocks(flow, IsFooter),
+            "there are 0 group(s) and 3 header block(s)"),
+        ["the-header-and-the-footer-of-the-third-level-are-printed-and-no-footer-is-there"] = (
+            [(ReportSectionKind.GroupHeader, 3), (ReportSectionKind.GroupFooter, 3)],
+            flow => WithoutBlocks(flow, IsFooter),
+            "there are 0 group(s) and 6 header block(s)"),
+        ["the-footers-of-the-first-and-third-level-are-printed-and-the-third-is-gone-from-the-first-group"] = (
+            [(ReportSectionKind.GroupFooter, 1), (ReportSectionKind.GroupFooter, 3)],
+            flow =>
+            {
+                var first = flow.Body.First(block => IsFooterOfLevel(block, 1)).Inside[0];
+                return WithoutBlocks(flow, block => IsFooterOfLevel(block, 3) && ReferenceEquals(block.Inside[0], first));
+            },
+            "no group of level 2 is in it"),
+    };
+
+    public static TheoryData<string> ThreeLevelsWrongNames()
+    {
+        var names = new TheoryData<string>();
+        foreach (var name in ThreeLevelsWrong.Keys)
+        {
+            names.Add(name);
+        }
+
+        return names;
+    }
+
+    [Fact]
+    public void A_flow_of_three_levels_that_the_builder_makes_is_right_whichever_of_the_headers_and_footers_are_printed()
+    {
+        using var fonts = TestFonts.Collection();
+        foreach (var (printed, _, _) in ThreeLevelsWrong.Values)
+        {
+            var template = ThreeLevels(printed);
+            Assert.Empty(TemplateValidator.Validate(template, fonts));
+
+            Assert.Empty(FlowOf.Problems(ThreeLevelFlow(template), template));
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ThreeLevelsWrongNames))]
+    public void A_flow_of_three_levels_that_has_lost_its_footers_is_found_where_no_detail_is_printed(string name)
+    {
+        var (printed, change, fragment) = ThreeLevelsWrong[name];
+        var template = ThreeLevels(printed);
+
+        var problems = FlowOf.Problems(change(ThreeLevelFlow(template)), template);
 
         Assert.True(
             problems.Any(problem => problem.Contains(fragment, StringComparison.Ordinal)),

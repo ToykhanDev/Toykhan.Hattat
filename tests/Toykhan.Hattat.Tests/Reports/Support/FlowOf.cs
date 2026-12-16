@@ -599,24 +599,10 @@ internal sealed class FlowOf
             }
         }
 
-        // A level whose header and footer are both printed has as many of the one as of the other: each group has both, whatever tells the groups.
+        // The header blocks of a level are one for each group, and the header of none of them is a block of nobody. Every level is counted, also
+        // a level that no footer or detail of the flow tells: its headers are then the groups that there are, and the footers that are gone leave
+        // header blocks that no group has.
         for (var level = 1; level <= 3; level++)
-        {
-            var thisLevel = level;
-            var printsBoth = new[] { ReportSectionKind.GroupHeader, ReportSectionKind.GroupFooter }.All(
-                kind => template.Sections.Any(section => section.Kind == kind && section.GroupLevel == thisLevel && section.Print));
-            var headerBlocks = flow.Body.Count(block => block.Section.Kind == ReportSectionKind.GroupHeader && block.Section.GroupLevel == thisLevel);
-            var footerBlocks = flow.Body.Count(block => block.Section.Kind == ReportSectionKind.GroupFooter && block.Section.GroupLevel == thisLevel);
-            if (printsBoth && headerBlocks != footerBlocks)
-            {
-                problems.Add(
-                    $"the groups of level {level}: the flow has {headerBlocks} header block(s) and {footerBlocks} footer block(s); "
-                    + "a group has one of each");
-            }
-        }
-
-        // The header blocks of a level that is told by its groups are one for each group, and the header of none of them is a block of nobody.
-        foreach (var level in order.Select(info => info.Group.Level).Distinct())
         {
             var printsHeader = template.Sections.Any(
                 section => section.Kind == ReportSectionKind.GroupHeader && section.GroupLevel == level && section.Print);
