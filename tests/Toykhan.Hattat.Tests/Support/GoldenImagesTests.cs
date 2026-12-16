@@ -7,7 +7,7 @@ namespace Toykhan.Hattat.Tests.Support;
 /// <summary>
 /// The kinds of system that the golden images are judged on, the limits of each kind for each part of the sample pages and the rule that sets them from
 /// what each part measured in CI, how a part is measured and judged, what is said when some are beyond their limits, and the log that each system writes
-/// of what it gives (decision K26), so that the test of the golden images can be trusted to look at every part on every system.
+/// of what it gives, so that the test of the golden images can be trusted to look at every part on every system.
 /// </summary>
 [Collection(GoldenImagesCollection.Name)]
 public class GoldenImagesTests

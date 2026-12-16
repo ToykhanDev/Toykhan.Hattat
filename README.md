@@ -135,7 +135,8 @@ change is tested on all of them.
 | First gate (done) | Proof of the four technical criteria on every supported platform. No release. |
 | 0.1 | Text layout that passes the Unicode conformance tests, documents built in code, PDF and image output |
 | 0.2 | An SVG subset, links, document metadata |
-| 0.3 (first preview) | Banded report engine and the template format, PNG and JPEG pictures |
+| 0.3 (first preview) | Banded report engine with templates built in C#, PNG and JPEG pictures |
+| Later | Reading a template from a JSON file |
 | 1.0 | Stable API |
 
 There are no target dates. Each step is released when it is done.

@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
-/// The kinds of system that the golden images of the sample document are judged on apart from one another (decision K26): the golden images are made on
+/// The kinds of system that the golden images of the sample document are judged on apart from one another: the golden images are made on
 /// Linux x64, and the font engine of each other kind of system puts the edges of the letters a little differently.
 /// </summary>
 internal enum ImageSystem
@@ -65,8 +65,8 @@ internal static class GoldenImages
     /// <summary>
     /// What a part of a page may differ from its golden image by on Linux x64, as the total of the grey differences of its pixels (see
     /// <see cref="InkDiff.Difference"/>). The golden images are made there, and Linux x64 gives their pixels exactly (CI: every part measured an ink
-    /// ratio of 1, a mean difference of 0 and a total difference of 0). A box of text on the sample pages has from 560 to 3,900 pixels of ink, and in
-    /// Plan 1 the Linux systems were measured to give the pixels of the gate page to within 0.01 of a grey level on average over the ink, so that
+    /// ratio of 1, a mean difference of 0 and a total difference of 0). A box of text on the sample pages has from 560 to 3,900 pixels of ink, and the
+    /// first measurements of the Linux systems gave the pixels of the gate page to within 0.01 of a grey level on average over the ink, so that
     /// noise would be up to about 20 in all, which the limit has to let through (it is not "a few ones"); 100 is five times that. It is far under
     /// what the smallest mark of a letter makes (the dot of an Arabic letter is 315 to 335, a dot of an i about 420, the dot of a capital I with a
     /// dot about 410, the umlaut of a capital O about 650, the dots of an o with an umlaut about 630; see <see cref="SmallestMarkLoss"/>). The ink
@@ -146,7 +146,7 @@ internal static class GoldenImages
         Calibrations(system).TryGetValue(part, out var row) ? row.Limits : null;
 
     /// <summary>
-    /// The limits that are set for a part from the worst that it measured on the systems of a kind (decision K26). The ink ratio may be 0.01 lower than that, or a
+    /// The limits that are set for a part from the worst that it measured on the systems of a kind. The ink ratio may be 0.01 lower than that, or a
     /// quarter of what was lost lower if that is more, and is taken down to 4 decimals. The mean difference may be a quarter more, taken up to a multiple of 0.5.
     /// The total difference may be a half more, taken up to a multiple of 50. No limit is stricter than that of Linux x64 (<see cref="Strict"/>): the ink ratio
     /// is at most 0.99 whatever was measured (it is under the 0.995 of Linux x64 by the margin of 0.01), and the mean difference and the total difference are not
@@ -169,7 +169,7 @@ internal static class GoldenImages
 
     // ---- the limits of the other kinds of system ------------------------------------------------------------------------------
 
-    // Decision K26: one set of golden images (made on Linux x64), and for each other kind of system limits for each part of the pages, set from what
+    // One set of golden images (made on Linux x64), and for each other kind of system limits for each part of the pages, set from what
     // the part measured on it in CI with a margin (see LimitsFor). The numbers are those of GitHub Actions run 49761430836 (commit f1dfcd1), from the
     // lines of the log of the golden images (the step "Gate measurements" of each job prints it under "image diff"). A row reads
     //

@@ -105,7 +105,7 @@ internal static class LinearTime
     /// </summary>
     public static readonly TimeSpan NoiseFloor = TimeSpan.FromMilliseconds(5);
 
-    /// <summary>Ten times what the plan asked of the work on a million characters (2 s): only an endless loop or a very bad algorithm reaches it.</summary>
+    /// <summary>Ten times what is asked of the work on a million characters (2 s): only an endless loop or a very bad algorithm reaches it.</summary>
     public static readonly TimeSpan HangLimit = TimeSpan.FromSeconds(20);
 
     private static readonly TimeSpan WarmUpTime = TimeSpan.FromMilliseconds(300);

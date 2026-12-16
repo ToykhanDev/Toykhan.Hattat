@@ -1112,6 +1112,20 @@ else
     echo "FAIL  the program does not load typeof(ReportTemplate)"
     failures=$((failures + 1))
 fi
+if grep -q 'Report.Render(' "$work/snapshot/app/ReportsCheck.cs" && grep -q 'PdfDocument.Open(' "$work/snapshot/app/ReportsCheck.cs"; then
+    echo "ok    and it makes a report and reads the text of its PDF file back"
+else
+    echo "FAIL  the program does not make a report and read its PDF file back"
+    failures=$((failures + 1))
+fi
+if grep -Eq 'PackageReference Include="PdfPig" Version="\[[0-9][^]]*\]"' "$work/snapshot/app/smoke.csproj" \
+    && [ "$(grep -c 'PackageReference' "$work/snapshot/app/smoke.csproj")" -eq 3 ]; then
+    echo "ok    the project has the reader of PDF files besides the two packages, by an exact version"
+else
+    echo "FAIL  the project does not have the reader of PDF files by an exact version, and nothing else:"
+    sed 's/^/      /' "$work/snapshot/app/smoke.csproj" 2> /dev/null
+    failures=$((failures + 1))
+fi
 
 # The package of the library alone, as before: no reference to the reports.
 smoke_case "$work/smoke-feed" net10.0
@@ -1121,6 +1135,12 @@ if grep -q 'Toykhan.Hattat.Reports' "$work/snapshot/app/smoke.csproj" "$work/sna
     failures=$((failures + 1))
 else
     echo "ok    and then the project has no reference to the reports"
+fi
+if grep -q 'PdfPig' "$work/snapshot/app/smoke.csproj" "$work/snapshot/app/ReportsCheck.cs"; then
+    echo "FAIL  the project that tries the library alone has the reader of PDF files"
+    failures=$((failures + 1))
+else
+    echo "ok    and it has no reader of PDF files, which only the report needs"
 fi
 
 rm -rf "$smoke_folder"

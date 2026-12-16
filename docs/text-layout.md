@@ -86,7 +86,7 @@ is reported once for each different character. See [fonts.md](fonts.md).
 
 ## Known limits
 
-Version 0.1 does not do the following, and does not pretend to:
+The library does not do the following, and does not pretend to:
 
 - **One style for each text box.** The whole text has one family, size, weight and colour; there is no bold word inside a paragraph.
 - **No line breaking that needs a dictionary.** Thai, Lao, Khmer and Burmese have no spaces between words. Without a dictionary UAX #14 gives no break opportunity inside such a run

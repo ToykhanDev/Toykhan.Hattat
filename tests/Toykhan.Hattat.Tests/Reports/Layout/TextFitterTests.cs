@@ -101,6 +101,24 @@ public sealed class TextFitterTests
     }
 
     [Fact]
+    public void A_box_that_does_not_grow_prints_one_line_even_when_the_first_line_is_higher_than_the_box()
+    {
+        // The documents say it: 3.5 mm (9.9 pt) holds no line of 10.4 pt, and the box still prints the first line, and cuts the lines that follow it.
+        using var rig = new LayoutRig();
+        var text = "one" + Environment.NewLine + "two";
+        var element = Label(text, 0, 3.5, grows: false, style: Style(8, 1.3));
+        var natural = rig.Fitter.Measure(element, text, canGrow: false);
+
+        var placed = rig.Fitter.Place(natural, Where, shift: 0, share: 0);
+
+        var layout = Assert.IsType<TextLayout>(placed.Layout);
+        Assert.True(ReportUnits.Of(layout.Lines[0].Height) > U(3.5));
+        Assert.Equal(1, layout.LineCount);
+        Assert.True(layout.IsTruncated);
+        Assert.Equal(0, placed.Growth);
+    }
+
+    [Fact]
     public void A_text_that_grows_prints_all_its_lines_when_the_room_is_enough()
     {
         using var rig = new LayoutRig();

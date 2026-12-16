@@ -2,14 +2,14 @@ name: release
 
 # A release is made by pushing a tag that starts with v (v0.1.0, for instance) on a commit of main. This workflow then builds, tests and packs that
 # commit, and stops at the environment "nuget": nothing is published until the person who is named in the settings of that environment approves the
-# job. After the approval the package goes to nuget.org, and a draft of the GitHub release is made with the notes of the version from CHANGELOG.md.
+# job. After the approval the packages go to nuget.org, and a draft of the GitHub release is made with the notes of the version from CHANGELOG.md.
 # The draft is published by a person.
 #
-# What is published is the package that was tested: the job verify builds, tests, packs and checks it and keeps it as an artifact, and the job publish,
+# What is published is the packages that were tested: the job verify builds, tests, packs and checks them and keeps them as an artifact, and the job publish,
 # which is the only one with the key, takes those files, checks them again and pushes them. It does not build anything: no restore of NuGet packages, no
-# Nerdbank.GitVersioning, no analyzer and no code of the repository runs in a job that has the key, other than the scripts of tools/ that read the package.
+# Nerdbank.GitVersioning, no analyzer and no code of the repository runs in a job that has the key, other than the scripts of tools/ that read the packages.
 #
-# The tag has to name the version that was built: the version of a package comes from version.json and from the tag (Nerdbank.GitVersioning), and
+# The tag has to name the version that was built: the version of the packages comes from version.json and from the tag (Nerdbank.GitVersioning), and
 # tools/check-package.sh --tag stops a release in which the two differ (a tag v0.1.0-rc1 is built as the version 0.1.0, for one).
 #
 # What the repository needs before the first tag:

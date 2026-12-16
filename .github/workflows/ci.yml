@@ -223,12 +223,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # The smoke test of the package (tools/smoke-test-package.sh): what a person who installs it does. A console project outside the repository takes
-  # the package from a local source with a PackageReference, restores the dependencies from nuget.org, makes a one-page document and writes it as a
-  # PDF and as a PNG image. It runs on one system of each kind (Linux, Windows, macOS here, Alpine below), on both frameworks.
-  # The package is the artifact of the job pack, which made it and checked it: no job here packs the library for itself, so the package that is tried
-  # is the one that was checked (and the one that a release would publish is the one that its own checks made, see release.yml). The jobs wait for the
-  # job pack, and not for build-test and musl.
+  # The smoke test of the packages (tools/smoke-test-package.sh): what a person who installs them does. A console project outside the repository takes
+  # the two packages from a local source with a PackageReference, restores the dependencies from nuget.org, makes a one-page document and writes it as a
+  # PDF and as a PNG image, and makes a small report and reads its text back from the PDF. It runs on one system of each kind (Linux, Windows, macOS here,
+  # Alpine below), on both frameworks.
+  # The packages are the artifact of the job pack, which made them and checked them: no job here packs the libraries for itself, so the packages that are
+  # tried are the ones that were checked (and the ones that a release would publish are the ones that its own checks made, see release.yml). The jobs wait
+  # for the job pack, and not for build-test and musl.
   package-smoke:
     name: package-smoke (${{ matrix.name }})
     needs: pack

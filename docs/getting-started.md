@@ -245,7 +245,7 @@ File.WriteAllBytes(Path.Combine(outputFolder, "page-1.png"), document.RenderPage
 - A stream does not have to support seeking or have a length. Neither method flushes or closes it. The body of a response in ASP.NET
   Core does not allow synchronous writes, so a response takes `SavePdfAsync`.
 - `RenderPage(pageIndex, dpi)` gives a PNG file of 8 bits for each of red, green, blue and alpha on a white page. Pages count from 0.
-- The same document gives the same PDF bytes every time: no date or other metadata is written in version 0.1.
+- The same document gives the same PDF bytes every time: no date or other metadata is written.
 
 More about both outputs, and about reading the text back from a PDF, is in [output.md](output.md) and
 [pdf-text-extraction.md](pdf-text-extraction.md).

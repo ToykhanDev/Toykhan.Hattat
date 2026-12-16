@@ -403,7 +403,7 @@ public class ImageOutputTests
 
         // The golden images are made on Linux x64, which gives their pixels exactly (every part measured nothing that differs): its limits are strict
         // (GoldenImages.Strict) and see the loss of one mark of a letter, such as the dot of an i. The other kinds of system rasterize otherwise, and
-        // each has limits of its own for each part, set from what that part measured on it in CI with a margin (decision K26; the table of
+        // each has limits of its own for each part, set from what that part measured on it in CI with a margin (the table of
         // GoldenImages has the numbers). Linux arm64 differs only a little: a box of text by 12 in all at most, but the title by 321, the line by
         // 1,047 and the rectangle by 299. Every box of text but the title has the total difference limit of Linux x64, and that of the title (500) is
         // under the dot of its i (1,725), so a lost mark is seen there too. Windows and macOS have font engines of their own, which put the edge of

@@ -1388,4 +1388,113 @@ public class DocumentImageTests
         Assert.True(small.WidthFixed > small.Image.PixelWidth * 64, "the small code is enlarged");
         Assert.True(large.WidthFixed < large.Image.PixelWidth * 64, "the large code is made smaller");
     }
+
+    // ---- the check sums of a PNG, as docs/reports.md and docs/output.md say them ----------------------------------------------------------------
+
+    // The documents say: a PNG with a block of its pixels or of its palette that fails its check sum is refused, and a block of another kind (a
+    // comment, for example) is not checked.
+
+    private static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(number =>
+    {
+        var value = (uint)number;
+        for (var bit = 0; bit < 8; bit++)
+        {
+            value = (value & 1) != 0 ? 0xEDB88320u ^ (value >> 1) : value >> 1;
+        }
+
+        return value;
+    }).ToArray();
+
+    private static uint Crc(ReadOnlySpan<byte> bytes)
+    {
+        var value = 0xFFFFFFFFu;
+        foreach (var one in bytes)
+        {
+            value = CrcTable[(value ^ one) & 0xFF] ^ (value >> 8);
+        }
+
+        return ~value;
+    }
+
+    // A block of a PNG: its length, its name, its data and the check sum of the name and the data, which is wrong by one bit when it is told to be.
+    private static byte[] PngBlock(string name, byte[] data, bool wrongCheckSum)
+    {
+        var body = new byte[4 + data.Length];
+        Encoding.ASCII.GetBytes(name, body);
+        data.CopyTo(body, 4);
+        var block = new byte[8 + data.Length + 4];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(block, data.Length);
+        body.CopyTo(block, 4);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(block.AsSpan(8 + data.Length), Crc(body) ^ (wrongCheckSum ? 1u : 0u));
+        return block;
+    }
+
+    // A picture of 8 by 8 pixels of four colours of a palette (colour type 3): the header, the palette, the pixels and the end. The check sum of one of
+    // the blocks may be wrong.
+    private static byte[] PalettePng(string blockWithWrongCheckSum = "", byte[]? extraBlock = null)
+    {
+        var header = new byte[13];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header, 8);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), 8);
+        header[8] = 8; // the bit depth
+        header[9] = 3; // the colour type: a palette
+        byte[] palette = [200, 0, 0, 0, 200, 0, 0, 0, 200, 200, 200, 200];
+        var rows = new byte[8 * 9];
+        for (var row = 0; row < 8; row++)
+        {
+            for (var column = 0; column < 8; column++)
+            {
+                rows[(row * 9) + 1 + column] = (byte)((column / 2) % 4);
+            }
+        }
+
+        using var compressed = new MemoryStream();
+        using (var zlib = new System.IO.Compression.ZLibStream(compressed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            zlib.Write(rows);
+        }
+
+        using var file = new MemoryStream();
+        file.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        file.Write(PngBlock("IHDR", header, blockWithWrongCheckSum == "IHDR"));
+        file.Write(PngBlock("PLTE", palette, blockWithWrongCheckSum == "PLTE"));
+        if (extraBlock is not null)
+        {
+            file.Write(extraBlock);
+        }
+
+        file.Write(PngBlock("IDAT", compressed.ToArray(), blockWithWrongCheckSum == "IDAT"));
+        file.Write(PngBlock("IEND", [], blockWithWrongCheckSum == "IEND"));
+        return file.ToArray();
+    }
+
+    [Fact]
+    public void A_PNG_of_a_palette_with_every_check_sum_right_is_loaded()
+    {
+        var image = TestImages.Load(PalettePng());
+
+        Assert.Equal(8, image.PixelWidth);
+        Assert.Equal(8, image.PixelHeight);
+    }
+
+    [Theory]
+    [InlineData("PLTE")]
+    [InlineData("IDAT")]
+    public void A_PNG_with_a_block_of_its_palette_or_its_pixels_that_fails_its_check_sum_is_refused(string block)
+    {
+        Assert.Throws<HattatImageException>(() => TestImages.Load(PalettePng(block)));
+    }
+
+    [Fact]
+    public void A_PNG_with_a_block_of_another_kind_that_fails_its_check_sum_is_loaded()
+    {
+        // A comment (tEXt) and the end block are not checked: the picture is the same as the one with every check sum right.
+        var comment = PngBlock("tEXt", "Comment\0a list of books"u8.ToArray(), wrongCheckSum: true);
+
+        var withComment = TestImages.Load(PalettePng(extraBlock: comment));
+        var withWrongEnd = TestImages.Load(PalettePng("IEND"));
+
+        Assert.Equal(8, withComment.PixelWidth);
+        Assert.Equal(8, withWrongEnd.PixelWidth);
+    }
 }

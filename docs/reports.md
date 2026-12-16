@@ -14,7 +14,74 @@ dotnet add package Toykhan.Hattat.Reports --prerelease
 
 **Version 0.3, a first preview. The API may still change before 1.0.**
 
-The shop, the names and the figures in the examples are invented.
+The shop, the names and the figures in the examples are invented. The examples need `using Toykhan.Hattat;` and
+`using Toykhan.Hattat.Reports;`, and they read `fontFolder` and `outputFolder` as the folder of your font files and the folder to write to. The
+code of every example is compiled and run by the tests of the repository, so it is code that works.
+
+## A first report
+
+A report is made of three things: a template (`ReportTemplate`), which says what is printed and where; the data (`ReportData`), the names of the
+columns and the rows; and the options (`ReportOptions`), of which only the fonts are required. This is the smallest useful one, a list with a line
+for each row:
+
+<!-- sample: report-list -->
+```csharp
+// The fonts are those of the application, as for a document: a report is laid out with them.
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.SetFallback("Noto Sans");
+var style = new TextStyle { FontFamily = "Noto Sans", Size = 11 };
+
+// The template: an A5 page with margins of 15 mm, and one section, the detail, which is printed once for each row.
+var template = new ReportTemplate
+{
+    PageSize = PageSize.A5,
+    MarginLeft = Length.Mm(15),
+    MarginTop = Length.Mm(15),
+    MarginRight = Length.Mm(15),
+    MarginBottom = Length.Mm(15),
+    Sections =
+    [
+        new ReportSection
+        {
+            Kind = ReportSectionKind.Detail,
+            Height = Length.Mm(7),
+            Elements =
+            [
+                new ColumnElement { Column = "title", Width = Length.Mm(80), Height = Length.Mm(6), Style = style },
+                new ColumnElement
+                {
+                    Column = "copies",
+                    X = Length.Mm(85),
+                    Width = Length.Mm(20),
+                    Height = Length.Mm(6),
+                    Style = style,
+                    Align = TextAlign.Right,
+                },
+            ],
+        },
+    ],
+};
+
+// The data: the names of the columns, and a row for each book with a value for each column, in the order of the columns.
+var data = new ReportData(
+    ["title", "copies"],
+    [
+        ["Atlas of Quiet Harbours", 2],
+        ["Bread and Binding", 1],
+        ["Clockwork Orchard", 3],
+    ]);
+
+// Render checks the template, reads the rows once and gives a document, which is saved as any other.
+var result = Report.Render(template, data, new ReportOptions { Fonts = fonts });
+using (var pdf = File.Create(Path.Combine(outputFolder, "books.pdf")))
+{
+    result.Document.SavePdf(pdf);
+}
+```
+
+`Report.Render` gives a `ReportResult`. Its `Document` is saved and drawn as any other document, and its `Warnings` say what the report has to say
+about its data and its template (see [Warnings and errors](#warnings-and-errors)). The rest of this page tells what each part of a template does.
 
 ## The template
 
@@ -107,8 +174,8 @@ columns. A value that is null or `DBNull` is empty.
 - A column is found by its name. The name is compared exactly: the case of the letters counts, and no culture is read.
   Two columns may not have the same name, and a name may not be empty.
 - The rows are read once, by `Report.Render`, after the template has been checked. If a row has a different number of values than the data has
-  columns, the report stops with a `ReportDataException`. That exception gives the number of the row and the name of
-  the column. It never gives a value.
+  columns, the report stops with a `ReportDataException`. That exception gives the number of the row and, when a value is missing, the name of
+  the first column that has no value. It never gives a value.
 - A column that the template uses but the data does not have is printed empty, with a `MissingColumn` warning. A
   parameter that the template uses but `ReportOptions.Parameters` does not have is printed empty, with a `MissingParameter`
   warning. These two warnings are given once for each name, not once for each element that uses it; the place of the warning is the
@@ -170,6 +237,115 @@ thread is never read, so the same report is the same on every machine.
 `ReportOptions.Formatter` may write a column, a parameter or an aggregate itself. The formatter is asked first. When it
 returns null, the engine writes the value with its format.
 
+The example below writes prices with two decimals and grouped thousands, dates with the pattern of the default format, and the numbers and dates as
+the German culture writes them. It has a parameter, a total in the report footer and a formatter that writes a column of its own:
+
+<!-- sample: report-formats -->
+```csharp
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.SetFallback("Noto Sans");
+var style = new TextStyle { FontFamily = "Noto Sans", Size = 10 };
+
+var template = new ReportTemplate
+{
+    PageSize = PageSize.A5,
+    MarginLeft = Length.Mm(15),
+    MarginTop = Length.Mm(15),
+    MarginRight = Length.Mm(15),
+    MarginBottom = Length.Mm(15),
+    Sections =
+    [
+        // A parameter is a value of the report that is not in the rows.
+        new ReportSection
+        {
+            Kind = ReportSectionKind.ReportHeader,
+            Height = Length.Mm(9),
+            Elements = [new ParameterElement { Name = "shop", Width = Length.Mm(105), Height = Length.Mm(6), Style = style }],
+        },
+        new ReportSection
+        {
+            Kind = ReportSectionKind.Detail,
+            Height = Length.Mm(7),
+            Elements =
+            [
+                new ColumnElement { Column = "title", Width = Length.Mm(40), Height = Length.Mm(6), Style = style },
+                new ColumnElement { Column = "placed", X = Length.Mm(42), Width = Length.Mm(22), Height = Length.Mm(6), Style = style },
+
+                // The element says that the price has two decimals; the thousands are grouped because the default format says so.
+                new ColumnElement
+                {
+                    Column = "price",
+                    Format = new ReportFormat { Decimals = 2 },
+                    X = Length.Mm(66),
+                    Width = Length.Mm(18),
+                    Height = Length.Mm(6),
+                    Style = style,
+                    Align = TextAlign.Right,
+                },
+                new ColumnElement { Column = "available", X = Length.Mm(86), Width = Length.Mm(19), Height = Length.Mm(6), Style = style },
+            ],
+        },
+        new ReportSection
+        {
+            Kind = ReportSectionKind.ReportFooter,
+            Height = Length.Mm(8),
+            Elements =
+            [
+                new StaticTextElement { Text = "Total", Y = Length.Mm(2), Width = Length.Mm(45), Height = Length.Mm(6), Style = style },
+                new AggregateElement
+                {
+                    Function = AggregateFunction.Sum,
+                    Column = "price",
+                    Format = new ReportFormat { Decimals = 2 },
+                    X = Length.Mm(66),
+                    Y = Length.Mm(2),
+                    Width = Length.Mm(18),
+                    Height = Length.Mm(6),
+                    Style = style,
+                    Align = TextAlign.Right,
+                },
+            ],
+        },
+    ],
+};
+
+var data = new ReportData(
+    ["title", "placed", "price", "available"],
+    [
+        ["Atlas of Quiet Harbours", new DateOnly(2026, 3, 12), 12.5m, true],
+        ["Island of Small Bells", new DateOnly(2026, 3, 14), 1234.5m, false],
+    ]);
+
+var result = Report.Render(
+    template,
+    data,
+    new ReportOptions
+    {
+        Fonts = fonts,
+        Parameters = new Dictionary<string, object?> { ["shop"] = "Harbourside Books" },
+
+        // The separators come from the culture, never from the machine: the point groups the thousands and the comma starts the decimals.
+        Culture = CultureInfo.GetCultureInfo("de-DE"),
+
+        // What an element does not say is taken from the default format. A date is written with the pattern, and "/" is the date separator
+        // of the culture.
+        DefaultFormat = new ReportFormat { UseGrouping = true, DatePattern = "dd/MM/yyyy" },
+
+        // The application may write a value itself. A text that it gives is printed as it is; null leaves the value to the engine.
+        Formatter = value => value is { Source: ReportValueSource.Column, Name: "available" }
+            ? ((bool?)value.Value == true ? "in stock" : "sold out")
+            : null,
+    });
+using (var pdf = File.Create(Path.Combine(outputFolder, "prices.pdf")))
+{
+    result.Document.SavePdf(pdf);
+}
+```
+
+In the report, the first price is `12,50` and the second `1.234,50`, the dates are `12.03.2026` and `14.03.2026` (the `/` of a date pattern is the
+separator of dates of the culture), the column `available` is written by the formatter as `in stock` and `sold out`, and the total is `1.247,00`.
+
 ## Growth of text
 
 A text is printed line by line. A line end starts a new line (a carriage return and a line feed together count as one).
@@ -185,9 +361,10 @@ Leading spaces and spaces in a row are kept.
   lines follow below them. With `Top`, the first line starts at the top edge of the box.
 
 An element that grows pushes down the elements under it. The shift of an element is the largest "shift plus growth" of the
-elements above it. An element is above another when its bottom edge passes the top edge of the other by at most 0.05 mm,
-and it comes first in the order in which the layout is worked out (from the top, with equal positions in template order).
-Sideways overlap is not checked. An element that stretches to its section does not push other elements. It may stand over them.
+elements above it. An element is above another when its bottom edge is at the top edge of the other or higher, or lower than it by no more than
+0.05 mm, and it comes first in the order in which the layout is worked out (from the top, with equal positions in template order). Only
+the vertical positions are compared: an element that stands beside a growing one, with no overlap sideways, is pushed down as well. An element that
+stretches to its section does not push other elements. It may stand over them.
 
 A section grows by the largest "shift plus growth" of its elements. It is printed at its designed height plus that amount.
 A growing box prints no more lines than fit in the room that the section may grow into, which is the body of the page less
@@ -206,8 +383,7 @@ sections of a chain are kept together on one page when they fit on one. A sectio
 chain of its own, so the sections before it and the sections from it on are not kept together. A last detail row keeps the group footers
 and the report footer that follow it in the same way. A footer that does not fit takes the last detail row with it to the new page, so
 the footers are not left alone on a page behind the repeated headers. This holds when the last row and the footers fit on a page together.
-When they do not, they are placed one by one (see below), and a footer may then stand alone. A report with no detail section has no row to
-take along, so a footer may stand alone there too.
+When they do not, they are placed one by one (see below), and a footer may then stand alone.
 
 **New pages.** A section with `StartOnNewPage` starts a new page, unless the page is still empty. A page is empty when it
 holds only the page header, the page footer and the repeated headers. A chain of sections (see above) that does not fit in the room
@@ -228,7 +404,188 @@ given.
 **No rows.** A report with no rows prints the report header, the page header, the report footer and the page footer. Its
 column values and its sums are empty, and its count is 0.
 
-### Example
+### A report of orders
+
+The example below prints orders. The rows are grouped by order. The head of an order (a group header of level 1) starts a page and is marked to be
+printed again on every page that the order goes on to. Its address is a box that grows with its lines. Each order ends with a foot, the number of its books and
+their total, and each page has a header and a footer with its number.
+
+<!-- sample: report-orders -->
+```csharp
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Bold.ttf"));
+fonts.SetFallback("Noto Sans");
+var text = new TextStyle { FontFamily = "Noto Sans", Size = 10 };
+var bold = text with { Weight = 700 };
+
+var template = new ReportTemplate
+{
+    PageSize = PageSize.A5,
+    MarginLeft = Length.Mm(12),
+    MarginTop = Length.Mm(12),
+    MarginRight = Length.Mm(12),
+    MarginBottom = Length.Mm(12),
+
+    // The rows are grouped by order. Inside an order they are put in order by title.
+    Groups = [new ReportSortKey("order")],
+    Sorting = [new ReportSortKey("title")],
+    Sections =
+    [
+        // At the top of every page.
+        new ReportSection
+        {
+            Kind = ReportSectionKind.PageHeader,
+            Height = Length.Mm(8),
+            Elements = [new StaticTextElement { Text = "Harbourside Books", Width = Length.Mm(124), Height = Length.Mm(6), Style = text }],
+        },
+
+        // The head of each order (group level 1). It starts a page, and it is printed again on every page that its order goes on to.
+        // The address is a box that grows with its lines, and pushes down what is under it.
+        new ReportSection
+        {
+            Kind = ReportSectionKind.GroupHeader,
+            GroupLevel = 1,
+            Height = Length.Mm(26),
+            StartOnNewPage = true,
+            RepeatOnEveryPage = true,
+            Elements =
+            [
+                new StaticTextElement { Text = "Order", Width = Length.Mm(20), Height = Length.Mm(6), Style = text },
+                new ColumnElement { Column = "order", X = Length.Mm(22), Width = Length.Mm(60), Height = Length.Mm(6), Style = bold },
+                new StaticTextElement { Text = "Customer", Y = Length.Mm(7), Width = Length.Mm(20), Height = Length.Mm(6), Style = text },
+                new ColumnElement
+                {
+                    Column = "customer",
+                    X = Length.Mm(22),
+                    Y = Length.Mm(7),
+                    Width = Length.Mm(100),
+                    Height = Length.Mm(6),
+                    Style = text,
+                },
+                new StaticTextElement { Text = "Ship to", Y = Length.Mm(14), Width = Length.Mm(20), Height = Length.Mm(6), Style = text },
+                new ColumnElement
+                {
+                    Column = "address",
+                    X = Length.Mm(22),
+                    Y = Length.Mm(14),
+                    Width = Length.Mm(100),
+                    Height = Length.Mm(6),
+                    Style = text,
+                    CanGrow = true,
+                },
+                new LineElement { Y = Length.Mm(24), Length = Length.Mm(124), Thickness = Length.Pt(0.5) },
+            ],
+        },
+
+        // A line of the list: a book.
+        new ReportSection
+        {
+            Kind = ReportSectionKind.Detail,
+            Height = Length.Mm(7),
+            Elements =
+            [
+                new ColumnElement { Column = "title", Width = Length.Mm(80), Height = Length.Mm(6), Style = text },
+                new ColumnElement
+                {
+                    Column = "quantity",
+                    X = Length.Mm(82),
+                    Width = Length.Mm(14),
+                    Height = Length.Mm(6),
+                    Style = text,
+                    Align = TextAlign.Right,
+                },
+                new ColumnElement
+                {
+                    Column = "amount",
+                    Format = new ReportFormat { Decimals = 2 },
+                    X = Length.Mm(98),
+                    Width = Length.Mm(26),
+                    Height = Length.Mm(6),
+                    Style = text,
+                    Align = TextAlign.Right,
+                },
+            ],
+        },
+
+        // The foot of each order: how many books, and the total.
+        new ReportSection
+        {
+            Kind = ReportSectionKind.GroupFooter,
+            GroupLevel = 1,
+            Height = Length.Mm(8),
+            Elements =
+            [
+                new StaticTextElement { Text = "Books", Width = Length.Mm(20), Height = Length.Mm(6), Style = bold },
+                new AggregateElement
+                {
+                    Function = AggregateFunction.Count,
+                    X = Length.Mm(22),
+                    Width = Length.Mm(20),
+                    Height = Length.Mm(6),
+                    Style = bold,
+                },
+                new AggregateElement
+                {
+                    Function = AggregateFunction.Sum,
+                    Column = "amount",
+                    Format = new ReportFormat { Decimals = 2 },
+                    X = Length.Mm(98),
+                    Width = Length.Mm(26),
+                    Height = Length.Mm(6),
+                    Style = bold,
+                    Align = TextAlign.Right,
+                },
+            ],
+        },
+
+        // At the bottom of every page: its number, and the number of pages of the report.
+        new ReportSection
+        {
+            Kind = ReportSectionKind.PageFooter,
+            Height = Length.Mm(8),
+            Elements =
+            [
+                new PageNumberElement
+                {
+                    Pattern = "Page {page} of {pages}",
+                    Width = Length.Mm(124),
+                    Height = Length.Mm(6),
+                    Style = text,
+                    Align = TextAlign.Right,
+                },
+            ],
+        },
+    ],
+};
+
+// Two orders: a long one, whose list goes over two pages, and a short one. The rows may come in any order.
+var rows = new List<IReadOnlyList<object?>>();
+for (var book = 30; book >= 1; book--)
+{
+    rows.Add([
+        "ORD-1001", "Willow Lane Reading Club",
+        "14 Quill Street\nInkwell Cross\nNorthfold", $"Book {book:00}", 1 + (book % 3), 9.5m + book]);
+}
+
+rows.Add(["ORD-1002", "Tern Island Library", "2 Gull Walk\nTern Island", "Salt and Cedar", 2, 14.20m]);
+rows.Add(["ORD-1002", "Tern Island Library", "2 Gull Walk\nTern Island", "Lanterns of the Lower Town", 5, 10.00m]);
+var data = new ReportData(["order", "customer", "address", "title", "quantity", "amount"], rows);
+
+var result = Report.Render(template, data, new ReportOptions { Fonts = fonts });
+using (var pdf = File.Create(Path.Combine(outputFolder, "orders.pdf")))
+{
+    result.Document.SavePdf(pdf);
+}
+
+Console.WriteLine($"{result.Document.Pages.Count} pages");
+```
+
+The first order has 30 books, which take two pages, and the second has a page of its own, so the report has three pages. The head of the first order, with the whole
+of its address, is at the top of both of its pages; its foot is after its last book and nowhere else. `{pages}` is the number of pages of the whole report, so the
+last footer says `Page 3 of 3`.
+
+### Example: an order form and its list
 
 The example below has an order form for each order, followed by the list of the books on the order. A detail row is a
 book. Each level of the groups has a column of its own (a column may be a key only once): level 1 groups by `OrderNo`, level 2 by
@@ -265,8 +622,115 @@ is given by `Align`. The default is the middle.
 - An empty value draws nothing and gives no warning. A key that has no image draws nothing and gives a `MissingImage` warning.
 - `Grayscale` draws the picture in grey tones. Its transparency is kept.
 - A picture that is cut, or has a damaged header, or that is not a PNG or a JPEG, is refused when it is loaded with
-  `DocumentImage.Load`, which throws a `HattatImageException`. So is a PNG with a block that fails its check sum. A JPEG has no check sum, so
-  damage to its coded data that leaves the file whole is not found; the picture is then wrong where the damage is.
+  `DocumentImage.Load`, which throws a `HattatImageException`. So is a PNG with a block of its pixels or of its palette that fails its check sum (a block
+  of another kind, a comment for example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found;
+  the picture is then wrong where the damage is.
+
+<!-- sample: report-pictures -->
+```csharp
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.SetFallback("Noto Sans");
+var style = new TextStyle { FontFamily = "Noto Sans", Size = 11 };
+
+// A picture is a PNG or a JPEG file that DocumentImage.Load reads and checks. An application loads its own files; here the library makes
+// two small ones, so that the example needs no file.
+DocumentImage Cover(string colour)
+{
+    var cover = new Document(new DocumentOptions { Fonts = fonts });
+    var page = cover.AddPage(new PageSize(Length.Mm(20), Length.Mm(30)), Length.Zero);
+    page.AddRectangle(new Rectangle { Width = Length.Mm(20), Height = Length.Mm(30), Fill = Color.FromHex(colour) });
+    using var png = new MemoryStream(cover.RenderPage(0, 96));
+    return DocumentImage.Load(png);
+}
+
+// The pictures by key. The report asks for a key once, however many rows have it, and writes its picture to the file once.
+var pictures = new Dictionary<string, DocumentImage>(StringComparer.Ordinal)
+{
+    ["logo"] = Cover("#B03A2E"),
+    ["cover-1"] = Cover("#2E6DB0"),
+    ["cover-2"] = Cover("#3AB02E"),
+};
+
+var template = new ReportTemplate
+{
+    PageSize = PageSize.A5,
+    MarginLeft = Length.Mm(15),
+    MarginTop = Length.Mm(15),
+    MarginRight = Length.Mm(15),
+    MarginBottom = Length.Mm(15),
+    Sections =
+    [
+        // A picture with a key of its own is the same in every report (a logo). Grayscale draws it in grey tones.
+        new ReportSection
+        {
+            Kind = ReportSectionKind.ReportHeader,
+            Height = Length.Mm(22),
+            Elements = [new ImageElement
+            {
+                Key = "logo",
+                Width = Length.Mm(20),
+                Height = Length.Mm(20),
+                Align = ImageAlign.Left,
+                Grayscale = true,
+            }],
+        },
+
+        // A picture whose key is the value of a column changes from row to row. It is drawn as large as its box allows, and
+        // Align says where it stands when the box has room over.
+        new ReportSection
+        {
+            Kind = ReportSectionKind.Detail,
+            Height = Length.Mm(28),
+            Elements =
+            [
+                new ImageElement
+                {
+                    Column = "cover",
+                    Y = Length.Mm(1),
+                    Width = Length.Mm(20),
+                    Height = Length.Mm(26),
+                    Align = ImageAlign.Left,
+                },
+                new ColumnElement
+                {
+                    Column = "title",
+                    X = Length.Mm(24),
+                    Y = Length.Mm(2),
+                    Width = Length.Mm(81),
+                    Height = Length.Mm(6),
+                    Style = style,
+                },
+            ],
+        },
+    ],
+};
+
+var data = new ReportData(
+    ["title", "cover"],
+    [
+        ["Atlas of Quiet Harbours", "cover-1"],
+        ["Bread and Binding", "cover-2"],
+        ["Clockwork Orchard", "cover-1"],
+        ["Dune Light", "cover-9"],
+        ["Ember Letters", null],
+    ]);
+
+// An empty value draws nothing and says nothing. A key that the function has no picture for draws nothing, and is a warning.
+var result = Report.Render(template, data, new ReportOptions { Fonts = fonts, Images = key => pictures.GetValueOrDefault(key) });
+foreach (var warning in result.Warnings)
+{
+    Console.WriteLine($"{warning.Kind} at {warning.Path}: {warning.Message}");
+}
+
+using (var pdf = File.Create(Path.Combine(outputFolder, "covers.pdf")))
+{
+    result.Document.SavePdf(pdf);
+}
+```
+
+In the example the logo is drawn in grey tones, and each book has the cover that its key gives. The first and the third book have the same cover, which is in
+the file once. The key of the fourth book has no picture, which is a `MissingImage` warning, and the fifth book has no key, which draws nothing and says nothing.
 
 ## Warnings and errors
 
@@ -285,9 +749,69 @@ place is the first one that met it. A warning never contains a value of a row. A
 | `SectionTooTall` | A section is taller than the body of a page. It is printed on an empty page anyway, and may go beyond the body. |
 | `RepeatedHeaderDropped` | A repeated header is left off a page, because it does not fit there. |
 
+The example reads the warnings of a report whose template asks for more than the data and the options have:
+
+<!-- sample: report-warnings -->
+```csharp
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.SetFallback("Noto Sans");
+var style = new TextStyle { FontFamily = "Noto Sans", Size = 11 };
+
+var template = new ReportTemplate
+{
+    PageSize = PageSize.A5,
+    MarginLeft = Length.Mm(15),
+    MarginTop = Length.Mm(15),
+    MarginRight = Length.Mm(15),
+    MarginBottom = Length.Mm(15),
+    Sections =
+    [
+        new ReportSection
+        {
+            Kind = ReportSectionKind.Detail,
+            Height = Length.Mm(7),
+            Elements =
+            [
+                // A box that does not grow, and a title that is wider than it is.
+                new ColumnElement { Column = "title", Width = Length.Mm(30), Height = Length.Mm(6), Style = style },
+
+                // A column that the data does not have, and a parameter that nobody gave.
+                new ColumnElement { Column = "rating", X = Length.Mm(35), Width = Length.Mm(20), Height = Length.Mm(6), Style = style },
+                new ParameterElement { Name = "shelf", X = Length.Mm(60), Width = Length.Mm(20), Height = Length.Mm(6), Style = style },
+            ],
+        },
+    ],
+};
+
+var data = new ReportData(["title"], [["Atlas of Quiet Harbours"], ["Bread and Binding"]]);
+
+// A warning does not stop the report: the engine prints what it can, and says what it could not do.
+// A warning never has a value of a row in it.
+var result = Report.Render(template, data, new ReportOptions { Fonts = fonts });
+foreach (var warning in result.Warnings)
+{
+    Console.WriteLine($"{warning.Kind} at {warning.Path} ({warning.Count}): {warning.Message}");
+}
+
+// What the fonts have to say (a character that no font has, for example) is in the warnings of the document.
+foreach (var warning in result.Document.Warnings)
+{
+    Console.WriteLine($"{warning.Kind}: {warning.Message}");
+}
+
+using (var pdf = File.Create(Path.Combine(outputFolder, "warnings.pdf")))
+{
+    result.Document.SavePdf(pdf);
+}
+```
+
+The example gives three warnings: `MissingColumn` for the column `rating` and `MissingParameter` for the parameter `shelf`, each once for its name, and `TextCut` for
+the title that is wider than its box, which is cut in both rows.
+
 The errors that stop a report are these:
 
-- `ReportTemplateException`: the template is not right. Its `Errors` holds every error, with its path.
+- `ReportTemplateException`: the template is not right. Its `Errors` holds every error, with its path (see the example below).
 - `ReportDataException`: a row has a different number of values than the data has columns, or a value cannot be worked with (a sum that does
   not fit in decimal, for example). `RowIndex` is the number of the row, counted from 0 in the order in which the data gives the rows, and it
   is null when the error is not about one row. `Column` is the name of the column, and it is null when there is none. The message never
@@ -303,9 +827,72 @@ The errors that stop a report are these:
   are called by the thread that calls `Report.Render`, one call at a time, and an exception that one of them throws comes out of `Render` as
   it is, not wrapped.
 
+The template of the next example has two errors. They are found before any row is read, and they come in one exception:
+
+<!-- sample: report-template-errors -->
+```csharp
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.SetFallback("Noto Sans");
+
+ReportTemplate Make(string family, Length y) => new()
+{
+    PageSize = PageSize.A5,
+    MarginLeft = Length.Mm(15),
+    MarginTop = Length.Mm(15),
+    MarginRight = Length.Mm(15),
+    MarginBottom = Length.Mm(15),
+    Sections =
+    [
+        new ReportSection
+        {
+            Kind = ReportSectionKind.Detail,
+            Height = Length.Mm(7),
+            Elements =
+            [
+                new ColumnElement
+                {
+                    Column = "title",
+                    Y = y,
+                    Width = Length.Mm(80),
+                    Height = Length.Mm(6),
+                    Style = new TextStyle { FontFamily = family },
+                },
+            ],
+        },
+    ],
+};
+
+var data = new ReportData(["title"], [["Atlas of Quiet Harbours"]]);
+var options = new ReportOptions { Fonts = fonts };
+
+// A template that is not right is refused before a row is read, and the exception has every error at once, each with its path.
+try
+{
+    Report.Render(Make("Garamond", Length.Mm(10)), data, options);
+}
+catch (ReportTemplateException error)
+{
+    foreach (var problem in error.Errors)
+    {
+        Console.WriteLine($"{problem.Path}: {problem.Message}");
+    }
+}
+
+// With the errors put right, the same call makes the report.
+var result = Report.Render(Make("Noto Sans", Length.Zero), data, options);
+using (var pdf = File.Create(Path.Combine(outputFolder, "fixed.pdf")))
+{
+    result.Document.SavePdf(pdf);
+}
+```
+
+The two errors of the template above are in one exception: the font family `Garamond` is not registered in the fonts, and the element, which is placed 10 mm
+down in a section 7 mm high, is not inside its section. Each error has the path `Sections[0].Elements[0]`.
+
 ## Not in this version
 
-- Zebra and striped rows.
+- Striped rows (a different colour for every other row).
 - A note that marks a document as cut.
 - A template that is read from a JSON file. A template is a C# object.
 - Averages, minimums and maximums. Only `Sum` and `Count` are available.

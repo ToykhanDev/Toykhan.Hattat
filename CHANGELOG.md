@@ -13,12 +13,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - PNG and JPEG pictures on a page: `DocumentImage.Load` reads and checks a picture, `ImageBox` and `Page.AddImage` place it in a box
   at the largest size that keeps its proportions, and a grey tone is available. The PDF file and the page image draw it in the same place.
-- `Toykhan.Hattat.Reports`, a banded report engine in a package of its own: the template of a report as C# objects (`ReportTemplate`,
-  its sections and its elements), the data and the options of a report, and the check of a template, which finds every error
-  before any row is read and reports each with its path (`Sections[2].Elements[5]`).
-- The two packages, `Toykhan.Hattat` and `Toykhan.Hattat.Reports`, are made, checked and published together, and are of one version. The reports
-  depend on the library by that exact version. The check of a package knows each of them by its id, and the GitHub release of a prerelease is
-  marked as one.
+- `Toykhan.Hattat.Reports`, a banded report engine in a package of its own. `Report.Render` makes a paginated `Document` from a template and rows of
+  data. The template is written as C# objects (`ReportTemplate`, its sections and its elements); reading one from a file is not in this version.
+  - The rows are grouped by up to three columns and put in order. A report has a report header and footer, a page header and footer, a header and a
+    footer for each group, and a detail for each row.
+  - The elements print texts, the values of columns and parameters, sums and counts, page numbers, lines, rectangles and pictures. Numbers and dates are
+    written with the culture and the formats that the report is given, and never with those of the machine.
+  - A text box can grow with its lines and push down what is under it. A section grows with its elements.
+  - The pages are filled one by one. The headers of a group are kept with the first section after them, the last row of a group is kept with the footers
+    that follow it, a section can start a page, and the headers that are marked to repeat are printed again at the top of every page that their group goes
+    on to. `{page}` and `{pages}` give the number of the page and of the pages of the report.
+  - The template is checked before any row is read, and every error is reported at once with its path (`Sections[2].Elements[5]`). What the data or the
+    options lack (a column, a parameter, a picture) and what is cut is reported as a warning, without a value of a row in it.
+  - The same template can make any number of reports at the same time, and a report can be cancelled.
+- The two packages, `Toykhan.Hattat` and `Toykhan.Hattat.Reports`, are of one version, and the package of the reports depends on the library of exactly that
+  version.
 
 ## [0.1.0]
 

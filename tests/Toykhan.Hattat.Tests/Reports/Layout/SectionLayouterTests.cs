@@ -100,6 +100,21 @@ public sealed class SectionLayouterTests
     }
 
     [Fact]
+    public void An_element_beside_a_growing_one_with_no_overlap_sideways_is_pushed_down_as_well()
+    {
+        // The documents say it: only the vertical positions are compared, so a box that stands lower than a growing box, in a place that the growing box
+        // does not reach sideways, slides by the growth all the same.
+        using var rig = new LayoutRig();
+        var growing = Label(Lines(4), 0, 5, widthMm: 80);
+        var apart = Label("apart", 5, 5, xMm: 100, widthMm: 80, grows: false);
+
+        var laid = rig.Lay(Section(10, growing, apart));
+
+        Assert.Equal(U(5) + (3 * Line), laid.Elements[1].Top);
+        Assert.Equal(U(10) + (3 * Line), laid.Height);
+    }
+
+    [Fact]
     public void One_under_the_other_growth_adds_up()
     {
         using var rig = new LayoutRig();
