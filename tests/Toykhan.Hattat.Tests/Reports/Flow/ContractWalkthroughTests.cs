@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Toykhan.Hattat.Reports;
 using Toykhan.Hattat.Tests.Reports.Support;
@@ -341,10 +342,14 @@ public class ContractWalkthroughTests
     {
         // The contract has no text and no value: a flow holds rows (numbers), the sections of the template and the groups, and the values are asked
         // for.
+        // Every member counts, the internal and the private ones too (not only the public): a value could be kept there as well. The one thing that
+        // a record has that is not a member of the flow is the type that it compares by (EqualityContract), which is left aside.
+        const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         var flowTypes = new[] { typeof(FlowBlock), typeof(FlowGroup), typeof(ReportFlow) };
         var memberTypes = flowTypes
-            .SelectMany(type => type.GetProperties())
-            .Select(property => property.PropertyType)
+            .SelectMany(type => type.GetProperties(All).Where(property => !string.Equals(property.Name, "EqualityContract", StringComparison.Ordinal))
+                .Select(property => property.PropertyType)
+                .Concat(type.GetFields(All).Select(field => field.FieldType)))
             .Distinct()
             .ToList();
 
