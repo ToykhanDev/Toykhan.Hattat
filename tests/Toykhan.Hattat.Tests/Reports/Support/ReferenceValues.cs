@@ -1,0 +1,124 @@
+using System.Globalization;
+using Toykhan.Hattat.Reports;
+
+namespace Toykhan.Hattat.Tests.Reports.Support;
+
+/// <summary>
+/// The smallest <see cref="IReportValues"/> that keeps to what the contract says of the values that are wrong: an executable form of the text of the
+/// interface, for the tests of the contract and as the standard that the real object is read against. It has no formats (a number is written with the
+/// invariant culture) and no formatter; what it has is what the contract is about: the rows, the parameters, the sum and the count over a range, and
+/// the warnings with their counts.
+/// </summary>
+internal sealed class ReferenceValues(
+    IReadOnlyDictionary<string, object?[]> columns,
+    IReadOnlyDictionary<string, string> parameters,
+    int rowCount,
+    WarningCollector warnings) : IReportValues
+{
+    // A sum is worked out once for a path and a range, so that what is not a number in it is a warning once.
+    private readonly Dictionary<(string Path, int First, int Last), string> _sums = [];
+
+    public string GetText(ReportTextElement element, string path, int valueRow, int firstRow, int lastRow)
+    {
+        switch (element)
+        {
+            case StaticTextElement text:
+                return text.Text;
+            case ColumnElement column:
+                return Value(column.Column, path, valueRow) is { } value ? Write(value) : string.Empty;
+            case ParameterElement parameter:
+                if (!parameters.TryGetValue(parameter.Name, out var given))
+                {
+                    warnings.Add(ReportWarningKind.MissingParameter, path, parameter.Name);
+                    return string.Empty;
+                }
+
+                return given;
+            case AggregateElement aggregate:
+                return Aggregate(aggregate, path, firstRow, lastRow);
+            default:
+                throw new InvalidOperationException("The layout does not ask for the text of this element.");
+        }
+    }
+
+    public string? GetImageKey(ImageElement element, string path, int valueRow)
+    {
+        if (element.Key is not null)
+        {
+            return element.Key;
+        }
+
+        return element.Column is null || Value(element.Column, path, valueRow) is not { } value ? null : Write(value);
+    }
+
+    private static string Write(object value) => value is IFormattable number
+        ? number.ToString(null, CultureInfo.InvariantCulture)
+        : value.ToString() ?? string.Empty;
+
+    private static bool IsEmpty(object? value) => value is null || (value is string text && text.Length == 0);
+
+    // The value of a column in a row: null for none (no row, an empty value) and a warning for a column that the data does not have.
+    private object? Value(string column, string path, int row)
+    {
+        if (!columns.TryGetValue(column, out var values))
+        {
+            warnings.Add(ReportWarningKind.MissingColumn, path, column);
+            return null;
+        }
+
+        return row >= 0 && row < rowCount && !IsEmpty(values[row]) ? values[row] : null;
+    }
+
+    private string Aggregate(AggregateElement aggregate, string path, int firstRow, int lastRow)
+    {
+        var rows = Math.Max(0, lastRow - firstRow + 1);
+        if (aggregate.Function == AggregateFunction.Count && aggregate.Column is null)
+        {
+            return rows.ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (aggregate.Column is not { } name)
+        {
+            return string.Empty;
+        }
+
+        if (!columns.TryGetValue(name, out var values))
+        {
+            warnings.Add(ReportWarningKind.MissingColumn, path, name);
+            return aggregate.Function == AggregateFunction.Count ? "0" : string.Empty;
+        }
+
+        var range = Enumerable.Range(firstRow, rows)
+            .Where(row => row >= 0 && row < rowCount)
+            .Select(row => values[row])
+            .Where(value => !IsEmpty(value));
+        if (aggregate.Function == AggregateFunction.Count)
+        {
+            return range.Count().ToString(CultureInfo.InvariantCulture);
+        }
+
+        if (_sums.TryGetValue((path, firstRow, lastRow), out var known))
+        {
+            return known;
+        }
+
+        decimal sum = 0;
+        var any = false;
+        foreach (var value in range)
+        {
+            if (value is int or long or decimal or short or byte)
+            {
+                sum += Convert.ToDecimal(value, CultureInfo.InvariantCulture);
+                any = true;
+            }
+            else
+            {
+                warnings.Add(ReportWarningKind.NotANumber, path, name);
+            }
+        }
+
+        var text = any ? Write(sum) : string.Empty;
+        _sums.Add((path, firstRow, lastRow), text);
+        return text;
+    }
+}

@@ -9,9 +9,16 @@ namespace Toykhan.Hattat.Reports;
 /// <para>
 /// <b>Rows.</b> A row is a number among the rows that were put in order, from 0. <c>valueRow</c> is the row that the values of columns come from; the
 /// range <c>firstRow</c> to <c>lastRow</c>, both included, is what a sum and a count cover. The block of the flow gives all three
-/// (<see cref="FlowBlock"/>); for the page header and the page footer the layout gives them: the row of the first section of the page (or of its
-/// last, for the footer), and the whole report. A report that has no row has -1 for the row and 0 and -1 for the range: every value of a column is
-/// empty, a sum is empty and a count is 0.
+/// (<see cref="FlowBlock"/>). A report that has no row has -1 for the row and 0 and -1 for the range: every value of a column is empty, a sum is
+/// empty and a count is 0.
+/// </para>
+/// <para>
+/// <b>The page header and the page footer.</b> The layout gives the three for them, and they are asked on every page, so each page is one more call.
+/// The range is the whole report. The row is that of the first section of the body of the page for the header, and of the last for the footer, with
+/// these rules: a section of a repeated header is not counted (it is not in the body of the page, it is a copy of the header of a group of an
+/// earlier page); the report header is counted (it is a section of the body of the first page); and a page whose body has no section at all, which is
+/// one that has only the report header or nothing, has the row of the report header if the flow has one, or else 0 if the report has rows, or
+/// else -1.
 /// </para>
 /// <para>
 /// <b>Dates.</b> A date that a column or a parameter holds, of any of the types that a date can be (<see cref="DateTime"/>,
@@ -23,9 +30,30 @@ namespace Toykhan.Hattat.Reports;
 /// </para>
 /// <para>
 /// <b>Warnings.</b> What is not right with a value (a column that the data does not have, a parameter that is not given, a value that is not a
-/// number) is a warning that the object puts in the collector that it was made with, with the path that is given. A call that asks for the same value
-/// again is another count of the warning, so a header that is printed on three pages has the warning of its missing column three times. A value is
-/// never refused: the text of what is wrong is the empty text.
+/// number, an image that is not found) is a warning that the object puts in the collector that it was made with, with the path that is given. The
+/// count of a warning (<see cref="ReportWarning.Count"/>) is the number of times that a value was asked for and was not right, and a value is asked
+/// for by a call of <see cref="GetText"/> or <see cref="GetImageKey"/> (a sum and a count over a range are one call, whatever the number of rows):
+/// </para>
+/// <list type="bullet">
+/// <item>A block of the flow is asked for once, however many pages it is printed on: the layout of a block is kept and used again on every page,
+/// and so is the layout of a header that is repeated on a page (it is the header of its group, which was asked for once). A header that is printed
+/// on three pages has the warning of its missing column once, not three times.</item>
+/// <item>The page header and the page footer are asked for on every page, so a column that they use and the data does not have is one count a
+/// page.</item>
+/// <item>A missing column and a missing parameter count one for each call that needs the name.</item>
+/// <item>A value that is not a number (<see cref="ReportWarningKind.NotANumber"/>) counts for each value, not for each call, and for a path and a
+/// range only once: the sum that is asked for again with the same path and the same range adds nothing, whether or not the answer was kept. Three
+/// values that are not numbers in the rows of a sum are a count of 3, in a group footer and in the page footers of a report of five pages
+/// alike.</item>
+/// <item>An image that is not found counts one for each time that <see cref="ImageResolver.Find"/> is called for it, which is once for each
+/// printing of an element in a block of the flow; the repeated header uses the answer of the first.</item>
+/// </list>
+/// <para>
+/// <b>What is wrong.</b> A value is never refused. A column that the data does not have, and a parameter that is not given, print the empty text;
+/// a sum over a column that the data does not have is empty and a count over it is "0" (the count of a column is that of its values that are
+/// not empty, and there are none). In a sum, a value that is empty is left out without a warning, a value that is not a number is left out with a
+/// <see cref="ReportWarningKind.NotANumber"/> warning, and the rest is added: the sum is the sum of the numbers that there are, and it is empty
+/// when there are none. A count without a column is the number of rows of the range, and a count is "0" for an empty range.
 /// </para>
 /// <para>
 /// <b>Calls.</b> The calls come from the thread that makes the report, one at a time. The application's formatter is called from them, and what it
