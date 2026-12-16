@@ -22,6 +22,8 @@
 #      Toykhan.Hattat alone), and so are those of every target framework. The reports are bound to the library by the exact version that they were
 #      made with, [<own version>], in each target framework; a lower bound, which is what NuGet writes by default, lets in a library that the
 #      reports were not made for. (The project binds them by a target that depends on a name inside the SDK, so what this checks is the result.)
+#      A package has no reference to a shared framework (Microsoft.AspNetCore.App, say) and none to an assembly of the framework: it depends on
+#      packages alone.
 #   5. Nothing else is in the package: tests, samples, the tools that generate the Unicode tables, debug symbols (they go
 #      in the symbols package) and the like are not part of what is published.
 #   6. No file name and no file content has a forbidden pattern (binary files too, read as bytes, and the libraries also with
@@ -276,7 +278,7 @@ check_package() {
     local package=$1 number=$2
     local pkg="$work/package-$number"
     local files nuspecs nuspec="" id="" version="" readme="" kind=core expected_file expected expected_name
-    local required each framework dependencies actual extra missing in_group other bound
+    local required each framework dependencies references actual extra missing in_group other bound
 
     mkdir -p "$pkg"
     if ! unzip -q -o "$package" -d "$pkg" > /dev/null 2>&1; then
@@ -359,7 +361,8 @@ check_package() {
     if [ -n "$nuspec" ]; then
         # "<target framework><TAB><package id><TAB><version that the dependency names>" for each dependency of the nuspec; "(none)" in place of the
         # framework is a dependency that is in no group, and in place of the version is a dependency that names none.
-        dependencies=$(tr -d '\r' < "$nuspec" | awk '
+        # Each tag on a line of its own first, so that a dependency that is written on the line of its group is read too.
+        dependencies=$(tr -d '\r' < "$nuspec" | sed 's/></>\n</g' | awk '
             /<group[ >]/ { group = $0; sub(/.*targetFramework="/, "", group); sub(/".*/, "", group); if (group == $0) { group = "(any)" } next }
             /<\/group>/ { group = ""; next }
             /<dependency / {
@@ -367,6 +370,14 @@ check_package() {
                 bound = "(none)"
                 if ($0 ~ / version="/) { bound = $0; sub(/.* version="/, "", bound); sub(/".*/, "", bound) }
                 print (group == "" ? "(none)" : group) "\t" id "\t" bound }')
+
+        # A package depends on packages alone: a shared framework (Microsoft.AspNetCore.App, say) or an assembly of the framework would make the
+        # package need something that a project that uses it has to have, and is not one of the packages that are listed.
+        if tr -d '\r' < "$nuspec" | grep -q -E '<frameworkReferences|<frameworkAssemblies'; then
+            references=$(tr -d '\r' < "$nuspec" | sed 's/></>\n</g' | grep -E '<frameworkReference |<frameworkAssembly ' \
+                | sed -E 's/.*(name|assemblyName)="([^"]*)".*/\2/' | LC_ALL=C sort -u | tr '\n' ' ')
+            fail "the nuspec has references to the framework ($(shown "${references% }")): the package may depend on the packages of $expected_name and nothing else"
+        fi
 
         actual=$(printf '%s\n' "$dependencies" | cut -f2 | grep -v '^$' | LC_ALL=C sort -u)
         if [ "$actual" != "$expected" ]; then

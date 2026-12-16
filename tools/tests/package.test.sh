@@ -189,6 +189,27 @@ lowercase=$(printf '%s\n' "$allowed" | tr '[:upper:]' '[:lower:]')
 write_nuspec "$pkg" 0.1.0 MIT PACKAGE-README.md "$lowercase" "$lowercase"
 case_package "the names of the dependencies are compared as they are written, with their case" 1 "does not depend on $first"
 
+# A reference to a shared framework or to an assembly of the framework is not a package, and is not on the list; the two packages are checked for it.
+add_framework_reference() {
+    sed -i "s|^  </metadata>|    <frameworkReferences>\n      <group targetFramework=\"net8.0\">\n        <frameworkReference name=\"Microsoft.AspNetCore.App\" />\n      </group>\n      <group targetFramework=\"net10.0\">\n        <frameworkReference name=\"Microsoft.AspNetCore.App\" />\n      </group>\n    </frameworkReferences>\n  </metadata>|" "$1"
+}
+add_framework_assembly() {
+    sed -i "s|^  </metadata>|    <frameworkAssemblies>\n      <frameworkAssembly assemblyName=\"System.Web\" targetFramework=\"net8.0\" />\n    </frameworkAssemblies>\n  </metadata>|" "$1"
+}
+
+new_package "$pkg"
+add_framework_reference "$pkg/Toykhan.Hattat.nuspec"
+case_package "a library that needs a shared framework is rejected" 1 "references to the framework (Microsoft.AspNetCore.App)"
+
+new_package "$pkg"
+add_framework_assembly "$pkg/Toykhan.Hattat.nuspec"
+case_package "a library that needs an assembly of the framework is rejected" 1 "references to the framework (System.Web)"
+
+# A dependency that is written on the line of its group is read as well as one that has a line of its own: here the one that is not listed.
+new_package "$pkg"
+sed -i 's|<group targetFramework="net8.0">|<group targetFramework="net8.0"><dependency id="Some.Other.Package" version="1.0.0" />|' "$pkg/Toykhan.Hattat.nuspec"
+case_package "a dependency that is written on the line of its group is read" 1 "depends on Some.Other.Package"
+
 # ---- license, files that are needed, files that are not allowed -----------------------------------------------------------
 
 new_package "$pkg"
@@ -475,6 +496,11 @@ case_pair() {
 new_reports_package "$rpkg"
 case_reports "a package of the reports with everything that it needs passes (no Unicode license text, no notices of third parties)" 0
 
+new_reports_package "$rpkg"
+add_framework_reference "$rpkg/Toykhan.Hattat.Reports.nuspec"
+case_reports "a package of the reports that needs a shared framework is rejected" 1 "references to the framework (Microsoft.AspNetCore.App)"
+
+new_reports_package "$rpkg"
 pack "$rpkg" "$rnupkg"
 HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag "v$rep_version" "$rnupkg"
 check "the tag that is v and the version of the package of the reports passes" 0
@@ -976,6 +1002,29 @@ case_licenses "a package of the reports that is listed but is not MIT is found, 
 write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$reports_entries"
 write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_entries"$'\nSome.Other.Package 1.0.0 package'
 case_licenses "a package of the library that is in neither list is found, with the project" 1 "Some.Other.Package is not listed in tools/allowed-packages.txt (Toykhan.Hattat)"
+
+# with_framework_references <assets file> <name>...: the assets file with the references to the frameworks of the names, as the tool of NuGet writes them.
+with_framework_references() {
+    local file=$1 name block=
+    shift
+    for name in "$@"; do
+        block="$block        \"$name\": {\n          \"privateAssets\": \"all\"\n        },\n"
+    done
+    sed -i "s|^  \"projectFileDependencyGroups\": {|  \"project\": {\n    \"frameworks\": {\n      \"net10.0\": {\n      \"frameworkReferences\": {\n${block%,\\n}\n      }\n      }\n    }\n  },\n  \"projectFileDependencyGroups\": {|" "$file"
+}
+
+write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_entries"
+with_framework_references "$lic/src/Toykhan.Hattat/obj/project.assets.json" Microsoft.NETCore.App
+case_licenses "the base framework of the target is the one reference to a framework that is expected" 0
+
+with_framework_references "$lic/src/Toykhan.Hattat/obj/project.assets.json" Microsoft.NETCore.App Microsoft.AspNetCore.App
+case_licenses "a library that has a reference to a shared framework is found, with the project" 1 "the project has a reference to the framework Microsoft.AspNetCore.App"
+
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$reports_entries"
+with_framework_references "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" Microsoft.WindowsDesktop.App
+write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_entries"
+case_licenses "the reports that have a reference to a shared framework are found, with the project" 1 "the framework Microsoft.WindowsDesktop.App: it may depend on packages that are listed and on nothing else (Toykhan.Hattat.Reports)"
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$reports_entries"
 
 write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_tools"
 case_licenses "a library that has no runtime dependency means that the list is wrong, even if the reports have none either" 2 "no runtime dependency was checked"

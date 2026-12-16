@@ -57,6 +57,20 @@ check_assets() {
     fi
     project_ids=$(projects "$assets")
 
+    # A reference to a shared framework (Microsoft.AspNetCore.App, say) is not a package and is not in the lists, and a package that has one makes
+    # a project that uses it need that framework. The base framework of the target (Microsoft.NETCore.App) is the only one that is expected.
+    for id in $(tr -d '\r' < "$assets" | awk '
+        /"frameworkReferences": *\{/ { inside = 1; depth = 1; next }
+        inside {
+            if ($0 ~ /"[^"]+": *\{/ && depth == 1) { key = $0; sub(/^[^"]*"/, "", key); sub(/".*/, "", key); print key }
+            if ($0 ~ /\{/) { depth++ }
+            if ($0 ~ /\}/) { depth-- }
+            if (depth == 0) { inside = 0 }
+        }' | sort -u | grep -v -x 'Microsoft.NETCore.App'); do
+        echo "check-licenses: the project has a reference to the framework $id: it may depend on packages that are listed and on nothing else ($name)"
+        bad=1
+    done
+
     while read -r id _ version; do
         if printf '%s\n' "$project_ids" | grep -q -x -F "$id"; then
             continue
