@@ -1,1 +1,15 @@
 #nullable enable
+Toykhan.Hattat.DocumentImage
+static Toykhan.Hattat.DocumentImage.Load(System.IO.Stream! stream) -> Toykhan.Hattat.DocumentImage!
+Toykhan.Hattat.DocumentImage.PixelHeight.get -> int
+Toykhan.Hattat.DocumentImage.PixelWidth.get -> int
+Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.ImageAlign.Bottom = 7 -> Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.ImageAlign.BottomLeft = 6 -> Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.ImageAlign.BottomRight = 8 -> Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.ImageAlign.Center = 4 -> Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.ImageAlign.Left = 3 -> Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.ImageAlign.Right = 5 -> Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.ImageAlign.Top = 1 -> Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.ImageAlign.TopLeft = 0 -> Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.ImageAlign.TopRight = 2 -> Toykhan.Hattat.ImageAlign
