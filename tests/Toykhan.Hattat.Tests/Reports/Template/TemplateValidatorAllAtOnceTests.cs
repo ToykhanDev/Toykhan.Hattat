@@ -288,6 +288,37 @@ public class TemplateValidatorAllAtOnceTests
             ($"Sections[{TemplateSamples.Detail}]", "kind of the section"),
             ($"Sections[{TemplateSamples.Detail}]", "group level of a section is from 0 to 3"));
 
+        // a section of a kind that is not defined: a level that no kind has is told, and a level that some kind has is not
+        foreach (var level in new[] { -1, 4 })
+        {
+            Pair(
+                $"section-has-no-kind-and-level-{(level < 0 ? "below-zero" : "past-the-groups")}",
+                () => TemplateSamples.EditSection(V(), TemplateSamples.Detail, s => s with { Kind = (ReportSectionKind)99, GroupLevel = level }),
+                ($"Sections[{TemplateSamples.Detail}]", "kind of the section"),
+                ($"Sections[{TemplateSamples.Detail}]", "group level of a section is from 0 to 3"));
+        }
+
+        foreach (var level in new[] { 0, 3 })
+        {
+            Pair(
+                $"section-has-no-kind-and-level-{level}",
+                () => TemplateSamples.EditSection(V(), TemplateSamples.Detail, s => s with { Kind = (ReportSectionKind)99, GroupLevel = level }),
+                ($"Sections[{TemplateSamples.Detail}]", "kind of the section"));
+        }
+
+        // the left edge of the content area is told where the width of the content area is not known
+        Pair(
+            "page-size-is-the-default-value-and-element-is-left-of-the-content-area",
+            () => Detailed<ColumnElement>(V() with { PageSize = default }, 0, e => e with { X = Length.Mm(-50) }),
+            ("PageSize", "no width or no height"),
+            (Detail(0), Content));
+        Pair(
+            "margins-fill-the-page-and-element-is-left-of-the-content-area",
+            () => Detailed<ColumnElement>(V() with { MarginLeft = Length.Mm(150), MarginRight = Length.Mm(100) }, 0,
+                e => e with { X = Length.Mm(-50) }),
+            ("MarginRight", "left and the right margin"),
+            (Detail(0), Content));
+
         // an aggregate
         Pair(
             "aggregate-has-no-function-and-an-empty-column",
