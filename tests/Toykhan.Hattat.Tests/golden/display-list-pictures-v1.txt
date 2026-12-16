@@ -1,0 +1,9 @@
+display-list v1
+page 1 width=26850 height=38098
+rect x=1814 y=29027 width=23221 height=5443 fill=#CFE2F3FF stroke=#00000000 strokeWidth=0
+image x=1814 y=1814 width=16510 height=2540 pixels=39x6 gray=0 sha256=51542bc311af7c4146aef784aa6bd6b0f89ebce9a8440dfbe7877ccfdfe41a05
+image x=1814 y=5442 width=10885 height=930 pixels=468x40 gray=0 sha256=2f4a9ae2887ae832b83946f9b5e0dc310c588a2fe000222015391dbb0bdbc60e
+image x=1814 y=7982 width=10885 height=5442 pixels=8x4 gray=0 sha256=3d56c9e7ad1842ee5567679364bb9d250fb31bfab9fbfe6092fc78e2557d10d6
+image x=13788 y=7982 width=10885 height=5442 pixels=8x4 gray=1 sha256=3d56c9e7ad1842ee5567679364bb9d250fb31bfab9fbfe6092fc78e2557d10d6
+image x=1814 y=14513 width=5443 height=5443 pixels=4x4 gray=0 sha256=ca8b63623f5894bde7bef7a5d372c79820aa18c399a2d1aad047aa5c26286052
+image x=10704 y=29752 width=3991 height=3991 pixels=4x4 gray=1 sha256=ca8b63623f5894bde7bef7a5d372c79820aa18c399a2d1aad047aa5c26286052

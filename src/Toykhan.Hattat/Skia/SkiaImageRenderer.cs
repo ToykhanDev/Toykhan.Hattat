@@ -120,14 +120,18 @@ internal static class SkiaImageRenderer
         ArgumentNullException.ThrowIfNull(page);
         var (width, height) = PixelSize(size, dpi);
         using var typefaces = new SkiaTypefaceCache([page], subset: false);
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul))
+        using var images = new SkiaImageCache([page]);
+        // The surface is in the sRGB space so that a picture that has a profile of colours (or a gamma) is drawn as the profile says, as the PDF
+        // has it; with no space on the surface the numbers of the file would be copied as they are.
+        using var srgb = SKColorSpace.CreateSrgb();
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul, srgb))
             ?? throw new OutOfMemoryException($"The image of {width} x {height} pixels could not be made: there is not enough memory.");
 
         var canvas = surface.Canvas;
         canvas.Clear(SKColors.White);
         var scale = (float)(dpi / 72.0);
         canvas.Scale(scale, scale);
-        SkiaDisplayListRenderer.Draw(canvas, page, typefaces, PartOrder.Glyphs);
+        SkiaDisplayListRenderer.Draw(canvas, page, typefaces, PartOrder.Glyphs, images);
 
         using var image = surface.Snapshot();
         return image.Encode(SKEncodedImageFormat.Png, 100) ?? throw new InvalidOperationException("The drawing backend could not encode the image.");

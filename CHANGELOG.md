@@ -11,9 +11,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ### Added
 
+- PNG and JPEG pictures on a page: `DocumentImage.Load` reads and checks a picture, `ImageBox` and `Page.AddImage` place it in a box
+  at the largest size that keeps its proportions, and a grey tone is available. The PDF file and the page image draw it in the same place.
 - `Toykhan.Hattat.Reports`, a banded report engine in a package of its own: the template of a report as C# objects (`ReportTemplate`,
   its sections and its elements), the data and the options of a report, and the check of a template, which finds every error
   before any row is read and reports each with its path (`Sections[2].Elements[5]`).
+- The two packages, `Toykhan.Hattat` and `Toykhan.Hattat.Reports`, are made, checked and published together, and are of one version. The reports
+  depend on the library by that exact version. The check of a package knows each of them by its id, and the GitHub release of a prerelease is
+  marked as one.
 
 ## [0.1.0]
 

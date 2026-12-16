@@ -235,4 +235,238 @@ public class NativeObjectTests
         AssertNoneLeft("SavePdf", () => Assert.Throws<ObjectDisposedException>(() => document.SavePdf(new MemoryStream())));
         AssertNoneLeft("RenderPage", () => Assert.Throws<ObjectDisposedException>(() => document.RenderPage(0)));
     }
+
+    // ---- pictures ---------------------------------------------------------------------------------------------------------------
+
+    // Pages that have pictures of both formats, in colour and in grey, with and without transparency: what the images of Skia are made of.
+    private static Document WithPictures(FontCollection fonts, int pages = 3, params DocumentImage[] more)
+    {
+        var png = TestImages.Load(TestImages.FourColours(8, 8));
+        var jpeg = TestImages.Load(TestImages.Jpeg(16, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 16), (byte)(y * 16), 128)));
+        var faded = TestImages.Load(PictureSample.Faded());
+        // A grey of one channel that has a profile: it is remade as pixels of the sRGB space, and the colour space of the file is one that Skia
+        // hands out as a new object each time it is read.
+        var greyProfile = TestImages.Load(TestImages.PngGrayWithProfile(128, 1.8));
+        // The same of a JPEG that asks for a turn (it is remade too, and the codec that finds the turn is released).
+        var greyJpegTurned = TestImages.Load(TestImages.WithExifOrientation(TestImages.JpegGrayWithProfile(128, 1.8), 6));
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        for (var i = 0; i < pages; i++)
+        {
+            var page = document.AddPage(PageSize.A5, Length.Mm(10));
+            page.AddText(new TextBox { Width = Length.Pt(200), Text = $"Page number {i + 1}", Style = Style });
+            page.AddImage(new ImageBox { Y = Length.Pt(20), Width = Length.Pt(40), Height = Length.Pt(40), Image = png });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(50), Y = Length.Pt(20), Width = Length.Pt(40), Height = Length.Pt(40), Image = png, Grayscale = true,
+            });
+            page.AddImage(new ImageBox { Y = Length.Pt(70), Width = Length.Pt(40), Height = Length.Pt(40), Image = jpeg });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(50), Y = Length.Pt(70), Width = Length.Pt(40), Height = Length.Pt(40), Image = jpeg, Grayscale = true,
+            });
+            page.AddImage(new ImageBox { Y = Length.Pt(120), Width = Length.Pt(40), Height = Length.Pt(40), Image = faded, Grayscale = i == 1 });
+            page.AddImage(new ImageBox { X = Length.Pt(50), Y = Length.Pt(120), Width = Length.Pt(40), Height = Length.Pt(40), Image = greyProfile });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(100), Y = Length.Pt(120), Width = Length.Pt(40), Height = Length.Pt(40), Image = greyProfile, Grayscale = true,
+            });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(100), Y = Length.Pt(70), Width = Length.Pt(40), Height = Length.Pt(40), Image = greyJpegTurned,
+            });
+            foreach (var image in more)
+            {
+                page.AddImage(new ImageBox { Y = Length.Pt(170), Width = Length.Pt(40), Height = Length.Pt(40), Image = image });
+            }
+        }
+
+        return document;
+    }
+
+    // The three ways an output of a document with pictures ends, each with its own check that every native object that the output made is released:
+    // it is taken to its end, it is cancelled while the pages are drawn, and it fails (the stream fails, or a picture cannot be decoded).
+    [Theory]
+    [InlineData("success")]
+    [InlineData("cancel")]
+    [InlineData("error")]
+    public void No_native_object_is_left_after_an_output(string ending)
+    {
+        using var fonts = TestFonts.Collection();
+        var bytes = System.Text.Encoding.ASCII.GetBytes("These bytes are no picture.");
+        var undrawable = new DocumentImage(bytes, Toykhan.Hattat.Documents.Images.ImageFormat.Png, 3, 3);
+        var document = WithPictures(fonts, pages: 6, more: ending == "error" ? [undrawable] : []);
+
+        AssertNoneLeft($"an output that ends in {ending}", () =>
+        {
+            switch (ending)
+            {
+                case "success":
+                    using (var stream = new MemoryStream())
+                    {
+                        document.SavePdf(stream);
+                        Assert.True(stream.Length > 0);
+                    }
+
+                    Assert.True(document.RenderPage(0, 96).Length > 0);
+                    break;
+                case "cancel":
+                    using (var cancellation = new CancellationTokenSource())
+                    {
+                        var progress = new InlineProgress(value =>
+                        {
+                            if (value == 2)
+                            {
+                                cancellation.Cancel();
+                            }
+                        });
+                        Assert.Throws<OperationCanceledException>(
+                            () => document.SavePdfAsync(new MemoryStream(), cancellation.Token, progress).GetAwaiter().GetResult());
+                    }
+
+                    break;
+                default:
+                    Assert.Throws<HattatImageException>(() => document.SavePdf(new MemoryStream()));
+                    Assert.Throws<HattatImageException>(() => document.RenderPage(0));
+                    break;
+            }
+        });
+        if (ending == "error")
+        {
+            var withoutIt = WithPictures(fonts, pages: 2);
+            AssertNoneLeft("the stream fails", () => Assert.Throws<IOException>(() => withoutIt.SavePdf(new FailingStream(0))));
+        }
+    }
+
+    [Fact]
+    public void A_document_with_pictures_that_is_output_leaves_no_native_object_alive()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = WithPictures(fonts);
+
+        AssertNoneLeft("SavePdf", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdf(stream);
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("SavePdfAsync", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdfAsync(stream).GetAwaiter().GetResult();
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("RenderPage to an array", () => Assert.True(document.RenderPage(1, 96).Length > 0));
+        AssertNoneLeft("RenderPage to a stream", () =>
+        {
+            using var stream = new MemoryStream();
+            document.RenderPage(0, stream, 72);
+            Assert.True(stream.Length > 0);
+        });
+    }
+
+    [Fact]
+    public void A_document_with_pictures_whose_output_is_cancelled_or_fails_leaves_no_native_object_alive()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = WithPictures(fonts, pages: 20);
+
+        AssertNoneLeft("SavePdfAsync is cancelled between pages", () =>
+        {
+            using var cancellation = new CancellationTokenSource();
+            var progress = new InlineProgress(value =>
+            {
+                if (value == 2)
+                {
+                    cancellation.Cancel();
+                }
+            });
+            Assert.Throws<OperationCanceledException>(
+                () => document.SavePdfAsync(new MemoryStream(), cancellation.Token, progress).GetAwaiter().GetResult());
+        });
+        AssertNoneLeft("the token is cancelled at the start", () =>
+        {
+            using var cancellation = new CancellationTokenSource();
+            cancellation.Cancel();
+            Assert.Throws<OperationCanceledException>(() => document.SavePdfAsync(new MemoryStream(), cancellation.Token).GetAwaiter().GetResult());
+        });
+        AssertNoneLeft("the stream fails at the end of SavePdf", () => Assert.Throws<IOException>(() => document.SavePdf(new FailingStream(0))));
+        AssertNoneLeft("the stream fails in the middle of SavePdfAsync", () =>
+            Assert.Throws<IOException>(() => document.SavePdfAsync(new FailingStream(2500)).GetAwaiter().GetResult()));
+        AssertNoneLeft("the stream fails in RenderPage", () => Assert.Throws<IOException>(() => document.RenderPage(0, new FailingStream(0), 72)));
+    }
+
+    [Fact]
+    public void A_picture_that_cannot_be_decoded_leaves_no_native_object_alive_with_the_pictures_that_were_made_before_it()
+    {
+        // The images are made one after the other when the output starts: the one that fails comes after others that were made, and they are
+        // released.
+        using var fonts = TestFonts.Collection();
+        var bytes = System.Text.Encoding.ASCII.GetBytes("These bytes are no picture.");
+        var undrawable = new DocumentImage(bytes, Toykhan.Hattat.Documents.Images.ImageFormat.Png, 3, 3);
+        var document = WithPictures(fonts, pages: 2, undrawable);
+
+        AssertNoneLeft("SavePdf", () => Assert.Throws<HattatImageException>(() => document.SavePdf(new MemoryStream())));
+        AssertNoneLeft("SavePdfAsync", () =>
+            Assert.Throws<HattatImageException>(() => document.SavePdfAsync(new MemoryStream()).GetAwaiter().GetResult()));
+        AssertNoneLeft("RenderPage", () => Assert.Throws<HattatImageException>(() => document.RenderPage(0)));
+    }
+
+    [Fact]
+    public void A_picture_whose_size_is_not_the_size_of_its_file_leaves_no_native_object_alive()
+    {
+        // The image is made and then found not to have the size that the picture says it has: it is released, in colour and in grey, and so are the
+        // images that were made before it.
+        using var fonts = TestFonts.Collection();
+        var wrongSize = new DocumentImage(TestImages.FourColours(8, 8), Toykhan.Hattat.Documents.Images.ImageFormat.Png, 9, 9);
+        var document = WithPictures(fonts, pages: 2, wrongSize);
+
+        AssertNoneLeft("SavePdf", () => Assert.Throws<HattatImageException>(() => document.SavePdf(new MemoryStream())));
+        AssertNoneLeft("RenderPage", () => Assert.Throws<HattatImageException>(() => document.RenderPage(0)));
+        AssertNoneLeft("a picture in grey", () =>
+        {
+            var grey = new Document(new DocumentOptions { Fonts = fonts });
+            grey.AddPage(PageSize.A5, Length.Mm(10)).AddImage(
+                new ImageBox { Width = Length.Pt(40), Height = Length.Pt(40), Image = wrongSize, Grayscale = true });
+            Assert.Throws<HattatImageException>(() => grey.SavePdf(new MemoryStream()));
+        });
+    }
+
+    [Fact]
+    public void A_page_with_pictures_that_cannot_be_drawn_leaves_no_native_object_alive()
+    {
+        // The last page has an item that the drawing does not know, so the writer fails inside a page, with the images of the pictures made.
+        using var fonts = TestFonts.Collection();
+        var pages = WithPictures(fonts, pages: 2).BuildDisplayLists().Append(new DisplayList(300 * 64, 100 * 64, [new StrangeItem()])).ToList();
+
+        AssertNoneLeft("Write: a page cannot be drawn", () =>
+            Assert.Throws<NotSupportedException>(() => SkiaPdfWriter.Write(pages, new MemoryStream())));
+        AssertNoneLeft("WriteAsync: a page cannot be drawn", () =>
+            Assert.Throws<NotSupportedException>(() =>
+                SkiaPdfWriter.WriteAsync(pages, new MemoryStream(), CancellationToken.None, progress: null).GetAwaiter().GetResult()));
+    }
+
+    [Fact]
+    public void Loading_an_image_leaves_no_native_object_alive_whether_it_is_taken_or_refused()
+    {
+        var png = TestImages.Png(40, 40, (x, y) => ((byte)(x * 6), (byte)(y * 6), (byte)(x + y), 255));
+        var jpeg = TestImages.Jpeg(40, 40, (x, y) => new SkiaSharp.SKColor((byte)(x * 6), (byte)(y * 6), (byte)(x + y)));
+        var damaged = (byte[])png.Clone();
+        damaged[damaged.Length / 2] ^= 0xFF;
+
+        AssertNoneLeft("Load: a PNG and a JPEG", () =>
+        {
+            Assert.Equal(40, TestImages.Load(png).PixelWidth);
+            Assert.Equal(40, TestImages.Load(jpeg).PixelWidth);
+            Assert.Equal(40, TestImages.Load(TestImages.WithExifOrientation(jpeg, 6)).PixelHeight);
+        });
+        AssertNoneLeft("Load: files that are refused", () =>
+        {
+            Assert.Throws<HattatImageException>(() => TestImages.Load(png[..(png.Length / 2)]));
+            Assert.Throws<HattatImageException>(() => TestImages.Load(jpeg[..(jpeg.Length / 2)]));
+            Assert.Throws<HattatImageException>(() => TestImages.Load(damaged));
+            Assert.Throws<HattatImageException>(() => TestImages.Load(TestImages.Gif()));
+            Assert.Throws<HattatImageException>(() => TestImages.Load([]));
+            Assert.Throws<HattatImageException>(() => TestImages.Load(TestImages.PngHeaderOnly(20_000, 20_000)));
+        });
+    }
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Exercises tools/check-package.sh and tools/release-notes.sh on packages and changelogs that this script builds by hand in a
-# temporary folder. A package here is a zip file with the layout of a NuGet package; the script builds one that passes and
+# Exercises tools/check-package.sh, tools/check-licenses.sh, tools/smoke-test-package.sh and tools/release-notes.sh on packages, project files
+# and changelogs that this script builds by hand in a temporary folder. A package here is a zip file with the layout of a NuGet package; the script builds one that passes and
 # then breaks it in one way at a time, and expects what the checker says of each.
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
 set -u
@@ -68,16 +68,17 @@ check_absent() {
 
 allowed=$(tr -d '\r' < "$root/tools/allowed-packages.txt" | grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$')
 
-# dependency_groups <dependencies of net8.0> <dependencies of net10.0>: the dependencies element of a nuspec, a package id in each line.
+# dependency_groups <dependencies of net8.0> <dependencies of net10.0>: the dependencies element of a nuspec, a package id in each line. The version
+# that each dependency names is dependency_version_net8 and dependency_version_net10 (dependency_version, or 1.0.0, if they are not set).
 dependency_groups() {
     printf '    <dependencies>\n'
     for framework in net8.0 net10.0; do
-        if [ "$framework" = net8.0 ]; then ids=$1; else ids=$2; fi
+        if [ "$framework" = net8.0 ]; then ids=$1; bound=${dependency_version_net8:-${dependency_version:-1.0.0}}; else ids=$2; bound=${dependency_version_net10:-${dependency_version:-1.0.0}}; fi
         [ -n "$ids" ] || continue
         printf '      <group targetFramework="%s">\n' "$framework"
         while IFS= read -r id; do
             [ -n "$id" ] || continue
-            printf '        <dependency id="%s" version="1.0.0" exclude="Build,Analyzers" />\n' "$id"
+            printf '        <dependency id="%s" version="%s" exclude="Build,Analyzers" />\n' "$id" "$bound"
         done <<EOT
 $ids
 EOT
@@ -87,12 +88,14 @@ EOT
 }
 
 # write_nuspec <folder> <version> <license expression> <readme> <dependencies of net8.0> <dependencies of net10.0>
+# The id is nuspec_id (Toykhan.Hattat if it is not set), and so is the name of the file.
 write_nuspec() {
+    local package_id=${nuspec_id:-Toykhan.Hattat}
     {
         printf '<?xml version="1.0" encoding="utf-8"?>\n'
         printf '<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">\n'
         printf '  <metadata>\n'
-        printf '    <id>Toykhan.Hattat</id>\n'
+        printf '    <id>%s</id>\n' "$package_id"
         printf '    <version>%s</version>\n' "$2"
         printf '    <authors>Toykhan</authors>\n'
         printf '    <license type="expression">%s</license>\n' "$3"
@@ -101,7 +104,7 @@ write_nuspec() {
         dependency_groups "$5" "$6"
         printf '  </metadata>\n'
         printf '</package>\n'
-    } > "$1/Toykhan.Hattat.nuspec"
+    } > "$1/$package_id.nuspec"
 }
 
 # new_package <folder>: the files of a package that passes, with a harmless pattern list.
@@ -185,6 +188,27 @@ new_package "$pkg"
 lowercase=$(printf '%s\n' "$allowed" | tr '[:upper:]' '[:lower:]')
 write_nuspec "$pkg" 0.1.0 MIT PACKAGE-README.md "$lowercase" "$lowercase"
 case_package "the names of the dependencies are compared as they are written, with their case" 1 "does not depend on $first"
+
+# A reference to a shared framework or to an assembly of the framework is not a package, and is not on the list; the two packages are checked for it.
+add_framework_reference() {
+    sed -i "s|^  </metadata>|    <frameworkReferences>\n      <group targetFramework=\"net8.0\">\n        <frameworkReference name=\"Microsoft.AspNetCore.App\" />\n      </group>\n      <group targetFramework=\"net10.0\">\n        <frameworkReference name=\"Microsoft.AspNetCore.App\" />\n      </group>\n    </frameworkReferences>\n  </metadata>|" "$1"
+}
+add_framework_assembly() {
+    sed -i "s|^  </metadata>|    <frameworkAssemblies>\n      <frameworkAssembly assemblyName=\"System.Web\" targetFramework=\"net8.0\" />\n    </frameworkAssemblies>\n  </metadata>|" "$1"
+}
+
+new_package "$pkg"
+add_framework_reference "$pkg/Toykhan.Hattat.nuspec"
+case_package "a library that needs a shared framework is rejected" 1 "references to the framework (Microsoft.AspNetCore.App)"
+
+new_package "$pkg"
+add_framework_assembly "$pkg/Toykhan.Hattat.nuspec"
+case_package "a library that needs an assembly of the framework is rejected" 1 "references to the framework (System.Web)"
+
+# A dependency that is written on the line of its group is read as well as one that has a line of its own: here the one that is not listed.
+new_package "$pkg"
+sed -i 's|<group targetFramework="net8.0">|<group targetFramework="net8.0"><dependency id="Some.Other.Package" version="1.0.0" />|' "$pkg/Toykhan.Hattat.nuspec"
+case_package "a dependency that is written on the line of its group is read" 1 "depends on Some.Other.Package"
 
 # ---- license, files that are needed, files that are not allowed -----------------------------------------------------------
 
@@ -422,6 +446,285 @@ else
 fi
 rm -f "$symbols"
 
+# ---- the package of the reports, and the two packages together ----------------------------------------------------------------
+
+# The package of Toykhan.Hattat.Reports is known by the id of its nuspec. It has the library of the reports for each target framework, LICENSE and the
+# readme that its nuspec names, and nothing else: the Unicode tables and the native libraries are in Toykhan.Hattat, which it depends on, and which it
+# is bound to by the exact version that it was made with. It depends on nothing else.
+rep_version=0.3.0-alpha.1
+rpkg="$work/rpkg"
+rnupkg="$work/Toykhan.Hattat.Reports.$rep_version.nupkg"
+cnupkg="$work/Toykhan.Hattat.$rep_version.nupkg"
+
+# new_reports_package <folder> [<version>]: the files of a package of the reports that passes.
+new_reports_package() {
+    local dir=$1 ver=${2:-$rep_version}
+    rm -rf "$dir"
+    mkdir -p "$dir/_rels" "$dir/package/services/metadata/core-properties" "$dir/lib/net8.0" "$dir/lib/net10.0"
+    printf '<?xml version="1.0" encoding="utf-8"?>\n<Types />\n' > "$dir/[Content_Types].xml"
+    printf '<?xml version="1.0" encoding="utf-8"?>\n<Relationships />\n' > "$dir/_rels/.rels"
+    printf '<coreProperties />\n' > "$dir/package/services/metadata/core-properties/0123456789abcdef0123456789abcdef.psmdcp"
+    nuspec_id=Toykhan.Hattat.Reports dependency_version="[$ver]" write_nuspec "$dir" "$ver" MIT PACKAGE-README.md Toykhan.Hattat Toykhan.Hattat
+    for framework in net8.0 net10.0; do
+        printf 'MZ\000\000a library of the reports that a test made\n' > "$dir/lib/$framework/Toykhan.Hattat.Reports.dll"
+        printf '<doc />\n' > "$dir/lib/$framework/Toykhan.Hattat.Reports.xml"
+    done
+    printf 'MIT License\n' > "$dir/LICENSE"
+    printf '# Toykhan.Hattat.Reports\n' > "$dir/PACKAGE-README.md"
+}
+
+# case_reports <description> <expected exit code> [text that the output must contain]: packs $rpkg as it is now and runs the checker.
+case_reports() {
+    pack "$rpkg" "$rnupkg"
+    HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$rnupkg"
+    check "$@"
+}
+
+# make_core <version>: the package of the library, of that version, beside the package of the reports.
+make_core() {
+    new_package "$pkg"
+    write_nuspec "$pkg" "$1" MIT PACKAGE-README.md "$allowed" "$allowed"
+    pack "$pkg" "$cnupkg"
+}
+
+# case_pair <description> <expected exit code> [text that the output must contain]: the two packages as they are now, as one call.
+case_pair() {
+    HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$cnupkg" "$rnupkg"
+    check "$@"
+}
+
+new_reports_package "$rpkg"
+case_reports "a package of the reports with everything that it needs passes (no Unicode license text, no notices of third parties)" 0
+
+new_reports_package "$rpkg"
+add_framework_reference "$rpkg/Toykhan.Hattat.Reports.nuspec"
+case_reports "a package of the reports that needs a shared framework is rejected" 1 "references to the framework (Microsoft.AspNetCore.App)"
+
+new_reports_package "$rpkg"
+pack "$rpkg" "$rnupkg"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag "v$rep_version" "$rnupkg"
+check "the tag that is v and the version of the package of the reports passes" 0
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag v0.3.0-alpha.2 "$rnupkg"
+check "a tag that names another version of the package of the reports is rejected" 1 "the tag is 'v0.3.0-alpha.2' and the version of the package is '$rep_version'"
+
+reports_list=$(tr -d '\r' < "$root/tools/allowed-packages-reports.txt" 2> /dev/null | grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$')
+if [ "$reports_list" = "Toykhan.Hattat" ]; then
+    echo "ok    the only dependency that the reports may have is Toykhan.Hattat (tools/allowed-packages-reports.txt)"
+else
+    echo "FAIL  tools/allowed-packages-reports.txt must list Toykhan.Hattat and nothing else; it lists: $(printf '%s' "$reports_list" | tr '\n' ' ')"
+    failures=$((failures + 1))
+fi
+
+# The bond to Toykhan.Hattat is the exact version, in each target framework: the lower bound that NuGet writes by default lets a newer library in,
+# and the reports are made for one.
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version=$rep_version write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md Toykhan.Hattat Toykhan.Hattat
+case_reports "a bond to Toykhan.Hattat that is a lower bound (the version alone), in both frameworks, is rejected" 1 "not the exact version [$rep_version]"
+check "and net8.0 is named" 1 "the dependency of net8.0 on Toykhan.Hattat"
+check "and net10.0 is named" 1 "the dependency of net10.0 on Toykhan.Hattat"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version_net8=$rep_version dependency_version_net10="[$rep_version]" write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md Toykhan.Hattat Toykhan.Hattat
+case_reports "a lower bound in net8.0 alone is rejected" 1 "the dependency of net8.0 on Toykhan.Hattat"
+check_absent "and net10.0, which is right, is not named" "the dependency of net10.0"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version_net8="[$rep_version]" dependency_version_net10=$rep_version write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md Toykhan.Hattat Toykhan.Hattat
+case_reports "a lower bound in net10.0 alone is rejected" 1 "the dependency of net10.0 on Toykhan.Hattat"
+check_absent "and net8.0, which is right, is not named" "the dependency of net8.0"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="[$rep_version, 2.0.0)" write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md Toykhan.Hattat Toykhan.Hattat
+case_reports "a range that has an upper bound is not the exact version" 1 "not the exact version [$rep_version]"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="[0.1.0]" write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md Toykhan.Hattat Toykhan.Hattat
+case_reports "an exact version of another version of the library is rejected: it is the version that the package has" 1 "the dependency of net8.0 on Toykhan.Hattat is '[0.1.0]'"
+
+new_reports_package "$rpkg"
+sed -i.bak 's| version="\[[^"]*\]"||' "$rpkg/Toykhan.Hattat.Reports.nuspec" && rm -f "$rpkg/Toykhan.Hattat.Reports.nuspec.bak"
+case_reports "a dependency that names no version is rejected" 1 "the dependency of net8.0 on Toykhan.Hattat is '(none)'"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="[$rep_version]" write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md "Toykhan.Hattat"$'\n'"Some.Other.Package" Toykhan.Hattat
+case_reports "a dependency of the reports other than Toykhan.Hattat is rejected" 1 "depends on Some.Other.Package, which tools/allowed-packages-reports.txt does not list"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="[$rep_version]" write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md "Toykhan.Hattat"$'\n'"SkiaSharp" "Toykhan.Hattat"$'\n'"SkiaSharp"
+case_reports "a package that the library has and the reports do not use directly (SkiaSharp) is rejected" 1 "depends on SkiaSharp"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="[$rep_version]" write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md "" ""
+case_reports "a package of the reports that depends on nothing is rejected" 1 "does not depend on Toykhan.Hattat, which tools/allowed-packages-reports.txt lists"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="[$rep_version]" write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md "Toykhan.Hattat" ""
+case_reports "a package of the reports with no dependencies for net10.0 is rejected" 1 "no dependencies for net10.0"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="[zz-secret-zz]" write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md Toykhan.Hattat Toykhan.Hattat
+pack "$rpkg" "$rnupkg"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$rnupkg"
+check "a bond that has the private word is rejected" 1 "not the exact version"
+check_absent "and the private word is not in the output" "$secret"
+
+new_reports_package "$rpkg"
+printf 'MZ\000\000the library of the core\n' > "$rpkg/lib/net8.0/Toykhan.Hattat.dll"
+case_reports "the library of Toykhan.Hattat inside the package of the reports is rejected (it depends on it, and does not carry it)" 1 "the package has the library of Toykhan.Hattat (lib/net8.0/Toykhan.Hattat.dll)"
+
+new_reports_package "$rpkg"
+printf 'MZ\000\000the library of the core\n' > "$rpkg/lib/net10.0/Toykhan.Hattat.dll"
+case_reports "and so is the one of net10.0" 1 "the package has the library of Toykhan.Hattat (lib/net10.0/Toykhan.Hattat.dll)"
+
+new_reports_package "$rpkg"
+rm "$rpkg/lib/net8.0/Toykhan.Hattat.Reports.dll"
+case_reports "a package without the library of the reports for net8.0 is rejected" 1 "the package has no lib/net8.0/Toykhan.Hattat.Reports.dll"
+
+new_reports_package "$rpkg"
+rm "$rpkg/lib/net10.0/Toykhan.Hattat.Reports.dll"
+case_reports "a package without the library of the reports for net10.0 is rejected" 1 "the package has no lib/net10.0/Toykhan.Hattat.Reports.dll"
+
+new_reports_package "$rpkg"
+rm "$rpkg/LICENSE"
+case_reports "a package of the reports without LICENSE is rejected" 1 "the package has no LICENSE"
+
+new_reports_package "$rpkg"
+rm "$rpkg/PACKAGE-README.md"
+case_reports "a package of the reports without the readme that its nuspec names is rejected" 1 "the readme that the nuspec names (PACKAGE-README.md) is not in the package"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="[$rep_version]" write_nuspec "$rpkg" "$rep_version" MIT "" Toykhan.Hattat Toykhan.Hattat
+case_reports "a nuspec of the reports that names no readme is rejected" 1 "the nuspec names no readme"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="[$rep_version]" write_nuspec "$rpkg" "$rep_version" Apache-2.0 PACKAGE-README.md Toykhan.Hattat Toykhan.Hattat
+case_reports "a license expression of the reports that is not MIT is rejected" 1 "the license expression of the nuspec is not MIT"
+
+new_reports_package "$rpkg"
+mkdir -p "$rpkg/LICENSES"
+printf 'Unicode License v3\n' > "$rpkg/LICENSES/Unicode-3.0.txt"
+case_reports "the Unicode license text in the package of the reports is rejected: the tables are not in it" 1 "unexpected file in the package: LICENSES/Unicode-3.0.txt"
+
+new_reports_package "$rpkg"
+printf '# Third-party notices\n' > "$rpkg/THIRD-PARTY-NOTICES.md"
+case_reports "the notices of third parties in the package of the reports are rejected: no third-party code is in it" 1 "unexpected file in the package: THIRD-PARTY-NOTICES.md"
+
+new_reports_package "$rpkg"
+printf 'MZ\000\000another library\n' > "$rpkg/lib/net8.0/Other.dll"
+case_reports "a second library in the package of the reports is rejected" 1 "unexpected file in the package: lib/net8.0/Other.dll"
+
+new_reports_package "$rpkg"
+printf 'x\n' > "$rpkg/Toykhan.Hattat.Reports.pdb"
+case_reports "debug symbols in the package of the reports are rejected (they go in the symbols package)" 1 "unexpected file in the package: Toykhan.Hattat.Reports.pdb"
+
+new_reports_package "$rpkg"
+sed -i.bak 's|<id>Toykhan.Hattat.Reports</id>|<id>Toykhan.Hattat.Other</id>|' "$rpkg/Toykhan.Hattat.Reports.nuspec" && rm -f "$rpkg/Toykhan.Hattat.Reports.nuspec.bak"
+case_reports "an id that is neither of the two is rejected" 1 "the id of the package is 'Toykhan.Hattat.Other'"
+
+new_reports_package "$rpkg"
+sed -i.bak 's|<id>Toykhan.Hattat.Reports</id>|<id>Toykhan.zz-secret-zz</id>|' "$rpkg/Toykhan.Hattat.Reports.nuspec" && rm -f "$rpkg/Toykhan.Hattat.Reports.nuspec.bak"
+pack "$rpkg" "$rnupkg"
+HATTAT_FORBIDDEN_PATTERNS=$secret run bash "$checker" "$rnupkg"
+check "an id that has the private word is rejected" 1 "the id of the package is"
+check_absent "and it is not in the output" "$secret"
+
+new_reports_package "$rpkg"
+sed -i.bak 's|<id>Toykhan.Hattat.Reports</id>|<id>Toykhan.Hattat</id>|' "$rpkg/Toykhan.Hattat.Reports.nuspec" && rm -f "$rpkg/Toykhan.Hattat.Reports.nuspec.bak"
+case_reports "the files of the reports under the id of the library are the files of a package that is not the library" 1 "the package has no lib/net8.0/Toykhan.Hattat.dll"
+
+# What the checks that every package has see in the package of the reports.
+new_reports_package "$rpkg"
+printf 'has SecretWord here\n' >> "$rpkg/PACKAGE-README.md"
+pack "$rpkg" "$rnupkg"
+HATTAT_FORBIDDEN_PATTERNS=secretword run bash "$checker" "$rnupkg"
+check "a forbidden pattern in the package of the reports is rejected, with the file" 1 "forbidden pattern in the content of the package: PACKAGE-README.md"
+check_absent "and what matched is not printed" "SecretWord"
+
+new_reports_package "$rpkg"
+printf 'MZ\000\000built in /home/someone/src/reports\n' > "$rpkg/lib/net10.0/Toykhan.Hattat.Reports.dll"
+case_reports "a path of a machine in the library of the reports is rejected" 1 "lib/net10.0/Toykhan.Hattat.Reports.dll has a path of a machine in it (/home/)"
+
+new_reports_package "$rpkg"
+pack "$rpkg" "$rnupkg"
+rsym="$work/rsym"
+rm -rf "$rsym"
+mkdir -p "$rsym/lib/net8.0"
+printf 'BSJB built in /home/someone/src\n' > "$rsym/lib/net8.0/Toykhan.Hattat.Reports.pdb"
+printf '<Types />\n' > "$rsym/[Content_Types].xml"
+pack "$rsym" "$work/Toykhan.Hattat.Reports.$rep_version.snupkg"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$rnupkg"
+check "a path of a machine in the symbols package of the reports is rejected" 1 "the symbols package: lib/net8.0/Toykhan.Hattat.Reports.pdb has a path of a machine in it (/home/)"
+rm -f "$work/Toykhan.Hattat.Reports.$rep_version.snupkg"
+
+# ---- the two packages in one call ------------------------------------------------------------------------------------------
+
+new_reports_package "$rpkg"
+pack "$rpkg" "$rnupkg"
+make_core "$rep_version"
+case_pair "the package of the library and the package of the reports, of one version, pass" 0
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$rnupkg" "$cnupkg"
+check "in either order" 0
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag "v$rep_version" "$cnupkg" "$rnupkg"
+check "with the tag that is v and their version" 0
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag v0.3.0-alpha.2 "$cnupkg" "$rnupkg"
+check "a tag that names another version stops the pair" 1 "the tag is 'v0.3.0-alpha.2'"
+
+make_core 0.3.0-alpha.2
+case_pair "two packages of different versions are rejected, each of them being right alone" 1 "the two packages are not of one version: '0.3.0-alpha.2' and '$rep_version'"
+make_core "$rep_version"
+
+new_reports_package "$rpkg"
+nuspec_id=Toykhan.Hattat.Reports dependency_version="$rep_version" write_nuspec "$rpkg" "$rep_version" MIT PACKAGE-README.md Toykhan.Hattat Toykhan.Hattat
+pack "$rpkg" "$rnupkg"
+case_pair "the package of the reports is checked in a pair too: its bond that is a lower bound is found" 1 "the dependency of net8.0 on Toykhan.Hattat"
+
+new_reports_package "$rpkg"
+pack "$rpkg" "$rnupkg"
+new_package "$pkg"
+write_nuspec "$pkg" "$rep_version" MIT PACKAGE-README.md "$allowed" "$allowed"
+rm "$pkg/LICENSE"
+pack "$pkg" "$cnupkg"
+case_pair "and so is the package of the library: a missing LICENSE is found" 1 "the package has no LICENSE"
+
+make_core "$rep_version"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$cnupkg" "$cnupkg"
+check "the package of the library twice is a usage error" 2 "usage:"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$rnupkg" "$rnupkg"
+check "and so is the package of the reports twice" 2 "usage:"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$cnupkg" "$rnupkg" "$rnupkg"
+check "three packages are a usage error" 2 "usage:"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$cnupkg" "$work/no-such-package.nupkg"
+check "a package of the pair that does not exist fails with exit 2" 2 "is not a file"
+
+# A folder: the package of the library and the package of the reports that are in it (the symbols packages beside them are not packages here).
+folder="$work/feed"
+rm -rf "$folder"
+mkdir -p "$folder"
+cp "$cnupkg" "$rnupkg" "$folder/"
+rm -rf "$rsym"
+mkdir -p "$rsym/lib/net8.0"
+printf 'BSJB a debug file\n' > "$rsym/lib/net8.0/Toykhan.Hattat.pdb"
+printf '<Types />\n' > "$rsym/[Content_Types].xml"
+pack "$rsym" "$folder/Toykhan.Hattat.$rep_version.snupkg"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" --tag "v$rep_version" "$folder"
+check "a folder with the two packages is the same as the two packages" 0
+rm -f "$folder/Toykhan.Hattat.Reports.$rep_version.nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$folder"
+check "a folder that has only the package of the library is an error: both are published" 2 "Toykhan.Hattat.Reports.<version>.nupkg"
+cp "$rnupkg" "$folder/"
+rm -f "$folder/Toykhan.Hattat.$rep_version.nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$folder"
+check "and one that has only the package of the reports is too" 2 "one Toykhan.Hattat.<version>.nupkg"
+cp "$cnupkg" "$folder/"
+cp "$cnupkg" "$folder/Toykhan.Hattat.0.3.0-alpha.3.nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$folder"
+check "and one that has two packages of the library is too" 2 "one Toykhan.Hattat.<version>.nupkg"
+rm -rf "$folder"
+mkdir -p "$folder"
+HATTAT_FORBIDDEN_PATTERNS=$harmless run bash "$checker" "$folder"
+check "and an empty folder is" 2 "one Toykhan.Hattat.<version>.nupkg"
+rm -rf "$folder"
+
 # ---- no pattern source, a pattern list that cannot be used, a package that cannot be read -------------------------------
 
 new_package "$pkg"
@@ -613,6 +916,234 @@ PATH="$fake_dotnet:$PATH" FAKE_DOTNET_LOG=$smoke_log FAKE_SIGNAL=none SMOKE_FONT
 check "the smoke test runs each framework when nothing interrupts it" 0 "smoke-test-package: ok"
 runs=$(wc -l < "$smoke_log" | tr -d ' ')
 if [ "$runs" -eq 2 ]; then echo "ok    and dotnet ran twice"; else echo "FAIL  dotnet ran $runs times, twice was expected"; failures=$((failures + 1)); fi
+
+# ---- the licenses of the dependencies of the two projects --------------------------------------------------------------------
+
+# tools/check-licenses.sh reads obj/project.assets.json of both projects. The cases run a copy of it in a tree that this script makes: the scripts
+# and the two lists, the assets files of the two projects, and a cache of packages with a nuspec each. A project that the reports depend on is a
+# library of the assets with "type": "project", and it is not a package.
+lic="$work/lic"
+lic_cache="$work/lic-cache"
+
+# write_assets <file> <entries>: an assets file with a library and a direct dependency for each entry, "<id> <version> <package or project>" in a line.
+write_assets() {
+    local file=$1 entries=$2 id version type count=0 total n
+    mkdir -p "$(dirname "$file")"
+    total=$(printf '%s\n' "$entries" | grep -c .)
+    {
+        printf '{\n  "version": 3,\n  "libraries": {\n'
+        n=0
+        while read -r id version type; do
+            [ -n "$id" ] || continue
+            n=$((n + 1))
+            printf '    "%s/%s": {\n      "type": "%s",\n      "path": "%s/%s"\n    }' "$id" "$version" "$type" "$id" "$version"
+            if [ "$n" -lt "$total" ]; then printf ','; fi
+            printf '\n'
+        done <<EOT
+$entries
+EOT
+        printf '  },\n  "projectFileDependencyGroups": {\n    "net10.0": [\n'
+        n=0
+        while read -r id version type; do
+            [ -n "$id" ] || continue
+            n=$((n + 1))
+            printf '      "%s >= %s"' "$id" "$version"
+            if [ "$n" -lt "$total" ]; then printf ','; fi
+            printf '\n'
+        done <<EOT
+$entries
+EOT
+        printf '    ]\n  }\n}\n'
+    } > "$file"
+}
+
+# write_cache <id> <version> <license expression>: the nuspec of a package in the cache.
+write_cache() {
+    local lower
+    lower=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+    mkdir -p "$lic_cache/$lower/$2"
+    printf '<package><metadata><id>%s</id><license type="expression">%s</license></metadata></package>\n' "$1" "$3" > "$lic_cache/$lower/$2/$lower.nuspec"
+}
+
+rm -rf "$lic" "$lic_cache"
+mkdir -p "$lic/tools"
+cp "$root/tools/check-licenses.sh" "$root/tools/allowed-packages.txt" "$root/tools/build-only-packages.txt" "$lic/tools/"
+for id in HarfBuzzSharp HarfBuzzSharp.NativeAssets.Linux SkiaSharp SkiaSharp.NativeAssets.Linux.NoDependencies; do
+    write_cache "$id" 1.0.0 MIT
+done
+write_cache SkiaSharp 2.0.0 Apache-2.0
+
+library_tools=$'Nerdbank.GitVersioning 3.0.0 package\nMicrosoft.CodeAnalysis.PublicApiAnalyzers 3.0.0 package'
+library_entries=$'HarfBuzzSharp 1.0.0 package\nHarfBuzzSharp.NativeAssets.Linux 1.0.0 package\nSkiaSharp 1.0.0 package\nSkiaSharp.NativeAssets.Linux.NoDependencies 1.0.0 package'$'\n'"$library_tools"
+reports_entries="$library_tools"$'\nToykhan.Hattat 1.0.0 project'
+
+# case_licenses <description> <expected exit code> [text that the output must contain]: the script on the assets files as they are now.
+case_licenses() {
+    NUGET_PACKAGES="$lic_cache" run bash "$lic/tools/check-licenses.sh"
+    check "$@"
+}
+
+write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_entries"
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$reports_entries"
+case_licenses "the licenses of the library and of the reports pass: the reference of the reports to the library is a project and not a package" 0
+
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$library_tools"$'\nToykhan.Hattat 1.0.0 package'
+case_licenses "a package that has the id of the library is a package, and is not listed" 1 "Toykhan.Hattat is not listed in tools/allowed-packages.txt (Toykhan.Hattat.Reports)"
+
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$reports_entries"$'\nSome.Other.Package 1.0.0 package'
+case_licenses "a package of the reports that is in neither list is found, with the project" 1 "Some.Other.Package is not listed in tools/allowed-packages.txt (Toykhan.Hattat.Reports)"
+
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$reports_entries"$'\nSome.Other.Project 1.0.0 project'
+case_licenses "any project of the repository that the reports depend on is not looked at" 0
+
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$library_tools"$'\nToykhan.Hattat 1.0.0 project\nSkiaSharp 2.0.0 package'
+case_licenses "a package of the reports that is listed but is not MIT is found, with the project" 1 "SkiaSharp 2.0.0 does not declare the MIT license expression (Toykhan.Hattat.Reports)"
+
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$reports_entries"
+write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_entries"$'\nSome.Other.Package 1.0.0 package'
+case_licenses "a package of the library that is in neither list is found, with the project" 1 "Some.Other.Package is not listed in tools/allowed-packages.txt (Toykhan.Hattat)"
+
+# with_framework_references <assets file> <name>...: the assets file with the references to the frameworks of the names, as the tool of NuGet writes them.
+with_framework_references() {
+    local file=$1 name block=
+    shift
+    for name in "$@"; do
+        block="$block        \"$name\": {\n          \"privateAssets\": \"all\"\n        },\n"
+    done
+    sed -i "s|^  \"projectFileDependencyGroups\": {|  \"project\": {\n    \"frameworks\": {\n      \"net10.0\": {\n      \"frameworkReferences\": {\n${block%,\\n}\n      }\n      }\n    }\n  },\n  \"projectFileDependencyGroups\": {|" "$file"
+}
+
+write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_entries"
+with_framework_references "$lic/src/Toykhan.Hattat/obj/project.assets.json" Microsoft.NETCore.App
+case_licenses "the base framework of the target is the one reference to a framework that is expected" 0
+
+with_framework_references "$lic/src/Toykhan.Hattat/obj/project.assets.json" Microsoft.NETCore.App Microsoft.AspNetCore.App
+case_licenses "a library that has a reference to a shared framework is found, with the project" 1 "the project has a reference to the framework Microsoft.AspNetCore.App"
+
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$reports_entries"
+with_framework_references "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" Microsoft.WindowsDesktop.App
+write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_entries"
+case_licenses "the reports that have a reference to a shared framework are found, with the project" 1 "the framework Microsoft.WindowsDesktop.App: it may depend on packages that are listed and on nothing else (Toykhan.Hattat.Reports)"
+write_assets "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json" "$reports_entries"
+
+write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_tools"
+case_licenses "a library that has no runtime dependency means that the list is wrong, even if the reports have none either" 2 "no runtime dependency was checked"
+
+write_assets "$lic/src/Toykhan.Hattat/obj/project.assets.json" "$library_entries"
+rm "$lic/src/Toykhan.Hattat.Reports/obj/project.assets.json"
+case_licenses "the assets of the reports that are not there are not a clean result" 2 "Toykhan.Hattat.Reports/obj/project.assets.json not found"
+
+if grep -q 'Toykhan' "$root/tools/build-only-packages.txt"; then
+    echo "FAIL  tools/build-only-packages.txt names a project of the repository: a reference to a project is told by the assets file, not by a list"
+    failures=$((failures + 1))
+else
+    echo "ok    a project of the repository is not in the list of the build tools"
+fi
+
+# ---- the smoke test takes the two packages from the folder ------------------------------------------------------------------
+
+# A fake dotnet that copies the folder of the smoke test (the feed, with the packages that were copied to it, and the project) to a place that the
+# case can read, since the script removes it when it ends. What the project and its sources say is what the case reads.
+snapshot_dotnet="$work/snapshot-dotnet"
+mkdir -p "$snapshot_dotnet"
+cat > "$snapshot_dotnet/dotnet" <<'EOF'
+#!/bin/sh
+rm -rf "$SNAPSHOT"
+cp -R "$PWD/.." "$SNAPSHOT"
+exit 0
+EOF
+chmod +x "$snapshot_dotnet/dotnet"
+
+# smoke_case <folder> [<target framework>...]: runs the smoke test on a folder, with a snapshot of what it made in $work/snapshot.
+smoke_case() {
+    local folder=$1
+    shift
+    rm -rf "$work/snapshot"
+    PATH="$snapshot_dotnet:$PATH" SNAPSHOT="$work/snapshot" SMOKE_FONT="$work/smoke-font.ttf" run sh "$smoke" "$folder" "$@"
+}
+
+smoke_folder="$work/smoke-both"
+rm -rf "$smoke_folder"
+mkdir -p "$smoke_folder"
+printf 'a package\n' > "$smoke_folder/Toykhan.Hattat.0.3.0-alpha.1.g0123abc.nupkg"
+printf 'a package of the reports\n' > "$smoke_folder/Toykhan.Hattat.Reports.0.3.0-alpha.1.g0123abc.nupkg"
+printf 'symbols\n' > "$smoke_folder/Toykhan.Hattat.0.3.0-alpha.1.g0123abc.snupkg"
+printf 'symbols of the reports\n' > "$smoke_folder/Toykhan.Hattat.Reports.0.3.0-alpha.1.g0123abc.snupkg"
+
+smoke_case "$smoke_folder" net10.0
+check "the smoke test of a folder with the two packages runs" 0 "smoke-test-package: ok"
+if [ -f "$work/snapshot/feed/Toykhan.Hattat.0.3.0-alpha.1.g0123abc.nupkg" ] && [ -f "$work/snapshot/feed/Toykhan.Hattat.Reports.0.3.0-alpha.1.g0123abc.nupkg" ]; then
+    echo "ok    both packages are in the local source"
+else
+    echo "FAIL  the local source of the smoke test does not have both packages: $(ls "$work/snapshot/feed" 2> /dev/null | tr '\n' ' ')"
+    failures=$((failures + 1))
+fi
+if [ "$(ls "$work/snapshot/feed" 2> /dev/null | wc -l | tr -d ' ')" -eq 2 ]; then
+    echo "ok    and nothing else is in it (the symbols packages are not)"
+else
+    echo "FAIL  the local source has more than the two packages: $(ls "$work/snapshot/feed" 2> /dev/null | tr '\n' ' ')"
+    failures=$((failures + 1))
+fi
+if grep -q 'PackageReference Include="Toykhan.Hattat.Reports" Version="\[0.3.0-alpha.1.g0123abc\]"' "$work/snapshot/app/smoke.csproj" \
+    && grep -q 'PackageReference Include="Toykhan.Hattat" Version="\[0.3.0-alpha.1.g0123abc\]"' "$work/snapshot/app/smoke.csproj"; then
+    echo "ok    the project takes both packages, each by its exact version"
+else
+    echo "FAIL  the project does not take both packages by their exact version:"
+    sed 's/^/      /' "$work/snapshot/app/smoke.csproj" 2> /dev/null
+    failures=$((failures + 1))
+fi
+if grep -q 'pattern="Toykhan.Hattat\*"' "$work/snapshot/app/NuGet.Config" && ! grep -q 'pattern="Toykhan.Hattat" ' "$work/snapshot/app/NuGet.Config"; then
+    echo "ok    the packages of the local source are named by Toykhan.Hattat*, which is both"
+else
+    echo "FAIL  the local source is not mapped to Toykhan.Hattat*:"
+    sed 's/^/      /' "$work/snapshot/app/NuGet.Config" 2> /dev/null
+    failures=$((failures + 1))
+fi
+if [ "$(grep -c '<add key=' "$work/snapshot/app/NuGet.Config")" -eq 2 ] && grep -q 'pattern="\*"' "$work/snapshot/app/NuGet.Config"; then
+    echo "ok    there are two sources, the folder and nuget.org, and the rest comes from nuget.org"
+else
+    echo "FAIL  the sources of the smoke test are not the folder and nuget.org alone:"
+    sed 's/^/      /' "$work/snapshot/app/NuGet.Config" 2> /dev/null
+    failures=$((failures + 1))
+fi
+if grep -q 'typeof(ReportTemplate)' "$work/snapshot/app/ReportsCheck.cs"; then
+    echo "ok    the program loads the type of the reports"
+else
+    echo "FAIL  the program does not load typeof(ReportTemplate)"
+    failures=$((failures + 1))
+fi
+
+# The package of the library alone, as before: no reference to the reports.
+smoke_case "$work/smoke-feed" net10.0
+check "a folder with the package of the library alone is tried as before" 0 "smoke-test-package: ok"
+if grep -q 'Toykhan.Hattat.Reports' "$work/snapshot/app/smoke.csproj" "$work/snapshot/app/ReportsCheck.cs"; then
+    echo "FAIL  the project that tries the library alone mentions the reports"
+    failures=$((failures + 1))
+else
+    echo "ok    and then the project has no reference to the reports"
+fi
+
+rm -rf "$smoke_folder"
+mkdir -p "$smoke_folder"
+printf 'a package of the reports\n' > "$smoke_folder/Toykhan.Hattat.Reports.0.3.0-alpha.1.nupkg"
+smoke_case "$smoke_folder" net10.0
+check "a folder with the package of the reports alone is a usage error" 2 "there must be one Toykhan.Hattat.<version>.nupkg"
+
+rm -rf "$smoke_folder"
+mkdir -p "$smoke_folder"
+printf 'a package\n' > "$smoke_folder/Toykhan.Hattat.0.3.0-alpha.1.nupkg"
+printf 'a package of the reports\n' > "$smoke_folder/Toykhan.Hattat.Reports.0.3.0-alpha.2.nupkg"
+smoke_case "$smoke_folder" net10.0
+check "two packages of different versions are a usage error" 2 "are not of one version"
+
+rm -rf "$smoke_folder"
+mkdir -p "$smoke_folder"
+printf 'a package\n' > "$smoke_folder/Toykhan.Hattat.0.3.0-alpha.1.nupkg"
+printf 'a package of the reports\n' > "$smoke_folder/Toykhan.Hattat.Reports.0.3.0-alpha.1.nupkg"
+printf 'a package of the reports\n' > "$smoke_folder/Toykhan.Hattat.Reports.0.3.0-alpha.2.nupkg"
+smoke_case "$smoke_folder" net10.0
+check "two packages of the reports are a usage error" 2 "there must be one Toykhan.Hattat.Reports.<version>.nupkg"
+rm -rf "$smoke_folder"
 
 # ---- the notes of a release --------------------------------------------------------------------------------------------------
 

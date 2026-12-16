@@ -33,12 +33,22 @@
     <PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- The package has its readme and the license of the project, and nothing of third parties: the Unicode tables and the native libraries, and the
+       notices that go with them, are in Toykhan.Hattat, which the package depends on and does not carry. -->
   <ItemGroup>
     <None Include="PACKAGE-README.md" Pack="true" PackagePath="/" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="/" />
-    <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
-    <None Include="..\..\LICENSES\*" Pack="true" PackagePath="LICENSES/" />
   </ItemGroup>
+
+  <!-- The package is bound to Toykhan.Hattat by the exact version that it was made with, [<version>]. What NuGet writes for a reference to a project
+       is a lower bound (<version> alone), which lets a newer library in, and the reports are made for the library of their own version. The name of
+       the target and of the item belong to the SDK, so a change of the SDK may break this; tools/check-package.sh looks at the nuspec that comes out and
+       stops a package that is bound by a lower bound, which is what keeps this honest. -->
+  <Target Name="BindToTheLibraryByTheExactVersion" AfterTargets="_GetProjectReferenceVersions">
+    <ItemGroup>
+      <_ProjectReferencesWithVersions Update="@(_ProjectReferencesWithVersions)" ProjectVersion="[%(_ProjectReferencesWithVersions.ProjectVersion)]" />
+    </ItemGroup>
+  </Target>
 
   <!-- The tests of the reports are the only ones that see the internal types of this project; the core library does not show its internal types to it. -->
   <ItemGroup>

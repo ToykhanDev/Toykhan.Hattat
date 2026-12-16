@@ -8,8 +8,10 @@ write to. The shop, the names and the figures in the examples are invented.
 ## Install
 
 ```
-dotnet add package Toykhan.Hattat
+dotnet add package Toykhan.Hattat --prerelease
 ```
+
+(`--prerelease` is needed while the version is a preview.)
 
 The package targets .NET 8 and .NET 10 and brings its native libraries with it. It has no fonts: you give the library the font files
 that you want to use (they may be of the Noto family, which has an open license, or any font that you may embed in a PDF).

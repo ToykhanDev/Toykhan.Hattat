@@ -1,0 +1,3 @@
+# Runtime dependencies that the published package of the reports may reference directly.
+# One package id per line. The reports depend on the library and on nothing else; the library brings what it needs.
+Toykhan.Hattat

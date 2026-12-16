@@ -2,17 +2,18 @@
 
 Hattat is an MIT-licensed .NET library that produces PDF documents and page images. It lays out multilingual
 text itself (Latin, Arabic, Hebrew, Chinese and others in the same line). A banded report engine, which turns a
-template and rows of data into a paginated document, is planned for version 0.3.
+template and rows of data into a paginated document, is in the package `Toykhan.Hattat.Reports` (version 0.3); see
+[docs/reports.md](docs/reports.md).
 
 *Hattat* is the Turkish word for a calligrapher.
 
 ## Status
 
-**Version 0.1. The API may still change before 1.0.**
+**Version 0.3, a first preview. The API may still change before 1.0.**
 
-Version 0.1 lays out multilingual text itself, builds documents in code (pages with text boxes, lines and
-rectangles) and writes them as PDF files and PNG page images. The text layout is measured against the Unicode
-conformance files, and the same input gives the same lines on every supported system. What is in version 0.1 and what
+This version lays out multilingual text itself, builds documents in code (pages with text boxes, lines, rectangles and
+PNG or JPEG pictures) and writes them as PDF files and PNG page images. The text layout is measured against the Unicode
+conformance files, and the same input gives the same lines on every supported system. What is in this version and what
 is not is listed below.
 
 The first gate, which came before the feature work, is described in [docs/design/first-gate.md](docs/design/first-gate.md).
@@ -26,14 +27,22 @@ The first gate, which came before the feature work, is described in [docs/design
   conformance files that Unicode publishes. A missing glyph is reported; it is never silently dropped.
 - **The same layout on every system.** The application supplies the fonts; the library never reads the fonts of the system.
   The same input gives the same pages on Linux, Windows and macOS.
-- **Banded reports (planned for 0.3).** Report header, page header, group headers and footers, detail and footers; grouping,
+- **Banded reports (version 0.3).** Report header, page header, group headers and footers, detail and footers; grouping,
   sorting, aggregates, rows that grow with their content, and pagination.
 
 ## Install
 
 ```
-dotnet add package Toykhan.Hattat
+dotnet add package Toykhan.Hattat --prerelease
 ```
+
+The banded report engine is a separate package of the same version:
+
+```
+dotnet add package Toykhan.Hattat.Reports --prerelease
+```
+
+(`--prerelease` is needed while the version is a preview. The package of the reports brings `Toykhan.Hattat` with it.)
 
 The package targets .NET 8 and .NET 10. It brings its native libraries (SkiaSharp and HarfBuzz) with it; nothing else is
 installed on the machine. It carries no fonts: the application gives the fonts it wants to use.
@@ -84,15 +93,19 @@ The fonts are the application's choice. The step by step guide is [docs/getting-
 a runnable program is in [samples/HelloHattat](samples/HelloHattat) (`dotnet run --project samples/HelloHattat -c Release`
 from a checkout of this repository; it writes `out/hello.pdf` and `out/hello.png`).
 
-## What is in version 0.1, and what is not
+## What is in this version, and what is not
 
-In version 0.1:
+In this version:
 
 - Text layout written for this library: the Unicode bidirectional algorithm (UAX #9), line breaking (UAX #14), script
   itemization (UAX #24), per-character font fallback, shaping through HarfBuzz, wrapping, alignment, a maximum number
   of lines or a height with an ellipsis, and measurement. Unicode 17.0.0. See [docs/text-layout.md](docs/text-layout.md).
-- A document model in code: pages of any size with margins, text boxes, lines and rectangles. Lengths in millimetres
+- A document model in code: pages of any size with margins, text boxes, lines, rectangles and pictures. Lengths in millimetres
   or points.
+- PNG and JPEG pictures, placed in a box at the largest size that keeps their proportions, and drawn in grey tones if asked.
+  See [docs/output.md](docs/output.md).
+- The banded report engine, in the package `Toykhan.Hattat.Reports`: a template of sections and elements, and rows of data,
+  become a paginated document. See [docs/reports.md](docs/reports.md).
 - PDF output with real text (it can be selected, searched and copied; fonts are embedded as subsets), and PNG output of any page at 1
   to 2400 dpi. See [docs/output.md](docs/output.md).
 - Fonts supplied by the application, matched by family, weight and style, with a fallback chain. Nothing is
@@ -100,12 +113,11 @@ In version 0.1:
 - Reports instead of silent errors: a character that no font has, a weight that is not registered and a variable font
   are reported, and the application chooses what happens.
 
-Not in version 0.1:
+Not in this version:
 
-- Images, SVG, links, rotation and clipping.
+- SVG, links, rotation and clipping.
 - PDF metadata (title, author) and a creation date. Because no date is written, the same document gives the same bytes every
   time it is saved.
-- The banded report engine and the template format (0.3).
 - More than one style in a text box, text that goes top to bottom, hyphenation and justified text, line breaking that needs a
   dictionary (Thai and similar scripts), and coloured emoji. The details are under "Known limits" in
   [docs/text-layout.md](docs/text-layout.md).
@@ -121,9 +133,9 @@ change is tested on all of them.
 | Version | Contents |
 | --- | --- |
 | First gate (done) | Proof of the four technical criteria on every supported platform. No release. |
-| 0.1 (this version) | Text layout that passes the Unicode conformance tests, documents built in code, PDF and image output |
-| 0.2 | Images, an SVG subset, links, document metadata |
-| 0.3 | Banded report engine and the template format |
+| 0.1 | Text layout that passes the Unicode conformance tests, documents built in code, PDF and image output |
+| 0.2 | An SVG subset, links, document metadata |
+| 0.3 (first preview) | Banded report engine and the template format, PNG and JPEG pictures |
 | 1.0 | Stable API |
 
 There are no target dates. Each step is released when it is done.
