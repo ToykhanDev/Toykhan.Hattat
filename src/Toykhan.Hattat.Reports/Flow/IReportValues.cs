@@ -25,7 +25,21 @@ namespace Toykhan.Hattat.Reports;
 /// that has what the value reads as a clock and a calendar (a <see cref="DateTimeOffset"/> keeps its own reading: its offset is not applied, and
 /// nothing is converted to the time zone of the machine; a <see cref="DateOnly"/> is midnight), and only then written with the date pattern. The
 /// pattern is one that does not read a time zone (<see cref="ReportFormat.DatePattern"/> refuses 'U' and an unquoted 'z'), so a report of a value
-/// is the same text on every machine.
+/// is the same text on every machine. The date is written in the calendar of the culture of the report; a date that this calendar does not have
+/// (the Persian calendar begins in the year 622, the Umm al-Qura calendar ends in 2077, and, on a system whose ICU has no era for them, the
+/// Japanese calendar has none for the days before 1868-10-23) is written with the same pattern in the Gregorian calendar, as the invariant
+/// culture writes it, and is not an error.
+/// </para>
+/// <para>
+/// <b>Numbers.</b> A <see cref="double"/>, a <see cref="float"/> or a <see cref="Half"/> is made a <see cref="decimal"/> by the shortest digits
+/// that read back as the same number (the text that .NET writes for it with the format "R"), and not by the conversion of .NET to a decimal, which
+/// keeps 15 digits and so changes the last digit of a number of 16 or 17: 9007199254740992.0 is that number and not 9007199254740990, and
+/// 0.1 + 0.2 as doubles is 0.30000000000000004. It is the one conversion for the whole report: where numbers are put in order and rows are told to
+/// be of one group, where numbers are added, and where a number is written. A number that fits a decimal is written with its digits and never with
+/// an exponent (1E-05 is "0.00001" and 1E+20 is "100000000000000000000"), without a digit that its value does not have (1.50 is "1.5") and without
+/// a sign when it is zero; one that is smaller than a decimal can hold is 0. A number that does not fit a decimal is written with the shortest digits
+/// that .NET gives, which have an exponent when it is large ("1E+300"), unless the format gives the digits after the separator
+/// (<see cref="ReportFormat.Decimals"/>): then it is written without one. <c>NaN</c> and the infinities are written as the culture writes them.
 /// </para>
 /// <para>
 /// <b>Warnings.</b> What is not right with a value (a column that the data does not have, a parameter that is not given, a value that is not a
@@ -42,8 +56,8 @@ namespace Toykhan.Hattat.Reports;
 /// <item>A missing column and a missing parameter count one for each call that needs the name. The data side adds the same for a key of
 /// <see cref="ReportTemplate.Groups"/> or <see cref="ReportTemplate.Sorting"/> that names a column the data does not have: one for each key,
 /// with the path of the key (<see cref="ReportPaths.Group"/>, <see cref="ReportPaths.Sorting"/>), whatever the number of rows, and before any row
-/// is read. A column that a key of the groups, a key of the sorting and an element name is a count of 3, and the warning keeps the path that was
-/// told first, which is that of a key.</item>
+/// is read. A column that a key of the groups names, and an element that is asked for once names too, is a count of 2, and the warning keeps the
+/// path that was told first, which is that of a key.</item>
 /// <item>A report that has no row warns of a missing column and of a missing parameter all the same: the names of the columns and of the
 /// parameters are known without a row. The elements of the sections that are printed are asked for with -1 for the row, and each missing column or
 /// parameter in them is told as it is told with rows; so are the keys of the groups and of the sorting.</item>
@@ -106,16 +120,10 @@ internal interface IReportValues
     /// <remarks>
     /// The value of a column is a key, and not a text that is printed: the <see cref="ReportOptions.Formatter"/> is not asked, and neither the
     /// format of the element nor <see cref="ReportOptions.DefaultFormat"/> is applied, and the culture of the report is not used. A text is the
-    /// key as it is (its spaces are kept). A value of any other type is written as it is without a format, with the invariant culture, so that the
-    /// same data has the same keys whatever the culture of the report or of the machine:
-    /// <list type="bullet">
-    /// <item>A number is written with its own digits and without a separator of thousands (12 is "12", 1234567.5 is "1234567.5"). A floating point
-    /// number has the shortest digits that read back as the same value, in the exponent form that .NET writes for a very large or a very small one
-    /// (1E+20, 1E-07); a negative zero is "0", as it is in a text that is printed.</item>
-    /// <item>A date is first read as a clock and a calendar as in "Dates" above (the offset of a <see cref="DateTimeOffset"/> is not applied), and
-    /// is then written as a date that has no format is: with the short date pattern of the invariant culture (December 3, 2026 is "12/03/2026") and
-    /// without the time, so a <see cref="DateTime"/> at 10:30 and one at midnight have the same key.</item>
-    /// </list>
+    /// key as it is (its spaces are kept). A value of any other type is written as a value is that no format is given for (see <b>Numbers</b> and
+    /// <b>Dates</b> above), with the invariant culture, so that the same data has the same keys whatever the culture of the report or of the machine:
+    /// 12 is "12", 1234567.5 is "1234567.5", 1E+20 is "100000000000000000000", a negative zero is "0", and December 3, 2026 is "12/03/2026" at any
+    /// hour and for a <see cref="DateTimeOffset"/> of any offset (it has its own clock reading). There is no other rule for a number or a date.
     /// </remarks>
     /// <param name="element">The element.</param>
     /// <param name="path">The path of the element in the template, which the warnings that this call has are for.</param>

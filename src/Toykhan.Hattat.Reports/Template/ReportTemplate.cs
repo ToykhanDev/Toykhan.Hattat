@@ -22,7 +22,7 @@ namespace Toykhan.Hattat.Reports;
 /// <para>
 /// <b>Equality.</b> Two templates are equal with <c>==</c> when their fields are, and the lists are compared as objects, not by what they hold: two
 /// templates that are made apart from the same content are not equal, and a template is equal to the copy that <c>with</c> makes of it where it
-/// changes no list.
+/// changes nothing.
 /// </para>
 /// <para>
 /// <b>Order of the sections.</b> What a section is for is told by its kind and its group level, and the order of <see cref="Sections"/> does not

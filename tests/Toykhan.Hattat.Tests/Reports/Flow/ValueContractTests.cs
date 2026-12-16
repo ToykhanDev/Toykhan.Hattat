@@ -414,8 +414,8 @@ public class ValueContractTests
             new DateTime(2026, 12, 3, 10, 30, 0, DateTimeKind.Unspecified),
             new DateTime(2026, 12, 3, 23, 59, 59, DateTimeKind.Utc),
             new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Local),
-            new DateTimeOffset(2026, 12, 3, 23, 30, 0, TimeSpan.FromHours(3)),
-            new DateTimeOffset(2026, 12, 3, 1, 30, 0, TimeSpan.FromHours(-8)),
+            new DateTimeOffset(2026, 12, 3, 1, 30, 0, TimeSpan.FromHours(3)),
+            new DateTimeOffset(2026, 12, 3, 23, 30, 0, TimeSpan.FromHours(-8)),
             new DateOnly(2026, 12, 3),
         ];
 
@@ -433,13 +433,67 @@ public class ValueContractTests
     }
 
     [Fact]
-    public void The_key_of_an_image_from_a_floating_point_number_is_its_shortest_digits_and_a_negative_zero_is_0()
+    public void The_key_of_an_image_from_a_floating_point_number_is_its_shortest_digits_and_never_an_exponent_when_it_fits_a_decimal()
     {
-        object?[] keys = [0.1 + 0.2, 1e20, 1e-7, -0.0, 0.0, -0f, (Half)(-0.0), -2.5, double.NaN, double.PositiveInfinity, 1234567.5f];
+        object?[] keys =
+        [
+            0.1 + 0.2, 1e20, 1e-7, -0.0, 0.0, -0f, (Half)(-0.0), -2.5, double.NaN, double.PositiveInfinity, 1234567.5f, 1e-30, 1e28, 1e300, -1e29,
+            float.MaxValue,
+        ];
 
         OrdinalAssert.Equal(
-            ["0.30000000000000004", "1E+20", "1E-07", "0", "0", "0", "0", "-2.5", "NaN", "Infinity", "1234567.5"],
+            [
+                "0.30000000000000004", "100000000000000000000", "0.0000001", "0", "0", "0", "0", "-2.5", "NaN", "Infinity", "1234567.5", "0",
+                "10000000000000000000000000000", "1E+300", "-1E+29", "3.4028235E+38",
+            ],
             KeysOf(keys));
+    }
+
+    [Fact]
+    public void A_number_that_fits_a_decimal_is_written_with_its_digits_and_never_with_an_exponent_and_one_that_does_not_with_its_shortest_digits()
+    {
+        double[] fitting = [1e20, 1e-5, 1e-7, 1e-30, 1e28, 1.5e-5, -2.5e21, 1234567890123456.8];
+        double[] large = [1e300, double.MaxValue, 7.922816251426434e28, -1e29];
+
+        OrdinalAssert.Equal(
+            [
+                "100000000000000000000", "0.00001", "0.0000001", "0", "10000000000000000000000000000", "0.000015", "-2500000000000000000000",
+                "1234567890123456.8",
+            ],
+            TextsOf(fitting.Cast<object?>().ToArray()));
+        OrdinalAssert.Equal(
+            ["1E+300", "1.7976931348623157E+308", "7.922816251426434E+28", "-1E+29"],
+            TextsOf(large.Cast<object?>().ToArray()));
+        OrdinalAssert.Equal(
+            ["3.4028235E+38", "0.1", "0.1", "1000000000000000", "1234567.5"],
+            TextsOf([float.MaxValue, 0.1f, (Half)0.1, 1e15f, 1234567.5f]));
+    }
+
+    [Fact]
+    public void A_floating_point_number_is_made_a_decimal_by_its_shortest_digits_and_not_by_the_conversion_of_dotnet_that_keeps_15_digits()
+    {
+        // The conversion of .NET makes 9007199254740992.0 of 9007199254740990 and 1234567890123456.8 of 1234567890123460 (15 digits).
+        OrdinalAssert.Equal(["9007199254740992"], [SumOf(9007199254740992.0).Text]);
+        OrdinalAssert.Equal(["1234567890123456.8"], [SumOf(1234567890123456.8).Text]);
+        OrdinalAssert.Equal(["0.30000000000000004"], [SumOf(0.1 + 0.2).Text]);
+        OrdinalAssert.Equal(["0.3"], [SumOf(0.1, 0.2).Text]);
+        OrdinalAssert.Equal(["0.3"], [SumOf(0.1f, 0.2f).Text]);
+        OrdinalAssert.Equal(["0.2"], [SumOf((Half)0.1, (Half)0.1).Text]);
+        OrdinalAssert.Equal(["100000000000000000001"], [SumOf(1e20, 1).Text]);
+    }
+
+    // The texts that a column of the data has in each of its rows, as a column element prints them.
+    private static IEnumerable<string> TextsOf(object?[] column)
+    {
+        var values = new ReferenceValues(
+            new Dictionary<string, object?[]>(StringComparer.Ordinal) { ["amount"] = column },
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            column.Length,
+            new WarningCollector());
+
+        return Enumerable.Range(0, column.Length)
+            .Select(row => values.GetText(Column("amount"), "Sections[2].Elements[0]", row, 0, column.Length - 1))
+            .ToList();
     }
 
     // The keys that a column of an image element has in the rows that are all of it.
