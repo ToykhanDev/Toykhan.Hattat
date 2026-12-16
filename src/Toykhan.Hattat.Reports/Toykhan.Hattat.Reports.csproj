@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>Toykhan.Hattat.Reports</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <!-- The package. The version comes from version.json (Nerdbank.GitVersioning), as that of Toykhan.Hattat does, and the two packages are
+       of the same version. Reports uses the public API of Toykhan.Hattat only. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>Toykhan.Hattat.Reports</PackageId>
+    <Authors>Toykhan</Authors>
+    <Copyright>Copyright (c) 2026 Toykhan</Copyright>
+    <Description>A banded report engine for Toykhan.Hattat: a template of sections and elements and rows of data become a paginated PDF document.</Description>
+    <PackageTags>pdf;report;reporting;banded;template;pagination</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>PACKAGE-README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/ToykhanDev/Toykhan.Hattat</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/ToykhanDev/Toykhan.Hattat</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Toykhan.Hattat\Toykhan.Hattat.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="PACKAGE-README.md" Pack="true" PackagePath="/" />
+    <None Include="..\..\LICENSE" Pack="true" PackagePath="/" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <None Include="..\..\LICENSES\*" Pack="true" PackagePath="LICENSES/" />
+  </ItemGroup>
+
+  <!-- The tests of the reports are the only ones that see the internal types of this project; the core library does not show its internal types to it. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Toykhan.Hattat.Tests" />
+  </ItemGroup>
+
+</Project>

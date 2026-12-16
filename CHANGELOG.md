@@ -7,6 +7,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.3.0-alpha.1]
+
+### Added
+
+- `Toykhan.Hattat.Reports`, a banded report engine in a package of its own: the template of a report as C# objects (`ReportTemplate`,
+  its sections and its elements), the data and the options of a report, and the check of a template, which finds every error
+  before any row is read and reports each with its path (`Sections[2].Elements[5]`).
+
 ## [0.1.0]
 
 ### Added
