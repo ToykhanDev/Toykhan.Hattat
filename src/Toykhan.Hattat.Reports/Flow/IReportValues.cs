@@ -14,6 +14,14 @@ namespace Toykhan.Hattat.Reports;
 /// empty, a sum is empty and a count is 0.
 /// </para>
 /// <para>
+/// <b>Dates.</b> A date that a column or a parameter holds, of any of the types that a date can be (<see cref="DateTime"/>,
+/// <see cref="DateTimeOffset"/>, <see cref="DateOnly"/>), is first made a <see cref="DateTime"/> of the kind <see cref="DateTimeKind.Unspecified"/>
+/// that has what the value reads as a clock and a calendar (a <see cref="DateTimeOffset"/> keeps its own reading: its offset is not applied, and
+/// nothing is converted to the time zone of the machine; a <see cref="DateOnly"/> is midnight), and only then written with the date pattern. The
+/// pattern is one that does not read a time zone (<see cref="ReportFormat.DatePattern"/> refuses 'U' and an unquoted 'z'), so a report of a value
+/// is the same text on every machine.
+/// </para>
+/// <para>
 /// <b>Warnings.</b> What is not right with a value (a column that the data does not have, a parameter that is not given, a value that is not a
 /// number) is a warning that the object puts in the collector that it was made with, with the path that is given. A call that asks for the same value
 /// again is another count of the warning, so a header that is printed on three pages has the warning of its missing column three times. A value is

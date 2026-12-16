@@ -349,6 +349,39 @@ public class TemplateValidatorTests
                 e => e with { Format = new ReportFormat { DatePattern = "%" } }),
             ("Sections[4].Elements[0]", "not a date pattern"));
 
+        Rule(
+            "format-date-pattern-is-the-universal-full-pattern",
+            () => Detailed<ColumnElement>(2, e => e with { Format = new ReportFormat { DatePattern = "U" } }),
+            (Detail(2), "time zone of the machine"));
+        Rule(
+            "format-date-pattern-has-the-zone-offset",
+            () => Detailed<ColumnElement>(2, e => e with { Format = new ReportFormat { DatePattern = "yyyy-MM-dd HH:mm zzz" } }),
+            (Detail(2), "time zone of the machine"));
+        Rule(
+            "format-date-pattern-has-the-short-zone-offset",
+            () => Detailed<ColumnElement>(2, e => e with { Format = new ReportFormat { DatePattern = "HH:mm z" } }),
+            (Detail(2), "time zone of the machine"));
+        Rule(
+            "format-date-pattern-has-the-zone-offset-after-a-quoted-text",
+            () => Detailed<ColumnElement>(2, e => e with { Format = new ReportFormat { DatePattern = "yyyy 'z' zz" } }),
+            (Detail(2), "time zone of the machine"));
+        Rule(
+            "format-date-pattern-has-the-zone-offset-after-an-escaped-character",
+            () => Detailed<ColumnElement>(2, e => e with { Format = new ReportFormat { DatePattern = "yyyy \\z z" } }),
+            (Detail(2), "time zone of the machine"));
+        Rule(
+            "format-date-pattern-has-the-zone-offset-after-the-quote-of-the-other-kind",
+            () => Detailed<ColumnElement>(2, e => e with { Format = new ReportFormat { DatePattern = "yyyy \"it's\" z" } }),
+            (Detail(2), "time zone of the machine"));
+        Rule(
+            "format-date-pattern-is-one-specifier-of-the-zone",
+            () => Detailed<ColumnElement>(2, e => e with { Format = new ReportFormat { DatePattern = "%z" } }),
+            (Detail(2), "time zone of the machine"));
+        Rule(
+            "format-date-pattern-is-one-character-that-is-no-pattern",
+            () => Detailed<ColumnElement>(2, e => e with { Format = new ReportFormat { DatePattern = "z" } }),
+            (Detail(2), "not a date pattern"));
+
         // a line, a rectangle and an image
         Rule("line-has-no-length", () => Detailed<LineElement>(4, e => e with { Length = Length.Zero }), (Detail(4), "length of the line"));
         Rule("line-has-a-negative-thickness", () => Detailed<LineElement>(4, e => e with { Thickness = Length.Mm(-0.1) }), (Detail(4),

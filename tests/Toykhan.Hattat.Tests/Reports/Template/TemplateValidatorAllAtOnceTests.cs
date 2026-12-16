@@ -309,6 +309,89 @@ public class TemplateValidatorAllAtOnceTests
             errors.Select(e => e.Path));
     }
 
+    [Theory]
+    [InlineData("yyyy-MM-dd")]
+    [InlineData("d")]
+    [InlineData("G")]
+    [InlineData("o")]
+    [InlineData("O")]
+    [InlineData("s")]
+    [InlineData("u")]
+    [InlineData("r")]
+    [InlineData("yyyy-MM-dd K")]
+    [InlineData("yyyy-MM-dd 'z'")]
+    [InlineData("yyyy-MM-dd \\z")]
+    [InlineData("yyyy-MM-dd \"zone z\"")]
+    [InlineData("%d")]
+    [InlineData("%U")]
+    [InlineData("yyyy 'U'")]
+    public void A_date_pattern_that_does_not_read_the_time_zone_is_right(string pattern)
+    {
+        using var fonts = TestFonts.Collection();
+        var template = TemplateSamples.EditElement<ColumnElement>(
+            TemplateSamples.Valid(),
+            TemplateSamples.Detail,
+            2,
+            e => e with { Format = new ReportFormat { DatePattern = pattern } });
+
+        var errors = TemplateValidator.Validate(template, fonts);
+
+        Assert.True(errors.Count == 0, string.Join(" | ", errors.Select(e => $"{e.Path}: {e.Message}")));
+    }
+
+    // A page header of the height that is left over, and a page footer of 10 mm, in A4 with margins of 10 mm above and below: they leave a body of the
+    // given number of units, to the unit (the lengths are made from units, which give themselves back).
+    private static ReportTemplate BandsOf(long bodyUnits)
+    {
+        var margin = Length.Mm(10);
+        var content = ReportUnits.Of(Length.Pt(PageSize.A4.Height.Points - margin.Points - margin.Points));
+        var header = ReportUnits.ToLength(content - ReportUnits.Of(margin) - bodyUnits);
+        return new ReportTemplate
+        {
+            PageSize = PageSize.A4,
+            MarginTop = margin,
+            MarginBottom = margin,
+            Sections =
+            [
+                TemplateSamples.Section(ReportSectionKind.PageHeader, 0, 0) with { Height = header },
+                TemplateSamples.Section(ReportSectionKind.PageFooter, 0, 0) with { Height = margin },
+            ],
+        };
+    }
+
+    [Fact]
+    public void A_body_that_is_the_margin_of_a_tenth_of_a_millimetre_is_no_body()
+    {
+        using var fonts = TestFonts.Collection();
+
+        var errors = TemplateValidator.Validate(BandsOf(ReportUnits.FitTolerance), fonts);
+
+        OrdinalAssert.Equal(["Sections[1]"], errors.Select(e => e.Path));
+        Assert.Contains("no room for the body", errors[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_body_that_is_one_unit_more_than_the_margin_is_a_body()
+    {
+        using var fonts = TestFonts.Collection();
+
+        Assert.Empty(TemplateValidator.Validate(BandsOf(ReportUnits.FitTolerance + 1), fonts));
+        Assert.Empty(TemplateValidator.Validate(BandsOf(ReportUnits.FitTolerance * 4), fonts));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(18_576)]
+    public void A_body_that_is_not_more_than_the_margin_is_no_body_whatever_the_rounding(long bodyUnits)
+    {
+        using var fonts = TestFonts.Collection();
+
+        var errors = TemplateValidator.Validate(BandsOf(bodyUnits), fonts);
+
+        OrdinalAssert.Equal(["Sections[1]"], errors.Select(e => e.Path));
+    }
+
     // The values on the edge of what is right: the check does not refuse them.
     [Theory]
     [InlineData("decimals-0")]
@@ -330,6 +413,7 @@ public class TemplateValidatorAllAtOnceTests
     [InlineData("low-section-by-a-tenth-of-a-millimetre")]
     [InlineData("group-header-is-repeated-and-starts-a-page")]
     [InlineData("detail-starts-a-page")]
+    [InlineData("page-bands-leave-a-body-of-the-tolerance-and-a-unit")]
     public void A_value_on_the_edge_of_what_is_right_is_right(string name)
     {
         using var fonts = TestFonts.Collection();
@@ -378,6 +462,7 @@ public class TemplateValidatorAllAtOnceTests
             "low-section-by-a-tenth-of-a-millimetre" => Detailed<ColumnElement>(0, e => e with { Y = Length.Mm(2.1) }),
             "group-header-is-repeated-and-starts-a-page" => TemplateSamples.EditSection(v, TemplateSamples.GroupHeader,
                 s => s with { StartOnNewPage = true, RepeatOnEveryPage = true }),
+            "page-bands-leave-a-body-of-the-tolerance-and-a-unit" => BandsOf(ReportUnits.FitTolerance + 1),
             "detail-starts-a-page" => TemplateSamples.EditSection(v, TemplateSamples.Detail, s => s with { StartOnNewPage = true }),
             _ => throw new ArgumentOutOfRangeException(nameof(name), name, "No such edge."),
         };
