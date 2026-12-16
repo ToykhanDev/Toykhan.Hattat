@@ -2,9 +2,9 @@
 # Scans for forbidden patterns (names, domains, local paths, key shapes).
 # The pattern list is kept outside the repository on purpose.
 #
-# Usage: check-forbidden.sh [--staged | --all | --range <a>..<b>]
+# Usage: check-forbidden.sh [--staged | --all | --range <a>..<b>]    (from any folder of the repository: the scan is of all of it)
 #   --staged  the index: contents and names of everything about to be committed (default)
-#   --all     tracked and untracked (not ignored) files in the working tree
+#   --all     tracked and untracked (not ignored) files in the working tree; a tracked file that .gitignore also matches is read too
 #   --range   every commit in the range: tree contents, file names, message and identity
 #
 # Pattern source, first one that is set:
@@ -12,7 +12,7 @@
 #   2. HATTAT_FORBIDDEN_FILE      path of a file with one line of the list in each line
 #   3. git config hattat.forbiddenFile
 #
-# A line of the list is one of two kinds (blank lines are left out, and so are carriage returns):
+# A line of the list is one of two kinds (blank lines are left out, and so are carriage returns and a byte order mark at the start of the list):
 #   <expression>                        an extended regular expression, looked for in everything that a mode scans.
 #   tree [!<path> ...] => <expression>  a tree line: the expression is looked for only in the files as they are now, so by --staged
 #                                       and --all, and not by --range (the history is not rewritten, and what an old commit has stays
@@ -65,9 +65,17 @@ tree_keyword='^[[:space:]]*tree([[:space:]]|$)'
         file=${HATTAT_FORBIDDEN_FILE:-$(git config --get hattat.forbiddenFile 2>/dev/null)}
         if [ -n "$file" ] && [ -r "$file" ]; then cat "$file"; printf '\n'; fi
     fi
-} | tr -d '\r' > "$list"
+} | tr -d '\r' | LC_ALL=C sed $'1s/^\xef\xbb\xbf//' > "$list"
 
-grep -v -i -E "$tree_keyword" < "$list" | grep -v '^[[:space:]]*$' > "$patterns"
+# The scan is of the whole repository, whatever folder the script is called from (git grep and git ls-files look at the folder they run in).
+# The list is read before this, so that a path to it that is not absolute is from where the script was called. Outside a repository
+# nothing is changed, and the scans fail as they did.
+top=$(git rev-parse --show-toplevel 2>/dev/null) && cd "$top" || true
+
+# grep -a in the three that read the list: a line that has a byte that is not valid in the locale (UTF-8) would be taken for binary and left out,
+# and a tree line that is left out would let everything through. A byte order mark at the start of the list is taken off above for the same reason:
+# the first line would not begin with the word tree.
+grep -a -v -i -E "$tree_keyword" < "$list" | grep -a -v '^[[:space:]]*$' > "$patterns"
 
 # bad_tree_line <number of the line in the list> <what is wrong with it>: the line is never printed, and nor is any part of it.
 bad_tree_line() {
@@ -120,7 +128,7 @@ while IFS= read -r entry; do
     tree_excludes[$tree_count]=$excludes
     tree_ere[$tree_count]=$ere
     tree_count=$((tree_count + 1))
-done < <(grep -n -i -E "$tree_keyword" < "$list")
+done < <(grep -a -n -i -E "$tree_keyword" < "$list")
 
 {
     cat "$patterns"
@@ -186,32 +194,50 @@ printable() {
     fi
 }
 
-# report_content <exit status of git grep> <fields to keep> <what it printed>
+# report_content <exit status of git grep> <file that it printed to>
+# git grep -z prints "path<NUL>line<NUL>text" for each line that matches ("commit:path" for a commit) and "Binary file <path> matches" for a
+# binary file, so that a path that has a colon in it is not told from the line number by its colon (cut -d: did, and printed what it took for it).
 report_content() {
     if [ "$1" -eq 0 ]; then
-        # What is kept of each line is "path:line" ("commit:path:line" for a commit), or "Binary file <path> matches" for a binary file.
-        printf '%s\n' "$3" | cut -d: -f"$2" | while IFS= read -r where; do
-            case "$where" in
-                *:*) echo "forbidden pattern in content: $(printable "${where%:*}"):${where##*:}" ;;
-                *) echo "forbidden pattern in content: $(printable "$where")" ;;
-            esac
-        done
+        while IFS= read -r -d '' first || [ -n "$first" ]; do
+            # A binary file has no NUL after it: its line is in front of the path of the next hit, or is the last of the output.
+            while :; do
+                case "$first" in
+                    "Binary file "*" matches"$'\n'*)
+                        where=${first%%$'\n'*}
+                        first=${first#*$'\n'}
+                        where=${where#Binary file }
+                        echo "forbidden pattern in content: $(printable "${where% matches}")"
+                        ;;
+                    "Binary file "*" matches")
+                        where=${first#Binary file }
+                        echo "forbidden pattern in content: $(printable "${where% matches}")"
+                        first=""
+                        break
+                        ;;
+                    *) break ;;
+                esac
+            done
+            [ -n "$first" ] || continue
+            IFS= read -r -d '' number
+            IFS= read -r _
+            echo "forbidden pattern in content: $(printable "$first"):$number"
+        done < "$2"
         found=1
     elif [ "$1" -ne 1 ]; then
         scan_failed "git grep" "$1"
     fi
 }
 
-# scan_content <fields to keep> <git grep arguments...>
+# scan_content <git grep arguments...>
 scan_content() {
-    keep=$1; shift
-    hits=$(git grep -n -i -E -f "$patterns" "$@" 2>/dev/null)
-    report_content $? "$keep" "$hits"
+    git grep -z -n -i -E -f "$patterns" "$@" > "$work/hits" 2>/dev/null
+    report_content $? "$work/hits"
 }
 
 # scan_names <the command that lists the names> reads file names on stdin. A name that has a forbidden pattern is not printed, only its place.
 scan_names() {
-    hits=$(grep -n -i -E -f "$patterns" 2>/dev/null)
+    hits=$(grep -a -n -i -E -f "$patterns" 2>/dev/null)
     status=$?
     [ "$status" -le 1 ] || grep_failed "$status"
     if [ -n "$hits" ]; then
@@ -267,9 +293,12 @@ $1
 EOT
 }
 
-# scan_tree_content <git grep option that says where to look: --cached or --untracked>
-# The files that are text (-I), as they are in the index or in the working tree.
+# scan_tree_content <git grep option that says where to look: --cached or --untracked, or "" for the tracked files of the working tree> [path...]
+# The files that are text (-I), as they are in the index or in the working tree. Where paths are given (pathspecs from the root), only those are read.
 scan_tree_content() {
+    place=$1; shift
+    include=(.)
+    if [ "$#" -gt 0 ]; then include=("$@"); fi
     g=0
     while [ "$g" -lt "$group_count" ]; do
         exclude_specs "${group_excludes[$g]}"
@@ -279,8 +308,8 @@ scan_tree_content() {
         done <<EOT
 ${group_eres[$g]}
 EOT
-        hits=$(git -c core.quotePath=false grep -n -I -i -E "${expressions[@]}" "$1" -- . "${specs[@]+"${specs[@]}"}" 2>/dev/null)
-        report_content $? 1,2 "$hits"
+        git -c core.quotePath=false grep -z -n -I -i -E "${expressions[@]}" ${place:+"$place"} -- "${include[@]}" "${specs[@]+"${specs[@]}"}" > "$work/hits" 2>/dev/null
+        report_content $? "$work/hits"
         g=$((g + 1))
     done
 }
@@ -290,7 +319,7 @@ EOT
 scan_tree_names() {
     i=0
     while [ "$i" -lt "$tree_count" ]; do
-        hits=$(grep -n -i -E -e "${tree_ere[$i]}" < "$2" 2>/dev/null)
+        hits=$(grep -a -n -i -E -e "${tree_ere[$i]}" < "$2" 2>/dev/null)
         status=$?
         [ "$status" -le 1 ] || grep_failed "$status"
         if [ -n "$hits" ]; then
@@ -325,17 +354,27 @@ tree_link_target() {
 
 tab=$(printf '\t')
 
+# The tracked files that .gitignore matches too (git add -f): git grep --untracked leaves them out, so --all reads them in a run of their own,
+# with their paths as pathspecs.
+tracked_ignored=()
+read_tracked_ignored() {
+    tracked_ignored=()
+    while IFS= read -r -d '' each; do
+        tracked_ignored+=(":(top,literal)$each")
+    done < <(git ls-files -z --cached --ignored --exclude-standard 2>/dev/null)
+}
+
 case "$mode" in
     --staged)
         # A list of tree lines alone has no expression for these three, and an empty list would make git grep fail ("no pattern given").
         if [ -s "$patterns" ]; then
-            scan_content 1,2 --cached
+            scan_content --cached
             scan_names "git ls-files" < <(git -c core.quotePath=false ls-files)
             scan_links "" < <(git ls-files -s)
         fi
         if [ "$tree_count" -gt 0 ]; then
             scan_tree_content --cached
-            git -c core.quotePath=false ls-files --full-name > "$work/names"
+            git -c core.quotePath=false ls-files > "$work/names"
             scan_tree_names "git ls-files" "$work/names"
             while IFS= read -r line; do
                 case "$line" in
@@ -345,12 +384,14 @@ case "$mode" in
                 meta=${line%%"$tab"*}
                 blob=$(printf '%s' "$meta" | awk '{ print $2 }')
                 tree_link_target "${line#*"$tab"}" "$(git cat-file -p "$blob")"
-            done < <(git -c core.quotePath=false ls-files -s --full-name)
+            done < <(git -c core.quotePath=false ls-files -s)
         fi
         ;;
     --all)
+        read_tracked_ignored
         if [ -s "$patterns" ]; then
-            scan_content 1,2 --untracked
+            scan_content --untracked
+            if [ "${#tracked_ignored[@]}" -gt 0 ]; then scan_content -- "${tracked_ignored[@]}"; fi
             scan_names "git ls-files --cached --others --exclude-standard" < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
             while IFS= read -r path; do
                 [ -L "$path" ] || continue
@@ -365,12 +406,12 @@ case "$mode" in
         fi
         if [ "$tree_count" -gt 0 ]; then
             scan_tree_content --untracked
-            git -c core.quotePath=false ls-files --full-name --cached --others --exclude-standard > "$work/names"
+            if [ "${#tracked_ignored[@]}" -gt 0 ]; then scan_tree_content "" "${tracked_ignored[@]}"; fi
+            git -c core.quotePath=false ls-files --cached --others --exclude-standard > "$work/names"
             scan_tree_names "git ls-files --cached --others --exclude-standard" "$work/names"
-            top=$(git rev-parse --show-toplevel 2>/dev/null)
             while IFS= read -r path; do
-                [ -L "$top/$path" ] || continue
-                tree_link_target "$path" "$(readlink "$top/$path")"
+                [ -L "$path" ] || continue
+                tree_link_target "$path" "$(readlink "$path")"
             done < "$work/names"
         fi
         ;;
@@ -379,7 +420,7 @@ case "$mode" in
         commits=$(git rev-list "$range") || exit 2
         for commit in $commits; do
             short=$(git rev-parse --short "$commit")
-            scan_content 1-3 "$commit"
+            scan_content "$commit"
             scan_names "git ls-tree -r --name-only $short" < <(git -c core.quotePath=false ls-tree -r --name-only "$commit")
             scan_links "$short:" < <(git ls-tree -r "$commit")
             git log -1 --format='%an%n%ae%n%cn%n%ce%n%B' "$commit" | grep -i -E -f "$patterns" > /dev/null 2>&1

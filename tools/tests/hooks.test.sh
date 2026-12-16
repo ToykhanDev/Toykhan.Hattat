@@ -697,6 +697,113 @@ HATTAT_FORBIDDEN_PATTERNS=$'tree => \ntree => zz-fine-zz' run bash tools/check-f
 check "an empty expression, which would match every line, is an error and not a list that finds everything or nothing" 2 "its expression is empty"
 reset_tree
 
+# A list or a file that is not as it should be does not let a word through, and where the script is called from does not matter.
+# A list with a byte order mark (a file that a program of Windows saved): the first line is a tree line, or a plain line, as any other.
+printf 'has %s here\n' "$word" > notes.txt; printf 'has zz-plain-zz here\n' > plain.txt; git add notes.txt plain.txt
+printf '\357\273\277tree => %s\n' "$word" > "$work/bom-list.txt"
+HATTAT_FORBIDDEN_FILE="$work/bom-list.txt" run bash tools/check-forbidden.sh --staged
+check "a list that begins with a byte order mark has its first line, a tree line, read as one" 1 "notes.txt:1"
+printf '\357\273\277zz-plain-zz\n' > "$work/bom-list.txt"
+HATTAT_FORBIDDEN_FILE="$work/bom-list.txt" run bash tools/check-forbidden.sh --staged
+check "and a plain line the same" 1 "plain.txt:1"
+reset_tree
+
+# A tree line with a byte that is not valid UTF-8 is not left out by grep as a line of a binary file: the word before the byte is looked for.
+printf 'has %s here\n' "$word" > notes.txt; git add notes.txt
+printf 'tree => zz-fine-zz\ntree => %s|zz-\351-zz\n' "$word" > "$work/latin1-list.txt"
+LC_ALL=C.UTF-8 HATTAT_FORBIDDEN_FILE="$work/latin1-list.txt" run bash tools/check-forbidden.sh --staged
+check "a tree line that has a byte that is not valid UTF-8 is not skipped" 1 "notes.txt:1"
+printf 'has zz-plain-zz here\n' > plain.txt; git add plain.txt
+printf 'zz-fine-zz\nzz-plain-zz|zz-\351-zz\n' > "$work/latin1-list.txt"
+LC_ALL=C.UTF-8 HATTAT_FORBIDDEN_FILE="$work/latin1-list.txt" run bash tools/check-forbidden.sh --staged
+check "and a line that is not a tree line is not either" 1 "plain.txt:1"
+reset_tree
+
+# The place of a match is told by its path and its line number, and the colon of a name is not taken for the end of the path.
+printf 'has %s here\n' "$word" > "a:b.txt"; printf 'has %s here\n' "$word" > "x:$word-name.txt"; git add "a:b.txt" "x:$word-name.txt"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a name with a colon is printed whole, with the line" 1 "forbidden pattern in content: a:b.txt:1"
+check "and one that has the word is not printed, and the line is still told" 1 "forbidden pattern in content: (a name with a forbidden pattern; it is not printed):1"
+check_absent "so that the word is not in the output" "$word"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "--all does as --staged" 1 "forbidden pattern in content: (a name with a forbidden pattern; it is not printed):1"
+check_absent "and does not print the word either" "$word"
+HATTAT_FORBIDDEN_PATTERNS=$word run bash tools/check-forbidden.sh --staged
+check "a line that is not a tree line prints the place of a name with a colon in the same way" 1 "forbidden pattern in content: (a name with a forbidden pattern; it is not printed):1"
+check_absent "and does not print the word" "$word"
+base=$(git rev-parse HEAD)
+commit_unchecked "docs: add colons"
+HATTAT_FORBIDDEN_PATTERNS=$word run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "--range tells the place in a commit, of a name with a colon, as well" 1 "(a name with a forbidden pattern; it is not printed):1"
+check_absent "and --range does not print the word" "$word"
+git reset -q --hard "$base"
+
+# A tracked file that .gitignore matches too (git add -f) is read by --all, which is what CI runs for a tree line.
+printf 'ignored.txt\n' > .gitignore
+printf 'has %s here\n' "$word" > ignored.txt; printf 'has %s here\n' "$word" > shown.txt; printf 'has zz-plain-zz here\n' > plain-ignored.txt
+printf 'plain-ignored.txt\n' >> .gitignore
+git add -f ignored.txt plain-ignored.txt; git add shown.txt
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "--all reads a tracked file that is ignored too, for a tree line" 1 "forbidden pattern in content: ignored.txt:1"
+check "and the others as it did" 1 "forbidden pattern in content: shown.txt:1"
+check_count "and each file is found once" "forbidden pattern in content" 2
+HATTAT_FORBIDDEN_PATTERNS=zz-plain-zz run bash tools/check-forbidden.sh --all
+check "and for a line that is not a tree line" 1 "forbidden pattern in content: plain-ignored.txt:1"
+check_count "once" "forbidden pattern in content" 1
+HATTAT_FORBIDDEN_PATTERNS="tree !ignored.txt => $word" run bash tools/check-forbidden.sh --all
+check "a tracked file that is ignored is left out by !path as any other" 1 "forbidden pattern in content: shown.txt:1"
+check_count "and only that is found" "forbidden pattern in content" 1
+reset_tree
+
+# A file name that has a byte that is not valid UTF-8 is looked at: grep prints nothing for a line that it takes for binary.
+latin1_tree=$(printf 'my-%s-\351.txt' "$word"); latin1_plain=$(printf 'my-zz-plain-zz-\351.txt')
+echo x > "$latin1_tree"; git add "$latin1_tree"
+LC_ALL=C.UTF-8 HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a name with a byte that is not valid UTF-8 is looked at for a tree line: --staged" 1 "forbidden pattern in file name: entry"
+LC_ALL=C.UTF-8 HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "and --all" 1 "forbidden pattern in file name: entry"
+reset_tree
+echo x > "$latin1_plain"; git add "$latin1_plain"
+LC_ALL=C.UTF-8 HATTAT_FORBIDDEN_PATTERNS=zz-plain-zz run bash tools/check-forbidden.sh --staged
+check "and for a line that is not a tree line" 1 "forbidden pattern in file name: entry"
+reset_tree
+
+# Names and targets in the case that the line does not have, and a name that is not ASCII, with --all and --staged.
+echo x > "my-ZZ-TREE-ZZ-file.txt"; git add "my-ZZ-TREE-ZZ-file.txt"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a tree line does not tell the case of letters in a name: --staged" 1 "forbidden pattern in file name: entry"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "and --all" 1 "forbidden pattern in file name: entry"
+reset_tree
+ln -s "/srv/ZZ-TREE-ZZ/notes" link-to-notes; git add link-to-notes
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "nor in the target of a link: --staged" 1 "forbidden pattern in symbolic link target: link-to-notes"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "and --all" 1 "forbidden pattern in symbolic link target: link-to-notes"
+reset_tree
+echo x > "$accent-x.txt"; git add "$accent-x.txt"
+HATTAT_FORBIDDEN_PATTERNS="tree => $accent" run bash tools/check-forbidden.sh --staged
+check "a tree line finds a pattern that is not ASCII in a name that is not ASCII: --staged" 1 "forbidden pattern in file name: entry"
+HATTAT_FORBIDDEN_PATTERNS="tree => $accent" run bash tools/check-forbidden.sh --all
+check "and --all, which lists the names as they are and not as git quotes them" 1 "forbidden pattern in file name: entry"
+reset_tree
+
+# Called from a folder below the root, the script reads the whole of the repository. Each kind of find is in the root, and the call is from sub/.
+mkdir -p sub
+printf 'has %s here\n' "$word" > notes.txt; printf 'has zz-plain-zz here\n' > plain.txt; echo x > "my-$word-file.txt"; ln -s "/srv/$word/notes" link-to-notes
+git add notes.txt plain.txt "my-$word-file.txt" link-to-notes
+printf '%s\n' "tree => $word" "zz-plain-zz" > "$work/sub-list.txt"
+for call in --staged --all; do
+    out=$(cd sub && HATTAT_FORBIDDEN_FILE="$work/sub-list.txt" bash "$repo/tools/check-forbidden.sh" "$call" 2>&1); rc=$?
+    check "$call from a folder below the root: the content of a file in the root, for a tree line" 1 "forbidden pattern in content: notes.txt:1"
+    check "and for a line that is not a tree line" 1 "forbidden pattern in content: plain.txt:1"
+    check "and a name" 1 "forbidden pattern in file name: entry"
+    check "and the target of a link" 1 "forbidden pattern in symbolic link target: link-to-notes"
+done
+out=$(cd sub && HATTAT_FORBIDDEN_FILE="../../sub-list.txt" bash "$repo/tools/check-forbidden.sh" --staged 2>&1); rc=$?
+check "a path to the list that is not absolute is from the folder that the script is called from, and not from the root" 1 "forbidden pattern in content: notes.txt:1"
+reset_tree
+
 # A scan of tree lines that git cannot carry out is not a clean result.
 out=$(cd "$work/not-a-repository" && HATTAT_FORBIDDEN_PATTERNS=$tree_list bash "$repo/tools/check-forbidden.sh" --staged 2>&1); rc=$?
 check "a git that fails makes the scan of tree lines fail with exit 2" 2 "the scan could not run: git grep failed with exit status"
