@@ -49,7 +49,7 @@ public sealed class DocumentImage
 
     /// <summary>
     /// Reads an image from a stream, from where it is to its end. The stream is not closed, and it does not have to allow seeking. The size of the
-    /// image is read from the start of the file and checked first, and the whole file is decoded once to see that it is complete and sound.
+    /// image is read from the start of the file and checked first, and the whole file is decoded once to see that it can be read.
     /// </summary>
     /// <param name="stream">The stream that has the bytes of a PNG or a JPEG image.</param>
     /// <returns>The image.</returns>
@@ -59,7 +59,11 @@ public sealed class DocumentImage
     /// is a known one, such as GIF, WebP, SVG, BMP or TIFF); or it has more than 100 million pixels (that is refused from its header, without
     /// decoding).
     /// </exception>
-    /// <remarks>An exception that the stream throws comes out as it is.</remarks>
+    /// <remarks>
+    /// An exception that the stream throws comes out as it is. What is found is a file that is cut, a header that is damaged and, for a PNG, a block
+    /// whose check sum is wrong. A JPEG has no check sum, so damage to the coded data of a JPEG that leaves the file whole and readable is not found:
+    /// the picture is then wrong where the damage is, and so is a height in the header that the data does not have (the rest is filled in).
+    /// </remarks>
     public static DocumentImage Load(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -67,6 +71,11 @@ public sealed class DocumentImage
         stream.CopyTo(read);
         var bytes = read.ToArray();
         var header = ImageHeader.Read(bytes);
+        if (header.Format == ImageFormat.Jpeg)
+        {
+            ImageHeader.RequireWholeJpeg(bytes);
+        }
+
         var (width, height) = SkiaImageDecoder.Check(bytes, header);
         return new DocumentImage(bytes, header.Format, width, height);
     }

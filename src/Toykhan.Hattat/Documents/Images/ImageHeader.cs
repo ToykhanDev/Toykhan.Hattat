@@ -97,6 +97,110 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
         return header;
     }
 
+    /// <summary>
+    /// Walks a JPEG file from its start to its end marker (EOI) and refuses it if the bytes end before. The decoder of Skia takes a progressive file
+    /// that is cut after its first scan as whole, and a file of that kind prints blurred, or not at all in some viewers, so the end is looked for
+    /// here: the blocks are passed by their lengths, the data of a scan up to the next marker that is not a stuffed zero (0xFF 0x00) or a restart
+    /// (RST). What comes after the end marker is not read.
+    /// </summary>
+    /// <param name="bytes">The whole file.</param>
+    /// <exception cref="HattatImageException">The file ends before its end marker, or has bytes between its blocks that are not a marker.</exception>
+    public static void RequireWholeJpeg(ReadOnlySpan<byte> bytes)
+    {
+        var at = 2; // past the start of the file (SOI), which the format check has seen
+        while (true)
+        {
+            if (at >= bytes.Length)
+            {
+                throw NotWhole();
+            }
+
+            if (bytes[at] != 0xFF)
+            {
+                throw new HattatImageException("The JPEG image is damaged: a marker is not where it is to be.");
+            }
+
+            while (at < bytes.Length && bytes[at] == 0xFF)
+            {
+                at++;
+            }
+
+            if (at >= bytes.Length)
+            {
+                throw NotWhole();
+            }
+
+            var marker = bytes[at++];
+            if (marker == 0xD9)
+            {
+                return;
+            }
+
+            if (marker == 0x00)
+            {
+                throw new HattatImageException("The JPEG image is damaged: a marker is not where it is to be.");
+            }
+
+            if (marker is 0x01 or 0xD8 or (>= 0xD0 and <= 0xD7))
+            {
+                continue; // these have no length and no data
+            }
+
+            if (bytes.Length - at < 2)
+            {
+                throw NotWhole();
+            }
+
+            var length = BinaryPrimitives.ReadUInt16BigEndian(bytes[at..]);
+            if (length < 2)
+            {
+                throw new HattatImageException("The JPEG image is damaged: a block has a length that is not valid.");
+            }
+
+            if (bytes.Length - at < length)
+            {
+                throw NotWhole();
+            }
+
+            at += length;
+            if (marker == 0xDA)
+            {
+                at = EndOfScanData(bytes, at);
+            }
+        }
+    }
+
+    // Where the data of a scan ends: at the next 0xFF that is not followed by a zero (a stuffed byte) or by a restart marker, or at the end of the
+    // bytes when there is none.
+    private static int EndOfScanData(ReadOnlySpan<byte> bytes, int at)
+    {
+        while (true)
+        {
+            var found = bytes[at..].IndexOf((byte)0xFF);
+            if (found < 0)
+            {
+                return bytes.Length;
+            }
+
+            at += found;
+            if (at + 1 >= bytes.Length)
+            {
+                return at;
+            }
+
+            if (bytes[at + 1] == 0x00 || bytes[at + 1] is >= 0xD0 and <= 0xD7)
+            {
+                at += 2;
+                continue;
+            }
+
+            return at;
+        }
+    }
+
+    private static HattatImageException NotWhole() =>
+        new("The JPEG image is not complete: the file ends before all of it was read.");
+
     // The format that the first bytes of a file say. PNG and JPEG are told by their signatures; the others only so that the message can name them.
     private static ImageFormat FormatOf(ReadOnlySpan<byte> bytes)
     {

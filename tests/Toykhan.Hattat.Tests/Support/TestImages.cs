@@ -153,6 +153,69 @@ internal static class TestImages
     /// </summary>
     public static byte[] CmykJpeg() => Convert.FromBase64String(CmykJpegBase64);
 
+    /// <summary>
+    /// A progressive JPEG of 40 x 32 pixels in colour (965 bytes, made with another program, Pillow: the red grows to the right, the green downward,
+    /// with a check of blue). A progressive file has its image in several scans of the whole picture, and the decoder of Skia says that a file that
+    /// is cut after the first scan is whole.
+    /// </summary>
+    public static byte[] ProgressiveJpeg() => Convert.FromBase64String(ProgressiveJpegBase64);
+
+    /// <summary>The same picture as <see cref="ProgressiveJpeg"/> in one channel of grey (505 bytes).</summary>
+    public static byte[] ProgressiveGrayJpeg() => Convert.FromBase64String(ProgressiveGrayJpegBase64);
+
+    /// <summary>
+    /// The picture of <see cref="ProgressiveJpeg"/> as a JPEG of one scan that has a restart marker (RST0) in its data after each row of blocks
+    /// (1,257 bytes, made with Pillow).
+    /// </summary>
+    public static byte[] RestartJpeg() => Convert.FromBase64String(RestartJpegBase64);
+
+    /// <summary>
+    /// A PNG of 8 x 8 pixels of one colour (the numbers of its channels are those of the file) that holds a profile of colours of a wide space, which
+    /// the encoder of Skia writes; a viewer that reads the profile shows a different colour from the numbers.
+    /// </summary>
+    public static byte[] PngWithProfile(byte red, byte green, byte blue) => WithProfile(SKEncodedImageFormat.Png, red, green, blue);
+
+    /// <summary>A JPEG of 16 x 16 pixels of one colour, with a profile of a wide space as <see cref="PngWithProfile"/> has.</summary>
+    public static byte[] JpegWithProfile(byte red, byte green, byte blue) => WithProfile(SKEncodedImageFormat.Jpeg, red, green, blue);
+
+    private static byte[] WithProfile(SKEncodedImageFormat format, byte red, byte green, byte blue)
+    {
+        var side = format == SKEncodedImageFormat.Png ? 8 : 16;
+        using var space = SKColorSpace.CreateRgb(SKColorSpaceTransferFn.Srgb, SKColorSpaceXyz.Rec2020);
+        using var bitmap = new SKBitmap(new SKImageInfo(side, side, SKColorType.Rgba8888, SKAlphaType.Opaque, space));
+        var pixels = bitmap.GetPixelSpan();
+        for (var at = 0; at < pixels.Length; at += 4)
+        {
+            pixels[at] = red;
+            pixels[at + 1] = green;
+            pixels[at + 2] = blue;
+            pixels[at + 3] = 255;
+        }
+
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(format, 100);
+        var file = data.ToArray();
+        Assert.True(file.AsSpan().IndexOf(format == SKEncodedImageFormat.Png ? "iCCP"u8 : "ICC_PROFILE"u8) >= 0, "the encoder wrote the profile");
+        return file;
+    }
+
+    /// <summary>
+    /// The same PNG with a block of gamma (gAMA) after its header: the number is the gamma of the file times 100,000, so that 100,000 says that the
+    /// numbers of the pixels are the light itself and not the encoded value of it, and a viewer that reads the block shows them lighter.
+    /// </summary>
+    public static byte[] WithGamma(byte[] png, uint gamma)
+    {
+        // The signature, and the block of the header with its length, its name, its data and its check sum.
+        const int AfterHeader = 8 + 4 + 4 + 13 + 4;
+        Span<byte> number = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(number, gamma);
+        using var file = new MemoryStream();
+        file.Write(png.AsSpan(0, AfterHeader));
+        Chunk(file, "gAMA", number.ToArray());
+        file.Write(png.AsSpan(AfterHeader));
+        return file.ToArray();
+    }
+
     /// <summary>The start of a GIF file.</summary>
     public static byte[] Gif() => Encoding.ASCII.GetBytes("GIF89a\u0001\0\u0001\0\0\0\0;");
 
@@ -272,4 +335,45 @@ internal static class TestImages
         "AwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dX" +
         "Z3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v/aAA4E" +
         "QwBNAFkASwAAPwBv/BjH/wA3Rf8Ack/+5+v38pv/AAfOf82u/wDc7f8AuAr9/K//2Q==";
+
+    // Data and not text, cut in lines for the width of the page (see ProgressiveJpeg).
+    private const string ProgressiveJpegBase64 =
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFR" +
+        "T/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wgARCAAgACgDASIAAhEBAxEB" +
+        "/8QAFwABAQEBAAAAAAAAAAAAAAAABQAGB//EABgBAQADAQAAAAAAAAAAAAAAAAUEBgcI/9oADAMBAAIQAxAAAAHgSr6rkIBV5YjRgLZxd8z6r6sDjQBV9Q" +
+        "jRQbZxV8//xAAXEAADAQAAAAAAAAAAAAAAAAAAAwQU/9oACAEBAAEFAlyZhcmYXJmFyZhcmYXJmFyZhcmYXJmFyZhcmYXJmFyZhcmYXJmFyZhcmYXJmFyZ" +
+        "hcmY/8QAIBEAAQMDBQEAAAAAAAAAAAAABAARMQIDEgVBgaHw4f/aAAgBAwEBPwEA9+e0Ae/pVg7Kh5QGoP6UAe+/1WDsqHlf/8QAJREAAQIDBwUAAAAAAA" +
+        "AAAAAAExESAAOCAQIEFGOiswUxQUJh/9oACAECAQE/AZuMBpjqC7kJtibjAaY6gu5CbYvdWydoMyBPRr0q8r3+KkTcYDTHUF3ITbE3GA0x1BdyE2xe6tk7" +
+        "QZkCejXpV5Xv8VI//8QAGBAAAwEBAAAAAAAAAAAAAAAAABFSEjH/2gAIAQEABj8CplMplMplMpnNMplMplMplMplMplMplM//8QAGBAAAwEBAAAAAAAAAA" +
+        "AAAAAAAFGhEfH/2gAIAQEAAT8hUjgrHBWOCkRWOCscFI4cpwVjgpHBCOCscFI4KRwVjgrEUjgpHBWOCkcP/9oADAMBAAIAAwAAABDOgzKU/wD/xAAcEQAC" +
+        "AgMBAQAAAAAAAAAAAAARIQCBcaGxMZH/2gAIAQMBAT8QSZ+E4NxJk0nBuAAyINRBk0nBuJejScG4ADMg1P/EAB4RAAAGAgMAAAAAAAAAAAAAAAARITFBUW" +
+        "HwAYHR/9oACAECAQE/ELW4tzK4IWtxbmVwQ9g/WPLk+gLW4tzK4IWtxbmVwQ9g/WPLk+gP/8QAGxAAAQUBAQAAAAAAAAAAAAAAIQAxUZGh4RH/2gAIAQEA" +
+        "AT8QB565QGdi5QHPXKBzh5coDOxcoDOxcoHM1coDG1coDOxcoHO1coXMxcoDO1coHnrlA52LlAc9coDOPlygeeuUDnauUBnauUDnauV//9k=";
+
+    // See ProgressiveGrayJpeg.
+    private const string ProgressiveGrayJpegBase64 =
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFR" +
+        "T/wgALCAAgACgBAREA/8QAFgABAQEAAAAAAAAAAAAAAAAABQYH/9oACAEBAAAAAcCVVVVn1VFlJ9VVVWfVVUV//8QAFxAAAwEAAAAAAAAAAAAAAAAAAAME" +
+        "FP/aAAgBAQABBQJcmYXJmFyZhcmYXJmFyZhcmYXJmFyZhcmYXJmFyZhcmYXJmFyZhcmYXJmFyZhcmYXJmP/EABgQAAMBAQAAAAAAAAAAAAAAAAARUhIx/9" +
+        "oACAEBAAY/AqZTKZTKZTKZzTKZTKZTKZTKZTKZTKZTP//EABgQAAMBAQAAAAAAAAAAAAAAAABRoRHx/9oACAEBAAE/IVI4KxwVjgpEVjgrHBSOHKcFY4KR" +
+        "wQjgrHBSOCkcFY4KxFI4KRwVjgpHD//aAAgBAQAAABDheD//xAAbEAABBQEBAAAAAAAAAAAAAAAhADFRkaHhEf/aAAgBAQABPxAHnrlAZ2LlAc9coHOHly" +
+        "gM7FygM7FygczVygMbVygM7Fygc7VyhczFygM7VygeeuUDnYuUBz1ygM4+XKB565QOdq5QGdq5QOdq5X//2Q==";
+
+    // See RestartJpeg.
+    private const string RestartJpegBase64 =
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFR" +
+        "T/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAgACgDASIAAhEBAxEB" +
+        "/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2" +
+        "JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5" +
+        "usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBA" +
+        "QAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0" +
+        "dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/90ABAAD/9oADA" +
+        "MBAAIRAxEAPwD4G03wn/wjWPk+0+f/AMA24/P1rqtN8J/8Izj5PtPn+23bj8/Wu903wn/wjOPk+0+f7bduPz9a6rTfCf8AwjWPk+0+d7bNuPz9a+5xWc/U" +
+        "ev1b6t/3E+p+0+/6x9Yv5+yv0seNkOf81tb83y5rflb8TgtN8J/8Izj5PtPn/wDANuPz9a6nTfCf/CNY+T7T5/ttxj8/Wu903wn/AMIzj939p8/22bcfn6" +
+        "11em+E/wDhGcfJ9p8/227cfn618his5+o9fq31b/uJ9T9p9/1j6xfz9lfpY/ovIc/5ra3v8ua35W/E4HTfCf8AwjOPk+0+f7bduPz9aK9n03wn/wAI1j5P" +
+        "tPn+2zbj8/Wivl6vFn9jy+o/2l9Q5P8Alx7L2/JfX+LZ83Nfn393m5eh+8YHPPaUVK3N53tf5H//0OU07wn/AMI1j5PtPne23bj8/Wuq03wn/wAIzj5PtP" +
+        "n+2zbj8/Wu903wn/wjOPk+0+f7bMY/P1rqtN8J/wDCNY+T7T5//ANuPz9a+ExWc/Uev1b6t/3E+p+0+/6x9Yv5+yv0sfynkPEHNbW9/lzW/K34nBab4T/4" +
+        "RrHyfafP/wCAbcfn611Om+E/+Eax8n2nz/bbtx+frXfab4T/AOEax8n2nz/bZtx+frXU6b4T/wCEZx8n2nz/AG2bcfn618his5+o9fq31b/uJ9T9p9/1j6" +
+        "xfz9lfpY/ovIc/5re9e/y5rflb8TgtN8J/8Izj5PtPn/8AANuPz9aK9n03wn/wjWPk+0+f7bNuPz9aK+Wq8Wf2PL6j/aX1Dk/5cey9vyX1/i2fNzX59/d5" +
+        "uXofvGBzz2lFStz+d7X+R//Z";
 }

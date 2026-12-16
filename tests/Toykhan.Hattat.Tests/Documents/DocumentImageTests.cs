@@ -239,6 +239,77 @@ public class DocumentImageTests
         Assert.Contains("damaged", failure.Message, StringComparison.Ordinal);
     }
 
+    // The frame of a JPEG that gives a size of 40 x 30 pixels, as the file that has only a header has it (without the first two bytes of the file).
+    private static byte[] Frame() => TestImages.JpegHeaderOnly(40, 30)[2..];
+
+    private static byte[] Soi => [0xFF, 0xD8];
+
+    [Fact]
+    public void A_marker_of_a_JPEG_may_have_any_number_of_fill_bytes_before_its_code()
+    {
+        // 0xFF is the fill that may come before any marker, and one or three are read the same.
+        byte[] comment = [0xFF, 0xFE, 0x00, 0x04, 0x61, 0x62];
+        byte[] fill = [0xFF, 0xFF, 0xFF];
+
+        Assert.Equal(new ImageHeader(ImageFormat.Jpeg, 40, 30), ImageHeader.Read([.. Soi, .. fill, .. Frame()]));
+        Assert.Equal(new ImageHeader(ImageFormat.Jpeg, 40, 30), ImageHeader.Read([.. Soi, .. comment, .. fill, .. Frame()]));
+        Assert.Equal(new ImageHeader(ImageFormat.Jpeg, 40, 30), ImageHeader.Read([.. Soi, .. comment, 0xFF, .. Frame()]));
+    }
+
+    [Theory]
+    [InlineData(0x01)]
+    [InlineData(0xD0)]
+    [InlineData(0xD7)]
+    [InlineData(0xD8)]
+    public void A_marker_of_a_JPEG_that_has_no_length_is_passed_over_to_find_the_frame(int code)
+    {
+        // The temporary marker (TEM), the restart markers (RST) and a second start of the file (SOI) have no length and no data; the two bytes that
+        // come after them are the marker of the frame and not a length.
+        Assert.Equal(new ImageHeader(ImageFormat.Jpeg, 40, 30), ImageHeader.Read([.. Soi, 0xFF, (byte)code, .. Frame()]));
+    }
+
+    [Theory]
+    [InlineData(0xC4)]
+    [InlineData(0xC8)]
+    [InlineData(0xCC)]
+    public void A_block_that_has_a_code_of_a_frame_but_is_not_one_is_passed_over(int code)
+    {
+        // The tables of Huffman (C4), the extension (C8) and the tables of arithmetic coding (CC) are between the codes of the frames, and a size is
+        // not read from them: the bytes of the block here would give a size that is not zero and is not the size of the picture.
+        byte[] block = [0xFF, (byte)code, 0x00, 0x0A, 0x00, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04];
+
+        Assert.Equal(new ImageHeader(ImageFormat.Jpeg, 40, 30), ImageHeader.Read([.. Soi, .. block, .. Frame()]));
+    }
+
+    [Theory]
+    [InlineData(0xC1)]
+    [InlineData(0xC2)]
+    [InlineData(0xCF)]
+    public void The_frames_of_the_other_kinds_of_coding_give_the_size_too(int code)
+    {
+        var frame = Frame();
+        frame[1] = (byte)code;
+
+        Assert.Equal(new ImageHeader(ImageFormat.Jpeg, 40, 30), ImageHeader.Read([.. Soi, .. frame]));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(12)]
+    [InlineData(14)]
+    [InlineData(25)]
+    public void A_PNG_whose_header_block_is_not_13_bytes_long_is_damaged(int length)
+    {
+        var file = Flat(7, 3);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(8), length);
+
+        var header = Assert.Throws<HattatImageException>(() => ImageHeader.Read(file));
+        var load = Assert.Throws<HattatImageException>(() => TestImages.Load(file));
+
+        Assert.Contains("damaged", header.Message, StringComparison.Ordinal);
+        Assert.Contains("damaged", load.Message, StringComparison.Ordinal);
+    }
+
     // ---- what is refused by its name -----------------------------------------------------------------------------------------
 
     public static TheoryData<string, string> OtherFormats => new()
@@ -416,6 +487,155 @@ public class DocumentImageTests
         var failure = Assert.Throws<HattatImageException>(() => TestImages.Load(file[..(file.Length / 2)]));
 
         Assert.Contains("not complete", failure.Message, StringComparison.Ordinal);
+    }
+
+    // The files of a JPEG that is made in many scans (progressive): the decoder of Skia takes a file that is cut after the first scan as one that is
+    // whole, so the library finds the end of the file itself.
+    public static TheoryData<string> ProgressiveFiles => new() { "colour", "grey" };
+
+    private static byte[] ProgressiveFile(string kind) => kind == "colour" ? TestImages.ProgressiveJpeg() : TestImages.ProgressiveGrayJpeg();
+
+    [Theory]
+    [MemberData(nameof(ProgressiveFiles))]
+    public void A_progressive_JPEG_is_loaded_when_it_is_whole(string kind)
+    {
+        var image = TestImages.Load(ProgressiveFile(kind));
+
+        Assert.Equal((40, 32), (image.PixelWidth, image.PixelHeight));
+    }
+
+    [Theory]
+    [MemberData(nameof(ProgressiveFiles))]
+    public void A_progressive_JPEG_that_is_cut_at_any_place_is_refused_as_not_complete(string kind)
+    {
+        var file = ProgressiveFile(kind);
+
+        // Every cut from the start of the file (past its first two bytes, which have no size to read yet) to the last byte before its end.
+        for (var length = 3; length < file.Length; length++)
+        {
+            var cut = file[..length];
+            var failure = Assert.Throws<HattatImageException>(() => TestImages.Load(cut));
+            Assert.True(failure.Message.Contains("not complete", StringComparison.Ordinal), $"{kind} cut at {length}: {failure.Message}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(ProgressiveFiles))]
+    public void A_JPEG_that_has_bytes_after_its_end_is_loaded_with_them_and_the_end_is_the_first_one(string kind)
+    {
+        var file = ProgressiveFile(kind);
+        var plain = TestImages.Jpeg(24, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 10), (byte)(y * 10), 80));
+
+        Assert.Equal(40, TestImages.Load([.. file, 0x00]).PixelWidth);
+        Assert.Equal(40, TestImages.Load([.. file, .. plain]).PixelWidth);
+        Assert.Equal(40, TestImages.Load([.. file, 0xFF, 0xD9]).PixelWidth);
+        Assert.Equal(24, TestImages.Load([.. plain, .. file]).PixelWidth);
+    }
+
+    [Fact]
+    public void A_JPEG_that_has_restart_markers_in_its_data_is_read_to_its_end()
+    {
+        var file = TestImages.RestartJpeg();
+        Assert.True(file.AsSpan().IndexOf((byte[])[0xFF, 0xD0]) >= 0, "the file has a restart marker");
+
+        Assert.Equal(40, TestImages.Load(file).PixelWidth);
+        for (var length = 3; length < file.Length; length++)
+        {
+            var cut = file[..length];
+            Assert.Throws<HattatImageException>(() => TestImages.Load(cut));
+        }
+    }
+
+    [Fact]
+    public void A_JPEG_may_have_fill_bytes_before_its_end_marker_and_before_the_marker_that_follows_its_data()
+    {
+        var file = TestImages.ProgressiveJpeg();
+
+        Assert.Equal(40, TestImages.Load([.. file[..^2], 0xFF, 0xFF, 0xFF, 0xD9]).PixelWidth);
+        Assert.Equal(40, TestImages.Load([.. file[..^2], 0xFF, 0xFF, 0xD9, 0xFF, 0xFF]).PixelWidth);
+    }
+
+    [Theory]
+    [InlineData(0x01)]
+    [InlineData(0xD0)]
+    [InlineData(0xD7)]
+    public void A_JPEG_that_has_a_marker_with_no_length_between_its_blocks_is_loaded_and_is_not_whole_when_cut(int code)
+    {
+        // The temporary marker and the restart markers have no length and no data, and the decoder passes them over; the walk to the end of the file
+        // does as well, and does not read the two bytes that come after one as its length.
+        var plain = TestImages.Jpeg(24, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 10), (byte)(y * 10), 80));
+        byte[] file = [.. plain.AsSpan(0, 2), 0xFF, (byte)code, .. plain.AsSpan(2)];
+
+        Assert.Equal(24, TestImages.Load(file).PixelWidth);
+        Assert.Throws<HattatImageException>(() => TestImages.Load(file[..^2]));
+    }
+
+    [Fact]
+    public void A_JPEG_of_one_scan_that_is_cut_at_any_place_after_its_start_is_refused_as_not_complete()
+    {
+        var file = TestImages.Jpeg(24, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 10), (byte)(y * 10), 80));
+
+        for (var length = 3; length < file.Length; length++)
+        {
+            var cut = file[..length];
+            var failure = Assert.Throws<HattatImageException>(() => TestImages.Load(cut));
+            Assert.True(failure.Message.Contains("not complete", StringComparison.Ordinal), $"cut at {length}: {failure.Message}");
+        }
+    }
+
+    [Fact]
+    public void A_JPEG_whose_data_has_the_stuffed_zeros_and_the_restarts_is_read_to_its_end()
+    {
+        // A byte of 0xFF in the data of a scan is written as 0xFF 0x00, and a restart marker (RST) is 0xFF with a code from D0 to D7; neither is the
+        // end of the data. A picture of noise has the first all over its data. Cut before its end it is not whole, whole it is.
+        var noise = new Random(7);
+        var file = TestImages.Jpeg(
+            48, 48, (_, _) => new SkiaSharp.SKColor((byte)noise.Next(256), (byte)noise.Next(256), (byte)noise.Next(256)), quality: 100);
+        Assert.True(file.AsSpan().IndexOf((byte[])[0xFF, 0x00]) >= 0, "the file has a stuffed zero");
+
+        Assert.Equal(48, TestImages.Load(file).PixelWidth);
+        Assert.Throws<HattatImageException>(() => TestImages.Load(file[..^2]));
+    }
+
+    [Fact]
+    public void A_JPEG_that_has_no_end_marker_is_not_complete_even_when_its_data_is_there()
+    {
+        var file = TestImages.ProgressiveJpeg();
+        Assert.Equal([0xFF, 0xD9], file[^2..]);
+
+        var failure = Assert.Throws<HattatImageException>(() => TestImages.Load(file[..^2]));
+
+        Assert.Contains("not complete", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_JPEG_that_is_damaged_in_its_data_is_loaded_where_the_same_damage_in_a_PNG_is_refused()
+    {
+        // The limit of the check, which the documents say: a PNG has a check sum for each block, and a JPEG has none, so damage to the data of a
+        // JPEG that leaves the file whole and the coding readable is not found (what is drawn is wrong where the damage is). A file that is cut, and a
+        // header that is damaged, are found.
+        var jpeg = TestImages.Jpeg(64, 64, (x, y) => new SkiaSharp.SKColor((byte)(x * 4), (byte)(y * 4), (byte)(x + y)));
+        var png = TestImages.Png(64, 64, (x, y) => ((byte)(x * 4), (byte)(y * 4), (byte)(x + y), 255));
+        Array.Fill(jpeg, (byte)0x11, jpeg.Length / 2, 40);
+        Array.Fill(png, (byte)0x11, png.Length / 2, 40);
+
+        Assert.Equal(64, TestImages.Load(jpeg).PixelWidth);
+        Assert.Throws<HattatImageException>(() => TestImages.Load(png));
+    }
+
+    [Fact]
+    public void A_JPEG_whose_header_gives_a_larger_height_than_its_data_has_is_loaded_with_the_height_that_it_gives()
+    {
+        // The height in the frame of a JPEG is ten times what the data holds: the decoder fills the rest, and says nothing. The size that is kept is the
+        // one that the header gives, and the picture is the data with grey below it. This is the other half of the limit that the documents say.
+        var jpeg = TestImages.Jpeg(32, 64, (x, y) => new SkiaSharp.SKColor((byte)(x * 8), (byte)(y * 4), 60));
+        var frame = jpeg.AsSpan().IndexOf((byte[])[0xFF, 0xC0]);
+        Assert.True(frame >= 0, "a frame of the baseline kind");
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16BigEndian(jpeg.AsSpan(frame + 5), 640);
+
+        var image = TestImages.Load(jpeg);
+
+        Assert.Equal((32, 640), (image.PixelWidth, image.PixelHeight));
     }
 
     [Theory]
