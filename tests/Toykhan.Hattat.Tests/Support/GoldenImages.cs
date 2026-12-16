@@ -64,19 +64,20 @@ internal static class GoldenImages
 
     /// <summary>
     /// What a part of a page may differ from its golden image by on Linux x64, as the total of the grey differences of its pixels (see
-    /// <see cref="InkDiff.Difference"/>). The golden images are made there, and Linux x64 gives their pixels exactly (CI: every part measured an ink ratio of 1,
-    /// a mean difference of 0 and a total difference of 0). A part of the sample pages has from 560 to 2,000 pixels of ink, and in Plan 1 the Linux systems were
-    /// measured to give the pixels of the gate page to within 0.01 of a grey level on average over the ink, so that noise would be up to about 20 in all, which the
-    /// limit has to let through (it is not "a few ones"); 100 is five times that. It is far under what the smallest mark of a letter makes (the dot of an Arabic letter
-    /// is about 350, a dot of an i about 400, the dot of a capital I with a dot about 450, the dots of an o with an umlaut about 700). The ink ratio and the mean
-    /// difference, which are the other limits, do not always see one such mark in a line of text: the dot of an i, the dot of a capital I with a dot and the umlaut
-    /// of a capital O are let go by (ratios of 0.996 to 0.998, where 0.995 is the limit). So this limit is what makes the test catch a lost mark. It is also the
-    /// floor of the limits of the other kinds of system: none of them is stricter.
+    /// <see cref="InkDiff.Difference"/>). The golden images are made there, and Linux x64 gives their pixels exactly (CI: every part measured an ink
+    /// ratio of 1, a mean difference of 0 and a total difference of 0). A box of text on the sample pages has from 560 to 3,900 pixels of ink, and in
+    /// Plan 1 the Linux systems were measured to give the pixels of the gate page to within 0.01 of a grey level on average over the ink, so that
+    /// noise would be up to about 20 in all, which the limit has to let through (it is not "a few ones"); 100 is five times that. It is far under
+    /// what the smallest mark of a letter makes (the dot of an Arabic letter is about 370, a dot of an i about 420, the dot of a capital I with a dot
+    /// about 410, the umlaut of a capital O about 650, the dots of an o with an umlaut about 630). The ink ratio and the mean difference, which are
+    /// the other limits, do not always see one such mark in a line of text: the dot of an i, the dot of a capital I with a dot and the dots of an o
+    /// with an umlaut are let go by (ratios of 0.9955 to 0.9968, where 0.995 is the limit). So this limit is what makes the test catch a lost mark.
+    /// It is also the floor of the limits of the other kinds of system: none of them is stricter.
     /// </summary>
     public const long StrictMaxDifference = 100;
 
-    /// <summary>The GitHub Actions run whose measurements the limits of the other kinds of system are set from (the commit 0470178).</summary>
-    public const string CalibrationRun = "49310076649";
+    /// <summary>The GitHub Actions run whose measurements the limits of the other kinds of system are set from (the commit f1dfcd1).</summary>
+    public const string CalibrationRun = "49761430836";
 
     /// <summary>The limits of Linux x64, for every part: the ink ratio at least 0.995, the mean difference at most 1 and the total difference at most <see cref="StrictMaxDifference"/>.</summary>
     public static ImageLimits Strict => new(0.995, 1.0, StrictMaxDifference);
@@ -160,9 +161,9 @@ internal static class GoldenImages
 
     // ---- the limits of the other kinds of system ------------------------------------------------------------------------------
 
-    // Decision K26: one set of golden images (made on Linux x64), and for each other kind of system limits for each part of the pages, set from what the part
-    // measured on it in CI with a margin (see LimitsFor). The numbers are those of GitHub Actions run 49310076649 (commit 0470178), from the lines of the
-    // log of the golden images (the step "Gate measurements" of each job prints it under "image diff"). A row reads
+    // Decision K26: one set of golden images (made on Linux x64), and for each other kind of system limits for each part of the pages, set from what
+    // the part measured on it in CI with a margin (see LimitsFor). The numbers are those of GitHub Actions run 49761430836 (commit f1dfcd1), from the
+    // lines of the log of the golden images (the step "Gate measurements" of each job prints it under "image diff"). A row reads
     //
     //     ["part"] = new(new(ink ratio, mean difference, total difference), new(least ink ratio, greatest mean difference, greatest total difference)),
     //
@@ -174,58 +175,58 @@ internal static class GoldenImages
     // To set the limits again (a new runner image, a new SkiaSharp), take the worst of each part from the log of a run and change the first three numbers of its
     // row: the test of the table says what the last three have to be.
 
-    // Linux arm64: the anti-aliasing of the shapes (the line, the rectangle) and of the title differs a little from Linux x64; the other boxes of text are
-    // within 8 of its pixels in all.
+    // Linux arm64: the anti-aliasing of the shapes (the line, the rectangle) and of the title differs a little from Linux x64; the other boxes of
+    // text are within 12 of its pixels in all.
     private static readonly Dictionary<string, ImageCalibration> LinuxArm64 = new()
     {
-        ["title"] = new(new(0.99751, 0.146, 351), new(0.9875, 1.0, 550)),
+        ["title"] = new(new(0.99601, 0.142, 321), new(0.986, 1.0, 500)),
         ["rule"] = new(new(1.00000, 0.333, 1047), new(0.99, 1.0, 1600)),
         ["rectangle"] = new(new(1.00000, 0.004, 299), new(0.99, 1.0, 450)),
         ["english"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
         ["turkish"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
-        ["arabic"] = new(new(1.00000, 0.014, 8), new(0.99, 1.0, 100)),
+        ["arabic"] = new(new(1.00000, 0.012, 7), new(0.99, 1.0, 100)),
         ["chinese"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
-        ["mixed"] = new(new(1.00000, 0.002, 2), new(0.99, 1.0, 100)),
-        ["rtl"] = new(new(1.00000, 0.008, 8), new(0.99, 1.0, 100)),
-        ["ellipsis"] = new(new(1.00000, 0.001, 1), new(0.99, 1.0, 100)),
+        ["mixed"] = new(new(1.00000, 0.004, 5), new(0.99, 1.0, 100)),
+        ["rtl"] = new(new(1.00000, 0.012, 12), new(0.99, 1.0, 100)),
+        ["ellipsis"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
         ["page-two"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
-        ["page 1"] = new(new(0.99994, 0.017, 1716), new(0.9899, 1.0, 2600)),
+        ["page 1"] = new(new(0.99991, 0.017, 1691), new(0.9899, 1.0, 2550)),
         ["page 2"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
     };
 
     // Windows: its own font engine, which puts the edge of every letter differently; the line and the rectangle differ as they do on Linux arm64.
     private static readonly Dictionary<string, ImageCalibration> Windows = new()
     {
-        ["title"] = new(new(0.97424, 4.672, 11287), new(0.9642, 6.0, 16950)),
+        ["title"] = new(new(0.97871, 5.463, 12363), new(0.9687, 7.0, 18550)),
         ["rule"] = new(new(1.00000, 0.333, 1047), new(0.99, 1.0, 1600)),
         ["rectangle"] = new(new(1.00000, 0.004, 299), new(0.99, 1.0, 450)),
-        ["english"] = new(new(0.98104, 11.466, 23655), new(0.971, 14.5, 35500)),
-        ["turkish"] = new(new(0.97868, 11.157, 21131), new(0.9686, 14.0, 31700)),
-        ["arabic"] = new(new(0.99653, 9.377, 5495), new(0.9865, 12.0, 8250)),
-        ["chinese"] = new(new(0.94532, 30.209, 37157), new(0.9316, 38.0, 55750)),
-        ["mixed"] = new(new(0.98279, 10.809, 14019), new(0.9727, 14.0, 21050)),
-        ["rtl"] = new(new(0.98211, 10.529, 10034), new(0.9721, 13.5, 15100)),
-        ["ellipsis"] = new(new(0.97068, 12.114, 22810), new(0.9606, 15.5, 34250)),
+        ["english"] = new(new(0.98779, 11.696, 22128), new(0.9777, 15.0, 33200)),
+        ["turkish"] = new(new(0.99125, 11.266, 20921), new(0.9812, 14.5, 31400)),
+        ["arabic"] = new(new(0.98401, 9.442, 5410), new(0.974, 12.0, 8150)),
+        ["chinese"] = new(new(0.95158, 31.058, 34102), new(0.9394, 39.0, 51200)),
+        ["mixed"] = new(new(0.97947, 9.987, 13772), new(0.9694, 12.5, 20700)),
+        ["rtl"] = new(new(0.97741, 9.681, 9962), new(0.9674, 12.5, 14950)),
+        ["ellipsis"] = new(new(0.97642, 11.748, 23485), new(0.9664, 15.0, 35250)),
         ["page-two"] = new(new(0.97935, 11.211, 44285), new(0.9693, 14.5, 66450)),
-        ["page 1"] = new(new(0.99833, 1.470, 146934), new(0.9883, 2.0, 220450)),
+        ["page 1"] = new(new(0.99857, 1.439, 143489), new(0.9885, 2.0, 215250)),
         ["page 2"] = new(new(0.97935, 11.211, 44285), new(0.9693, 14.5, 66450)),
     };
 
     // macOS: its own font engine, which puts the edge of every letter differently; the line and the rectangle differ a little otherwise than on Windows.
     private static readonly Dictionary<string, ImageCalibration> MacOS = new()
     {
-        ["title"] = new(new(0.99294, 2.424, 5856), new(0.9829, 3.5, 8800)),
+        ["title"] = new(new(0.99424, 2.308, 5228), new(0.9842, 3.0, 7850)),
         ["rule"] = new(new(1.00000, 0.666, 2093), new(0.99, 1.0, 3150)),
         ["rectangle"] = new(new(1.00000, 0.002, 153), new(0.99, 1.0, 250)),
-        ["english"] = new(new(0.99854, 6.220, 12895), new(0.9885, 8.0, 19350)),
-        ["turkish"] = new(new(0.99254, 6.397, 12154), new(0.9825, 8.0, 18250)),
-        ["arabic"] = new(new(0.99826, 4.271, 2477), new(0.9882, 5.5, 3750)),
-        ["chinese"] = new(new(0.99564, 2.151, 2469), new(0.9856, 3.0, 3750)),
-        ["mixed"] = new(new(0.99844, 6.534, 8501), new(0.9884, 8.5, 12800)),
-        ["rtl"] = new(new(0.99263, 4.913, 4687), new(0.9826, 6.5, 7050)),
-        ["ellipsis"] = new(new(0.99680, 6.089, 11570), new(0.9868, 8.0, 17400)),
+        ["english"] = new(new(0.99363, 6.671, 12628), new(0.9836, 8.5, 18950)),
+        ["turkish"] = new(new(0.98196, 7.385, 13700), new(0.9719, 9.5, 20550)),
+        ["arabic"] = new(new(0.99470, 3.609, 2068), new(0.9847, 5.0, 3150)),
+        ["chinese"] = new(new(0.99805, 2.030, 2083), new(0.988, 3.0, 3150)),
+        ["mixed"] = new(new(0.99413, 5.302, 7301), new(0.9841, 7.0, 11000)),
+        ["rtl"] = new(new(0.99607, 4.457, 4573), new(0.986, 6.0, 6900)),
+        ["ellipsis"] = new(new(0.99147, 6.505, 13063), new(0.9814, 8.5, 19600)),
         ["page-two"] = new(new(0.99465, 6.361, 25175), new(0.9846, 8.0, 37800)),
-        ["page 1"] = new(new(0.99957, 0.629, 62855), new(0.9895, 1.0, 94300)),
+        ["page 1"] = new(new(0.99918, 0.631, 62890), new(0.9891, 1.0, 94350)),
         ["page 2"] = new(new(0.99465, 6.361, 25175), new(0.9846, 8.0, 37800)),
     };
 

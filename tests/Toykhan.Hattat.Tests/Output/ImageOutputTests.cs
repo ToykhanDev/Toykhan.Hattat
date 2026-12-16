@@ -402,30 +402,28 @@ public class ImageOutputTests
         }
 
         // The golden images are made on Linux x64, which gives their pixels exactly (every part measured nothing that differs): its limits are strict
-        // (GoldenImages.Strict) and see the loss of one mark of a letter, such as the dot of an i. The other kinds of system rasterize otherwise, and each has limits
-        // of its own for each part, set from what that part measured on it in CI with a margin (decision K26; the table of GoldenImages has the numbers). Linux arm64
-        // differs only a little: a box of text by 8 in all at most, but the title by 351, and the line and the rectangle by up to 1,047. Every box of text but the title
-        // has the total difference limit of Linux x64, and that of the title is under the dot of its i, so a lost mark is seen there too. Windows and macOS have font
-        // engines of their own, which put the edge of every letter differently (a box of text differs by thousands in all): their limits see a gross fault, such as a
-        // box or a line that is missing, and not the loss of one mark. That is left to Linux x64: the code that draws is the same on every system (the display list,
-        // which is compared byte for byte on all of them, is what Skia is given), so a drawing fault that loses a mark is in the picture of Linux x64 too, and is judged
-        // there by the strict limits. Each part of a page is compared on its own (a box of text, the title, the line, the rectangle), so that a fault in one cannot
-        // hide in the ink of the others, and each part has to have something in it. Every part and every page is measured, and written to the log, before the first is
-        // judged, so that one run says what each gives on this system, and the failure says all that are beyond their limits, not the first.
+        // (GoldenImages.Strict) and see the loss of one mark of a letter, such as the dot of an i. The other kinds of system rasterize otherwise, and
+        // each has limits of its own for each part, set from what that part measured on it in CI with a margin (decision K26; the table of
+        // GoldenImages has the numbers). Linux arm64 differs only a little: a box of text by 12 in all at most, but the title by 321, the line by
+        // 1,047 and the rectangle by 299. Every box of text but the title has the total difference limit of Linux x64, and that of the title (500) is
+        // under the dot of its i (1,725), so a lost mark is seen there too. Windows and macOS have font engines of their own, which put the edge of
+        // every letter differently (a box of text differs by thousands in all): their limits see a gross fault, such as a box or a line that is
+        // missing, and not the loss of one mark. That is left to Linux x64: the code that draws is the same on every system (the display list, which
+        // is compared byte for byte on all of them, is what Skia is given), so a drawing fault that loses a mark is in the picture of Linux x64 too,
+        // and is judged there by the strict limits. Each part of a page is compared on its own (a box of text, the title, the line, the rectangle),
+        // so that a fault in one cannot hide in the ink of the others, and each part has to have something in it. Every part and every page is
+        // measured, and written to the log, before the first is judged, so that one run says what each gives on this system, and the failure says all
+        // that are beyond their limits, not the first.
         var system = GoldenImages.Current;
         Assert.True(
             system is not null,
             $"No limits are set for golden images on this system ({RuntimeInformation.OSDescription}, {RuntimeInformation.ProcessArchitecture}): add it to GoldenImages.Classify.");
 
-        var scale = Dpi / 72;
         var measurements = new List<ImageMeasurement>();
         foreach (var region in regions)
         {
             var golden = File.ReadAllBytes(Golden.OutputPath(names[region.Page]));
-            var x = (int)Math.Floor(region.X * scale) - 2;
-            var y = (int)Math.Floor(region.Y * scale) - 2;
-            var width = (int)Math.Ceiling(region.Width * scale) + 4;
-            var height = (int)Math.Ceiling(region.Height * scale) + 4;
+            var (x, y, width, height) = region.Pixels(Dpi);
             measurements.Add(GoldenImages.Measure(region.Name, images[region.Page], golden, x, y, width, height));
         }
 
@@ -470,6 +468,27 @@ public class ImageOutputTests
 
             Assert.True(difference > GoldenImages.StrictMaxDifference, $"{mark}: the total difference is {difference}, which the limit of {GoldenImages.StrictMaxDifference} lets through");
         }
+    }
+
+    [Fact]
+    public void The_limit_of_the_title_on_Linux_arm64_is_below_what_the_loss_of_the_dot_of_its_i_makes()
+    {
+        // The title of the sample page, with and without the dot of the i of "list" (the dotless letter takes its place), as the golden test judges
+        // it: the part of the first page that the title is in. On Linux x64 the loss is 1,725 in all; the limit of Linux arm64 for the title has to
+        // be under it.
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = SampleDocument.BuildWithRegions(fonts);
+        var withoutDot = SampleDocument.Title.Replace("list", "l\u0131st", StringComparison.Ordinal);
+        Assert.NotEqual(SampleDocument.Title, withoutDot);
+        var (lost, _) = SampleDocument.BuildWithRegions(fonts, withoutDot);
+        var (x, y, width, height) = regions.Single(region => region.Name == "title").Pixels(96);
+
+        var measurement = GoldenImages.Measure("title", lost.RenderPage(0, 96), document.RenderPage(0, 96), x, y, width, height);
+
+        var limit = GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "title")!.Value.MaxDifference;
+        Assert.True(
+            measurement.Difference > limit,
+            $"the loss of the dot makes a total difference of {measurement.Difference}, which the limit of {limit} lets through");
     }
 
     [Fact]

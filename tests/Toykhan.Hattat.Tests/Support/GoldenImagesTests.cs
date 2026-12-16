@@ -187,13 +187,13 @@ public class GoldenImagesTests
     public void Some_limits_are_spelled_out()
     {
         // Worked out by hand from the worst that CI measured (the rows of the table have the numbers): the rule is not what is being repeated here.
-        Assert.Equal(new ImageLimits(0.9316, 38.0, 55750), GoldenImages.LimitsOf(ImageSystem.Windows, "chinese")); // 0.94532, 30.209, 37157
+        Assert.Equal(new ImageLimits(0.9394, 39.0, 51200), GoldenImages.LimitsOf(ImageSystem.Windows, "chinese")); // 0.95158, 31.058, 34102
         Assert.Equal(new ImageLimits(0.99, 1.0, 1600), GoldenImages.LimitsOf(ImageSystem.Windows, "rule")); // 1, 0.333, 1047
-        Assert.Equal(new ImageLimits(0.9883, 2.0, 220450), GoldenImages.LimitsOf(ImageSystem.Windows, "page 1")); // 0.99833, 1.470, 146934
-        Assert.Equal(new ImageLimits(0.9875, 1.0, 550), GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "title")); // 0.99751, 0.146, 351
+        Assert.Equal(new ImageLimits(0.9885, 2.0, 215250), GoldenImages.LimitsOf(ImageSystem.Windows, "page 1")); // 0.99857, 1.439, 143489
+        Assert.Equal(new ImageLimits(0.986, 1.0, 500), GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "title")); // 0.99601, 0.142, 321
         Assert.Equal(new ImageLimits(0.99, 1.0, 450), GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "rectangle")); // 1, 0.004, 299
         Assert.Equal(GoldenImages.Strict, GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "english")); // measured to differ in nothing
-        Assert.Equal(new ImageLimits(0.9882, 5.5, 3750), GoldenImages.LimitsOf(ImageSystem.MacOS, "arabic")); // 0.99826, 4.271, 2477
+        Assert.Equal(new ImageLimits(0.9847, 5.0, 3150), GoldenImages.LimitsOf(ImageSystem.MacOS, "arabic")); // 0.99470, 3.609, 2068
         Assert.Equal(new ImageLimits(0.9846, 8.0, 37800), GoldenImages.LimitsOf(ImageSystem.MacOS, "page 2")); // 0.99465, 6.361, 25175
     }
 
@@ -217,15 +217,15 @@ public class GoldenImagesTests
     [Fact]
     public void The_limits_see_the_loss_of_a_mark_of_a_letter_on_Linux_and_do_not_on_Windows_and_macOS()
     {
-        // What the comment of the test of the golden images says. A lost mark of a letter makes a total difference of 350 (the dot of an Arabic letter, the
-        // smallest) to 700 in the text of 12 pt (see the test of the limit of Linux x64 in ImageOutputTests), and 2,240 for the dot of the i of the title (bold,
-        // 17 pt): measured on Linux x64. A limit under the mark sees its loss.
-        const long SmallestMark = 350;
-        const long DotOfTheTitle = 2240;
+        // What the comment of the test of the golden images says. A lost mark of a letter makes a total difference of 366 (the dot of an Arabic
+        // letter, the smallest) to 645 in the text of 12 pt (see the test of the limit of Linux x64 in ImageOutputTests), and 1,725 for the dot of
+        // the i of the title (bold, 17 pt, navy, in the sample page): measured on Linux x64. A limit under the mark sees its loss.
+        const long SmallestMark = 366;
+        const long DotOfTheTitle = 1725;
         var text = new[] { "title", "english", "turkish", "arabic", "chinese", "mixed", "rtl", "ellipsis", "page-two" };
         static long LimitOf(ImageSystem system, string part) => GoldenImages.LimitsOf(system, part)!.Value.MaxDifference;
 
-        // Linux x64: every part of text. Linux arm64: the same, the title having the limit of 550, which the dot of its i is over.
+        // Linux x64: every part of text. Linux arm64: the same, the title having the limit of 500, which the dot of its i is over.
         foreach (var part in text)
         {
             Assert.True(LimitOf(ImageSystem.LinuxX64, part) < SmallestMark, $"linux-x64: {part}");
@@ -240,6 +240,54 @@ public class GoldenImagesTests
                 Assert.True(LimitOf(system, part) > DotOfTheTitle, $"{GoldenImages.NameOf(system)}: {part}");
             }
         }
+    }
+
+    [Fact]
+    public void A_box_or_a_line_that_is_missing_is_beyond_the_limits_of_every_other_kind_of_system()
+    {
+        // The limits of Windows and macOS do not see one lost mark, but they have to see a gross fault: a part of the golden page that is blank in
+        // the image (a box of text, the line or the rectangle gone), and the lower half of a box of several lines. Each is measured as the golden
+        // test measures it.
+        using var fonts = TestFonts.Collection();
+        var (_, regions) = SampleDocument.BuildWithRegions(fonts);
+        var several = new[] { "mixed", "rtl", "ellipsis", "page-two" };
+        var names = new[] { "page-sample-1.png", "page-sample-2.png" };
+
+        foreach (var region in regions)
+        {
+            var golden = File.ReadAllBytes(Golden.OutputPath(names[region.Page]));
+            var (x, y, width, height) = region.Pixels(96);
+            var faults = new List<(string Fault, byte[] Image)> { ("missing", Blanked(golden, x, y, width, height)) };
+            if (several.Contains(region.Name))
+            {
+                faults.Add(("lower half missing", Blanked(golden, x, y + (height / 2), width, height - (height / 2))));
+            }
+
+            foreach (var (fault, image) in faults)
+            {
+                var measurement = GoldenImages.Measure(region.Name, image, golden, x, y, width, height);
+                foreach (var system in OtherSystems)
+                {
+                    var failures = GoldenImages.FailuresOf(new JudgedPart(measurement, GoldenImages.LimitsOf(system, region.Name)));
+                    Assert.True(failures.Count > 0, $"{GoldenImages.NameOf(system)}: {region.Name}: {fault} is within the limits ({measurement})");
+                }
+            }
+        }
+    }
+
+    // The golden image with a rectangle of it painted white.
+    private static byte[] Blanked(byte[] png, int x, int y, int width, int height)
+    {
+        using var bitmap = SKBitmap.Decode(png) ?? throw new InvalidOperationException("The PNG could not be decoded.");
+        using (var canvas = new SKCanvas(bitmap))
+        {
+            using var white = new SKPaint { Color = SKColors.White };
+            canvas.DrawRect(SKRect.Create(x, y, width, height), white);
+        }
+
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
     }
 
     // ---- measuring a part ---------------------------------------------------------------------------------------------------
@@ -455,7 +503,7 @@ public class GoldenImagesTests
             Assert.Null(GoldenImages.Judge(ImageSystem.LinuxX64, [measurements[1]]));
             Assert.Equal(3, File.ReadAllLines(path).Length);
             Assert.Null(GoldenImages.Judge(ImageSystem.Windows, [measurements[0]]));
-            Assert.StartsWith("windows\ttitle\t0.99900\t0.400\t351\t0.9642\t6\t16950\tok\t", File.ReadAllLines(path)[3], StringComparison.Ordinal);
+            Assert.StartsWith("windows\ttitle\t0.99900\t0.400\t351\t0.9687\t7\t18550\tok\t", File.ReadAllLines(path)[3], StringComparison.Ordinal);
         }
         finally
         {

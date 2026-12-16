@@ -4,7 +4,19 @@ namespace Toykhan.Hattat.Tests.Support;
 /// A part of the sample document: where it is on its page, in points from the top left corner of the page (the margin is in it).
 /// A box of text has its layout; a shape has none.
 /// </summary>
-internal sealed record SampleRegion(int Page, string Name, double X, double Y, double Width, double Height, TextLayout? Layout);
+internal sealed record SampleRegion(int Page, string Name, double X, double Y, double Width, double Height, TextLayout? Layout)
+{
+    /// <summary>The rectangle of the image of its page, in pixels at the dpi, that the part is compared in: 2 pixels more on each side.</summary>
+    public (int X, int Y, int Width, int Height) Pixels(double dpi)
+    {
+        var scale = dpi / 72;
+        return (
+            (int)Math.Floor(X * scale) - 2,
+            (int)Math.Floor(Y * scale) - 2,
+            (int)Math.Ceiling(Width * scale) + 4,
+            (int)Math.Ceiling(Height * scale) + 4);
+    }
+}
 
 /// <summary>
 /// The invented document that the golden files of the document tests use: two pages. The first is A4 landscape with a 10 mm
@@ -29,32 +41,35 @@ internal static class SampleDocument
 
     public const string English = "Order TEST 481 listed at Book Corner, 24.300 pp";
 
+    /// <summary>The text of the title, which is bold and 17 pt.</summary>
+    public const string Title = "Bestseller list, sample";
+
     public const string PageTwo = "The second page holds one box of text. It is centred in a width of 100 mm and wraps over a few lines.";
 
     /// <summary>Builds the document. The collection must be that of <see cref="TestFonts.Collection"/> (or have the same fonts).</summary>
     public static Document Build(FontCollection fonts) => BuildWithRegions(fonts).Document;
 
     /// <summary>
-    /// Builds the document, and tells where its parts are: the boxes of text (named after what they hold: "title", "english", "turkish",
-    /// "arabic", "chinese", "mixed", "rtl", "ellipsis" and "page-two", with the layout of each) and the shapes ("rule" and "rectangle").
-    /// The height of a box is that of its layout.
+    /// Builds the document, and tells where its parts are: the boxes of text (named after what they hold: "title", "english", "turkish", "arabic",
+    /// "chinese", "mixed", "rtl", "ellipsis" and "page-two", with the layout of each) and the shapes ("rule" and "rectangle"). The height of a box is
+    /// that of its layout. The text of the title is <see cref="Title"/> unless another is given (a test of the marks of a letter).
     /// </summary>
-    public static (Document Document, IReadOnlyList<SampleRegion> Regions) BuildWithRegions(FontCollection fonts)
+    public static (Document Document, IReadOnlyList<SampleRegion> Regions) BuildWithRegions(FontCollection fonts, string title = Title)
     {
         var regions = new List<SampleRegion>();
         var document = new Document(new DocumentOptions { Fonts = fonts });
         var page = document.AddPage(PageSize.A4.Landscape(), Length.Mm(10));
         var margin = Length.Mm(10).Points;
 
-        var title = page.AddText(new TextBox
+        var titleLayout = page.AddText(new TextBox
         {
             X = Length.Zero,
             Y = Length.Zero,
             Width = Length.Mm(277),
-            Text = "Bestseller list, sample",
+            Text = title,
             Style = new TextStyle { FontFamily = TestCollections.LatinFamily, Size = 17, Weight = 700, Color = Navy },
         });
-        regions.Add(new SampleRegion(0, "title", margin, margin, Length.Mm(277).Points, title.Height.Points, title));
+        regions.Add(new SampleRegion(0, "title", margin, margin, Length.Mm(277).Points, titleLayout.Height.Points, titleLayout));
 
         var ruleThickness = Length.Mm(0.6);
         page.AddLine(Length.Zero, Length.Mm(10), Length.Mm(277), Length.Mm(10), ruleThickness, Navy);
