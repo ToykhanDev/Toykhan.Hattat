@@ -68,13 +68,21 @@ internal static class GoldenImages
     /// ratio of 1, a mean difference of 0 and a total difference of 0). A box of text on the sample pages has from 560 to 3,900 pixels of ink, and in
     /// Plan 1 the Linux systems were measured to give the pixels of the gate page to within 0.01 of a grey level on average over the ink, so that
     /// noise would be up to about 20 in all, which the limit has to let through (it is not "a few ones"); 100 is five times that. It is far under
-    /// what the smallest mark of a letter makes (the dot of an Arabic letter is about 370, a dot of an i about 420, the dot of a capital I with a dot
-    /// about 410, the umlaut of a capital O about 650, the dots of an o with an umlaut about 630). The ink ratio and the mean difference, which are
-    /// the other limits, do not always see one such mark in a line of text: the dot of an i, the dot of a capital I with a dot and the dots of an o
-    /// with an umlaut are let go by (ratios of 0.9955 to 0.9968, where 0.995 is the limit). So this limit is what makes the test catch a lost mark.
+    /// what the smallest mark of a letter makes (the dot of an Arabic letter is 315 to 335, a dot of an i about 420, the dot of a capital I with a
+    /// dot about 410, the umlaut of a capital O about 650, the dots of an o with an umlaut about 630; see <see cref="SmallestMarkLoss"/>). The ink
+    /// ratio and the mean difference, which are the other limits, do not always see one such mark in a line of text: the dot of an i, the dot of a
+    /// capital I with a dot and the dots of an o with an umlaut are let go by (ratios of 0.9955 to 0.9968, where 0.995 is the limit). So this
+    /// limit is what makes the test catch a lost mark.
     /// It is also the floor of the limits of the other kinds of system: none of them is stricter.
     /// </summary>
     public const long StrictMaxDifference = 100;
+
+    /// <summary>
+    /// What the loss of the smallest mark of a letter in the sample pages makes in the total difference on Linux x64: the dot of the Arabic letter
+    /// beh in the arabic box of the sample page (315; the dot of noon in it is 334, and 317 in the mixed box). The test of the marks in
+    /// ImageOutputTests holds on Linux x64 that none of the marks that it measures makes less.
+    /// </summary>
+    public const long SmallestMarkLoss = 315;
 
     /// <summary>The GitHub Actions run whose measurements the limits of the other kinds of system are set from (the commit f1dfcd1).</summary>
     public const string CalibrationRun = "49761430836";

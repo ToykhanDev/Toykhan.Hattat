@@ -217,10 +217,11 @@ public class GoldenImagesTests
     [Fact]
     public void The_limits_see_the_loss_of_a_mark_of_a_letter_on_Linux_and_do_not_on_Windows_and_macOS()
     {
-        // What the comment of the test of the golden images says. A lost mark of a letter makes a total difference of 366 (the dot of an Arabic
-        // letter, the smallest) to 645 in the text of 12 pt (see the test of the limit of Linux x64 in ImageOutputTests), and 1,725 for the dot of
-        // the i of the title (bold, 17 pt, navy, in the sample page): measured on Linux x64. A limit under the mark sees its loss.
-        const long SmallestMark = 366;
+        // What the comment of the test of the golden images says. A lost mark of a letter makes a total difference of 315 (the dot of the Arabic
+        // letter beh, the smallest; 334 for the dot of noon) to 645 in the text of 12 pt (see the test of the limit of Linux x64 in ImageOutputTests,
+        // which holds that none makes less than SmallestMarkLoss), and 1,725 for the dot of the i of the title (bold, 17 pt, navy, in the sample
+        // page): measured on Linux x64. A limit under the mark sees its loss.
+        const long SmallestMark = GoldenImages.SmallestMarkLoss;
         const long DotOfTheTitle = 1725;
         var text = new[] { "title", "english", "turkish", "arabic", "chinese", "mixed", "rtl", "ellipsis", "page-two" };
         static long LimitOf(ImageSystem system, string part) => GoldenImages.LimitsOf(system, part)!.Value.MaxDifference;
@@ -247,10 +248,11 @@ public class GoldenImagesTests
     {
         // The limits of Windows and macOS do not see one lost mark, but they have to see a gross fault: a part of the golden page that is blank in
         // the image (a box of text, the line or the rectangle gone), and the lower half of a box of several lines. Each is measured as the golden
-        // test measures it.
+        // test measures it. A box that is all blank has no ink at all, so any limit of the ink ratio above 0 sees it: the lower half of a box of
+        // several lines is what tests the limits of a box of text (the words of a box of one line are in the next test).
         using var fonts = TestFonts.Collection();
         var (_, regions) = SampleDocument.BuildWithRegions(fonts);
-        var several = new[] { "mixed", "rtl", "ellipsis", "page-two" };
+        var several = new[] { "mixed", "ellipsis", "page-two" };
         var names = new[] { "page-sample-1.png", "page-sample-2.png" };
 
         foreach (var region in regions)
@@ -273,6 +275,125 @@ public class GoldenImagesTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void A_word_of_a_box_of_text_that_is_missing_is_beyond_the_limits_of_every_other_kind_of_system()
+    {
+        // A word is a group of ink that blank columns of 4 pixels or more set apart from the next in its line (a space of 12 pt text at 96 dpi
+        // is about 4 pixels, a gap between two letters at most 3). Each word of each box of text but that of the second page is painted white
+        // in the golden image in its turn, and what it measures has to be beyond the limits of Linux arm64, Windows and macOS: so a limit of
+        // the total difference that is set above what a word makes (a word of one line has no other half to lose) is seen here. One of these
+        // is the dot of an Arabic letter, the smallest of the marks.
+        using var fonts = TestFonts.Collection();
+        var (_, regions) = SampleDocument.BuildWithRegions(fonts);
+        var golden = File.ReadAllBytes(Golden.OutputPath("page-sample-1.png"));
+        var boxes = new[] { "title", "english", "turkish", "arabic", "chinese", "mixed", "rtl", "ellipsis" };
+
+        foreach (var name in boxes)
+        {
+            var region = regions.Single(each => each.Name == name);
+            var (x, y, width, height) = region.Pixels(96);
+            var words = WordsOf(golden, x, y, width, height);
+            Assert.NotEmpty(words);
+            foreach (var word in words)
+            {
+                var image = Blanked(golden, word.X, word.Y, word.Width, word.Height);
+                var measurement = GoldenImages.Measure(name, image, golden, x, y, width, height);
+                foreach (var system in OtherSystems)
+                {
+                    var failures = GoldenImages.FailuresOf(new JudgedPart(measurement, GoldenImages.LimitsOf(system, name)));
+                    Assert.True(failures.Count > 0, $"{GoldenImages.NameOf(system)}: {name}: the word at {word} is missing and is within the limits ({measurement})");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void The_words_of_the_boxes_of_text_are_those_of_their_texts()
+    {
+        // Without this the test of the words could run over nothing: the words that are found are as many as the words that the text has (a box that
+        // has its text cut, or that is of one script of no spaces, is told by its own count).
+        using var fonts = TestFonts.Collection();
+        var (_, regions) = SampleDocument.BuildWithRegions(fonts);
+        var golden = File.ReadAllBytes(Golden.OutputPath("page-sample-1.png"));
+        var texts = new Dictionary<string, string>
+        {
+            ["title"] = SampleDocument.Title,
+            ["english"] = SampleDocument.English,
+            ["turkish"] = TestText.Turkish,
+            ["arabic"] = TestText.ArabicNoLigature,
+            ["mixed"] = TestText.MixedParagraph,
+            ["rtl"] = TestText.RtlParagraph,
+        };
+
+        foreach (var (name, text) in texts)
+        {
+            var (x, y, width, height) = regions.Single(each => each.Name == name).Pixels(96);
+            Assert.Equal(text.Split(' ').Length, WordsOf(golden, x, y, width, height).Count);
+        }
+
+        var (cx, cy, cw, ch) = regions.Single(each => each.Name == "chinese").Pixels(96);
+        Assert.NotEmpty(WordsOf(golden, cx, cy, cw, ch));
+    }
+
+    // The words of a part of a golden image: the rectangles of the groups of ink in each line of it (the rows that have ink, set apart from the
+    // next line by a blank row), each group set apart from the next by blank columns of 4 or more.
+    private static List<(int X, int Y, int Width, int Height)> WordsOf(byte[] png, int x, int y, int width, int height)
+    {
+        using var bitmap = SKBitmap.Decode(png) ?? throw new InvalidOperationException("The PNG could not be decoded.");
+        var right = Math.Min(bitmap.Width, x + width);
+        var bottom = Math.Min(bitmap.Height, y + height);
+        bool IsInk(int column, int row)
+        {
+            var colour = bitmap.GetPixel(column, row);
+            return (colour.Red + colour.Green + colour.Blue) / 3 < 250;
+        }
+
+        bool RowHasInk(int row) => Enumerable.Range(x, right - x).Any(column => IsInk(column, row));
+        var words = new List<(int, int, int, int)>();
+        var rowAt = y;
+        while (rowAt < bottom)
+        {
+            if (!RowHasInk(rowAt))
+            {
+                rowAt++;
+                continue;
+            }
+
+            var lineFrom = rowAt;
+            while (rowAt < bottom && RowHasInk(rowAt))
+            {
+                rowAt++;
+            }
+
+            var lineTo = rowAt; // exclusive
+            bool ColumnHasInk(int column) => Enumerable.Range(lineFrom, lineTo - lineFrom).Any(row => IsInk(column, row));
+            int? start = null;
+            var blank = 0;
+            for (var column = x; column <= right; column++)
+            {
+                var ink = column < right && ColumnHasInk(column);
+                if (ink)
+                {
+                    start ??= column;
+                    blank = 0;
+                }
+                else if (start is not null)
+                {
+                    blank++;
+                    if (blank >= 4 || column == right)
+                    {
+                        var end = column - blank + 1; // exclusive: the column after the last that has ink
+                        words.Add((start.Value, lineFrom, end - start.Value, lineTo - lineFrom));
+                        start = null;
+                        blank = 0;
+                    }
+                }
+            }
+        }
+
+        return words;
     }
 
     // The golden image with a rectangle of it painted white.

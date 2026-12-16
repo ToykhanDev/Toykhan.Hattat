@@ -460,6 +460,7 @@ public class ImageOutputTests
             ("the dots of an o with an umlaut", TestCollections.LatinFamily, TestText.Turkish, TestText.Turkish.Replace("\u00f6", "o", StringComparison.Ordinal)),
             ("the umlaut of a capital O", TestCollections.LatinFamily, TestText.Turkish, WithoutFirst(TestText.Turkish, '\u00d6', 'O')),
             ("the dot of an Arabic letter", TestCollections.ArabicFamily, TestText.ArabicNoLigature, TestText.ArabicNoLigature.Replace("\u0646", "\u06ba", StringComparison.Ordinal)),
+            ("the dot of the Arabic letter beh", TestCollections.ArabicFamily, TestText.ArabicNoLigature, WithoutFirst(TestText.ArabicNoLigature, '\u0628', '\u066e')),
         };
         foreach (var (mark, family, text, without) in marks)
         {
@@ -467,6 +468,13 @@ public class ImageOutputTests
             var difference = InkDiff.Difference(Page(text, family), Page(without, family), 0, 0, int.MaxValue, int.MaxValue);
 
             Assert.True(difference > GoldenImages.StrictMaxDifference, $"{mark}: the total difference is {difference}, which the limit of {GoldenImages.StrictMaxDifference} lets through");
+
+            // Linux x64 gives the pixels exactly, so there the smallest mark is known: none makes less than the constant that the limits
+            // are compared with.
+            if (GoldenImages.Current == ImageSystem.LinuxX64)
+            {
+                Assert.True(difference >= GoldenImages.SmallestMarkLoss, $"{mark}: the total difference is {difference}, which is under the smallest mark of {GoldenImages.SmallestMarkLoss}");
+            }
         }
     }
 
