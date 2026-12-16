@@ -934,4 +934,71 @@ public class DocumentTests
         Assert.All(warnings, list => Assert.Equal(warnings[0], list));
         Assert.Equal(2, warnings[0].Count);
     }
+
+    // ---- a layout that has no width -----------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Latin", TextAlign.Start)]
+    [InlineData("Latin", TextAlign.End)]
+    [InlineData("Latin", TextAlign.Left)]
+    [InlineData("Latin", TextAlign.Right)]
+    [InlineData("Latin", TextAlign.Center)]
+    [InlineData("Arabic", TextAlign.Start)]
+    [InlineData("Arabic", TextAlign.End)]
+    [InlineData("Arabic", TextAlign.Left)]
+    [InlineData("Arabic", TextAlign.Right)]
+    [InlineData("Arabic", TextAlign.Center)]
+    public void The_lines_of_a_layout_that_has_no_width_start_at_x_whatever_its_alignment_is(string script, TextAlign align)
+    {
+        // There is no width to align the lines in, so the alignment moves nothing (the documentation of AddText says so): each of the lines, which
+        // are not of one width, starts at the x that was given, for a text that goes from left to right and for one that goes from right to left.
+        using var fonts = TestFonts.Collection();
+        var style = new TextStyle { FontFamily = script == "Latin" ? TestCollections.LatinFamily : TestCollections.ArabicFamily, Size = 12 };
+        const string latin = "Short\nA second line that is much longer than the first\nMid line";
+        var beh = "\u0628\u0627"; // beh, alef: a word of two letters that goes from right to left
+        var arabic = beh + "\n" + string.Join(' ', Enumerable.Repeat(beh, 10)) + "\n" + string.Join(' ', Enumerable.Repeat(beh, 3));
+        var text = script == "Latin" ? latin : arabic;
+        var layout = TextLayout.Create(text, style, fonts, new TextLayoutOptions { Align = align });
+        var document = NewDocument(fonts);
+        var margin = Length.Mm(13);
+        document.AddPage(PageSize.A4, margin).AddText(layout, Length.Pt(20), Length.Pt(30), Color.Black);
+
+        var runs = document.BuildDisplayLists()[0].Items.OfType<GlyphRunItem>().ToList();
+
+        var lines = runs.GroupBy(run => run.BaselineYFixed).ToList();
+        Assert.Equal(3, lines.Count);
+        var expected = (int)Math.Round((margin.Points + 20) * 64, MidpointRounding.AwayFromZero);
+        Assert.All(lines, line => Assert.Equal(expected, line.Min(run => run.XFixed)));
+    }
+
+    [Fact]
+    public void A_layout_that_has_no_width_is_drawn_the_same_whatever_its_alignment_is()
+    {
+        using var fonts = TestFonts.Collection();
+        var lists = new List<string[]>();
+        foreach (var align in Enum.GetValues<TextAlign>())
+        {
+            var layout = TextLayout.Create(
+                "Short\nA second line that is much longer than the first", Style, fonts, new TextLayoutOptions { Align = align });
+            var document = NewDocument(fonts);
+            document.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, Length.Pt(20), Length.Pt(30), Color.Black);
+            lists.Add(ListOf(document));
+        }
+
+        Assert.All(lists, list => OrdinalAssert.Equal(lists[0], list));
+    }
+
+    [Fact]
+    public void A_layout_that_has_a_width_is_aligned_in_it_so_that_the_lines_of_a_layout_without_one_are_the_exception()
+    {
+        // The other side of the same rule: with a width the alignment does move the line (the first line starts at x + the width that is over).
+        using var fonts = TestFonts.Collection();
+        var layout = TextLayout.Create("Short", Style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(200), Align = TextAlign.Right });
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A4, Length.Zero).AddText(layout, Length.Pt(20), Length.Pt(30), Color.Black);
+
+        var run = Assert.Single(document.BuildDisplayLists()[0].Items.OfType<GlyphRunItem>());
+
+        Assert.True(run.XFixed > 20 * 64 + (100 * 64), $"a line aligned to the right of 200 pt starts well to the right of x: {run.XFixed / 64.0}");
+    }
 }

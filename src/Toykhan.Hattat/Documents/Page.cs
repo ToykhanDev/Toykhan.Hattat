@@ -115,7 +115,8 @@ public sealed class Page
     /// </summary>
     /// <param name="layout">The layout. It is made with the font collection of the document.</param>
     /// <param name="x">The distance of the left edge of the width that the lines were aligned in (<see cref="TextLayoutOptions.MaxWidth"/>) from the
-    /// left edge of the content area of the page.</param>
+    /// left edge of the content area of the page. A layout that has no <see cref="TextLayoutOptions.MaxWidth"/> has no such width: its lines start at
+    /// <paramref name="x"/> whatever its alignment is, and the alignment moves nothing.</param>
     /// <param name="y">The distance of the top edge of the first line from the top edge of the content area of the page (it grows downward).</param>
     /// <param name="color">The colour of the text. The layout has no colour; a colour that cannot be seen is accepted and draws nothing.</param>
     /// <exception cref="ArgumentNullException"><paramref name="layout"/> is null.</exception>
@@ -142,16 +143,68 @@ public sealed class Page
     }
 
     /// <summary>
-    /// Puts an image on the page, in a box. The box is made as large as it can be in the box without changing the proportions of the image (a
-    /// small image is made larger), and what the box has over stands where <see cref="ImageBox.Align"/> says.
+    /// Puts an image on the page, in a box. The image is printed at the largest size in the box that keeps its proportions (a small image is
+    /// made larger, and it is never larger than the box), and what the box has over stands where <see cref="ImageBox.Align"/> says. The size is
+    /// worked out in whole 1/64 of a point; the side that does not fit exactly is taken down, but an image is never less than one unit wide or high.
     /// </summary>
     /// <param name="box">The box.</param>
     /// <exception cref="ArgumentNullException"><paramref name="box"/> or its image is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The width or the height of the box is not above 0, or its alignment is not one of the defined values.
     /// </exception>
-    /// <remarks>If an exception is thrown nothing is added to the page.</remarks>
-    public void AddImage(ImageBox box) => throw new NotImplementedException();
+    /// <remarks>
+    /// If an exception is thrown nothing is added to the page. The box is read when this is called: a change of a copy of the box later does not
+    /// change what is on the page. What is over in the box is shared in the middle by taking half of it down, so a unit that is left over goes to
+    /// the side that is further from the top left corner.
+    /// </remarks>
+    public void AddImage(ImageBox box)
+    {
+        ArgumentNullException.ThrowIfNull(box);
+        if (box.Image is null)
+        {
+            throw new ArgumentNullException(nameof(box), "The image of the box is null.");
+        }
+
+        if (!(box.Width.Points > 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(box), box.Width, "The width of the box must be greater than 0.");
+        }
+
+        if (!(box.Height.Points > 0))
+        {
+            throw new ArgumentOutOfRangeException(nameof(box), box.Height, "The height of the box must be greater than 0.");
+        }
+
+        if (!Enum.IsDefined(box.Align))
+        {
+            throw new ArgumentOutOfRangeException(nameof(box), box.Align, "The alignment is not one of the defined values.");
+        }
+
+        // A box that is smaller than a unit is a box of one unit, so that an image never has no size.
+        var boxWidth = Math.Max(Fx(box.Width), 1);
+        var boxHeight = Math.Max(Fx(box.Height), 1);
+        var (width, height) = ImageSize(boxWidth, boxHeight, box.Image.PixelWidth, box.Image.PixelHeight);
+        var (shareX, shareY) = box.Align switch
+        {
+            ImageAlign.TopLeft => (0, 0),
+            ImageAlign.Top => (1, 0),
+            ImageAlign.TopRight => (2, 0),
+            ImageAlign.Left => (0, 1),
+            ImageAlign.Center => (1, 1),
+            ImageAlign.Right => (2, 1),
+            ImageAlign.BottomLeft => (0, 2),
+            ImageAlign.Bottom => (1, 2),
+            _ => (2, 2),
+        };
+
+        _entries.Add(new ImageEntry(
+            Fx(box.X) + Before(boxWidth - width, shareX),
+            Fx(box.Y) + Before(boxHeight - height, shareY),
+            width,
+            height,
+            box.Image,
+            box.Grayscale));
+    }
 
     /// <summary>Puts a straight line on the page, with flat ends. A line that cannot be seen (it has no thickness or a fully transparent colour) is accepted and draws nothing.</summary>
     /// <param name="x1">The x of the first end.</param>
@@ -250,6 +303,15 @@ public sealed class Page
                         rect.Stroke,
                         Saturate(rect.StrokeWidth)));
                     break;
+                case ImageEntry image:
+                    items.Add(new ImageItem(
+                        image.Image,
+                        X(image.X),
+                        Y(image.Y),
+                        Saturate(image.Width),
+                        Saturate(image.Height),
+                        image.Grayscale));
+                    break;
             }
         }
 
@@ -338,6 +400,35 @@ public sealed class Page
         static long Key(LineFragment fragment) => fragment.TextLength == 0 ? long.MaxValue : fragment.TextStart;
     }
 
+    // The largest size that keeps the proportions of the picture and is in the box: the side that the box limits is the side of the box, and the
+    // other is taken down. The products are of 128 bits, because a box of up to 4 x 10^12 units times a side of up to 10^8 pixels is more than a
+    // number of 64 bits holds.
+    private static (long Width, long Height) ImageSize(long boxWidth, long boxHeight, int pixelWidth, int pixelHeight)
+    {
+        long width;
+        long height;
+        if ((Int128)boxWidth * pixelHeight <= (Int128)boxHeight * pixelWidth)
+        {
+            width = boxWidth;
+            height = (long)((Int128)boxWidth * pixelHeight / pixelWidth);
+        }
+        else
+        {
+            height = boxHeight;
+            width = (long)((Int128)boxHeight * pixelWidth / pixelHeight);
+        }
+
+        return (Math.Max(width, 1), Math.Max(height, 1));
+    }
+
+    // What the box has over that is before the picture: none of it, half of it taken down, or all of it.
+    private static long Before(long over, int share) => share switch
+    {
+        0 => 0,
+        1 => over / 2,
+        _ => over,
+    };
+
     private int X(long contentX) => Saturate(contentX + _leftFixed);
 
     private int Y(long contentY) => Saturate(contentY + _topFixed);
@@ -354,4 +445,6 @@ public sealed class Page
     private sealed record LineEntry(long X1, long Y1, long X2, long Y2, long Thickness, Color Color) : Entry;
 
     private sealed record RectEntry(long X, long Y, long Width, long Height, Color Fill, Color Stroke, long StrokeWidth) : Entry;
+
+    private sealed record ImageEntry(long X, long Y, long Width, long Height, DocumentImage Image, bool Grayscale) : Entry;
 }

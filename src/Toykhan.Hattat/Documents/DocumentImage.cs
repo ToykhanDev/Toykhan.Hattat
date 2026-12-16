@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using Toykhan.Hattat.Documents.Images;
+using Toykhan.Hattat.Skia;
+
 namespace Toykhan.Hattat;
 
 /// <summary>
@@ -7,11 +11,31 @@ namespace Toykhan.Hattat;
 /// </summary>
 public sealed class DocumentImage
 {
-    private DocumentImage(int pixelWidth, int pixelHeight)
+    // The bytes are the file as it was read, and nothing of them is changed or given out; they are what is given to the drawing library, and the page
+    // image and the PDF are made from them each time.
+    private readonly byte[] _bytes;
+
+    /// <summary>
+    /// Makes the image from a file that has been checked: <see cref="Load"/> is what checks it. Nothing is checked here, which is what lets a test
+    /// make an image whose bytes cannot be drawn.
+    /// </summary>
+    internal DocumentImage(byte[] bytes, ImageFormat format, int pixelWidth, int pixelHeight)
     {
+        _bytes = bytes;
+        Format = format;
         PixelWidth = pixelWidth;
         PixelHeight = pixelHeight;
+        Sha256 = SHA256.HashData(bytes);
     }
+
+    /// <summary>The file, as it was read.</summary>
+    internal ReadOnlyMemory<byte> Bytes => _bytes;
+
+    /// <summary>The format of the file: <see cref="ImageFormat.Png"/> or <see cref="ImageFormat.Jpeg"/>.</summary>
+    internal ImageFormat Format { get; }
+
+    /// <summary>The SHA-256 hash of the bytes of the file: what the display list says of the file instead of its pixels.</summary>
+    internal byte[] Sha256 { get; }
 
     /// <summary>
     /// The width of the image in pixels, as it is seen: the turn that the file asks for (the orientation of an EXIF block) is applied.
@@ -36,5 +60,14 @@ public sealed class DocumentImage
     /// decoding).
     /// </exception>
     /// <remarks>An exception that the stream throws comes out as it is.</remarks>
-    public static DocumentImage Load(Stream stream) => throw new NotImplementedException();
+    public static DocumentImage Load(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var read = new MemoryStream();
+        stream.CopyTo(read);
+        var bytes = read.ToArray();
+        var header = ImageHeader.Read(bytes);
+        var (width, height) = SkiaImageDecoder.Check(bytes, header);
+        return new DocumentImage(bytes, header.Format, width, height);
+    }
 }

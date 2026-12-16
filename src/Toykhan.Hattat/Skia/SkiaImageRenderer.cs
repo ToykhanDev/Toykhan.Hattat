@@ -120,6 +120,7 @@ internal static class SkiaImageRenderer
         ArgumentNullException.ThrowIfNull(page);
         var (width, height) = PixelSize(size, dpi);
         using var typefaces = new SkiaTypefaceCache([page], subset: false);
+        using var images = new SkiaImageCache([page]);
         using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul))
             ?? throw new OutOfMemoryException($"The image of {width} x {height} pixels could not be made: there is not enough memory.");
 
@@ -127,7 +128,7 @@ internal static class SkiaImageRenderer
         canvas.Clear(SKColors.White);
         var scale = (float)(dpi / 72.0);
         canvas.Scale(scale, scale);
-        SkiaDisplayListRenderer.Draw(canvas, page, typefaces, PartOrder.Glyphs);
+        SkiaDisplayListRenderer.Draw(canvas, page, typefaces, PartOrder.Glyphs, images);
 
         using var image = surface.Snapshot();
         return image.Encode(SKEncodedImageFormat.Png, 100) ?? throw new InvalidOperationException("The drawing backend could not encode the image.");

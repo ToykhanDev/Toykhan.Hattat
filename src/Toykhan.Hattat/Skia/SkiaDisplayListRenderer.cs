@@ -34,9 +34,11 @@ internal static class SkiaDisplayListRenderer
     /// <param name="page">The display list of the page.</param>
     /// <param name="typefaces">The typefaces of the fonts of all the glyph runs of the page.</param>
     /// <param name="partOrder">The order in which the parts of a long run are drawn.</param>
+    /// <param name="images">The images of all the pictures of the page; it may be null for a page that has none.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="partOrder"/> is not one of the orders.</exception>
+    /// <exception cref="ArgumentException">The page has a picture and <paramref name="images"/> is null or does not have it.</exception>
     /// <exception cref="NotSupportedException">The page has an item of a kind that is not known.</exception>
-    public static void Draw(SKCanvas canvas, DisplayList page, SkiaTypefaceCache typefaces, PartOrder partOrder)
+    public static void Draw(SKCanvas canvas, DisplayList page, SkiaTypefaceCache typefaces, PartOrder partOrder, SkiaImageCache? images = null)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(page);
@@ -58,6 +60,10 @@ internal static class SkiaDisplayListRenderer
                     break;
                 case GlyphRunItem glyphs:
                     DrawGlyphs(canvas, glyphs, typefaces, partOrder);
+                    break;
+                case ImageItem picture:
+                    DrawImage(canvas, picture,
+                        images ?? throw new ArgumentException("The page has a picture, and no images were given.", nameof(images)));
                     break;
                 default:
                     throw new NotSupportedException($"An item of the type {item.GetType().Name} cannot be drawn.");
@@ -94,6 +100,26 @@ internal static class SkiaDisplayListRenderer
             canvas.DrawPath(frame, paint);
         }
     }
+
+    // The picture fills the rectangle of the item, the same in the PDF and in the page image. How its pixels are mixed when its size on the paper is
+    // not the size of its pixels is Sampling's.
+    private static void DrawImage(SKCanvas canvas, ImageItem item, SkiaImageCache images)
+    {
+        var image = images.Get(item.Image, item.Grayscale);
+        var (x, y) = (Points(item.XFixed), Points(item.YFixed));
+        var (width, height) = (Points(item.WidthFixed), Points(item.HeightFixed));
+        var scale = canvas.TotalMatrix.ScaleX * width / image.Width;
+        canvas.DrawImage(image, new SKRect(x, y, x + width, y + height), Sampling(scale));
+    }
+
+    /// <summary>
+    /// How the pixels of a picture are mixed for a size on the paper. Where each pixel is made larger the pixels are shown as they are (nearest), so
+    /// that an image of a bar code that is made larger keeps its edges sharp and does not blur them; where it is made smaller the pixels are averaged
+    /// (a mipmap), so that a code of thin lines that is made smaller stays a code of grey bars that can be read, and not lines that are lost.
+    /// </summary>
+    /// <param name="scale">The size of a pixel of the picture on the output, in the pixels of the output (1 is a pixel for a pixel).</param>
+    internal static SKSamplingOptions Sampling(float scale) =>
+        scale >= 1 ? new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None) : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
 
     private static void DrawLine(SKCanvas canvas, LineItem item)
     {

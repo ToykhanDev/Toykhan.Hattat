@@ -1,14 +1,20 @@
-using System.Runtime.CompilerServices;
+using Toykhan.Hattat.Tests.Support;
 
 namespace Toykhan.Hattat.Tests.Reports.Support;
 
 /// <summary>
-/// <see cref="DocumentImage"/> objects for the tests that only pass an image on and compare which one it is. An image cannot be read from a file
-/// here: the class has no public constructor, and the tests of the reports are not about the formats. The objects are made without their constructor,
-/// so nothing of the image (its size, its bytes) is to be read from them.
+/// <see cref="DocumentImage"/> objects for the tests that only pass an image on and compare which one it is. Each is a real image, a few pixels of
+/// PNG that is read as any file is, and no two have the same pixels, so that two of them differ in their objects and in what the display list says of
+/// them.
 /// </summary>
 internal static class ImageStubs
 {
-    /// <summary>A new object, which is not any other.</summary>
-    internal static DocumentImage New() => (DocumentImage)RuntimeHelpers.GetUninitializedObject(typeof(DocumentImage));
+    private static int _made;
+
+    /// <summary>A new image, which is not any other.</summary>
+    internal static DocumentImage New()
+    {
+        var number = Interlocked.Increment(ref _made);
+        return TestImages.Load(TestImages.Png(2, 2, (x, y) => ((byte)number, (byte)(number >> 8), (byte)((x * 2) + y), 255)));
+    }
 }
