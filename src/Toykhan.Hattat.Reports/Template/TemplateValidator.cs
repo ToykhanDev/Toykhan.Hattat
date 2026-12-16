@@ -47,8 +47,7 @@ internal static class TemplateValidator
     private static long Passes(double points) => Units(Length.Pt(Math.Clamp(points, -MostPoints, MostPoints)));
 
     // The text of an error that a library call gave: its own message, without what the runtime adds to it (the name of the parameter and the value,
-    // which are
-    // written in the language of the machine).
+    // which are written in the language of the machine).
     private static string Plain(string message)
     {
         var end = message.Length;
@@ -82,8 +81,8 @@ internal static class TemplateValidator
         {
             CheckPage();
             var keys = new HashSet<string>(StringComparer.Ordinal);
-            CheckKeys(template.Groups, "Groups", MaxGroups, keys);
-            CheckKeys(template.Sorting, "Sorting", int.MaxValue, keys);
+            CheckKeys(template.Groups, "Groups", ReportPaths.Group, MaxGroups, keys);
+            CheckKeys(template.Sorting, "Sorting", ReportPaths.Sorting, int.MaxValue, keys);
             CheckSections();
         }
 
@@ -152,7 +151,7 @@ internal static class TemplateValidator
         }
 
         // The column of a key is named once in the groups and the sorting together; the second naming is the error, in the place of that key.
-        private void CheckKeys(IReadOnlyList<ReportSortKey> keys, string name, int most, HashSet<string> seen)
+        private void CheckKeys(IReadOnlyList<ReportSortKey> keys, string name, Func<int, string> pathOf, int most, HashSet<string> seen)
         {
             if (keys.Count > most)
             {
@@ -161,7 +160,7 @@ internal static class TemplateValidator
 
             for (var i = 0; i < keys.Count; i++)
             {
-                var path = $"{name}[{i.ToString(CultureInfo.InvariantCulture)}]";
+                var path = pathOf(i);
                 if (keys[i] is null)
                 {
                     Add(path, "The key is null.");
@@ -184,7 +183,7 @@ internal static class TemplateValidator
             var bandError = FindPageBandError();
             for (var i = 0; i < sections.Count; i++)
             {
-                var path = $"Sections[{i.ToString(CultureInfo.InvariantCulture)}]";
+                var path = ReportPaths.Section(i);
                 var section = sections[i];
                 if (section is null)
                 {
@@ -202,7 +201,7 @@ internal static class TemplateValidator
 
                 for (var j = 0; j < section.Elements.Count; j++)
                 {
-                    CheckElement(section, section.Elements[j], $"{path}.Elements[{j.ToString(CultureInfo.InvariantCulture)}]");
+                    CheckElement(section, section.Elements[j], ReportPaths.Element(i, j));
                 }
             }
         }
@@ -241,7 +240,7 @@ internal static class TemplateValidator
 
             if (kindIsDefined && levelIsRight && !firstOf.TryAdd((section.Kind, section.GroupLevel), index))
             {
-                Add(path, $"A section of this kind and level is already Sections[{Number(firstOf[(section.Kind, section.GroupLevel)])}].");
+                Add(path, $"A section of this kind and level is already {ReportPaths.Section(firstOf[(section.Kind, section.GroupLevel)])}.");
             }
 
             if (!IsAbove0(section.Height))
