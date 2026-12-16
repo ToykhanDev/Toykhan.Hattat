@@ -339,8 +339,8 @@ public class TemplateValidatorAllAtOnceTests
         Assert.True(errors.Count == 0, string.Join(" | ", errors.Select(e => $"{e.Path}: {e.Message}")));
     }
 
-    // A page header of the height that is left over, and a page footer of 10 mm, in A4 with margins of 10 mm above and below: they leave a body of the
-    // given number of units, to the unit (the lengths are made from units, which give themselves back).
+    // A page header of the height that is left over, and a page footer of 10 mm, in A4 with margins of 10 mm above and below: they leave a body
+    // of the given number of units, to the unit (the lengths are made from units, which give themselves back).
     private static ReportTemplate BandsOf(long bodyUnits)
     {
         var margin = Length.Mm(10);
