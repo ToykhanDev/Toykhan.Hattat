@@ -397,6 +397,10 @@ public class TemplateValidatorTests
             "line-orientation-is-not-defined-and-its-length-is-not-placed",
             () => Detailed<LineElement>(4, e => e with { Orientation = (LineOrientation)99, Length = Length.Mm(250), Thickness = Length.Mm(1) }),
             (Detail(4), "orientation of the line"));
+        Rule(
+            "line-orientation-is-not-defined-and-its-thickness-is-not-placed",
+            () => Detailed<LineElement>(4, e => e with { Orientation = (LineOrientation)99, X = Length.Mm(189.5), Thickness = Length.Mm(1) }),
+            (Detail(4), "orientation of the line"));
         Rule("horizontal-line-is-stretched", () => Detailed<LineElement>(4, e => e with { StretchToSection = true }), (Detail(4),
             "horizontal line cannot be stretched"));
         Rule("horizontal-line-is-longer-than-the-content-area", () => Detailed<LineElement>(4, e => e with { Length = Length.Mm(200) }), (Detail(4),
