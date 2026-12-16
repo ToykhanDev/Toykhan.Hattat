@@ -18,8 +18,9 @@ namespace Toykhan.Hattat.Reports;
 /// </para>
 /// <para>
 /// <b>Dates.</b> A date is its clock and its calendar, with no offset and no zone, written with the pattern, or with the short date pattern, in the
-/// calendar of the culture. A date that this calendar does not have (the Persian calendar begins in the year 622, and the Umm al-Qura calendar ends
-/// in 2077) is written with the same pattern in the Gregorian calendar and the invariant culture, and is never an error.
+/// calendar of the culture. A date that this calendar does not have (the Persian calendar begins in the year 622, the Umm al-Qura calendar ends
+/// in 2077, and the Japanese calendar has no era for the days before 1868-10-23) is written with the same pattern in the Gregorian calendar and the
+/// invariant culture, and is never an error.
 /// </para>
 /// <para><b>Other values.</b> A text is as it is, a boolean is "True" or "False", and any other value is its text in the invariant culture. No
 /// format of a number or of a date is applied to them.</para>
@@ -67,12 +68,23 @@ internal static class ValueFormatter
         // that it has not, with the ticks of the date in the message. The same pattern is written in the Gregorian calendar of the invariant culture
         // then, so that a date of the data never stops a report.
         var calendar = culture.DateTimeFormat.Calendar;
+        var pattern = format.DatePattern ?? "d";
         if (date < calendar.MinSupportedDateTime || date > calendar.MaxSupportedDateTime)
         {
-            culture = CultureInfo.InvariantCulture;
+            return date.ToString(pattern, CultureInfo.InvariantCulture);
         }
 
-        return date.ToString(format.DatePattern ?? "d", culture);
+        try
+        {
+            return date.ToString(pattern, culture);
+        }
+        catch (ArgumentException)
+        {
+            // The range that a calendar says is wider than what it can write: the Japanese calendar begins on 1868-09-08 but its first era on
+            // 1868-10-23, and a day between has no era. A pattern that is not valid is a
+            // FormatException, not this one, so what is refused here is the date.
+            return date.ToString(pattern, CultureInfo.InvariantCulture);
+        }
     }
 
     private static string WriteNumber(object value, NumberRank rank, decimal exact, double large, ReportFormat format, CultureInfo culture)

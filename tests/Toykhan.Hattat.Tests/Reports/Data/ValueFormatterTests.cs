@@ -301,6 +301,33 @@ public class ValueFormatterTests
     }
 
     [Fact]
+    public void A_date_between_the_first_day_of_the_japanese_calendar_and_its_first_era_is_written_in_the_gregorian_calendar()
+    {
+        // The calendar says that it begins on 1868-09-08, but its first era begins on 1868-10-23: the 45 days between have no era, and .NET
+        // throws for them in the formatting that follows the range check.
+        var iso = new ReportFormat { DatePattern = "yyyy-MM-dd" };
+        var japanese = WithCalendar("ja-JP", new JapaneseCalendar());
+
+        DataKit.Is("1868-09-08", Write(new DateTime(1868, 9, 8), iso, japanese));
+        DataKit.Is("1868-10-22", Write(new DateTime(1868, 10, 22), iso, japanese));
+        DataKit.Is("1868-10-22", Write(new DateOnly(1868, 10, 22), iso, japanese));
+        DataKit.Is("1868-10-22", Write(new DateTimeOffset(1868, 10, 22, 23, 59, 59, TimeSpan.FromHours(9)), iso, japanese));
+        DataKit.Is("1868-10-22 23:59", Write(new DateTime(1868, 10, 22, 23, 59, 0), new ReportFormat { DatePattern = "yyyy-MM-dd HH:mm" }, japanese));
+
+        // The first day of the era is written in the calendar.
+        DataKit.Is("01-10-23", Write(new DateTime(1868, 10, 23), iso, japanese));
+        DataKit.Is(new DateTime(1868, 10, 23).ToString("yyyy-MM-dd", japanese), Write(new DateTime(1868, 10, 23), iso, japanese));
+
+        // Every day of the gap, to the last tick of it, is a text and not an error.
+        for (var day = new DateTime(1868, 9, 8); day < new DateTime(1868, 10, 23); day = day.AddDays(1))
+        {
+            DataKit.Is(day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), Write(day, iso, japanese));
+        }
+
+        DataKit.Is("1868-10-22", Write(new DateTime(1868, 10, 23).AddTicks(-1), iso, japanese));
+    }
+
+    [Fact]
     public void A_date_that_the_calendar_of_the_culture_has_is_written_in_that_calendar_to_the_first_and_the_last_tick_of_it()
     {
         var iso = new ReportFormat { DatePattern = "yyyy-MM-dd" };
