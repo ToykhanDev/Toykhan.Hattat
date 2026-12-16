@@ -198,6 +198,89 @@ public sealed class SectionLayouterTests
         Assert.Equal(U(8) + (3 * Line), laid.Height);
     }
 
+    [Theory]
+    [InlineData(ReportSectionKind.ReportHeader)]
+    [InlineData(ReportSectionKind.GroupHeader)]
+    [InlineData(ReportSectionKind.Detail)]
+    [InlineData(ReportSectionKind.GroupFooter)]
+    [InlineData(ReportSectionKind.ReportFooter)]
+    public void Every_section_but_the_page_header_and_the_page_footer_grows_with_its_texts(ReportSectionKind kind)
+    {
+        // Three lines in a box of one: the section grows by the two lines that the box does not hold, a note at the foot of a report included.
+        using var rig = new LayoutRig();
+
+        var laid = rig.Lay(Section(kind, 5, Label(Lines(3), 0, 5)));
+
+        Assert.Equal(3, Assert.IsType<TextLayout>(laid.Elements[0].Text).LineCount);
+        Assert.Equal(U(5) + (2 * Line), laid.Height);
+        Assert.Empty(rig.Warnings.ToList());
+    }
+
+    [Theory]
+    [InlineData(ReportSectionKind.PageHeader)]
+    [InlineData(ReportSectionKind.PageFooter)]
+    public void The_page_header_and_the_page_footer_do_not_grow_with_their_texts(ReportSectionKind kind)
+    {
+        using var rig = new LayoutRig();
+
+        var laid = rig.Lay(Section(kind, 5, Label(Lines(3), 0, 5)));
+
+        Assert.Equal(1, Assert.IsType<TextLayout>(laid.Elements[0].Text).LineCount);
+        Assert.Equal(U(5), laid.Height);
+        Assert.Equal(1, Assert.Single(rig.Warnings.ToList()).Count);
+    }
+
+    [Theory]
+    [InlineData(" ", 1)]
+    [InlineData("\n", 1)]
+    [InlineData("\n\n\n", 3)]
+    public void A_text_of_spaces_and_line_ends_is_not_an_empty_text(string text, int lines)
+    {
+        // Only "" has nothing to print: a space and a line end are lines, as high as any, and they grow a box that holds one.
+        using var rig = new LayoutRig();
+
+        var laid = rig.Lay(Section(5, Label(text, 0, 5)));
+
+        Assert.Equal(lines, Assert.IsType<TextLayout>(laid.Elements[0].Text).LineCount);
+        Assert.Equal(U(5) + ((lines - 1) * Line), laid.Height);
+    }
+
+    [Theory]
+    [InlineData(ReportSectionKind.Detail, false)]
+    [InlineData(ReportSectionKind.PageFooter, true)]
+    public void A_text_that_does_not_grow_is_cut_at_the_width_and_not_wrapped_in_a_section_when_lines_are_left_out_too(
+        ReportSectionKind kind,
+        bool grows)
+    {
+        // The same text in a detail whose element does not grow and in a page footer whose element does (the page footer does not grow, so it is as
+        // if the element did not): the first line is cut at the width, the second is the second paragraph, and each ends with one ellipsis.
+        using var rig = new LayoutRig();
+        const string text = "a line that is much too wide for the box of thirty millimetres\nL2\nL3\nL4";
+
+        var laid = rig.Lay(Section(kind, 10, Label(text, 0, 8.5, widthMm: 30, grows: grows)));
+
+        var layout = Assert.IsType<TextLayout>(laid.Elements[0].Text);
+        Assert.Equal(2, layout.LineCount);
+        Assert.Equal("L2", LineText(layout, 1));
+        Assert.All(layout.LayoutLines, line => Assert.Equal(1, line.Fragments.Count(fragment => fragment.TextLength == 0)));
+        Assert.Equal(1, Assert.Single(rig.Warnings.ToList()).Count);
+    }
+
+    [Theory]
+    [InlineData(ReportUnits.OrderTolerance, true)]
+    [InlineData(ReportUnits.OrderTolerance + 1, false)]
+    public void An_element_is_under_a_box_that_grows_to_the_margin_of_the_order_and_to_the_unit(long over, bool pushed)
+    {
+        // The lower element starts above the bottom of the upper one by the margin of the order: it slides. By one unit more it does not.
+        using var rig = new LayoutRig();
+        var upper = Label(Lines(3), 0, 5);
+        var lower = Rectangle(1, 2) with { Y = ReportUnits.ToLength(U(5) - over) };
+
+        var laid = rig.Lay(Section(8, upper, lower));
+
+        Assert.Equal(U(5) - over + (pushed ? 2 * Line : 0), laid.Elements[1].Top);
+    }
+
     // ---- the page limit -------------------------------------------------------------------------------------------------------------------
 
     [Theory]

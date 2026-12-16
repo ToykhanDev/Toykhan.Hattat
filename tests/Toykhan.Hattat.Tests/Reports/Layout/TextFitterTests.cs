@@ -469,6 +469,115 @@ public sealed class TextFitterTests
         Assert.Empty(rig.Warnings.ToList());
     }
 
+    // ---- lines of two heights ---------------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void The_lines_of_the_text_of_two_heights_are_of_two_heights()
+    {
+        using var rig = new LayoutRig();
+
+        var heights = rig.MixedHeights();
+
+        Assert.Equal(6, heights.Length);
+        Assert.True(heights[1] - heights[0] > 2 * Fit, string.Join(' ', heights));
+        Assert.Equal(heights[0], heights[2]);
+        Assert.Equal(heights[1], heights[3]);
+    }
+
+    [Theory]
+    [InlineData(0, 4)]
+    [InlineData(-1, 3)]
+    public void The_lines_that_fit_are_added_one_by_one_whatever_each_is_and_to_the_unit(int less, int fit)
+    {
+        // The four lines are two of each height; the box has them to the margin of a fit, and one unit less does not.
+        using var rig = new LayoutRig();
+        var heights = rig.MixedHeights();
+
+        var natural = rig.Fitter.Measure(MixedLabel(heights.Take(4).Sum() - Fit + less), MixedText, canGrow: true);
+
+        Assert.Equal(fit, natural.LinesThatFit);
+    }
+
+    [Fact]
+    public void The_growth_is_the_sum_of_the_heights_of_the_lines_over_the_box_whatever_each_is()
+    {
+        using var rig = new LayoutRig();
+        var heights = rig.MixedHeights();
+        var natural = rig.Fitter.Measure(MixedLabel(heights[0]), MixedText, canGrow: true);
+
+        var all = rig.Fitter.Place(natural, Where, shift: 0, share: long.MaxValue / 4);
+        var four = rig.Fitter.Place(natural, Where, shift: 0, share: heights[1] + heights[2] + heights[3]);
+
+        Assert.Equal(heights.Skip(1).Sum(), all.Growth);
+        Assert.Equal(heights[1] + heights[2] + heights[3], four.Growth);
+        Assert.Equal(4, Assert.IsType<TextLayout>(four.Layout).LineCount);
+    }
+
+    [Fact]
+    public void The_lines_that_the_room_does_not_hold_are_taken_back_by_their_own_heights()
+    {
+        // The room is a margin of a fit and a unit short of the three lines after the first: the third is taken back, and its height is the one that
+        // goes from the growth (the first is another height).
+        using var rig = new LayoutRig();
+        var heights = rig.MixedHeights();
+        var natural = rig.Fitter.Measure(MixedLabel(heights[0]), MixedText, canGrow: true);
+
+        var placed = rig.Fitter.Place(natural, Where, shift: 0, share: heights[1] + heights[2] + heights[3] - Fit - 1);
+
+        Assert.Equal(heights[1] + heights[2], placed.Growth);
+        Assert.Equal(3, Assert.IsType<TextLayout>(placed.Layout).LineCount);
+    }
+
+    [Fact]
+    public void Middle_centres_the_lines_that_fit_by_the_sum_of_their_heights()
+    {
+        using var rig = new LayoutRig();
+        var heights = rig.MixedHeights();
+        var box = heights[0] + heights[1] + (heights[2] / 2);
+        var natural = rig.Fitter.Measure(MixedLabel(box, vertical: VerticalAlign.Middle), MixedText, canGrow: true);
+
+        var placed = rig.Fitter.Place(natural, Where, shift: 0, share: 0);
+
+        Assert.Equal(2, natural.LinesThatFit);
+        Assert.Equal((box - heights[0] - heights[1]) >> 1, placed.Offset);
+    }
+
+    // ---- a text that does not grow does not wrap ------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_text_that_does_not_grow_is_cut_at_the_width_and_not_wrapped_when_lines_are_left_out_too(bool fixedBox)
+    {
+        // The first line is wider than the box, and the box holds two lines of four: the line is cut, and not wrapped into a line of its own, so the
+        // second line is the second paragraph. Each of the two lines ends with one ellipsis.
+        using var rig = new LayoutRig();
+        const string text = "a line that is much too wide for the box of thirty millimetres\nL2\nL3\nL4";
+        var element = Label(text, 0, 8.5, widthMm: 30, grows: false);
+
+        var layout = Assert.IsType<TextLayout>(fixedBox
+            ? rig.Fitter.PlaceFixed(Number(heightMm: 8.5, widthMm: 30), Where, text).Layout
+            : rig.Fitter.Place(rig.Fitter.Measure(element, text, canGrow: false), Where, shift: 0, share: 0).Layout);
+
+        Assert.Equal(2, layout.LineCount);
+        Assert.Equal("L2", LineText(layout, 1));
+        Assert.All(layout.LayoutLines, line => Assert.Equal(1, line.Fragments.Count(fragment => fragment.TextLength == 0)));
+        Assert.Equal(1, Assert.Single(rig.Warnings.ToList()).Count);
+    }
+
+    [Theory]
+    [InlineData("\n\n\n", 3)]
+    [InlineData("\n", 1)]
+    [InlineData(" ", 1)]
+    public void A_text_of_spaces_and_line_ends_is_a_text_and_has_its_lines(string text, int lines)
+    {
+        using var rig = new LayoutRig();
+
+        var natural = rig.Fitter.Measure(Label(text, 0, 5), text, canGrow: true);
+
+        Assert.Equal(lines, Assert.IsType<TextLayout>(natural.Layout).LineCount);
+    }
+
     // ---- what the report says about the characters that no font has ------------------------------------------------------------------------
 
     [Fact]

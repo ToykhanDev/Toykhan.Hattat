@@ -131,6 +131,23 @@ internal sealed class LayoutRig : IDisposable
         int lastRow = 0) =>
         Layouter.LayOut(section, sectionIndex, valueRow, firstRow, lastRow, U(bodyMm));
 
+    /// <summary>
+    /// Six paragraphs, Latin and Chinese in turn: with a style that gives no line height, the lines are of two heights (the Chinese ones are higher),
+    /// as the lines of an address that has a Latin and a Chinese part are.
+    /// </summary>
+    internal const string MixedText = "L1\n\U00004E2D\nL3\n\U00004E2D\nL5\n\U00004E2D";
+
+    /// <summary>A style whose lines are as high as the fonts make them (no line height): <see cref="MixedText"/> has lines of two heights.</summary>
+    internal static TextStyle OfTheFonts => new() { FontFamily = TestCollections.LatinFamily, Size = 10 };
+
+    /// <summary>The heights of the lines of <see cref="MixedText"/> in <see cref="OfTheFonts"/>, in units.</summary>
+    internal long[] MixedHeights() =>
+        LineHeights(TextLayout.Create(MixedText, OfTheFonts, Fonts, new TextLayoutOptions { MaxWidth = Length.Mm(100) }));
+
+    /// <summary>A text of <see cref="MixedText"/> in a box of a height in units.</summary>
+    internal static StaticTextElement MixedLabel(long heightUnits, bool grows = true, VerticalAlign vertical = VerticalAlign.Top) =>
+        Label(MixedText, 0, 1, grows: grows, vertical: vertical, style: OfTheFonts) with { Height = ReportUnits.ToLength(heightUnits) };
+
     /// <summary>The height of the first line of a layout, in units.</summary>
     internal static long FirstLine(TextLayout layout) => ReportUnits.Of(layout.Lines[0].Height);
 
