@@ -120,6 +120,7 @@ public sealed class Page
     /// <param name="color">The colour of the text. The layout has no colour; a colour that cannot be seen is accepted and draws nothing.</param>
     /// <exception cref="ArgumentNullException"><paramref name="layout"/> is null.</exception>
     /// <exception cref="ArgumentException">The layout was made with another <see cref="FontCollection"/> than that of the document.</exception>
+    /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
     /// <remarks>
     /// What this draws is what <see cref="AddText(TextBox)"/> draws for the layout that it gives back, when the box is at the same place and the
     /// style has the same colour. What the document is to do about a character that no font has (<see cref="DocumentOptions.MissingGlyphs"/>) is
@@ -134,6 +135,8 @@ public sealed class Page
             throw new ArgumentException("The layout was made with another font collection than that of the document.", nameof(layout));
         }
 
+        // The page is saved with the fonts of the collection, so a collection that is disposed stops the layout here and not in SavePdf.
+        _document.Fonts.ThrowIfDisposed();
         _document.AddWarnings(layout.Warnings);
         _entries.Add(new TextEntry(Fx(x), Fx(y), layout, color));
     }

@@ -648,6 +648,22 @@ public class DocumentTests
 
     // ---- a layout that is made already -----------------------------------------------------------------------------
 
+    [Fact]
+    public void A_disposed_collection_stops_a_layout_that_is_made_already_as_it_stops_a_box()
+    {
+        var fonts = TestFonts.Collection();
+        var layout = TextLayout.Create("a", Style, fonts);
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        fonts.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => page.AddText(layout, Length.Pt(1), Length.Pt(2), Color.Black));
+
+        // Nothing of it is added: not to the page and no warning to the document.
+        Assert.Empty(document.Warnings);
+        Assert.Empty(document.BuildDisplayLists()[0].Items);
+    }
+
     // The boxes of the text that a layout that is placed has to draw as the box draws it: lines that are aligned in the width, text of both
     // directions, a text that is cut, a place far outside the page and a place that is not a whole number of 1/64 of a point.
     public static TheoryData<string> PlacedBoxes() =>
