@@ -804,6 +804,87 @@ out=$(cd sub && HATTAT_FORBIDDEN_FILE="../../sub-list.txt" bash "$repo/tools/che
 check "a path to the list that is not absolute is from the folder that the script is called from, and not from the root" 1 "forbidden pattern in content: notes.txt:1"
 reset_tree
 
+# A binary file that matches is told by its place: git grep prints "Binary file <path> matches" for it, with no NUL after it, so the line is
+# in front of the path of the next hit, or is the last of the output. A name with a pattern in it is not printed, the others are.
+printf 'bin\000 has zz-plain-zz\n' > "a-zz-plain-zz.bin"; printf 'bin\000 has zz-plain-zz\n' > "b-zz-plain-zz.bin"
+printf 'bin\000 has zz-plain-zz\n' > "c-bin.dat"; printf 'has zz-plain-zz here\n' > "d.txt"; printf 'bin\000 has zz-plain-zz\n' > "e-bin.dat"
+printf 'has zz-plain-zz here\n' > "f-zz-plain-zz.txt"; printf 'bin\000 has zz-plain-zz\n' > "z-zz-plain-zz.bin"
+git add a-zz-plain-zz.bin b-zz-plain-zz.bin c-bin.dat d.txt e-bin.dat f-zz-plain-zz.txt z-zz-plain-zz.bin
+for call in --staged --all; do
+    HATTAT_FORBIDDEN_PATTERNS=zz-plain-zz run bash tools/check-forbidden.sh $call
+    check "$call: a binary file is found" 1 "forbidden pattern in content: c-bin.dat"
+    check "$call: and the one after it, in the same output" 1 "forbidden pattern in content: e-bin.dat"
+    check "$call: and a text file between binary files, with its line" 1 "forbidden pattern in content: d.txt:1"
+    check "$call: and a binary file whose name has a pattern, by its place" 1 "forbidden pattern in content: (a name with a forbidden pattern; it is not printed)"
+    check_count "$call: and each of the seven files is found once" "forbidden pattern in content" 7
+    check_absent "$call: and the pattern is not in the output" "zz-plain-zz"
+done
+reset_tree
+printf 'bin\000 has zz-plain-zz\n' > "a-bin.dat"; git add a-bin.dat
+for call in --staged --all; do
+    HATTAT_FORBIDDEN_PATTERNS=zz-plain-zz run bash tools/check-forbidden.sh $call
+    check "$call: a binary file that is the only hit, and the last line of the output, is found" 1 "forbidden pattern in content: a-bin.dat"
+    check_count "$call: and found once" "forbidden pattern in content" 1
+done
+reset_tree
+
+# A text file whose name is the line that git grep prints for a binary file is a text file: its name and line are told.
+printf 'has zz-plain-zz here\n' > "Binary file x matches"; printf 'has zz-plain-zz here\n' > "z.txt"; git add "Binary file x matches" z.txt
+for call in --staged --all; do
+    HATTAT_FORBIDDEN_PATTERNS=zz-plain-zz run bash tools/check-forbidden.sh $call
+    check "$call: a text file named as a line for a binary file is told by its name and line" 1 "forbidden pattern in content: Binary file x matches:1"
+    check_absent "$call: and the text of the line is not printed" "has zz-plain-zz"
+    check "$call: and the file after it is found" 1 "forbidden pattern in content: z.txt:1"
+done
+reset_tree
+printf 'has %s here\n' "$word" > "Binary file x matches"; git add "Binary file x matches"
+for call in --staged --all; do
+    HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh $call
+    check "$call: and so for a tree line" 1 "forbidden pattern in content: Binary file x matches:1"
+    check_absent "$call: and the word is not printed" "$word"
+done
+reset_tree
+
+# A tracked file that .gitignore matches too is read by its own path and not as a glob: [1] and * in a name stand for themselves, so that
+# a file that the glob would match too is not read a second time.
+printf '\\[1\\].txt\na\\*b.txt\n' > .gitignore
+printf 'has %s here\n' "$word" > "[1].txt"; printf 'has %s here\n' "$word" > "1.txt"
+printf 'has %s here\n' "$word" > "a*b.txt"; printf 'has %s here\n' "$word" > "axb.txt"
+git add -f "[1].txt" "a*b.txt"; git add .gitignore "1.txt" "axb.txt"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "--all reads a tracked and ignored file that has [1] in its name" 1 "forbidden pattern in content: [1].txt:1"
+check "and one that has * in its name" 1 "forbidden pattern in content: a*b.txt:1"
+check_count "and each of the four files is found once, none by the path of another" "forbidden pattern in content" 4
+printf 'has zz-plain-zz here\n' | tee "[1].txt" "1.txt" "a*b.txt" "axb.txt" > /dev/null
+HATTAT_FORBIDDEN_PATTERNS=zz-plain-zz run bash tools/check-forbidden.sh --all
+check "and so for a line that is not a tree line: [1]" 1 "forbidden pattern in content: [1].txt:1"
+check "and *" 1 "forbidden pattern in content: a*b.txt:1"
+check_count "and each of the four files is found once" "forbidden pattern in content" 4
+reset_tree
+
+# --all reads the target of a link whose name has a double quote, a backslash or a tab in it: git ls-files quotes such a name, and a quoted
+# name is not a path. A line that is not a tree line and a tree line both look at the target.
+tab=$(printf '\t')
+ln -s "/srv/$word/notes" 'l"k'; ln -s "/srv/$word/notes" 'l\k'; ln -s "/srv/$word/notes" "l${tab}k"; ln -s "/srv/$word/notes" 'plain-link'
+git add 'l"k' 'l\k' "l${tab}k" plain-link
+for list in "$word" "$tree_list"; do
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --staged
+    check_count "--staged: the four links are found once each, whatever their names" "forbidden pattern in symbolic link target" 4
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --all
+    check "--all: a link with a double quote in its name has its target read" 1 "forbidden pattern in symbolic link target: l\"k"
+    check "--all: and one with a backslash" 1 "forbidden pattern in symbolic link target: l\\k"
+    check "--all: and one with a tab" 1 "forbidden pattern in symbolic link target: l${tab}k"
+    check "--all: and one with a plain name" 1 "forbidden pattern in symbolic link target: plain-link"
+    check_count "--all: and the four links are found once each" "forbidden pattern in symbolic link target" 4
+done
+git rm -q --cached 'l"k' 'l\k' "l${tab}k" plain-link
+for list in "$word" "$tree_list"; do
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --all
+    check_count "--all: and the four links that are not tracked are found once each" "forbidden pattern in symbolic link target" 4
+    check "--all: an untracked link with a double quote in its name has its target read" 1 "forbidden pattern in symbolic link target: l\"k"
+done
+reset_tree
+
 # A scan of tree lines that git cannot carry out is not a clean result.
 out=$(cd "$work/not-a-repository" && HATTAT_FORBIDDEN_PATTERNS=$tree_list bash "$repo/tools/check-forbidden.sh" --staged 2>&1); rc=$?
 check "a git that fails makes the scan of tree lines fail with exit 2" 2 "the scan could not run: git grep failed with exit status"

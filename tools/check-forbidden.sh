@@ -200,7 +200,8 @@ printable() {
 report_content() {
     if [ "$1" -eq 0 ]; then
         while IFS= read -r -d '' first || [ -n "$first" ]; do
-            # A binary file has no NUL after it: its line is in front of the path of the next hit, or is the last of the output.
+            # A binary file has no NUL after it: its line, which ends with a newline, is in front of the path of the next hit, or is the whole of
+            # the last of the output. A text file that is named like that line has a NUL after its name, and has no newline in it: it is a path.
             while :; do
                 case "$first" in
                     "Binary file "*" matches"$'\n'*)
@@ -208,12 +209,6 @@ report_content() {
                         first=${first#*$'\n'}
                         where=${where#Binary file }
                         echo "forbidden pattern in content: $(printable "${where% matches}")"
-                        ;;
-                    "Binary file "*" matches")
-                        where=${first#Binary file }
-                        echo "forbidden pattern in content: $(printable "${where% matches}")"
-                        first=""
-                        break
                         ;;
                     *) break ;;
                 esac
@@ -393,7 +388,9 @@ case "$mode" in
             scan_content --untracked
             if [ "${#tracked_ignored[@]}" -gt 0 ]; then scan_content -- "${tracked_ignored[@]}"; fi
             scan_names "git ls-files --cached --others --exclude-standard" < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
-            while IFS= read -r path; do
+            # -z: git quotes a name that has a double quote, a backslash or a tab in it, even with core.quotePath=false,
+            # and a quoted name is not a path.
+            while IFS= read -r -d '' path; do
                 [ -L "$path" ] || continue
                 readlink "$path" | grep -i -E -f "$patterns" > /dev/null 2>&1
                 status=$?
@@ -402,17 +399,17 @@ case "$mode" in
                     echo "forbidden pattern in symbolic link target: $(printable "$path")"
                     found=1
                 fi
-            done < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
+            done < <(git ls-files -z --cached --others --exclude-standard)
         fi
         if [ "$tree_count" -gt 0 ]; then
             scan_tree_content --untracked
             if [ "${#tracked_ignored[@]}" -gt 0 ]; then scan_tree_content "" "${tracked_ignored[@]}"; fi
             git -c core.quotePath=false ls-files --cached --others --exclude-standard > "$work/names"
             scan_tree_names "git ls-files --cached --others --exclude-standard" "$work/names"
-            while IFS= read -r path; do
+            while IFS= read -r -d '' path; do
                 [ -L "$path" ] || continue
                 tree_link_target "$path" "$(readlink "$path")"
-            done < "$work/names"
+            done < <(git ls-files -z --cached --others --exclude-standard)
         fi
         ;;
     --range)
