@@ -599,6 +599,22 @@ internal sealed class FlowOf
             }
         }
 
+        // A level whose header and footer are both printed has as many of the one as of the other: each group has both, whatever tells the groups.
+        for (var level = 1; level <= 3; level++)
+        {
+            var thisLevel = level;
+            var printsBoth = new[] { ReportSectionKind.GroupHeader, ReportSectionKind.GroupFooter }.All(
+                kind => template.Sections.Any(section => section.Kind == kind && section.GroupLevel == thisLevel && section.Print));
+            var headerBlocks = flow.Body.Count(block => block.Section.Kind == ReportSectionKind.GroupHeader && block.Section.GroupLevel == thisLevel);
+            var footerBlocks = flow.Body.Count(block => block.Section.Kind == ReportSectionKind.GroupFooter && block.Section.GroupLevel == thisLevel);
+            if (printsBoth && headerBlocks != footerBlocks)
+            {
+                problems.Add(
+                    $"the groups of level {level}: the flow has {headerBlocks} header block(s) and {footerBlocks} footer block(s); "
+                    + "a group has one of each");
+            }
+        }
+
         // The header blocks of a level that is told by its groups are one for each group, and the header of none of them is a block of nobody.
         foreach (var level in order.Select(info => info.Group.Level).Distinct())
         {
@@ -613,8 +629,17 @@ internal sealed class FlowOf
         }
 
         // The groups of a level follow each other over the rows of the group they are in, or of the report.
-        void Tile(List<GroupInfo> children, int first, int last, string where)
+        // The level is that of the group that the children are in (0 for the report). When it has no group inside it and the template prints a
+        // header or a footer of a level inside it, no block tells the groups: that is a flow that has lost them. (A detail names its groups, and a
+        // flow that has none is told by the check of the details.)
+        void Tile(List<GroupInfo> children, int first, int last, string where, int level)
         {
+            if (children.Count == 0 && template.Sections.Any(section => section.Print
+                    && (section.Kind is ReportSectionKind.GroupHeader or ReportSectionKind.GroupFooter) && section.GroupLevel > level))
+            {
+                problems.Add($"no group of level {level + 1} is in it, and the template prints a header or a footer of a level inside it, {where}");
+            }
+
             var next = first;
             foreach (var child in children)
             {
@@ -654,14 +679,14 @@ internal sealed class FlowOf
 
         if (flow.RowCount > 0)
         {
-            Tile(roots, 0, flow.RowCount - 1, "in the report");
+            Tile(roots, 0, flow.RowCount - 1, "in the report", 0);
         }
 
         foreach (var info in order)
         {
             if (RangeOf(info) is { } range)
             {
-                Tile(info.Inner, range.First, range.Last, $"in the group of level {info.Group.Level} of {info.Label}");
+                Tile(info.Inner, range.First, range.Last, $"in the group of level {info.Group.Level} of {info.Label}", info.Group.Level);
             }
         }
     }

@@ -597,6 +597,104 @@ public class FlowOfTests
             $"{name}: wanted '{fragment}', got [{string.Join(" | ", problems)}]");
     }
 
+    // A report that prints headers and footers of its groups and no detail, or the footers alone, or an inner header and an outer footer: the blocks
+    // that tell its groups are the footers or the headers, and a flow that has lost the one that tells them has lost the groups, which no group
+    // that is there shows. With the outer header not printed, the first level has no header block at all.
+    private const int InnerHeader = 7; // the header of the second level that OnlyHeaders adds after the sections of the sample
+
+    private static ReportTemplate Summary(int levels, bool outerHeader)
+    {
+        var template = OnlyHeaders(levels, footer: true);
+        return outerHeader
+            ? template
+            : TemplateSamples.EditSection(template, TemplateSamples.GroupHeader, section => section with { Print = false });
+    }
+
+    private static ReportFlow WithoutBlocks(ReportFlow flow, Func<FlowBlock, bool> drop) =>
+        flow with { Body = flow.Body.Where(block => !drop(block)).ToArray() };
+
+    private static bool IsFooter(FlowBlock block) => block.Section.Kind == ReportSectionKind.GroupFooter;
+
+    private static bool IsInnerHeaderOfTheFirstGroup(ReportFlow flow, FlowBlock block) =>
+        block.Section.Kind == ReportSectionKind.GroupHeader && block.Section.GroupLevel == 2
+        && ReferenceEquals(block.Inside[0], flow.Body.First(IsFooter).Inside[0]);
+
+    private static readonly Dictionary<string, (int Levels, bool OuterHeader, Func<ReportFlow, ReportFlow> Change, string Fragment)> SummaryWrong =
+        new(StringComparer.Ordinal)
+    {
+        ["no-footer-is-there-where-the-headers-and-the-footers-are-printed"] = (
+            1, true, flow => WithoutBlocks(flow, IsFooter), "no group of level 1 is in it"),
+        ["no-footer-is-there-and-the-second-header-is-gone-too"] = (
+            1, true,
+            flow =>
+            {
+                var last = flow.Body.Last(block => block.Section.Kind == ReportSectionKind.GroupHeader);
+                return WithoutBlocks(flow, block => IsFooter(block) || ReferenceEquals(block, last));
+            },
+            "no group of level 1 is in it"),
+        ["a-footer-is-missing-where-the-headers-and-the-footers-are-printed"] = (
+            1, true, flow => WithoutBlocks(flow, block => ReferenceEquals(block, flow.Body.Last(IsFooter))), "footer block(s)"),
+        ["no-footer-is-there-where-the-footers-alone-are-printed"] = (
+            1, false, flow => WithoutBlocks(flow, IsFooter), "no group of level 1 is in it"),
+        ["a-group-of-the-second-level-has-no-header-where-the-outer-footer-is-printed"] = (
+            2, true, flow => WithoutBlocks(flow, block => IsInnerHeaderOfTheFirstGroup(flow, block)), "no group of level 2 is in it"),
+        ["a-group-of-the-second-level-has-no-header-where-the-outer-header-is-not-printed"] = (
+            2, false, flow => WithoutBlocks(flow, block => IsInnerHeaderOfTheFirstGroup(flow, block)), "no group of level 2 is in it"),
+        ["an-outer-footer-is-missing-where-both-levels-are-printed"] = (
+            2, true, flow => WithoutBlocks(flow, block => ReferenceEquals(block, flow.Body.First(IsFooter))), "footer block(s)"),
+    };
+
+    public static TheoryData<string> SummaryWrongNames()
+    {
+        var names = new TheoryData<string>();
+        foreach (var name in SummaryWrong.Keys)
+        {
+            names.Add(name);
+        }
+
+        return names;
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(1, false)]
+    [InlineData(2, true)]
+    [InlineData(2, false)]
+    public void A_report_that_prints_footers_and_headers_without_details_is_right_as_the_builder_makes_it(int levels, bool outerHeader)
+    {
+        var template = Summary(levels, outerHeader);
+
+        Assert.Empty(FlowOf.Problems(OnlyHeadersFlow(template), template));
+    }
+
+    [Fact]
+    public void A_group_with_no_group_inside_it_is_right_where_the_template_prints_nothing_of_the_level_inside_it()
+    {
+        // Two groups in the template, and the header and the footer of the first level only: the groups of the second level are in no block.
+        var template = TemplateSamples.EditSection(
+            Summary(2, outerHeader: true),
+            InnerHeader,
+            section => section with { Print = false });
+        Assert.Equal(ReportSectionKind.GroupHeader, template.Sections[InnerHeader].Kind);
+        Assert.Equal(2, template.Sections[InnerHeader].GroupLevel);
+
+        Assert.Empty(FlowOf.Problems(OnlyHeadersFlow(template), template));
+    }
+
+    [Theory]
+    [MemberData(nameof(SummaryWrongNames))]
+    public void A_report_that_prints_footers_and_headers_without_details_is_checked_by_its_groups(string name)
+    {
+        var (levels, outerHeader, change, fragment) = SummaryWrong[name];
+        var template = Summary(levels, outerHeader);
+
+        var problems = FlowOf.Problems(change(OnlyHeadersFlow(template)), template);
+
+        Assert.True(
+            problems.Any(problem => problem.Contains(fragment, StringComparison.Ordinal)),
+            $"{name}: wanted '{fragment}', got [{string.Join(" | ", problems)}]");
+    }
+
     [Fact]
     public void The_report_header_and_the_report_footer_are_there_when_the_template_prints_them_and_the_footer_is_last()
     {
