@@ -158,8 +158,8 @@ public sealed record LineElement : ReportElement
     /// <summary>The colour of the line. The default is black.</summary>
     public Color Color { get; init; } = Color.Black;
 
-    /// <summary>Whether a vertical line is drawn to the bottom of the section when the section is higher than it is designed. A horizontal line
-    /// cannot have it.</summary>
+    /// <summary>Whether the bottom end of a vertical line goes down by as much as the section grows, when the section is higher than it is designed:
+    /// the end keeps its designed distance from the bottom of the section. A horizontal line cannot have it.</summary>
     public bool StretchToSection { get; init; }
 }
 
@@ -181,7 +181,8 @@ public sealed record RectangleElement : ReportElement
     /// <summary>The width of the outline, drawn inside the rectangle; 0 or more.</summary>
     public Length StrokeWidth { get; init; }
 
-    /// <summary>Whether the rectangle is drawn to the bottom of the section when the section is higher than it is designed.</summary>
+    /// <summary>Whether the bottom edge of the rectangle goes down by as much as the section grows, when the section is higher than it is designed:
+    /// the edge keeps its designed distance from the bottom of the section.</summary>
     public bool StretchToSection { get; init; }
 }
 
