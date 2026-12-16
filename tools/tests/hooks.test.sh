@@ -885,6 +885,59 @@ for list in "$word" "$tree_list"; do
 done
 reset_tree
 
+# --all reads the target of a link at the root whose name begins with "-": readlink would take the name for an option, print an error and
+# print no target, and no target is no match. It is the same with a plain line and a tree line.
+ln -s -- "/srv/$word/notes" -n; git add -- -n
+for list in "$word" "$tree_list"; do
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --staged
+    check "--staged: a link named -n at the root has its target read" 1 "forbidden pattern in symbolic link target: -n"
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --all
+    check "--all: and so does the scan of the tree" 1 "forbidden pattern in symbolic link target: -n"
+    check_absent "--all: and readlink does not take the name for an option" "readlink:"
+done
+git rm -q --cached -- -n
+for list in "$word" "$tree_list"; do
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --all
+    check "--all: a link named -n that is not tracked has its target read" 1 "forbidden pattern in symbolic link target: -n"
+done
+reset_tree
+
+# The name of a link that has a word with characters that are not ASCII, whose target has it too, is not printed in the octal form that git
+# gives by default either: printable would not know the word in "zz-\303\266-zz". The word is in the name by a plain line, or by a tree line
+# alone while the target matches a plain line.
+umlaut_word="zz-$(printf '\303\266')-zz"
+ln -s "/srv/$umlaut_word/notes" "$umlaut_word"; git add "$umlaut_word"
+for list in "$umlaut_word" "$umlaut_word"$'\n'"zz-plain-zz"; do
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --staged
+    check "--staged: a link with a non-ASCII word in its name and target is found" 1 "symbolic link target: (a name with a forbidden pattern; it is not printed)"
+    check_absent "--staged: and its name is not printed in the octal form" '\303'
+    check_absent "--staged: nor as it is" "$umlaut_word"
+done
+git rm -q --cached "$umlaut_word"; reset_tree
+ln -s "/srv/zz-plain-zz/notes" "$umlaut_word"; git add "$umlaut_word"
+HATTAT_FORBIDDEN_PATTERNS="zz-plain-zz"$'\n'"tree => $umlaut_word" run bash tools/check-forbidden.sh --staged
+check "--staged: a link with the word only in a tree line is found by its target" 1 "symbolic link target: (a name with a forbidden pattern; it is not printed)"
+check_absent "--staged: and its name is not printed in the octal form either" '\303'
+reset_tree
+
+ln -s "/srv/$umlaut_word/notes" "$umlaut_word"; git add "$umlaut_word"
+base=$(git rev-parse HEAD)
+commit_unchecked "docs: add a link"
+for list in "$umlaut_word" "$umlaut_word"$'\n'"zz-plain-zz"; do
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --range "$base..HEAD"
+    check "--range: a link whose name and target have a word that is not ASCII is found" 1 "forbidden pattern in symbolic link target:"
+    check_absent "--range: and its name is not printed in the octal form" '\303'
+    check_absent "--range: nor as it is" "$umlaut_word"
+done
+git reset -q --hard "$base"
+ln -s "/srv/zz-plain-zz/notes" "$umlaut_word"; git add "$umlaut_word"
+commit_unchecked "docs: add a link"
+HATTAT_FORBIDDEN_PATTERNS="zz-plain-zz"$'\n'"tree => $umlaut_word" run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "--range: a link whose name has the word only in a tree line is found by its target" 1 "forbidden pattern in symbolic link target:"
+check_absent "--range: and its name is not printed in the octal form either" '\303'
+git reset -q --hard "$base"
+reset_tree
+
 # A scan of tree lines that git cannot carry out is not a clean result.
 out=$(cd "$work/not-a-repository" && HATTAT_FORBIDDEN_PATTERNS=$tree_list bash "$repo/tools/check-forbidden.sh" --staged 2>&1); rc=$?
 check "a git that fails makes the scan of tree lines fail with exit 2" 2 "the scan could not run: git grep failed with exit status"

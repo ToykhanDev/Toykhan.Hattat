@@ -365,7 +365,7 @@ case "$mode" in
         if [ -s "$patterns" ]; then
             scan_content --cached
             scan_names "git ls-files" < <(git -c core.quotePath=false ls-files)
-            scan_links "" < <(git ls-files -s)
+            scan_links "" < <(git -c core.quotePath=false ls-files -s)
         fi
         if [ "$tree_count" -gt 0 ]; then
             scan_tree_content --cached
@@ -392,7 +392,7 @@ case "$mode" in
             # and a quoted name is not a path.
             while IFS= read -r -d '' path; do
                 [ -L "$path" ] || continue
-                readlink "$path" | grep -i -E -f "$patterns" > /dev/null 2>&1
+                readlink -- "$path" | grep -i -E -f "$patterns" > /dev/null 2>&1
                 status=$?
                 [ "$status" -le 1 ] || grep_failed "$status"
                 if [ "$status" -eq 0 ]; then
@@ -408,7 +408,7 @@ case "$mode" in
             scan_tree_names "git ls-files --cached --others --exclude-standard" "$work/names"
             while IFS= read -r -d '' path; do
                 [ -L "$path" ] || continue
-                tree_link_target "$path" "$(readlink "$path")"
+                tree_link_target "$path" "$(readlink -- "$path")"
             done < <(git ls-files -z --cached --others --exclude-standard)
         fi
         ;;
@@ -419,7 +419,7 @@ case "$mode" in
             short=$(git rev-parse --short "$commit")
             scan_content "$commit"
             scan_names "git ls-tree -r --name-only $short" < <(git -c core.quotePath=false ls-tree -r --name-only "$commit")
-            scan_links "$short:" < <(git ls-tree -r "$commit")
+            scan_links "$short:" < <(git -c core.quotePath=false ls-tree -r "$commit")
             git log -1 --format='%an%n%ae%n%cn%n%ce%n%B' "$commit" | grep -i -E -f "$patterns" > /dev/null 2>&1
             status=$?
             [ "$status" -le 1 ] || grep_failed "$status"
