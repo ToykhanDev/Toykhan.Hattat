@@ -482,6 +482,106 @@ public class FlowOfTests
             $"{name}: wanted '{fragment}', got [{string.Join(" | ", problems)}]");
     }
 
+    // A report that prints nothing but the headers of its groups (a summary): no detail and no footer is in a group, so no block lists a group in
+    // the groups that it is in, and the groups are told by their headers alone.
+    private static ReportTemplate OnlyHeaders(int levels)
+    {
+        var template = TemplateSamples.EditSection(TemplateSamples.Valid(), TemplateSamples.Detail, section => section with { Print = false });
+        template = TemplateSamples.EditSection(template, TemplateSamples.GroupFooter, section => section with { Print = false });
+        if (levels == 2)
+        {
+            template = TemplateSamples.AddSection(
+                template with { Groups = [TemplateSamples.Key("shelf"), TemplateSamples.Key("author")] },
+                TemplateSamples.Section(ReportSectionKind.GroupHeader, 2, 6, TemplateSamples.Column("author", heightMm: 5)));
+        }
+
+        return template;
+    }
+
+    // Six rows in two groups of the first level (rows 0..2 and 3..5) and, with two levels, in two groups of the second level in each (0..1 and 2,
+    // 3 and 4..5).
+    private static ReportFlow OnlyHeadersFlow(ReportTemplate template)
+    {
+        var builder = FlowOf.For(template, 6).ReportHeader();
+        if (template.Groups.Count == 1)
+        {
+            builder.Open(1, 0, 2).Detail(0).Detail(1).Detail(2).Close(1).Open(1, 3, 5).Detail(3).Detail(4).Detail(5).Close(1);
+        }
+        else
+        {
+            builder.Open(1, 0, 2).Open(2, 0, 1).Detail(0).Detail(1).Close(2).Open(2, 2, 2).Detail(2).Close(2).Close(1);
+            builder.Open(1, 3, 5).Open(2, 3, 3).Detail(3).Close(2).Open(2, 4, 5).Detail(4).Detail(5).Close(2).Close(1);
+        }
+
+        return builder.ReportFooter().Done();
+    }
+
+    private static readonly Dictionary<string, (int Levels, Func<ReportFlow, ReportFlow> Change, string Fragment)> OnlyHeadersWrong =
+        new(StringComparer.Ordinal)
+    {
+        ["the-second-group-is-missing"] = (1, flow => flow with { Body = [flow.Body[0], flow.Body[2]] }, "end at row 2 and should end at row 5"),
+        ["no-group-is-there"] = (1, flow => flow with { Body = [flow.Body[2]] }, "prints a header"),
+        ["a-group-is-there-twice"] = (
+            1,
+            flow => flow with { Body = [flow.Body[0], flow.Body[0] with { }, flow.Body[1], flow.Body[2]] },
+            "starts at row 0 and should start at row 3"),
+        ["the-ranges-of-two-groups-overlap"] = (
+            1,
+            flow => flow with { Body = [flow.Body[0] with { LastRow = 5 }, flow.Body[1], flow.Body[2]] },
+            "starts at row 3 and should start at row 6"),
+        ["the-range-of-a-group-is-too-short"] = (
+            1,
+            flow => flow with { Body = [flow.Body[0] with { LastRow = 0 }, flow.Body[1], flow.Body[2]] },
+            "starts at row 3 and should start at row 1"),
+        ["a-group-of-the-second-level-is-missing"] = (
+            2,
+            flow => flow with { Body = flow.Body.Where((_, i) => i != 2).ToArray() },
+            "end at row 1 and should end at row 2"),
+        ["the-groups-of-the-second-level-overlap"] = (
+            2,
+            flow => flow with { Body = flow.Body.Select((block, i) => i == 1 ? block with { LastRow = 2 } : block).ToArray() },
+            "starts at row 2 and should start at row 3"),
+        ["no-group-of-the-second-level-is-there"] = (
+            2,
+            flow => flow with { Body = flow.Body.Where(block => block.Section.GroupLevel != 2).ToArray() },
+            "prints a header"),
+    };
+
+    public static TheoryData<string> OnlyHeadersWrongNames()
+    {
+        var names = new TheoryData<string>();
+        foreach (var name in OnlyHeadersWrong.Keys)
+        {
+            names.Add(name);
+        }
+
+        return names;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_report_that_prints_only_the_headers_of_its_groups_is_right_as_the_builder_makes_it(int levels)
+    {
+        var template = OnlyHeaders(levels);
+
+        Assert.Empty(FlowOf.Problems(OnlyHeadersFlow(template), template));
+    }
+
+    [Theory]
+    [MemberData(nameof(OnlyHeadersWrongNames))]
+    public void A_report_that_prints_only_the_headers_of_its_groups_is_checked_by_them(string name)
+    {
+        var (levels, change, fragment) = OnlyHeadersWrong[name];
+        var template = OnlyHeaders(levels);
+
+        var problems = FlowOf.Problems(change(OnlyHeadersFlow(template)), template);
+
+        Assert.True(
+            problems.Any(problem => problem.Contains(fragment, StringComparison.Ordinal)),
+            $"{name}: wanted '{fragment}', got [{string.Join(" | ", problems)}]");
+    }
+
     [Fact]
     public void The_report_header_and_the_report_footer_are_there_when_the_template_prints_them_and_the_footer_is_last()
     {

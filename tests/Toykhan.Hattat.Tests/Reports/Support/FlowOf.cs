@@ -508,6 +508,8 @@ internal sealed class FlowOf
             }
         }
 
+        AddGroupsOfHeaders(template, all, places, infos, order);
+
         var claimed = new Dictionary<FlowBlock, int>(ReferenceEqualityComparer.Instance);
         var roots = new List<GroupInfo>();
         foreach (var info in order)
@@ -583,6 +585,20 @@ internal sealed class FlowOf
             }
         }
 
+        // A level whose header the template prints has a header block when there are rows, even when no group of it is told by any other block.
+        if (flow.RowCount > 0)
+        {
+            foreach (var section in template.Sections.Where(
+                         section => section.Kind == ReportSectionKind.GroupHeader && section.Print && section.GroupLevel <= template.Groups.Count))
+            {
+                var level = section.GroupLevel;
+                if (flow.Body.All(block => block.Section.Kind != ReportSectionKind.GroupHeader || block.Section.GroupLevel != level))
+                {
+                    problems.Add($"the groups of level {level}: the template prints a header of the level, and the flow has no header block of it");
+                }
+            }
+        }
+
         // The header blocks of a level that is told by its groups are one for each group, and the header of none of them is a block of nobody.
         foreach (var level in order.Select(info => info.Group.Level).Distinct())
         {
@@ -649,6 +665,61 @@ internal sealed class FlowOf
             }
         }
     }
+
+    // A group that has no block in it but its own header (the report prints nothing else of it) is in no block's list of groups, so it is told by
+    // its header: the header block stands for the group, with the groups outside it that the block has, and the groups are put in the order of the
+    // body again, since this one is not met where it began. It is so only for a level that nothing else of the report is in: a header block that is
+    // the header of no group, at a level whose groups other blocks tell, is a block of nobody (it is counted with the header blocks of the level).
+    private static void AddGroupsOfHeaders(
+        ReportTemplate template,
+        List<(string Label, FlowBlock Block, int Place)> all,
+        Dictionary<FlowBlock, int> places,
+        Dictionary<FlowGroup, GroupInfo> infos,
+        List<GroupInfo> order)
+    {
+        var told = new HashSet<FlowBlock>(infos.Values.Select(info => info.Group.Header).OfType<FlowBlock>(), ReferenceEqualityComparer.Instance);
+        var firstPlaces = new Dictionary<GroupInfo, int>(ReferenceEqualityComparer.Instance);
+        foreach (var (label, block, place) in all)
+        {
+            foreach (var group in block.Inside)
+            {
+                if (infos.TryGetValue(group, out var info))
+                {
+                    firstPlaces.TryAdd(info, place);
+                }
+            }
+
+            var level = block.Section.GroupLevel;
+            if (block.Section.Kind == ReportSectionKind.GroupHeader && level is >= 1 and <= 3 && OnlyHeaders(template, level) && told.Add(block))
+            {
+                var stand = new FlowGroup(level) { Header = block };
+                var info = new GroupInfo(stand, block.Inside.ToArray(), label);
+                infos.Add(stand, info);
+                order.Add(info);
+                firstPlaces[info] = place;
+            }
+        }
+
+        // A group is met where its header is, or else where its first block is.
+        int Met(GroupInfo info) => info.Group.Header is { } header && places.TryGetValue(header, out var at)
+            ? Math.Min(at, firstPlaces.GetValueOrDefault(info, at))
+            : firstPlaces.GetValueOrDefault(info, int.MaxValue);
+
+        var sorted = order.OrderBy(Met).ToList();
+        order.Clear();
+        order.AddRange(sorted);
+    }
+
+    // Whether the groups of a level are told by nothing but their headers: the template prints no detail, no footer of the level or of a level inside
+    // it, and no header of a level inside it (a block of any of them lists the groups that it is in).
+    private static bool OnlyHeaders(ReportTemplate template, int level) =>
+        !template.Sections.Any(section => section.Print && section.Kind switch
+        {
+            ReportSectionKind.Detail => true,
+            ReportSectionKind.GroupFooter => section.GroupLevel >= level,
+            ReportSectionKind.GroupHeader => section.GroupLevel > level,
+            _ => false,
+        });
 
     private static void CheckRows(string label, FlowBlock block, int rowCount, List<string> problems)
     {
