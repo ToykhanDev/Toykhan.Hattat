@@ -398,6 +398,26 @@ public class NativeObjectTests
     }
 
     [Fact]
+    public void A_picture_whose_size_is_not_the_size_of_its_file_leaves_no_native_object_alive()
+    {
+        // The image is made and then found not to have the size that the picture says it has: it is released, in colour and in grey, and so are the
+        // images that were made before it.
+        using var fonts = TestFonts.Collection();
+        var wrongSize = new DocumentImage(TestImages.FourColours(8, 8), Toykhan.Hattat.Documents.Images.ImageFormat.Png, 9, 9);
+        var document = WithPictures(fonts, pages: 2, wrongSize);
+
+        AssertNoneLeft("SavePdf", () => Assert.Throws<HattatImageException>(() => document.SavePdf(new MemoryStream())));
+        AssertNoneLeft("RenderPage", () => Assert.Throws<HattatImageException>(() => document.RenderPage(0)));
+        AssertNoneLeft("a picture in grey", () =>
+        {
+            var grey = new Document(new DocumentOptions { Fonts = fonts });
+            grey.AddPage(PageSize.A5, Length.Mm(10)).AddImage(
+                new ImageBox { Width = Length.Pt(40), Height = Length.Pt(40), Image = wrongSize, Grayscale = true });
+            Assert.Throws<HattatImageException>(() => grey.SavePdf(new MemoryStream()));
+        });
+    }
+
+    [Fact]
     public void A_page_with_pictures_that_cannot_be_drawn_leaves_no_native_object_alive()
     {
         // The last page has an item that the drawing does not know, so the writer fails inside a page, with the images of the pictures made.

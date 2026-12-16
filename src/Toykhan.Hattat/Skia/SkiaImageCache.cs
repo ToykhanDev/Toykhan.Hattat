@@ -104,7 +104,10 @@ internal sealed class SkiaImageCache : IDisposable
     {
         using var source = MakeColour(image);
         var (width, height) = (image.PixelWidth, image.PixelHeight);
-        using var pixels = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        // The pixels are read in the sRGB space, so that the colours that a profile or a gamma of the file gives are the ones that the weights of the
+        // tone are applied to (and that the page image and the PDF show).
+        using var srgb = SKColorSpace.CreateSrgb();
+        using var pixels = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul, srgb));
         if (!source.ReadPixels(pixels.Info, pixels.GetPixels(), pixels.RowBytes, 0, 0))
         {
             throw Undrawable(image);

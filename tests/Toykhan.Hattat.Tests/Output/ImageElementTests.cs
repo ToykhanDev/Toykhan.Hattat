@@ -208,43 +208,91 @@ public class ImageElementTests
     private static byte[] RedAndBlue() =>
         TestImages.Jpeg(16, 8, (x, _) => x < 8 ? new SKColor(255, 0, 0) : new SKColor(0, 0, 255));
 
-    private static bool IsRed((int R, int G, int B, int A) pixel) => pixel is { R: > 200, G: < 60, B: < 60 };
+    // A JPEG of 32 x 16 pixels whose four quarters are of four colours that are far from each other: red at the top left, green at the top right,
+    // blue at the bottom left and yellow at the bottom right. Each orientation of the file moves them to a place of its own, and no two
+    // orientations put the four in the same places.
+    private static byte[] Quarters() => TestImages.Jpeg(32, 16, (x, y) => (x < 16, y < 8) switch
+    {
+        (true, true) => new SKColor(255, 0, 0),
+        (false, true) => new SKColor(0, 255, 0),
+        (true, false) => new SKColor(0, 0, 255),
+        _ => new SKColor(255, 255, 0),
+    });
 
-    private static bool IsBlue((int R, int G, int B, int A) pixel) => pixel is { R: < 60, G: < 60, B: > 200 };
+    // Where the quarter at a column and a row of the file (0 or 1) is seen once the orientation is applied, as the table of the format says it: 2 is
+    // a mirror from left to right, 3 a turn by half, 4 a mirror from top to bottom, 5 a mirror about the main diagonal, 6 a turn by a quarter to the
+    // right, 7 a mirror about the other diagonal and 8 a turn by a quarter to the left.
+    private static (int Column, int Row) Seen(int orientation, int column, int row) => orientation switch
+    {
+        1 => (column, row),
+        2 => (1 - column, row),
+        3 => (1 - column, 1 - row),
+        4 => (column, 1 - row),
+        5 => (row, column),
+        6 => (1 - row, column),
+        7 => (1 - row, 1 - column),
+        _ => (row, 1 - column),
+    };
+
+    private static string[,] QuarterColours => new[,] { { "red", "green" }, { "blue", "yellow" } }; // [row, column] of the file
+
+    private static bool Is(string colour, int red, int green, int blue) => colour switch
+    {
+        "red" => red > 200 && green < 60 && blue < 60,
+        "green" => red < 60 && green > 200 && blue < 60,
+        "blue" => red < 60 && green < 60 && blue > 200,
+        _ => red > 200 && green > 200 && blue < 60,
+    };
 
     [Theory]
-    [InlineData(1, "left", "right")]
-    [InlineData(2, "right", "left")]
-    [InlineData(3, "right", "left")]
-    [InlineData(4, "left", "right")]
-    [InlineData(5, "top", "bottom")]
-    [InlineData(6, "top", "bottom")]
-    [InlineData(7, "bottom", "top")]
-    [InlineData(8, "bottom", "top")]
-    public void An_exif_turn_is_applied(int orientation, string redIs, string blueIs)
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void An_exif_turn_puts_each_quarter_of_the_picture_where_the_orientation_says_in_the_page_image_and_in_the_pdf(int orientation)
     {
-        // The picture is 16 x 8 for 1 to 4 and 8 x 16 for 5 to 8 (the sides are exchanged). In a box of 80 x 80 pt it is 80 x 40 or 40 x 80, from the
-        // top left corner of the page, and the page image at 72 dpi is a pixel for a point: the colours are looked at in the middle of each half.
         using var fonts = TestFonts.Collection();
-        var image = TestImages.Load(TestImages.WithExifOrientation(RedAndBlue(), orientation));
+        var image = TestImages.Load(TestImages.WithExifOrientation(Quarters(), orientation));
         var turned = orientation >= 5;
-        Assert.Equal(turned ? (8, 16) : (16, 8), (image.PixelWidth, image.PixelHeight));
-        using var raster = Raster(Pages(fonts, image, width: 80, height: 80));
+        var (width, height) = turned ? (16, 32) : (32, 16);
+        Assert.Equal((width, height), (image.PixelWidth, image.PixelHeight));
+        var document = Pages(fonts, image, width: 80, height: 80);
+        using var raster = Raster(document);
+        var pdf = Pdf(document);
+        using var read = PdfDocument.Open(pdf);
+        var inPdf = Assert.Single(read.GetPage(1).GetImages());
 
-        (int X, int Y) Place(string where) => where switch
+        // In a box of 80 x 80 pt the picture is 80 x 40 or 40 x 80 from the top left corner of the page, and the page image at 72 dpi is a
+        // pixel for a point: each quarter is looked at in its middle. The PDF has the picture as it is seen (a JPEG that has no turn is the file as
+        // it is, which is for the other tests), so the pixel of the same quarter is read from its samples.
+        var longest = Math.Max(width, height);
+        for (var row = 0; row < 2; row++)
         {
-            "left" => (20, 20),
-            "right" => (60, 20),
-            "top" => (20, 20),
-            _ => (20, 60),
-        };
+            for (var column = 0; column < 2; column++)
+            {
+                var colour = QuarterColours[row, column];
+                var (seenColumn, seenRow) = Seen(orientation, column, row);
+                var at = Pixel(raster, ((seenColumn * 2) + 1) * width * 80 / (4 * longest), ((seenRow * 2) + 1) * height * 80 / (4 * longest));
+                Assert.True(Is(colour, at.R, at.G, at.B), $"{orientation}: {colour} is seen at ({seenColumn}, {seenRow}) of the page image: {at}");
+                if (orientation == 1)
+                {
+                    continue;
+                }
 
-        var atRed = Pixel(raster, Place(redIs).X, Place(redIs).Y);
-        Assert.True(IsRed(atRed), $"{orientation}: red is at the {redIs}: {atRed}");
-        var atBlue = Pixel(raster, Place(blueIs).X, Place(blueIs).Y);
-        Assert.True(IsBlue(atBlue), $"{orientation}: blue is at the {blueIs}: {atBlue}");
-        var size = Assert.Single(Pages(fonts, image, width: 80, height: 80).BuildDisplayLists()[0].Items.OfType<ImageItem>());
-        Assert.Equal(turned ? (40 * 64, 80 * 64) : (80 * 64, 40 * 64), (size.WidthFixed, size.HeightFixed));
+                Assert.True(inPdf.TryGetBytesAsMemory(out var samples));
+                var span = samples.Span;
+                var offset = ((((seenRow * 2) + 1) * height / 4 * width) + (((seenColumn * 2) + 1) * width / 4)) * 3;
+                Assert.Equal(width * height * 3, span.Length);
+                Assert.True(
+                    Is(colour, span[offset], span[offset + 1], span[offset + 2]),
+                    $"{orientation}: {colour} is seen at ({seenColumn}, {seenRow}) of the pdf: {span[offset]}, {span[offset + 1]}, "
+                    + $"{span[offset + 2]}");
+            }
+        }
     }
 
     [Theory]
@@ -263,6 +311,139 @@ public class ImageElementTests
         var image = Assert.Single(read.GetPage(1).GetImages());
         var turned = orientation >= 5;
         Assert.Equal(turned ? (8, 16) : (16, 8), (image.WidthInSamples, image.HeightInSamples));
+    }
+
+    // ---- the colour profile of a file ---------------------------------------------------------------------------------------
+
+    // A colour that a profile of a wide space (Rec. 2020) gives as the numbers 180, 80 and 180: in the space of the screen (sRGB) it is 215, 49 and
+    // 187 (worked out apart from the library, from the primaries and the transfer curve of the two spaces), and its grey tone is 94, where the tone
+    // of the numbers of the file is 108.
+    private static void AssertProfileColour(SKBitmap raster, int tolerance)
+    {
+        var (red, green, blue, _) = Pixel(raster, 2, 2);
+        Assert.InRange(red, 215 - tolerance, 215 + tolerance);
+        Assert.InRange(green, 49 - tolerance, 49 + tolerance);
+        Assert.InRange(blue, 187 - tolerance, 187 + tolerance);
+    }
+
+    [Fact]
+    public void A_png_that_has_a_profile_is_drawn_in_the_colours_that_the_profile_gives_as_the_pdf_has_them()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = Pages(fonts, TestImages.Load(TestImages.PngWithProfile(180, 80, 180)), width: 8, height: 8);
+
+        using var raster = Raster(document);
+
+        AssertProfileColour(raster, 3);
+        Assert.Contains("/ICCBased", System.Text.Encoding.Latin1.GetString(Pdf(document)), StringComparison.Ordinal); // the PDF has the profile
+    }
+
+    [Fact]
+    public void A_jpeg_that_has_a_profile_is_drawn_in_the_colours_that_the_profile_gives()
+    {
+        using var fonts = TestFonts.Collection();
+
+        using var raster = Raster(Pages(fonts, TestImages.Load(TestImages.JpegWithProfile(180, 80, 180)), width: 16, height: 16));
+
+        AssertProfileColour(raster, 5);
+    }
+
+    [Theory]
+    [InlineData("png", 3)]
+    [InlineData("jpeg", 5)]
+    public void The_grey_of_a_picture_that_has_a_profile_is_the_tone_of_the_colours_that_are_seen(string kind, int tolerance)
+    {
+        using var fonts = TestFonts.Collection();
+        var file = kind == "png" ? TestImages.PngWithProfile(180, 80, 180) : TestImages.JpegWithProfile(180, 80, 180);
+
+        using var raster = Raster(Pages(fonts, TestImages.Load(file), gray: true, width: 8, height: 8));
+
+        var (red, green, blue, _) = Pixel(raster, 2, 2);
+        Assert.Equal(red, green);
+        Assert.Equal(green, blue);
+        Assert.InRange(red, 94 - tolerance, 94 + tolerance);
+    }
+
+    [Fact]
+    public void The_gamma_of_a_png_is_applied_to_the_page_image_and_to_the_grey()
+    {
+        // The numbers of this file are the light and not the encoded value (gamma 1), so that 128 is half the light, which is 188 on the screen.
+        using var fonts = TestFonts.Collection();
+        var file = TestImages.WithGamma(TestImages.PngGray(4, 4, (_, _) => 128), 100_000);
+
+        using var colour = Raster(Pages(fonts, TestImages.Load(file), width: 4, height: 4));
+        using var grey = Raster(Pages(fonts, TestImages.Load(file), gray: true, width: 4, height: 4));
+
+        Assert.InRange(Pixel(colour, 1, 1).R, 186, 190);
+        Assert.InRange(Pixel(grey, 1, 1).R, 186, 190);
+    }
+
+    // ---- a picture that is thinner than a pixel of the page image ---------------------------------------------------------------
+
+    // The darkest pixel of the rows of the page image that the box of the picture is in or touches.
+    private static int Darkest(SKBitmap raster, int fromRow, int toRow)
+    {
+        var darkest = 255;
+        for (var y = fromRow; y <= toRow; y++)
+        {
+            for (var x = 0; x < raster.Width; x++)
+            {
+                darkest = Math.Min(darkest, raster.GetPixel(x, y).Red);
+            }
+        }
+
+        return darkest;
+    }
+
+    [Theory]
+    [InlineData(10.2)]
+    [InlineData(10.3)]
+    [InlineData(10.4)]
+    [InlineData(10.5)]
+    [InlineData(10.9)]
+    public void A_picture_that_is_thinner_than_a_pixel_of_the_page_image_is_seen_wherever_it_lies(double top)
+    {
+        // A black picture of 1000 x 1 pixels in a box of 300 x 0.3 pt, which is 0.4 of a pixel at 96 dpi: it is not on a row of pixels of its
+        // own at any place, and what it shares of the rows it touches is drawn there in the share of its area (as a line and a rectangle are).
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A5, Length.Zero).AddImage(new ImageBox
+        {
+            X = Length.Pt(10), Y = Length.Pt(top), Width = Length.Pt(300), Height = Length.Pt(0.3),
+            Image = TestImages.Load(TestImages.PngGray(1000, 1, (_, _) => 0)), Align = ImageAlign.TopLeft,
+        });
+
+        using var raster = Raster(document, dpi: 96);
+
+        var first = (int)Math.Floor(top * 96 / 72) - 1;
+        Assert.True(Darkest(raster, first, first + 3) < 200, $"a picture at {top} pt has left a mark that is seen on the page image");
+        Assert.True(Darkest(raster, 0, first - 1) == 255 && Darkest(raster, first + 4, raster.Height - 1) == 255, "nothing else is drawn");
+    }
+
+    [Fact]
+    public void A_picture_that_is_thinner_than_a_pixel_across_is_seen_as_well_as_one_that_is_thinner_along()
+    {
+        // A row of 1,000 pixels that is one pixel high, and a column of 1,000 pixels that is one pixel wide, each 0.3 pt thick: less than a
+        // pixel of the page image at 96 dpi, along the rows and along the columns.
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A5, Length.Zero);
+        page.AddImage(new ImageBox
+        {
+            X = Length.Pt(10), Y = Length.Pt(10.4), Width = Length.Pt(300), Height = Length.Pt(0.3),
+            Image = TestImages.Load(TestImages.PngGray(1000, 1, (_, _) => 0)), Align = ImageAlign.TopLeft,
+        });
+        page.AddImage(new ImageBox
+        {
+            X = Length.Pt(20.4), Y = Length.Pt(40), Width = Length.Pt(0.3), Height = Length.Pt(300),
+            Image = TestImages.Load(TestImages.PngGray(1, 1000, (_, _) => 0)), Align = ImageAlign.TopLeft,
+        });
+
+        using var raster = Raster(document, dpi: 96);
+
+        Assert.True(Darkest(raster, 12, 15) < 200, "the row is seen");
+        var column = Enumerable.Range(25, 40).Select(x => raster.GetPixel(x, 100).Red).Min();
+        Assert.True(column < 200, "the column is seen");
     }
 
     // ---- the place of a picture in the two outputs ------------------------------------------------------------------------

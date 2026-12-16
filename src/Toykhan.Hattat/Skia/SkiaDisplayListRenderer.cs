@@ -109,7 +109,10 @@ internal static class SkiaDisplayListRenderer
         var (x, y) = (Points(item.XFixed), Points(item.YFixed));
         var (width, height) = (Points(item.WidthFixed), Points(item.HeightFixed));
         var scale = canvas.TotalMatrix.ScaleX * width / image.Width;
-        canvas.DrawImage(image, new SKRect(x, y, x + width, y + height), Sampling(scale));
+        // With the edges smoothed: a picture that is thinner than a pixel of the output (a line of an image) has no row of pixels of its own and is
+        // lost, where it is drawn in the share of the pixel that it covers with the smoothing, as the lines and the rectangles are.
+        using var paint = new SKPaint { IsAntialias = true };
+        canvas.DrawImage(image, new SKRect(x, y, x + width, y + height), Sampling(scale), paint);
     }
 
     /// <summary>
