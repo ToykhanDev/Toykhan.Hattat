@@ -25,11 +25,14 @@ internal static class SkiaImageDecoder
         using var codec = SKCodec.Create(stream, out var created);
         if (codec is null)
         {
-            throw Refusal(name, created);
+            // A file that cannot be opened is as often damaged in its header as cut: the decoder says "incomplete input" for both.
+            throw created == SKCodecResult.IncompleteInput
+                ? new HattatImageException($"The {name} image is damaged or not complete: the file cannot be opened.")
+                : Refusal(name, created);
         }
 
         var info = codec.Info;
-        // Each read of the info makes a wrapper of its own for the colour space, which nothing releases but the disposal here.
+        // The read of the info gives a wrapper of the colour space that is left to the finalizer if nobody disposes it.
         using var colorSpace = info.ColorSpace;
         if (info.Width != header.Width || info.Height != header.Height)
         {

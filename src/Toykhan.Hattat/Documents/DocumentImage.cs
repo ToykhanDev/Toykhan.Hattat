@@ -38,18 +38,22 @@ public sealed class DocumentImage
     internal byte[] Sha256 { get; }
 
     /// <summary>
-    /// The width of the image in pixels, as it is seen: the turn that the file asks for (the orientation of an EXIF block) is applied.
+    /// The width of the image in pixels, as it is seen: the turn that a JPEG file asks for (the orientation of its EXIF block) is applied. A PNG
+    /// has no turn: the orientation that a PNG may hold is not applied.
     /// </summary>
     public int PixelWidth { get; }
 
     /// <summary>
-    /// The height of the image in pixels, as it is seen: the turn that the file asks for (the orientation of an EXIF block) is applied.
+    /// The height of the image in pixels, as it is seen: the turn that a JPEG file asks for (the orientation of its EXIF block) is applied. A PNG
+    /// has no turn: the orientation that a PNG may hold is not applied.
     /// </summary>
     public int PixelHeight { get; }
 
     /// <summary>
-    /// Reads an image from a stream, from where it is to its end. The stream is not closed, and it does not have to allow seeking. The size of the
-    /// image is read from the start of the file and checked first, and the whole file is decoded once to see that it can be read.
+    /// Reads an image from a stream, from where it is to its end. The stream is not closed, and it does not have to allow seeking. The stream is
+    /// read to its end first, whatever it holds (a file that is to be refused is read whole too, and so is one that is far larger than a picture can
+    /// be); then the size of the image is read from the start of the file and checked, and the whole file is decoded once to see that it can be
+    /// read.
     /// </summary>
     /// <param name="stream">The stream that has the bytes of a PNG or a JPEG image.</param>
     /// <returns>The image.</returns>

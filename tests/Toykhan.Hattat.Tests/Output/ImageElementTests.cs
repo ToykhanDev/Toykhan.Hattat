@@ -463,6 +463,55 @@ public class ImageElementTests
         Assert.InRange(samples.Span[0], seen.R - 2, seen.R + 2); // and the PDF is not left with the number of the file
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void A_grey_jpeg_with_a_profile_that_is_made_again_for_a_turn_keeps_its_tones_and_its_turn_in_both_outputs(int orientation)
+    {
+        // A file of 32 x 16 pixels whose four quarters are of four tones (20, 90, 160, 230) under a profile of gamma 1.0, which the sRGB space
+        // shows as 79, 160, 208 and 244. The picture is made again from its pixels for the turn, so each quarter has to be in the place that the
+        // orientation gives, with its own tone, in the page image and in the samples of the PDF, and the picture is as wide and as high as it is
+        // seen.
+        using var fonts = TestFonts.Collection();
+        byte[,] tones = { { 20, 90 }, { 160, 230 } }; // [row, column] of the file
+        int[,] shown = { { 79, 160 }, { 208, 244 } };
+        var file = TestImages.WithExifOrientation(
+            TestImages.JpegGrayWithProfile(32, 16, (x, y) => tones[y < 8 ? 0 : 1, x < 16 ? 0 : 1], 1.0),
+            orientation);
+        var image = TestImages.Load(file);
+        var turned = orientation >= 5;
+        var (width, height) = turned ? (16, 32) : (32, 16);
+        Assert.Equal((width, height), (image.PixelWidth, image.PixelHeight));
+        var document = Pages(fonts, image, width: 80, height: 80);
+        using var raster = Raster(document);
+        var pdf = Pdf(document);
+        Assert.True(pdf.AsSpan().IndexOf(file) < 0, "a JPEG that asks for a turn is not passed through");
+        using var read = PdfDocument.Open(pdf);
+        var inPdf = Assert.Single(read.GetPage(1).GetImages());
+        Assert.Equal((width, height), (inPdf.WidthInSamples, inPdf.HeightInSamples));
+        Assert.True(inPdf.TryGetBytesAsMemory(out var samples));
+        Assert.Equal(width * height, samples.Length);
+
+        var longest = Math.Max(width, height);
+        for (var row = 0; row < 2; row++)
+        {
+            for (var column = 0; column < 2; column++)
+            {
+                var (seenColumn, seenRow) = Seen(orientation, column, row);
+                var at = Pixel(raster, ((seenColumn * 2) + 1) * width * 80 / (4 * longest), ((seenRow * 2) + 1) * height * 80 / (4 * longest));
+                var sample = samples.Span[((((seenRow * 2) + 1) * height / 4 * width) + (((seenColumn * 2) + 1) * width / 4))];
+                var expected = shown[row, column];
+                Assert.True(Math.Abs(at.R - expected) <= 3, $"{orientation}: the quarter {row},{column} is {at.R} in the page image, not {expected}");
+                Assert.True(Math.Abs(sample - expected) <= 3, $"{orientation}: the quarter {row},{column} is {sample} in the PDF, not {expected}");
+            }
+        }
+    }
+
     // ---- a picture that is thinner than a pixel of the page image ---------------------------------------------------------------
 
     // The darkest pixel of the rows of the page image that the box of the picture is in or touches.

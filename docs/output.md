@@ -99,9 +99,17 @@ stream.
   so a small picture is enlarged. Where it stands when the box has room over is given by `ImageAlign`; the middle is the default.
 - `ImageBox.Grayscale` draws the picture in grey tones. The transparency of the picture is kept, so what is under it shows.
 - The colours of a picture are those that its colour profile (or the gamma of a PNG) gives, in the page image as in the PDF file, and so is the
-  grey of `Grayscale`. A picture that is thinner than a pixel of the page image is still seen, in a lighter tone.
+  grey of `Grayscale`. A picture that is thinner than a pixel of the page image is still seen, in a lighter tone. One kind of picture is not
+  shown alike: a JPEG of one channel of grey that has no turn and whose colour profile is one of RGB (and not one of grey). The PDF file has the
+  bytes of the file, but it writes the picture as a device grey and leaves the profile out, so its tone is the tone of the file, and the page
+  image applies the profile. The two are the same for the profiles of sRGB and Display P3, and differ for the profiles that are far from sRGB
+  (Adobe RGB in dark tones, and ProPhoto, gamma 1.8, Rec. 2020 or linear profiles, for example).
 - The PDF file and the page image draw a picture in the same place. A JPEG that is drawn in colour and has no turn is written
-  into the file byte for byte, and a picture that is used on many pages is in the file once.
+  into the file byte for byte (so is a JPEG of one channel of grey that has no turn, but the profile that it holds is not applied by the PDF, as
+  said above), and a picture that is used on many pages is in the file once.
+- The pictures that are drawn in grey (`Grayscale`) are made into pixels when the output starts, one for each different picture, and they are held
+  until the output ends: also with `SavePdfAsync`, whose memory is otherwise that of one page. A document with many different large pictures in
+  grey needs memory in proportion to their number and size.
 
 ## Long lines
 

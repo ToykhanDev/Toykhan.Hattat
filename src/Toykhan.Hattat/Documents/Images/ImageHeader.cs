@@ -155,46 +155,9 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
                 throw NotWhole();
             }
 
+            // The data of a scan is passed by the rule of the loop: it is not a marker up to the next 0xFF, and a stuffed zero, a restart and the
+            // fill bytes before a code are skipped as the markers that have no length.
             at += length;
-            if (marker == 0xDA)
-            {
-                at = EndOfScanData(bytes, at);
-            }
-        }
-    }
-
-    // Where the data of a scan ends: at the next run of 0xFF whose code is not a zero (a stuffed byte) or a restart marker, or at the end of the
-    // bytes when there is none. Any number of 0xFF may come before the code (ITU T.81 B.1.1.2), so the run is passed and its code is the one that is
-    // looked at. The place that is given is the start of the run, which the walk passes as the fill that it is.
-    private static int EndOfScanData(ReadOnlySpan<byte> bytes, int at)
-    {
-        while (true)
-        {
-            var found = bytes[at..].IndexOf((byte)0xFF);
-            if (found < 0)
-            {
-                return bytes.Length;
-            }
-
-            at += found;
-            var code = at + 1;
-            while (code < bytes.Length && bytes[code] == 0xFF)
-            {
-                code++;
-            }
-
-            if (code >= bytes.Length)
-            {
-                return at;
-            }
-
-            if (bytes[code] == 0x00 || bytes[code] is >= 0xD0 and <= 0xD7)
-            {
-                at = code + 1;
-                continue;
-            }
-
-            return at;
         }
     }
 

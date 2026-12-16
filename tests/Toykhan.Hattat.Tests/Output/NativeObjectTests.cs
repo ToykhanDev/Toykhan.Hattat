@@ -244,10 +244,11 @@ public class NativeObjectTests
         var png = TestImages.Load(TestImages.FourColours(8, 8));
         var jpeg = TestImages.Load(TestImages.Jpeg(16, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 16), (byte)(y * 16), 128)));
         var faded = TestImages.Load(PictureSample.Faded());
-        // A grey of one channel that has a profile: it is remade as pixels of the sRGB space, and the colour space of the file is one that Skia
-        // hands out as a new object each time it is read.
+        // A grey of one channel that has a profile: it is remade as pixels of the sRGB space, and the read of the colour space of the file gives a
+        // wrapper that is left to the finalizer if nobody disposes it.
         var greyProfile = TestImages.Load(TestImages.PngGrayWithProfile(128, 1.8));
-        // The same of a JPEG that asks for a turn (it is remade too, and the codec that finds the turn is released).
+        // The same of a JPEG that asks for a turn (it is remade too). The codec that finds the turn is not among the objects that the harness
+        // counts, so this test does not see whether it is released.
         var greyJpegTurned = TestImages.Load(TestImages.WithExifOrientation(TestImages.JpegGrayWithProfile(128, 1.8), 6));
         var document = new Document(new DocumentOptions { Fonts = fonts });
         for (var i = 0; i < pages; i++)

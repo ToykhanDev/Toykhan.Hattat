@@ -623,12 +623,13 @@ public class DocumentImageTests
         Assert.Throws<HattatImageException>(() => TestImages.Load(filled[..^2]));
     }
 
-    [Theory]
-    [MemberData(nameof(ProgressiveFiles))]
-    public void A_progressive_JPEG_may_have_fill_bytes_before_the_codes_in_its_data(string kind)
+    [Fact]
+    public void A_progressive_JPEG_may_have_fill_bytes_before_the_codes_in_its_data()
     {
-        var file = ProgressiveFile(kind);
+        // The file in colour is the one that has a stuffed zero in its scans; the file in grey has none, so no fill would be put in it.
+        var file = TestImages.ProgressiveJpeg();
         var filled = WithFillBefore(file, code => code == 0x00 || code is >= 0xD0 and <= 0xD7);
+        Assert.True(filled.Length > file.Length, "the file has a stuffed zero or a restart marker in its data, and fill was put before it");
 
         Assert.Equal(40, TestImages.Load(filled).PixelWidth);
         for (var length = 3; length < filled.Length; length++)
@@ -770,8 +771,8 @@ public class DocumentImageTests
     public void A_JPEG_that_is_damaged_in_its_data_is_loaded_where_the_same_damage_in_a_PNG_is_refused()
     {
         // The limit of the check, which the documents say: a PNG has a check sum for each block, and a JPEG has none, so damage to the data of a
-        // JPEG that leaves the file whole and the coding readable is not found (what is drawn is wrong where the damage is). A file that is cut, and a
-        // header that is damaged, are found.
+        // JPEG that leaves the file whole and the coding readable is not found (what is drawn is wrong where the damage is). A file that is cut, and
+        // a header that is damaged, are found.
         var jpeg = TestImages.Jpeg(64, 64, (x, y) => new SkiaSharp.SKColor((byte)(x * 4), (byte)(y * 4), (byte)(x + y)));
         var png = TestImages.Png(64, 64, (x, y) => ((byte)(x * 4), (byte)(y * 4), (byte)(x + y), 255));
         Array.Fill(jpeg, (byte)0x11, jpeg.Length / 2, 40);
@@ -784,8 +785,9 @@ public class DocumentImageTests
     [Fact]
     public void A_JPEG_whose_header_gives_a_larger_height_than_its_data_has_is_loaded_with_the_height_that_it_gives()
     {
-        // The height in the frame of a JPEG is ten times what the data holds: the decoder fills the rest, and says nothing. The size that is kept is the
-        // one that the header gives, and the picture is the data with grey below it. This is the other half of the limit that the documents say.
+        // The height in the frame of a JPEG is ten times what the data holds: the decoder fills the rest, and says nothing. The size that is kept
+        // is the one that the header gives, and the picture is the data with grey below it. This is the other half of the limit that the documents
+        // say.
         var jpeg = TestImages.Jpeg(32, 64, (x, y) => new SkiaSharp.SKColor((byte)(x * 8), (byte)(y * 4), 60));
         var frame = jpeg.AsSpan().IndexOf((byte[])[0xFF, 0xC0]);
         Assert.True(frame >= 0, "a frame of the baseline kind");
@@ -821,6 +823,22 @@ public class DocumentImageTests
         Assert.True(
             failure.Message.Contains("damaged", StringComparison.Ordinal) || failure.Message.Contains("not complete", StringComparison.Ordinal),
             failure.Message);
+    }
+
+    [Theory]
+    [InlineData(25, 5)] // the colour type of the header: 5 is not one
+    [InlineData(24, 7)] // the bit depth: 7 is not one
+    [InlineData(32, 0xFF)] // the check sum of the header block
+    public void A_PNG_whose_header_is_damaged_but_whole_is_not_said_to_end_too_soon(int at, int value)
+    {
+        // The file is all there: what is wrong is in its header, so the message says that it is damaged as well as not complete, as the decoder
+        // does not tell the two apart when it cannot open the file.
+        var file = Flat(30, 30);
+        file[at] = (byte)value;
+
+        var failure = Assert.Throws<HattatImageException>(() => TestImages.Load(file));
+
+        Assert.Contains("damaged or not complete", failure.Message, StringComparison.Ordinal);
     }
 
     [Theory]

@@ -218,10 +218,24 @@ internal static class TestImages
     /// A JPEG of one channel of grey (a square of 16 pixels, made by the encoder of Skia) that holds the profile of
     /// <see cref="PngGrayWithProfile"/> in a block APP2 put right after the start of the file, as a scanner or an editor writes it.
     /// </summary>
-    public static byte[] JpegGrayWithProfile(byte tone, double gamma)
+    public static byte[] JpegGrayWithProfile(byte tone, double gamma) => JpegGrayWithProfile(16, 16, (_, _) => tone, gamma);
+
+    /// <summary>
+    /// A JPEG of one channel of grey of a size, with a tone for each pixel, that holds the profile of <see cref="PngGrayWithProfile"/> as
+    /// <see cref="JpegGrayWithProfile(byte, double)"/> does.
+    /// </summary>
+    public static byte[] JpegGrayWithProfile(int width, int height, Func<int, int, byte> tone, double gamma)
     {
-        using var bitmap = new SKBitmap(new SKImageInfo(16, 16, SKColorType.Gray8, SKAlphaType.Opaque));
-        bitmap.GetPixelSpan().Fill(tone);
+        using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
+        var pixels = bitmap.GetPixelSpan();
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                pixels[(y * width) + x] = tone(x, y);
+            }
+        }
+
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Jpeg, 100);
         var jpeg = data.ToArray();
