@@ -400,8 +400,10 @@ public class ReportTemplateTests
     {
         using var fonts = TestFonts.Collection();
 
-        // Not written yet in this step; the step that writes it takes this test over.
-        Assert.Throws<NotImplementedException>(() => Report.Render(TemplateSamples.Valid(), NoRows(), new ReportOptions { Fonts = fonts }));
+        // The template is right, so the report is made: a document, with the one page that a report with no row has.
+        var result = Report.Render(TemplateSamples.Valid(), NoRows(), new ReportOptions { Fonts = fonts });
+
+        Assert.Single(result.Document.Pages);
     }
 
     [Fact]

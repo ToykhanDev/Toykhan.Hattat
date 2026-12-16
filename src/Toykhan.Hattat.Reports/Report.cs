@@ -47,6 +47,6 @@ public static class Report
             throw new ReportTemplateException(errors);
         }
 
-        throw new NotImplementedException();
+        return ReportRenderer.Render(template, data, options, cancellationToken);
     }
 }
