@@ -244,6 +244,9 @@ public class NativeObjectTests
         var png = TestImages.Load(TestImages.FourColours(8, 8));
         var jpeg = TestImages.Load(TestImages.Jpeg(16, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 16), (byte)(y * 16), 128)));
         var faded = TestImages.Load(PictureSample.Faded());
+        // A grey of one channel that has a profile: it is remade as pixels of the sRGB space, and the colour space of the file is one that Skia
+        // hands out as a new object each time it is read.
+        var greyProfile = TestImages.Load(TestImages.PngGrayWithProfile(128, 1.8));
         var document = new Document(new DocumentOptions { Fonts = fonts });
         for (var i = 0; i < pages; i++)
         {
@@ -260,6 +263,11 @@ public class NativeObjectTests
                 X = Length.Pt(50), Y = Length.Pt(70), Width = Length.Pt(40), Height = Length.Pt(40), Image = jpeg, Grayscale = true,
             });
             page.AddImage(new ImageBox { Y = Length.Pt(120), Width = Length.Pt(40), Height = Length.Pt(40), Image = faded, Grayscale = i == 1 });
+            page.AddImage(new ImageBox { X = Length.Pt(50), Y = Length.Pt(120), Width = Length.Pt(40), Height = Length.Pt(40), Image = greyProfile });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(100), Y = Length.Pt(120), Width = Length.Pt(40), Height = Length.Pt(40), Image = greyProfile, Grayscale = true,
+            });
             foreach (var image in more)
             {
                 page.AddImage(new ImageBox { Y = Length.Pt(170), Width = Length.Pt(40), Height = Length.Pt(40), Image = image });

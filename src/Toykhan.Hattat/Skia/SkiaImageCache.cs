@@ -98,7 +98,9 @@ internal sealed class SkiaImageCache : IDisposable
                 throw Undrawable(image);
             }
 
-            if (image.Format == ImageFormat.Png && made.ColorType == SKColorType.Gray8 && made.ColorSpace is { IsSrgb: false })
+            // Each read of the colour space makes a wrapper of its own, which nothing releases but the disposal here (as in SkiaImageDecoder).
+            using var space = made.ColorSpace;
+            if (image.Format == ImageFormat.Png && made.ColorType == SKColorType.Gray8 && space is { IsSrgb: false })
             {
                 var converted = MakeSrgbGray(image, made);
                 made.Dispose();
