@@ -7,10 +7,10 @@ namespace Toykhan.Hattat.Reports;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Rows.</b> A row is a number among the rows that were put in order, from 0. <c>valueRow</c> is the row that the values of columns come from; the
-/// range <c>firstRow</c> to <c>lastRow</c>, both included, is what a sum and a count cover. The block of the flow gives all three
-/// (<see cref="FlowBlock"/>). A report that has no row has -1 for the row and 0 and -1 for the range: every value of a column is empty, a sum is
-/// empty and a count is 0.
+/// <b>Rows.</b> A row is a number among the rows that were put in order, from 0 (which is not the place of the row in the data: an error of a value
+/// tells that place). <c>valueRow</c> is the row that the values of columns come from; the range <c>firstRow</c> to <c>lastRow</c>, both included, is
+/// what a sum and a count cover. The block of the flow gives all three (<see cref="FlowBlock"/>). A report that has no row has -1 for the row and 0
+/// and -1 for the range: every value of a column is empty, a sum is empty and a count is 0.
 /// </para>
 /// <para>
 /// <b>The page header and the page footer.</b> The layout gives the three for them, and they are asked on every page, so each page is one more call.
@@ -56,16 +56,19 @@ namespace Toykhan.Hattat.Reports;
 /// in a sum. A text that reads as a number ("12") is a text.
 /// </para>
 /// <para>
-/// <b>What is wrong.</b> A value is never refused. A column that the data does not have, and a parameter that is not given, print the empty text;
-/// a sum over a column that the data does not have is empty and a count over it is "0" (the count of a column is that of its values that are
-/// not empty, and there are none). In a sum, a value that is empty is left out without a warning, a value that is not a number is left out with a
-/// <see cref="ReportWarningKind.NotANumber"/> warning, and the rest is added: the sum is the sum of the numbers that there are, and it is empty
-/// when there are none. A count without a column is the number of rows of the range, and a count is "0" for an empty range.
+/// <b>What is wrong.</b> A value is never refused, but for one that is too large to be added (see <b>Calls</b>). A column that the data does not
+/// have, and a parameter that is not given, print the empty text; a sum over a column that the data does not have is empty and a count over it is "0"
+/// (the count of a column is that of its values that are not empty, and there are none). In a sum, a value that is empty is left out without a
+/// warning, a value that is not a number is left out with a <see cref="ReportWarningKind.NotANumber"/> warning, and the rest is added: the sum is the
+/// sum of the numbers that there are, and it is empty when there are none. A count without a column is the number of rows of the range, and a count
+/// is "0" for an empty range.
 /// </para>
 /// <para>
 /// <b>Calls.</b> The calls come from the thread that makes the report, one at a time. The application's formatter is called from them, and what it
 /// throws comes out as it is. A value that is too large to be added, and a sum that is too large, throw a
-/// <see cref="ReportDataException"/> that names the column and has no value.
+/// <see cref="ReportDataException"/> that names the column and has no value. <see cref="ReportDataException.RowIndex"/> is, for a value, the place
+/// of its row in the data as the application gave it, counted from 0, whatever order the rows were put in and whatever range was asked for, and for
+/// a sum it is <see langword="null"/>.
 /// </para>
 /// </remarks>
 internal interface IReportValues

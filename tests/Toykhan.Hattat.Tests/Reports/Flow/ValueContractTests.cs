@@ -279,6 +279,48 @@ public class ValueContractTests
         }
     }
 
+    private static ReportDataException TooLargeIn(object?[] column, IReadOnlyList<int>? dataOrder, int firstRow, int lastRow)
+    {
+        var values = new ReferenceValues(
+            new Dictionary<string, object?[]>(StringComparer.Ordinal) { ["amount"] = column },
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            column.Length,
+            new WarningCollector(),
+            dataOrder);
+        return Assert.Throws<ReportDataException>(() => values.GetText(Sum("amount"), "Sections[4].Elements[0]", -1, firstRow, lastRow));
+    }
+
+    [Fact]
+    public void The_row_of_a_value_that_is_too_large_is_its_place_in_the_data_and_not_among_the_rows_that_were_put_in_order()
+    {
+        // The data has the rows B (1e300), D, A and C, in that order, and the rows that were put in order are A, B, C, D: the value is in the
+        // second of them and the first of the data.
+        var exception = TooLargeIn([1, 1e300, 3, 4], new[] { 2, 0, 3, 1 }, 0, 3);
+
+        Assert.Equal(0, exception.RowIndex);
+        OrdinalAssert.Equal(["amount"], [exception.Column ?? string.Empty]);
+        Assert.Contains("row 0 ", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_row_of_a_value_that_is_too_large_is_its_place_in_the_data_of_a_range_that_does_not_start_at_the_first_row()
+    {
+        // The range is the rows 2 and 3; the value is in the last of them, whose place in the data is 1.
+        var exception = TooLargeIn([1, 2, 3, 1e300], new[] { 2, 0, 3, 1 }, 2, 3);
+
+        Assert.Equal(1, exception.RowIndex);
+        Assert.Contains("row 1 ", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_row_of_a_value_that_is_too_large_is_its_place_in_the_rows_when_the_data_gives_no_other_order()
+    {
+        var exception = TooLargeIn([1, 2, 3, 1e300, 5], null, 1, 4);
+
+        Assert.Equal(3, exception.RowIndex);
+        Assert.Contains("row 3 ", exception.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_sum_that_is_too_large_for_a_number_is_a_data_error_with_the_column_and_without_the_sum()
     {

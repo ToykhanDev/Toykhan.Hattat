@@ -7,13 +7,16 @@ namespace Toykhan.Hattat.Tests.Reports.Support;
 /// The smallest <see cref="IReportValues"/> that keeps to what the contract says of the values that are wrong: an executable form of the text of the
 /// interface, for the tests of the contract and as the standard that the real object is read against. It has no formats (a number is written with the
 /// invariant culture) and no formatter; what it has is what the contract is about: the rows, the parameters, the sum and the count over a range, and
-/// the warnings with their counts.
+/// the warnings with their counts. The rows are in the order in which the layout asks for them; <c>dataOrder</c> gives, for each of them, its place
+/// in the data as the application gave it (the error of a value says that place, not the one of the row among the rows that were put in order),
+/// and is the order itself when it is not given.
 /// </summary>
 internal sealed class ReferenceValues(
     IReadOnlyDictionary<string, object?[]> columns,
     IReadOnlyDictionary<string, string> parameters,
     int rowCount,
-    WarningCollector warnings) : IReportValues
+    WarningCollector warnings,
+    IReadOnlyList<int>? dataOrder = null) : IReportValues
 {
     // A sum is worked out once for a path and a range, so that what is not a number in it is a warning once.
     private readonly Dictionary<(string Path, int First, int Last), string> _sums = [];
@@ -58,6 +61,8 @@ internal sealed class ReferenceValues(
         IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? string.Empty,
     };
+
+    private int PlaceInData(int row) => dataOrder is null ? row : dataOrder[row];
 
     // Empty is null and DBNull and nothing else: an empty string is a text.
     private static bool IsEmpty(object? value) => value is null || value is DBNull;
@@ -158,8 +163,9 @@ internal sealed class ReferenceValues(
             }
             catch (OverflowException)
             {
+                var place = PlaceInData(row);
                 throw new ReportDataException(
-                    $"A value in row {row.ToString(CultureInfo.InvariantCulture)} of the column '{name}' is too large to be added.", row, name);
+                    $"A value in row {place.ToString(CultureInfo.InvariantCulture)} of the column '{name}' is too large to be added.", place, name);
             }
 
             if (!isNumber)
