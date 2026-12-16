@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using Toykhan.Hattat.Reports;
 using Toykhan.Hattat.Tests.Reports.Template;
+using Toykhan.Hattat.Tests.Support;
 
 namespace Toykhan.Hattat.Tests.Reports.Data;
 
@@ -51,6 +52,9 @@ internal static class DataKit
     internal static IReadOnlyList<string> Lines(WarningCollector warnings) => warnings.ToList()
         .Select(warning => string.Create(CultureInfo.InvariantCulture, $"{warning.Kind} {warning.Path} {warning.Name ?? "-"} x{warning.Count}"))
         .ToArray();
+
+    // One text against another, by code units.
+    internal static void Is(string expected, string? actual) => OrdinalAssert.Equal([expected], [actual]);
 
     // The section of a kind and a level that has no element: what the flow needs to be built.
     internal static ReportSection Section(ReportSectionKind kind, int level = 0, bool print = true) =>
