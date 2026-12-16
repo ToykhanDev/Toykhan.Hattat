@@ -526,6 +526,9 @@ public class FlowOfTests
 
         // An inner group larger than the outer, a detail outside its group, the same detail three times, a group without a detail, rows in no group.
         Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 2).Open(2, 0, 5));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 2).Open(2, 0, 3));
+        Assert.Throws<InvalidOperationException>(
+            () => FlowOf.For(template, 6).Open(1, 0, 1).Open(2, 0, 1).Open(3, 0, 1).Detail(0).Detail(1).Detail(2));
         Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 2).Open(2, 0, 2).Open(3, 0, 2).Detail(5));
         Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 5).Open(2, 0, 5).Open(3, 0, 5).Detail(1));
         Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 5).Open(2, 0, 5).Open(3, 0, 5).Detail(0).Detail(0));
