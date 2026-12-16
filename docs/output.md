@@ -92,11 +92,14 @@ stream.
 ## Pictures
 
 - A picture is a PNG or a JPEG file, read with `DocumentImage.Load`. Another format (GIF, WebP, SVG, BMP or TIFF, for example)
-  is refused, and the message gives its name. A file that is incomplete or damaged is refused, and so is a picture of more than 100 million pixels,
-  which is refused from its header before it is decoded.
+  is refused, and the message gives its name. A file that is cut, or has a damaged header, is refused, and so is a PNG with a block that fails its
+  check sum, and a picture of more than 100 million pixels (which is refused from its header before it is decoded). A JPEG has no check sum, so damage
+  to its coded data that leaves the file whole is not found: the picture is then wrong where the damage is.
 - `Page.AddImage` puts a picture in an `ImageBox`. The picture keeps its proportions and is made as large as the box allows,
   so a small picture is enlarged. Where it stands when the box has room over is given by `ImageAlign`; the middle is the default.
 - `ImageBox.Grayscale` draws the picture in grey tones. The transparency of the picture is kept, so what is under it shows.
+- The colours of a picture are those that its colour profile (or the gamma of a PNG) gives, in the page image as in the PDF file, and so is the
+  grey of `Grayscale`. A picture that is thinner than a pixel of the page image is still seen, in a lighter tone.
 - The PDF file and the page image draw a picture in the same place. A JPEG that is drawn in colour and has no turn is written
   into the file byte for byte, and a picture that is used on many pages is in the file once.
 

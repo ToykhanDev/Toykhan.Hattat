@@ -33,8 +33,16 @@ The first gate, which came before the feature work, is described in [docs/design
 ## Install
 
 ```
-dotnet add package Toykhan.Hattat
+dotnet add package Toykhan.Hattat --prerelease
 ```
+
+The banded report engine is a separate package of the same version:
+
+```
+dotnet add package Toykhan.Hattat.Reports --prerelease
+```
+
+(`--prerelease` is needed while the version is a preview. The package of the reports brings `Toykhan.Hattat` with it.)
 
 The package targets .NET 8 and .NET 10. It brings its native libraries (SkiaSharp and HarfBuzz) with it; nothing else is
 installed on the machine. It carries no fonts: the application gives the fonts it wants to use.

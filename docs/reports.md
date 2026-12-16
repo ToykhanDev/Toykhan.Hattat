@@ -5,7 +5,12 @@ each page holds: a header and a footer on every page, the rows grouped by up to 
 row. The result is a `Document` of `Toykhan.Hattat`, so it is saved and drawn as any other document (see
 [PDF files and page images](output.md)).
 
-The package is a separate package of the same version as `Toykhan.Hattat`, and it depends on that version exactly.
+The package is a separate package of the same version as `Toykhan.Hattat`, and it depends on that version exactly. While the
+version is a preview, the install needs `--prerelease`:
+
+```
+dotnet add package Toykhan.Hattat.Reports --prerelease
+```
 
 **Version 0.3, a first preview. The API may still change before 1.0.**
 
@@ -16,6 +21,10 @@ The shop, the names and the figures in the examples are invented.
 A report is designed as a `ReportTemplate`. It holds the size of the page and its four margins, the groups (`Groups`, at
 most three, the outermost first), the sort keys (`Sorting`) and the sections (`Sections`). A template does not change once
 it is made, so one template can serve any number of reports, also at the same time.
+
+`Report.Render` is given the template, the data and `ReportOptions`. Of the options, `Fonts` is the only one that is required: it is the
+`FontCollection` that every text is laid out with and that the template is checked against (a family that is not in it is an error of the
+template). The collection is frozen when the template is checked. The other options are told below, where they are used.
 
 `Report.Render` checks the whole template before it reads a row. All the errors are reported at once, in the order of the
 template, in a `ReportTemplateException`. Each error has a path, such as `Sections[2].Elements[5]`. The same template
@@ -80,8 +89,15 @@ A text element is a box with a designed `Width` and `Height`, both above 0. It h
 `Align`, `Direction`, `VerticalAlign` (`Top` by default, or `Middle`), `Background`, `CanGrow` and `MaxLines`. A page header,
 a page footer and a page number cannot grow.
 
-A vertical line or a rectangle with `StretchToSection` is drawn down to the bottom of its section when the section is higher
-than it is designed. A horizontal line cannot do this.
+- `MaxLines` is the most lines that the box prints, 1 or more (null is no limit). No box prints more lines than it says, whether it
+  grows or not.
+- A box that does not grow still prints at least one line, even when the first line is higher than the designed height of the box.
+- `Background` is the colour that the box is filled with before its text. When the box has grown, the fill covers the grown box, not only
+  the designed height. The default is transparent.
+
+A vertical line or a rectangle with `StretchToSection` keeps its top edge, moved down by the shift of the elements above it, and its
+bottom edge moves down by the amount that the section grows. So the bottom edge keeps the distance from the bottom of the section that
+it was designed with. It does not push other elements, and it may stand over them. A horizontal line cannot do this.
 
 ## Data
 
@@ -90,19 +106,23 @@ columns. A value that is null or `DBNull` is empty.
 
 - A column is found by its name. The name is compared exactly: the case of the letters counts, and no culture is read.
   Two columns may not have the same name, and a name may not be empty.
-- The rows are read once, by `Report.Render`, after the template has been checked. If a row does not have a value for
-  each column, the report stops with a `ReportDataException`. That exception gives the number of the row and the name of
+- The rows are read once, by `Report.Render`, after the template has been checked. If a row has a different number of values than the data has
+  columns, the report stops with a `ReportDataException`. That exception gives the number of the row and the name of
   the column. It never gives a value.
 - A column that the template uses but the data does not have is printed empty, with a `MissingColumn` warning. A
   parameter that the template uses but `ReportOptions.Parameters` does not have is printed empty, with a `MissingParameter`
-  warning.
+  warning. These two warnings are given once for each name, not once for each element that uses it; the place of the warning is the
+  first one that met the name.
+- A column of `Groups` or of `Sorting` that the data does not have is empty in every row, and gives a `MissingColumn` warning. All the rows
+  are then equal in that key, so with a group column that is missing all the rows are in one group.
 
 ### Order and groups
 
 The rows are put in order by the group columns first, the outermost group first. Then they are put in order by the
 `Sorting` keys. Rows that are equal keep the order in which the data gives them.
 
-- A `ReportSortKey` names a column. The smallest value comes first, unless `Descending` is true.
+- A `ReportSortKey` names a column. The smallest value comes first, unless `Descending` is true. A column may be a key only once across
+  `Groups` and `Sorting` together; a second use is an error of the template.
 - Values of different kinds are ordered as follows: empty, then logical values, then numbers, then dates, then text.
 - Numbers are compared as decimal numbers, so 1, 1.0 and 1.00 are equal. A floating-point number is written with the
   fewest digits that read back as the same number. NaN is equal to itself and is smaller than every other number.
@@ -180,12 +200,16 @@ header and makes the body of that page smaller. A section that is not printed is
 
 **Fit.** A section fits in the room that is left on a page when it is at most 0.1 mm higher than that room.
 
-**Groups stay together.** Group headers that follow each other are kept with the first section after them. A last detail
-row keeps the group footers and the report footer that follow it. A footer that does not fit takes the last detail row
-with it to the new page, so a footer is never left alone on a page.
+**Groups stay together.** A chain is a run of group headers that follow each other, together with the first section after them. The
+sections of a chain are kept together on one page when they fit on one. A section with `StartOnNewPage` cuts the chain: it begins a new
+chain of its own, so the sections before it and the sections from it on are not kept together. A last detail row keeps the group footers
+and the report footer that follow it in the same way. A footer that does not fit takes the last detail row with it to the new page, so
+the footers are not left alone on a page behind the repeated headers. This holds when the last row and the footers fit on a page together.
+When they do not, they are placed one by one (see below), and a footer may then stand alone. A report with no detail section has no row to
+take along, so a footer may stand alone there too.
 
 **New pages.** A section with `StartOnNewPage` starts a new page, unless the page is still empty. A page is empty when it
-holds only the page header, the page footer and the repeated headers. A chain of sections that does not fit in the room
+holds only the page header, the page footer and the repeated headers. A chain of sections (see above) that does not fit in the room
 left goes to a new page when it fits there in full, with the repeated headers. Otherwise the sections are placed one by
 one: the sections that fit stay, and a section that does not fit starts a new page, unless the page is empty.
 
@@ -205,13 +229,14 @@ column values and its sums are empty, and its count is 0.
 
 ### Example
 
-The example below has an order form for each customer, followed by the list of the books on the order. A detail row is a
-book.
+The example below has an order form for each order, followed by the list of the books on the order. A detail row is a
+book. Each level of the groups has a column of its own (a column may be a key only once): level 1 groups by `OrderNo`, level 2 by
+`ListNo` (one value for all the rows of an order, so each order has one list), and level 3 by `Shelf`.
 
-- The order form is a group header at group level 1. It takes the whole body of its page.
-- The list of books is a group header at group level 2, with `StartOnNewPage` and `RepeatOnEveryPage`. It starts on a new
+- The order form is a group header at group level 1 (a new `OrderNo`). It takes the whole body of its page.
+- The list of books is a group header at group level 2 (a new `ListNo`), with `StartOnNewPage` and `RepeatOnEveryPage`. It starts on a new
   page, and its header is printed again on every page that the list goes on to.
-- The shelf is a group header at group level 3.
+- The shelf is a group header at group level 3 (a new `Shelf`).
 
 With two orders, A with a long list and B with a short one, the document has five pages:
 
@@ -238,8 +263,9 @@ is given by `Align`. The default is the middle.
   the picture is written to the file once.
 - An empty value draws nothing and gives no warning. A key that has no image draws nothing and gives a `MissingImage` warning.
 - `Grayscale` draws the picture in grey tones. Its transparency is kept.
-- A picture that is damaged or incomplete, or that is not a PNG or a JPEG, is refused when it is loaded with
-  `DocumentImage.Load`, which throws a `HattatImageException`.
+- A picture that is cut, or has a damaged header, or that is not a PNG or a JPEG, is refused when it is loaded with
+  `DocumentImage.Load`, which throws a `HattatImageException`. So is a PNG with a block that fails its check sum. A JPEG has no check sum, so
+  damage to its coded data that leaves the file whole is not found; the picture is then wrong where the damage is.
 
 ## Warnings and errors
 
@@ -260,9 +286,20 @@ A warning never contains a value of a row. A warning does not stop the report.
 The errors that stop a report are these:
 
 - `ReportTemplateException`: the template is not right. Its `Errors` holds every error, with its path.
-- `ReportDataException`: a row does not have a value for each column, or a value cannot be worked with. It gives the number
-  of the row and the name of the column.
-- `ArgumentException` (and the exceptions derived from it): an argument or an option is missing or is not right.
+- `ReportDataException`: a row has a different number of values than the data has columns, or a value cannot be worked with (a sum that does
+  not fit in decimal, for example). `RowIndex` is the number of the row, counted from 0 in the order in which the data gives the rows, and it
+  is null when the error is not about one row. `Column` is the name of the column, and it is null when there is none. The message never
+  gives a value.
+- `ArgumentException` (and the exceptions derived from it, such as `ArgumentNullException`): an argument or an option is missing or is not
+  right.
+- `OperationCanceledException`: the `CancellationToken` that `Report.Render` was given was cancelled. It is looked at between rows and between
+  pages.
+- `HattatFontException`: a character of a text has no glyph in any font, and `ReportOptions.MissingGlyphs` is `ThrowException`. The
+  exception names the character. With the default (`WarnAndUsePlaceholder`), the placeholder is drawn and a warning is put in
+  `Document.Warnings`; `UsePlaceholderSilently` draws it and says nothing.
+- Any exception that the application's own code throws: `ReportOptions.Images`, `ReportOptions.Formatter` and `ReportOptions.TextComparer`
+  are called by the thread that calls `Report.Render`, one call at a time, and an exception that one of them throws comes out of `Render` as
+  it is, not wrapped.
 
 ## Not in this version
 

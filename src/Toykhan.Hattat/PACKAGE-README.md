@@ -10,8 +10,10 @@ of the same version.
 ## Install
 
 ```
-dotnet add package Toykhan.Hattat
+dotnet add package Toykhan.Hattat --prerelease
 ```
+
+(`--prerelease` is needed while the version is a preview. For the banded report engine, add `Toykhan.Hattat.Reports` the same way.)
 
 The package targets .NET 8 and .NET 10 and brings its native libraries (SkiaSharp and HarfBuzz) with it; nothing else is installed
 on the machine. It carries no fonts: the application gives the fonts that it wants to use.
