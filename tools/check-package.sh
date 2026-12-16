@@ -29,6 +29,9 @@
 #   1. HATTAT_FORBIDDEN_PATTERNS  one extended regular expression per line
 #   2. HATTAT_FORBIDDEN_FILE      path of a file with one expression per line
 #   3. git config hattat.forbiddenFile
+# A line of the list that begins with the word tree (any case) is a tree line, "tree [!<path> ...] => <expression>" (see check-forbidden.sh). Those
+# are for the files of the repository as they are now and not for a package, so this script leaves them out; check-forbidden.sh is the one that
+# says when a tree line is wrong. A list that has nothing but tree lines has no pattern for a package, and that is an error, not a clean result.
 #
 # Exit: 0 clean, 1 something is wrong with the package, 2 no pattern source, usage error, or a check that could not be
 # carried out (a pattern list that grep cannot use is an error, never a clean result).
@@ -77,16 +80,25 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+list="$work/list"
 patterns="$work/patterns"
-if [ -n "${HATTAT_FORBIDDEN_PATTERNS:-}" ]; then
-    printf '%s\n' "$HATTAT_FORBIDDEN_PATTERNS"
-else
-    file=${HATTAT_FORBIDDEN_FILE:-$(git config --get hattat.forbiddenFile 2> /dev/null)}
-    if [ -n "$file" ] && [ -r "$file" ]; then cat "$file"; fi
-fi | tr -d '\r' | grep -v '^[[:space:]]*$' > "$patterns"
+tree_keyword='^[[:space:]]*tree([[:space:]]|$)'
+{
+    if [ -n "${HATTAT_FORBIDDEN_PATTERNS:-}" ]; then
+        printf '%s\n' "$HATTAT_FORBIDDEN_PATTERNS"
+    else
+        file=${HATTAT_FORBIDDEN_FILE:-$(git config --get hattat.forbiddenFile 2> /dev/null)}
+        if [ -n "$file" ] && [ -r "$file" ]; then cat "$file"; fi
+    fi
+} | tr -d '\r' > "$list"
+grep -v -i -E "$tree_keyword" < "$list" | grep -v '^[[:space:]]*$' > "$patterns"
 
 if [ ! -s "$patterns" ]; then
-    echo "check-package: no pattern source. Set HATTAT_FORBIDDEN_PATTERNS, HATTAT_FORBIDDEN_FILE or 'git config hattat.forbiddenFile <path>'." >&2
+    if grep -q -i -E "$tree_keyword" < "$list"; then
+        echo "check-package: no pattern for a package: every line of the list is a tree line, and those are for the files of the repository, not for a package." >&2
+    else
+        echo "check-package: no pattern source. Set HATTAT_FORBIDDEN_PATTERNS, HATTAT_FORBIDDEN_FILE or 'git config hattat.forbiddenFile <path>'." >&2
+    fi
     exit 2
 fi
 

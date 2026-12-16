@@ -8,40 +8,154 @@
 #   --range   every commit in the range: tree contents, file names, message and identity
 #
 # Pattern source, first one that is set:
-#   1. HATTAT_FORBIDDEN_PATTERNS  one extended regular expression per line
-#   2. HATTAT_FORBIDDEN_FILE      path of a file with one expression per line
+#   1. HATTAT_FORBIDDEN_PATTERNS  one line of the list in each line
+#   2. HATTAT_FORBIDDEN_FILE      path of a file with one line of the list in each line
 #   3. git config hattat.forbiddenFile
 #
-# Exit: 0 clean, 1 match found, 2 no pattern source, usage error, or a scan that could not be carried out
+# A line of the list is one of two kinds (blank lines are left out, and so are carriage returns):
+#   <expression>                        an extended regular expression, looked for in everything that a mode scans.
+#   tree [!<path> ...] => <expression>  a tree line: the expression is looked for only in the files as they are now, so by --staged
+#                                       and --all, and not by --range (the history is not rewritten, and what an old commit has stays
+#                                       there). It is looked for in the contents of text files (a binary file is not read), in file
+#                                       names and in the targets of symbolic links. Each !<path> leaves a file, or a folder and all that
+#                                       is in it, out of that line. A path is from the root of the repository (a leading ./ or / and a
+#                                       trailing / are taken off) and is not a glob: * and ? stand for themselves. Words are told apart by
+#                                       spaces and tabs, and the first " => " ends the words, so a path has no space in it.
+# The case of letters does not matter for the word tree, and a line that begins with it is a tree line, so an expression that is to begin
+# with that word is written another way ("[t]ree ..."). A tree line is never skipped for being wrong: one with no " => ", with an empty
+# expression (it would match every line), with a word before the arrow that does not begin with !, with an ! and no path, with a path that
+# is not from the root ("." and ".." parts), or with an expression that is not valid, stops the scan with exit 2, in every mode. The message
+# gives the number of the line in the list, and nothing of what is in it. A list of tree lines alone has nothing for --range to look for, and
+# an answer of "clean" would claim that the history was read, so --range stops with exit 2 then. tools/check-package.sh leaves tree lines out.
+#
+# Exit: 0 clean, 1 match found, 2 no pattern source, usage error, a list that cannot be used, or a scan that could not be carried out
 # (a pattern that grep cannot use is an error, never a clean result).
-# Matched text is never printed, only where it was found. What this script prints reaches the log of CI, which is public
-# while the list is private, so a file name that has a forbidden pattern in it is not printed either: it is told by its place
+# Matched text is never printed, only where it was found. What this script prints reaches the log of CI, which is public, while
+# the list is private, so a file name that has a forbidden pattern in it is not printed either: it is told by its place
 # in the list of names that was scanned ("entry 3 of the names that 'git ls-files' lists"), which whoever has the list can
 # follow to the file. A path that is printed for another reason (the line of a match in a file, a symbolic link whose target
-# matched) is printed only when no pattern is in it. Nor is the pattern list printed: when git grep or grep cannot use a
-# pattern, it prints the pattern in its error message (git grep: "In '<file>' at 1, '<pattern>': Invalid regular
-# expression"; busybox grep: "bad regex '<pattern>'"). So the error output of those tools is thrown away, and a scan that
-# fails says only that it could not run, with the tool and the exit status (the list is one possible cause, git another).
+# matched) is printed only when no pattern is in it (the expression of a tree line is a pattern too). Nor is the pattern list printed:
+# when git grep or grep cannot use a pattern, it prints the pattern in its error message (git grep: "In '<file>' at 1, '<pattern>':
+# Invalid regular expression"; busybox grep: "bad regex '<pattern>'"). So the error output of those tools is thrown away, and a scan
+# that fails says only that it could not run, with the tool and the exit status (the list is one possible cause, git another).
 #
 # File names are listed with core.quotePath=false: by default git prints a name with non-ASCII characters
-# as "caf\303\251.txt", which no pattern written with the character would match.
+# as "caf\303\251.txt", which no pattern written with the character would match. The scans of tree lines read the contents with it too,
+# as git grep quotes the path of a hit in the same way. The script is written for bash 3.2 (macOS): no mapfile, no associative array,
+# and an array that may be empty is expanded as "${list[@]+"${list[@]}"}" under set -u.
 set -u
 
 mode=${1:---staged}
 range=${2:-}
 
-patterns=$(mktemp)
-trap 'rm -f "$patterns"' EXIT
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
-if [ -n "${HATTAT_FORBIDDEN_PATTERNS:-}" ]; then
-    printf '%s\n' "$HATTAT_FORBIDDEN_PATTERNS"
-else
-    file=${HATTAT_FORBIDDEN_FILE:-$(git config --get hattat.forbiddenFile 2>/dev/null)}
-    if [ -n "$file" ] && [ -r "$file" ]; then cat "$file"; fi
-fi | tr -d '\r' | grep -v '^[[:space:]]*$' > "$patterns"
+list="$work/list"                   # the list as it was read, without carriage returns: the numbers of its lines are those that a message gives
+patterns="$work/patterns"           # the lines that are an expression and nothing else, which are looked for everywhere
+printable_patterns="$work/printable" # those, and the expressions of the tree lines: a path that none of them matches may be printed
 
-if [ ! -s "$patterns" ]; then
+# The first word of a tree line. A line that begins with it is a tree line, valid or not.
+tree_keyword='^[[:space:]]*tree([[:space:]]|$)'
+
+{
+    if [ -n "${HATTAT_FORBIDDEN_PATTERNS:-}" ]; then
+        printf '%s\n' "$HATTAT_FORBIDDEN_PATTERNS"
+    else
+        file=${HATTAT_FORBIDDEN_FILE:-$(git config --get hattat.forbiddenFile 2>/dev/null)}
+        if [ -n "$file" ] && [ -r "$file" ]; then cat "$file"; printf '\n'; fi
+    fi
+} | tr -d '\r' > "$list"
+
+grep -v -i -E "$tree_keyword" < "$list" | grep -v '^[[:space:]]*$' > "$patterns"
+
+# bad_tree_line <number of the line in the list> <what is wrong with it>: the line is never printed, and nor is any part of it.
+bad_tree_line() {
+    echo "check-forbidden: line $1 of the pattern list is a tree line that cannot be used: $2. The patterns are never printed." >&2
+    exit 2
+}
+
+# The tree lines: for the number i, the paths that it leaves out (one in each line) and its expression.
+tree_count=0
+tree_excludes=()
+tree_ere=()
+
+while IFS= read -r entry; do
+    number=${entry%%:*}
+    line=${entry#*:}
+    case "$line" in
+        *" => "*) ;;
+        *) bad_tree_line "$number" "it has no ' => '" ;;
+    esac
+    words=${line%% => *}
+    ere=${line#* => }
+    case "$ere" in
+        *[![:space:]]*) ;;
+        *) bad_tree_line "$number" "its expression is empty" ;;
+    esac
+
+    excludes=""
+    first=1
+    set -f
+    for word in $words; do
+        if [ "$first" -eq 1 ]; then first=0; continue; fi # the word tree
+        case "$word" in
+            '!'*) path=${word#!} ;;
+            *) bad_tree_line "$number" "a word before the arrow does not begin with !" ;;
+        esac
+        path=${path#./}
+        path=${path#/}
+        while [ "${path%/}" != "$path" ]; do path=${path%/}; done
+        case "$path" in
+            "") bad_tree_line "$number" "an ! has no path" ;;
+            . | .. | ./* | ../* | */. | */.. | */./* | */../*) bad_tree_line "$number" "a path is not from the root of the repository" ;;
+        esac
+        excludes="$excludes$path"$'\n'
+    done
+    set +f
+
+    grep -i -E -e "$ere" < /dev/null > /dev/null 2>&1
+    [ $? -le 1 ] || bad_tree_line "$number" "its expression is not a valid extended regular expression"
+
+    tree_excludes[$tree_count]=$excludes
+    tree_ere[$tree_count]=$ere
+    tree_count=$((tree_count + 1))
+done < <(grep -n -i -E "$tree_keyword" < "$list")
+
+{
+    cat "$patterns"
+    i=0
+    while [ "$i" -lt "$tree_count" ]; do
+        printf '%s\n' "${tree_ere[$i]}"
+        i=$((i + 1))
+    done
+} > "$printable_patterns"
+
+# The contents are read once for all the tree lines that leave out the same paths (git grep takes many expressions, and a run is slow
+# next to the rest of the scan). What a message says is where a match is, and it does not say which line of the list found it.
+group_count=0
+group_excludes=()
+group_eres=()
+i=0
+while [ "$i" -lt "$tree_count" ]; do
+    g=0
+    while [ "$g" -lt "$group_count" ] && [ "${group_excludes[$g]}" != "${tree_excludes[$i]}" ]; do g=$((g + 1)); done
+    if [ "$g" -eq "$group_count" ]; then
+        group_excludes[$g]=${tree_excludes[$i]}
+        group_eres[$g]=""
+        group_count=$((group_count + 1))
+    fi
+    group_eres[$g]="${group_eres[$g]}${tree_ere[$i]}"$'\n'
+    i=$((i + 1))
+done
+
+if [ ! -s "$patterns" ] && [ "$tree_count" -eq 0 ]; then
     echo "check-forbidden: no pattern source. Set HATTAT_FORBIDDEN_PATTERNS, HATTAT_FORBIDDEN_FILE or 'git config hattat.forbiddenFile <path>'." >&2
+    exit 2
+fi
+
+if [ "$mode" = --range ] && [ ! -s "$patterns" ]; then
+    echo "check-forbidden: --range has nothing to look for: every line of the list is a tree line, and those are for the files as they are (--staged, --all), not for the history. Add a line that is not a tree line, or leave --range out." >&2
     exit 2
 fi
 
@@ -64,7 +178,7 @@ grep_failed() { scan_failed grep "$1"; }
 # printable <path>: the path, unless a forbidden pattern is in it or grep cannot tell whether one is. Then a note says that it is not printed
 # (the failure of that grep is not reported here: the scans report it). For a path that is printed as the place of something else that was found.
 printable() {
-    printf '%s\n' "$1" | grep -i -E -q -f "$patterns" > /dev/null 2>&1
+    printf '%s\n' "$1" | grep -i -E -q -f "$printable_patterns" > /dev/null 2>&1
     if [ $? -eq 1 ]; then
         printf '%s' "$1"
     else
@@ -72,23 +186,27 @@ printable() {
     fi
 }
 
-# scan_content <fields to keep> <git grep arguments...>
-scan_content() {
-    keep=$1; shift
-    hits=$(git grep -n -i -E -f "$patterns" "$@" 2>/dev/null)
-    status=$?
-    if [ "$status" -eq 0 ]; then
+# report_content <exit status of git grep> <fields to keep> <what it printed>
+report_content() {
+    if [ "$1" -eq 0 ]; then
         # What is kept of each line is "path:line" ("commit:path:line" for a commit), or "Binary file <path> matches" for a binary file.
-        printf '%s\n' "$hits" | cut -d: -f"$keep" | while IFS= read -r where; do
+        printf '%s\n' "$3" | cut -d: -f"$2" | while IFS= read -r where; do
             case "$where" in
                 *:*) echo "forbidden pattern in content: $(printable "${where%:*}"):${where##*:}" ;;
                 *) echo "forbidden pattern in content: $(printable "$where")" ;;
             esac
         done
         found=1
-    elif [ "$status" -ne 1 ]; then
-        scan_failed "git grep" "$status"
+    elif [ "$1" -ne 1 ]; then
+        scan_failed "git grep" "$1"
     fi
+}
+
+# scan_content <fields to keep> <git grep arguments...>
+scan_content() {
+    keep=$1; shift
+    hits=$(git grep -n -i -E -f "$patterns" "$@" 2>/dev/null)
+    report_content $? "$keep" "$hits"
 }
 
 # scan_names <the command that lists the names> reads file names on stdin. A name that has a forbidden pattern is not printed, only its place.
@@ -125,27 +243,136 @@ scan_links() {
     done
 }
 
+# excluded <path> <paths, one in each line>: whether the path is one of them, or is in one that is a folder.
+excluded() {
+    while IFS= read -r each; do
+        [ -n "$each" ] || continue
+        case "$1" in
+            "$each" | "$each"/*) return 0 ;;
+        esac
+    done <<EOT
+$2
+EOT
+    return 1
+}
+
+# The paths that a tree line leaves out, as the pathspecs that git grep takes: from the root, whatever folder it runs in, and not as globs.
+specs=()
+exclude_specs() {
+    specs=()
+    while IFS= read -r each; do
+        if [ -n "$each" ]; then specs+=(":(top,exclude,literal)$each"); fi
+    done <<EOT
+$1
+EOT
+}
+
+# scan_tree_content <git grep option that says where to look: --cached or --untracked>
+# The files that are text (-I), as they are in the index or in the working tree.
+scan_tree_content() {
+    g=0
+    while [ "$g" -lt "$group_count" ]; do
+        exclude_specs "${group_excludes[$g]}"
+        expressions=()
+        while IFS= read -r each; do
+            if [ -n "$each" ]; then expressions+=(-e "$each"); fi
+        done <<EOT
+${group_eres[$g]}
+EOT
+        hits=$(git -c core.quotePath=false grep -n -I -i -E "${expressions[@]}" "$1" -- . "${specs[@]+"${specs[@]}"}" 2>/dev/null)
+        report_content $? 1,2 "$hits"
+        g=$((g + 1))
+    done
+}
+
+# scan_tree_names <label> <file with the names, one in each line, from the root of the repository>
+# Like scan_names, the place of a name is the number of its line, which is that of the list that the label names.
+scan_tree_names() {
+    i=0
+    while [ "$i" -lt "$tree_count" ]; do
+        hits=$(grep -n -i -E -e "${tree_ere[$i]}" < "$2" 2>/dev/null)
+        status=$?
+        [ "$status" -le 1 ] || grep_failed "$status"
+        if [ -n "$hits" ]; then
+            while IFS= read -r hit; do
+                if excluded "${hit#*:}" "${tree_excludes[$i]}"; then continue; fi
+                echo "forbidden pattern in file name: entry ${hit%%:*} of the names that '$1' lists (the name is not printed)"
+                found=1
+            done <<EOT
+$hits
+EOT
+        fi
+        i=$((i + 1))
+    done
+}
+
+# tree_link_target <path of a symbolic link> <its target>: the tree lines that look at the target, which are those that do not leave the link out.
+tree_link_target() {
+    i=0
+    while [ "$i" -lt "$tree_count" ]; do
+        if ! excluded "$1" "${tree_excludes[$i]}"; then
+            printf '%s\n' "$2" | grep -i -E -q -e "${tree_ere[$i]}" > /dev/null 2>&1
+            status=$?
+            [ "$status" -le 1 ] || grep_failed "$status"
+            if [ "$status" -eq 0 ]; then
+                echo "forbidden pattern in symbolic link target: $(printable "$1")"
+                found=1
+            fi
+        fi
+        i=$((i + 1))
+    done
+}
+
 tab=$(printf '\t')
 
 case "$mode" in
     --staged)
-        scan_content 1,2 --cached
-        scan_names "git ls-files" < <(git -c core.quotePath=false ls-files)
-        scan_links "" < <(git ls-files -s)
+        # A list of tree lines alone has no expression for these three, and an empty list would make git grep fail ("no pattern given").
+        if [ -s "$patterns" ]; then
+            scan_content 1,2 --cached
+            scan_names "git ls-files" < <(git -c core.quotePath=false ls-files)
+            scan_links "" < <(git ls-files -s)
+        fi
+        if [ "$tree_count" -gt 0 ]; then
+            scan_tree_content --cached
+            git -c core.quotePath=false ls-files --full-name > "$work/names"
+            scan_tree_names "git ls-files" "$work/names"
+            while IFS= read -r line; do
+                case "$line" in
+                    120000\ *) ;;
+                    *) continue ;;
+                esac
+                meta=${line%%"$tab"*}
+                blob=$(printf '%s' "$meta" | awk '{ print $2 }')
+                tree_link_target "${line#*"$tab"}" "$(git cat-file -p "$blob")"
+            done < <(git -c core.quotePath=false ls-files -s --full-name)
+        fi
         ;;
     --all)
-        scan_content 1,2 --untracked
-        scan_names "git ls-files --cached --others --exclude-standard" < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
-        while IFS= read -r path; do
-            [ -L "$path" ] || continue
-            readlink "$path" | grep -i -E -f "$patterns" > /dev/null 2>&1
-            status=$?
-            [ "$status" -le 1 ] || grep_failed "$status"
-            if [ "$status" -eq 0 ]; then
-                echo "forbidden pattern in symbolic link target: $(printable "$path")"
-                found=1
-            fi
-        done < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
+        if [ -s "$patterns" ]; then
+            scan_content 1,2 --untracked
+            scan_names "git ls-files --cached --others --exclude-standard" < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
+            while IFS= read -r path; do
+                [ -L "$path" ] || continue
+                readlink "$path" | grep -i -E -f "$patterns" > /dev/null 2>&1
+                status=$?
+                [ "$status" -le 1 ] || grep_failed "$status"
+                if [ "$status" -eq 0 ]; then
+                    echo "forbidden pattern in symbolic link target: $(printable "$path")"
+                    found=1
+                fi
+            done < <(git -c core.quotePath=false ls-files --cached --others --exclude-standard)
+        fi
+        if [ "$tree_count" -gt 0 ]; then
+            scan_tree_content --untracked
+            git -c core.quotePath=false ls-files --full-name --cached --others --exclude-standard > "$work/names"
+            scan_tree_names "git ls-files --cached --others --exclude-standard" "$work/names"
+            top=$(git rev-parse --show-toplevel 2>/dev/null)
+            while IFS= read -r path; do
+                [ -L "$top/$path" ] || continue
+                tree_link_target "$path" "$(readlink "$top/$path")"
+            done < "$work/names"
+        fi
         ;;
     --range)
         if [ -z "$range" ]; then echo "check-forbidden: --range needs <a>..<b>" >&2; exit 2; fi

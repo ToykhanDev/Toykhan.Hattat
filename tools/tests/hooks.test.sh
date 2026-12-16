@@ -54,6 +54,18 @@ check_absent() {
     fi
 }
 
+check_count() {
+    # check_count <description> <text> <how many lines of the output must contain it>
+    got=$(printf '%s\n' "$out" | grep -c -F -- "$2")
+    if [ "$got" -ne "$3" ]; then
+        echo "FAIL  $1 ($got line(s) of the output contain '$2', expected $3)"
+        printf '%s\n' "$out" | sed 's/^/      /'
+        failures=$((failures + 1))
+    else
+        echo "ok    $1"
+    fi
+}
+
 reset_tree() {
     git reset -q --hard
     git clean -fdq
@@ -458,6 +470,237 @@ HATTAT_FORBIDDEN_PATTERNS=$invalid run bash tools/check-forbidden.sh --staged
 check "a pattern list that git grep cannot read says that the scan could not run" 2 "the scan could not run"
 check_absent "and it does not print the pattern list either" "$secret"
 check_absent "or claim that the list is what failed" "cannot be applied"
+
+# 26. Tree lines: "tree [!path ...] => expression". The expression is looked for in the files as they are now (--staged and --all): in the
+# contents of the text files, in the names and in the targets of the links. It is not looked for in the history (--range). Each !path leaves a
+# file, or a folder and all that is in it, out of that line. "zz-tree-zz" stands for a private word, as "zz-secret-zz" does above.
+word="zz-tree-zz"
+tree_list="tree => $word"
+reset_tree
+
+printf 'first\nhas ZZ-Tree-ZZ here\n' > notes.txt; git add notes.txt
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a tree line finds its word in a staged file, in any case, and says where" 1 "forbidden pattern in content: notes.txt:2"
+check_absent "and the word is not printed" "$word"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run pre_commit
+check "the pre-commit hook rejects the staged file" 1 "notes.txt:2"
+reset_tree
+
+printf 'first\nhas zz-tree-zz here\n' > notes.txt
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "--staged does not look at a file that is not in the index" 0
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "--all finds the word in a file that is not tracked" 1 "forbidden pattern in content: notes.txt:2"
+reset_tree
+
+echo "x" > "my-$word-file.txt"; git add "my-$word-file.txt"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a tree line finds its word in a file name, and tells the place of the name" 1 "forbidden pattern in file name: entry"
+check_absent "and the name is not printed" "$word"
+reset_tree
+echo "x" > "my-$word-file.txt"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "--all finds its word in the name of a file that is not tracked" 1 "forbidden pattern in file name: entry"
+check_absent "and --all does not print the name" "$word"
+reset_tree
+
+ln -s "/srv/$word/notes" link-to-notes; git add link-to-notes
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a tree line finds its word in the target of a staged link" 1 "forbidden pattern in symbolic link target: link-to-notes"
+check_absent "and the target is not printed" "$word"
+reset_tree
+ln -s "/srv/$word/notes" link-to-notes
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "--all finds its word in the target of a link that is not tracked" 1 "forbidden pattern in symbolic link target: link-to-notes"
+reset_tree
+
+echo "clean" > clean.txt; git add clean.txt
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a list of tree lines alone lets a clean index pass" 0
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "and a clean tree" 0
+reset_tree
+
+# The history is not looked at for a tree line. A plain line next to it is, as it was.
+base=$(git rev-parse HEAD)
+printf 'first\nhas zz-tree-zz here\nhas zz-plain-zz here\n' > leaked.txt
+echo "x" > "$word-name.txt"
+ln -s "/srv/$word/notes" leaked-link
+git add leaked.txt "$word-name.txt" leaked-link
+commit_unchecked "docs: add notes"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list$'\n'"$harmless" run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "--range does not look for a tree line in the content, the names and the links of a commit" 0
+HATTAT_FORBIDDEN_PATTERNS=$tree_list$'\n'"zz-plain-zz" run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "--range looks for a line of the list that is not a tree line" 1 "leaked.txt:3"
+check_absent "and not for the tree line next to it" "leaked.txt:2"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "a list of tree lines alone gives --range nothing to look for, which is an error and not a clean result" 2 "--range has nothing to look for"
+check_absent "and the message has not the word" "$word"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list$'\n'"zz-plain-zz" run bash tools/check-forbidden.sh --all
+check "--all looks for the tree line and the plain line together: the content" 1 "leaked.txt:2"
+check "and the plain line" 1 "leaked.txt:3"
+check "and the name" 1 "forbidden pattern in file name: entry"
+check "and the link" 1 "forbidden pattern in symbolic link target: leaked-link"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list$'\n'"zz-plain-zz" run bash tools/check-forbidden.sh --staged
+check "--staged looks for both as well" 1 "leaked.txt:3"
+check "and a tree line in the same run" 1 "leaked.txt:2"
+git reset -q --hard "$base"
+
+# !path: a file, or a folder with all that is in it, is left out of that line; the line goes on looking elsewhere.
+mkdir -p docs/allowed/sub docs/allowed-not other
+printf 'has zz-tree-zz\n' > docs/allowed/a.txt
+printf 'has zz-tree-zz\n' > docs/allowed/sub/b.txt
+printf 'has zz-tree-zz\n' > docs/allowed-not/c.txt
+printf 'has zz-tree-zz\n' > other/d.txt
+git add docs other
+HATTAT_FORBIDDEN_PATTERNS="tree !docs/allowed => $word" run bash tools/check-forbidden.sh --staged
+check "a folder that a tree line leaves out is left out with what is below it, and another folder with the same beginning is not" 1 "docs/allowed-not/c.txt:1"
+check "and the line goes on looking in another folder" 1 "other/d.txt:1"
+check_absent "and the folder that is left out is not looked at" "docs/allowed/"
+HATTAT_FORBIDDEN_PATTERNS="tree !docs/allowed !./docs/allowed-not/ !/other => $word" run bash tools/check-forbidden.sh --staged
+check "a path may begin with ./ or / and end with /, and a line may leave out many paths" 0
+HATTAT_FORBIDDEN_PATTERNS="tree  !docs/allowed	!docs/allowed-not !other => $word" run bash tools/check-forbidden.sh --all
+check "the words are told apart by any run of spaces and tabs" 0
+HATTAT_FORBIDDEN_PATTERNS="tree !docs/allowed/a.txt => $word" run bash tools/check-forbidden.sh --all
+check "a file that a tree line leaves out is left out, and the files near it are not" 1 "docs/allowed/sub/b.txt:1"
+check_absent "and the file is not looked at" "docs/allowed/a.txt"
+HATTAT_FORBIDDEN_PATTERNS=$'tree !docs => zz-one-zz\ntree => zz-two-zz' run bash tools/check-forbidden.sh --staged
+check "a line that leaves out a path does not leave it out of the next line" 0
+printf 'zz-one-zz\nzz-two-zz\n' > docs/two.txt; git add docs/two.txt
+HATTAT_FORBIDDEN_PATTERNS=$'tree !docs => zz-one-zz\ntree => zz-two-zz' run bash tools/check-forbidden.sh --staged
+check "so that the next line finds its word in the folder that the first leaves out" 1 "docs/two.txt:2"
+check_absent "and the first does not" "docs/two.txt:1"
+HATTAT_FORBIDDEN_PATTERNS=$'tree => zz-one-zz\ntree => zz-two-zz' run bash tools/check-forbidden.sh --staged
+check "two lines that leave out the same paths look for their words together: the first" 1 "docs/two.txt:1"
+check "and the second" 1 "docs/two.txt:2"
+reset_tree
+
+mkdir -p docs/allowed other
+echo x > "docs/allowed/$word-name.txt"; echo x > "other/$word-name.txt"
+ln -s "/srv/$word" docs/allowed/lnk; ln -s "/srv/$word" other/lnk
+git add docs other
+HATTAT_FORBIDDEN_PATTERNS="tree !docs/allowed => $word" run bash tools/check-forbidden.sh --staged
+check_count "a folder that a tree line leaves out is left out of the names too: one name is found" "forbidden pattern in file name" 1
+check_count "and of the targets of links: one link is found" "forbidden pattern in symbolic link target" 1
+check "and it is the link that is not in the folder" 1 "symbolic link target: other/lnk"
+HATTAT_FORBIDDEN_PATTERNS="tree !docs/allowed => $word" run bash tools/check-forbidden.sh --all
+check_count "the same where the files are not in the index: one name" "forbidden pattern in file name" 1
+check_count "and one link" "forbidden pattern in symbolic link target" 1
+reset_tree
+
+# A path is a path and not a glob: a star is a star.
+printf 'has zz-tree-zz\n' > 'we*ird.txt'; printf 'has zz-tree-zz\n' > weird.txt; git add 'we*ird.txt' weird.txt
+HATTAT_FORBIDDEN_PATTERNS='tree !we*ird.txt => zz-tree-zz' run bash tools/check-forbidden.sh --staged
+check "a path that has a star in it is left out as it is, and does not stand for other files" 1 "weird.txt:1"
+check_absent "and the file with the star is left out" "we*ird.txt"
+reset_tree
+
+# The path is from the root of the repository, whatever folder the script runs in.
+mkdir -p docs/allowed; printf 'has zz-tree-zz\n' > docs/allowed/a.txt; printf 'has zz-tree-zz\n' > docs/b.txt; git add docs
+out=$(cd docs && HATTAT_FORBIDDEN_PATTERNS="tree !docs/allowed => $word" bash "$repo/tools/check-forbidden.sh" --staged 2>&1); rc=$?
+check "a path of a tree line is from the root of the repository, whatever folder the script runs in" 1 "b.txt:1"
+check_absent "and the folder that is left out is left out" "allowed"
+reset_tree
+
+# A binary file is not read for a tree line, but its name is. A line that is not a tree line reads it as it did.
+printf 'bin\000 has zz-tree-zz\n' > data.bin; git add data.bin
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a tree line does not read a binary file" 0
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --all
+check "and --all does not either" 0
+HATTAT_FORBIDDEN_PATTERNS=$word run bash tools/check-forbidden.sh --staged
+check "(a line that is not a tree line reads it)" 1 "data.bin"
+reset_tree
+printf 'bin\000 has a word\n' > "$word-data.bin"; git add "$word-data.bin"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "the name of a binary file is looked at" 1 "forbidden pattern in file name: entry"
+reset_tree
+
+# Names with a space and with characters that are not ASCII. The place of a match is printed as the name is, and not as git quotes it
+# ("caf\303\251"), so that a name that has a pattern that is not ASCII is known as one and is not printed.
+printf 'has zz-tree-zz\n' > "my notes.txt"; git add "my notes.txt"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a file name with a space is printed whole" 1 "forbidden pattern in content: my notes.txt:1"
+reset_tree
+printf 'has zz-tree-zz\n' > "$accent-notes.txt"; git add "$accent-notes.txt"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a file name with a character that is not ASCII is printed as it is" 1 "forbidden pattern in content: $accent-notes.txt:1"
+check_absent "and not as git quotes it" '\303'
+reset_tree
+printf 'has %s here\n' "$accent" > "$accent-x.txt"; git add "$accent-x.txt"
+HATTAT_FORBIDDEN_PATTERNS="tree => $accent" run bash tools/check-forbidden.sh --staged
+check "a name that has a pattern that is not ASCII is not printed with the line that matched" 1 "forbidden pattern in content: (a name with a forbidden pattern; it is not printed):1"
+check_absent "so that the word is not in the output" "caf"
+check_absent "nor as git quotes it" '\303'
+reset_tree
+mkdir -p "$accent-dir" other; printf 'has zz-tree-zz\n' > "$accent-dir/a.txt"; printf 'has zz-tree-zz\n' > other/d.txt; echo x > "$accent-dir/$word.txt"
+ln -s "/srv/$word" "$accent-dir/lnk"
+git add "$accent-dir" other
+HATTAT_FORBIDDEN_PATTERNS="tree !$accent-dir => $word" run bash tools/check-forbidden.sh --staged
+check "a path that is not ASCII is left out" 1 "other/d.txt:1"
+check_count "in the contents" "forbidden pattern in content" 1
+check_count "in the names" "forbidden pattern in file name" 0
+check_count "and in the links" "forbidden pattern in symbolic link target" 0
+reset_tree
+
+# The name of a link or of a file that has the word is not printed with a match either.
+ln -s "/srv/$word/notes" "$word-link"; git add "$word-link"
+HATTAT_FORBIDDEN_PATTERNS=$tree_list run bash tools/check-forbidden.sh --staged
+check "a link whose target and name have the word is found" 1 "forbidden pattern in symbolic link target:"
+check_absent "and its name is not printed" "$word"
+reset_tree
+
+# A list that is a file, with the line ends of Windows.
+printf 'tree !docs => %s\r\nzz-plain-zz\r\n' "$word" > "$work/crlf-list.txt"
+mkdir -p docs other; printf 'has zz-tree-zz\n' > docs/a.txt; printf 'has zz-tree-zz\n' > other/b.txt; printf 'has zz-plain-zz\n' > docs/c.txt
+git add docs other
+HATTAT_FORBIDDEN_FILE="$work/crlf-list.txt" run bash tools/check-forbidden.sh --staged
+check "a list with CRLF line ends works: the tree line finds a word outside the folder that it leaves out" 1 "other/b.txt:1"
+check_absent "and leaves the folder out" "docs/a.txt"
+check "and the plain line is not spoilt by the carriage return" 1 "docs/c.txt:1"
+reset_tree
+
+# A tree line that is wrong is never skipped. The message gives the number of the line and nothing of what is in it.
+echo "fine" > clean.txt; git add clean.txt
+for bad in \
+    "tree !docs $secret" \
+    "tree =>" \
+    "tree => " \
+    "tree =>     " \
+    "tree docs => $secret" \
+    "tree ! => $secret" \
+    "tree !/ => $secret" \
+    "tree !./ => $secret" \
+    "tree !. => $secret" \
+    "tree !a/../b => $secret" \
+    "tree => ${secret}[" \
+    "tree => ($secret" \
+    "  TREE => ${secret}[" \
+    "tree"; do
+    HATTAT_FORBIDDEN_PATTERNS=$'zz-fine-zz\n'"$bad" run bash tools/check-forbidden.sh --staged
+    check "a tree line that is wrong stops the scan of the index with exit 2: '${bad//$secret/W}'" 2 "line 2 of the pattern list is a tree line that cannot be used"
+    check_absent "and the message has not the word" "$secret"
+done
+HATTAT_FORBIDDEN_PATTERNS="tree => ${secret}[" run bash tools/check-forbidden.sh --staged
+check "the number of the line is that of the list, whichever line it is: the first" 2 "line 1 of the pattern list"
+HATTAT_FORBIDDEN_PATTERNS=$'zz-fine-zz\n\n  \ntree => '"${secret}[" run bash tools/check-forbidden.sh --staged
+check "and blank lines are counted" 2 "line 4 of the pattern list"
+HATTAT_FORBIDDEN_PATTERNS=$'zz-fine-zz\ntree => '"${secret}[" run bash tools/check-forbidden.sh --all
+check "a tree line that is wrong stops the scan of the tree" 2 "line 2 of the pattern list"
+check_absent "without the word" "$secret"
+HATTAT_FORBIDDEN_PATTERNS=$'zz-fine-zz\ntree => '"${secret}[" run bash tools/check-forbidden.sh --range "$base..HEAD"
+check "and the scan of a range, which does not look for tree lines" 2 "line 2 of the pattern list"
+check_absent "without the word" "$secret"
+HATTAT_FORBIDDEN_PATTERNS=$'zz-fine-zz\ntree => '"${secret}[" run pre_commit
+check "and the pre-commit hook" 2 "line 2 of the pattern list"
+HATTAT_FORBIDDEN_PATTERNS=$'tree => \ntree => zz-fine-zz' run bash tools/check-forbidden.sh --staged
+check "an empty expression, which would match every line, is an error and not a list that finds everything or nothing" 2 "its expression is empty"
+reset_tree
+
+# A scan of tree lines that git cannot carry out is not a clean result.
+out=$(cd "$work/not-a-repository" && HATTAT_FORBIDDEN_PATTERNS=$tree_list bash "$repo/tools/check-forbidden.sh" --staged 2>&1); rc=$?
+check "a git that fails makes the scan of tree lines fail with exit 2" 2 "the scan could not run: git grep failed with exit status"
+check_absent "and the message has not the word" "$word"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"

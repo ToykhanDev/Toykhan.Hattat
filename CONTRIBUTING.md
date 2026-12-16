@@ -20,6 +20,8 @@ This enables the hooks in `.githooks`. They run before every commit and check fo
 4. **Forbidden patterns.** A scan for text that must never be committed (names, domains, local paths, keys).
    The pattern list is deliberately kept outside the repository; `setup-hooks.sh` tells you how to point the
    hook at your own list.
+   A line of the list is an extended regular expression, or `tree [!path ...] => expression`, which is looked for only in the
+   files as they are now. The head of `tools/check-forbidden.sh` describes the format.
 
 CI runs the same checks, so skipping the hooks does not skip the rules.
 

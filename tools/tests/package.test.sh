@@ -436,6 +436,32 @@ printf '%s\n' "$harmless" > "$work/patterns.txt"
 HATTAT_FORBIDDEN_FILE="$work/patterns.txt" run bash "$checker" "$nupkg"
 check "the pattern list can be a file" 0
 
+# A line of the list that begins with tree ("tree [!path ...] => expression") is for the files of the repository as they are now, and not for a
+# package: this script leaves it out, and the line that is not a tree line next to it is applied as it was. check-forbidden.sh is the one that
+# says when a tree line is wrong.
+new_package "$pkg"
+printf 'has SecretWord here\n' >> "$pkg/PACKAGE-README.md"
+printf 'x\n' > "$pkg/LICENSES/my-SecretWord-file.txt"
+pack "$pkg" "$nupkg"
+HATTAT_FORBIDDEN_PATTERNS=$harmless$'\n'"tree => secretword" run bash "$checker" "$nupkg"
+check "a tree line is not applied to the content or the names of a package" 0
+HATTAT_FORBIDDEN_PATTERNS=$harmless$'\n'"tree !docs !other/ => secretword" run bash "$checker" "$nupkg"
+check "nor is one that leaves out paths" 0
+HATTAT_FORBIDDEN_PATTERNS=$harmless$'\n'"  TREE => secretword" run bash "$checker" "$nupkg"
+check "the word tree is the same in any case, after spaces" 0
+HATTAT_FORBIDDEN_PATTERNS=$'tree => secretword\nsecretword' run bash "$checker" "$nupkg"
+check "a line that is not a tree line, next to a tree line, is applied: the content" 1 "forbidden pattern in the content of the package: PACKAGE-README.md"
+check "and the name" 1 "forbidden pattern in the name of a file of the package: entry"
+check_absent "and the word is not printed" "SecretWord"
+printf 'tree => secretword\r\n%s\r\n' "$harmless" > "$work/crlf-patterns.txt"
+HATTAT_FORBIDDEN_FILE="$work/crlf-patterns.txt" run bash "$checker" "$nupkg"
+check "a list with CRLF line ends: the tree line is left out too" 0
+HATTAT_FORBIDDEN_PATTERNS="tree => secretword" run bash "$checker" "$nupkg"
+check "a list of tree lines alone has no pattern for a package, which is an error and not a clean result" 2 "every line of the list is a tree line"
+check_absent "and the message has not the word" "secretword"
+HATTAT_FORBIDDEN_PATTERNS=$'tree !docs => secretword\n\n  \n' run bash "$checker" "$nupkg"
+check "and blank lines next to it make no difference" 2 "every line of the list is a tree line"
+
 # A pattern list that grep cannot use fails the check and never says what was in it: the output of a check reaches the log of CI, which is
 # public, and the list is private. "zz-secret-zz" stands for a private word; no message of the script contains it.
 invalid="fine"$'\n'"$secret["
