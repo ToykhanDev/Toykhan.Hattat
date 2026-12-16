@@ -13,8 +13,9 @@ namespace Toykhan.Hattat.Reports;
 /// of the one that met it first. <see cref="ReportWarning.Count"/> is the number of times that <see cref="Add"/> was called for the warning, and it
 /// stops at <see cref="int.MaxValue"/>. What a call is, is for the caller to say (<see cref="IReportValues"/> has it): a block of the flow is asked
 /// for once however many pages it is printed on, so a header that is repeated on three pages does not add three; the page header and the page footer
-/// are asked for on every page, so each page adds one; a value that is not a number adds once for a path and a range; and an image that is not
-/// found adds once for each time that <see cref="ImageResolver.Find"/> is called. This object only counts the calls that it is given.
+/// are asked for on every page, so each page adds one; a value that is not a number adds once for a path and a range; a key of the groups or of
+/// the sorting that names a column the data does not have adds once; and an image that is not found adds once for each time that
+/// <see cref="ImageResolver.Find"/> is called. This object only counts the calls that it is given.
 /// </para>
 /// <para>An object is for one report and one thread.</para>
 /// </remarks>

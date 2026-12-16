@@ -158,6 +158,23 @@ public class ValueContractTests
     }
 
     [Fact]
+    public void A_report_without_a_row_warns_of_a_column_and_a_parameter_that_the_data_does_not_have_as_a_report_with_rows_does()
+    {
+        var (values, warnings) = Make(rows: 0);
+
+        Assert.Empty(values.GetText(Column("isbn"), "Sections[0].Elements[0]", -1, 0, -1));
+        Assert.Empty(values.GetText(Parameter("year"), "Sections[0].Elements[1]", -1, 0, -1));
+        Assert.Empty(values.GetText(Sum("isbn"), "Sections[0].Elements[2]", -1, 0, -1));
+        OrdinalAssert.Equal(["0"], [values.GetText(Count("isbn"), "Sections[0].Elements[3]", -1, 0, -1)]);
+        Assert.Empty(values.GetText(Column("title"), "Sections[0].Elements[4]", -1, 0, -1));
+        OrdinalAssert.Equal(["North"], [values.GetText(Parameter("shop"), "Sections[0].Elements[5]", -1, 0, -1)]);
+
+        OrdinalAssert.Equal(
+            ["MissingColumn isbn 3 Sections[0].Elements[0]", "MissingParameter year 1 Sections[0].Elements[1]"],
+            warnings.ToList().Select(w => $"{w.Kind} {w.Name} {w.Count} {w.Path}"));
+    }
+
+    [Fact]
     public void A_value_is_empty_when_it_is_null_or_DBNull_and_not_when_it_is_an_empty_text()
     {
         var (values, warnings) = Make();

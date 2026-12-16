@@ -40,7 +40,14 @@ namespace Toykhan.Hattat.Reports;
 /// on three pages has the warning of its missing column once, not three times.</item>
 /// <item>The page header and the page footer are asked for on every page, so a column that they use and the data does not have is one count a
 /// page.</item>
-/// <item>A missing column and a missing parameter count one for each call that needs the name.</item>
+/// <item>A missing column and a missing parameter count one for each call that needs the name. The data side adds the same for a key of
+/// <see cref="ReportTemplate.Groups"/> or <see cref="ReportTemplate.Sorting"/> that names a column the data does not have: one for each key,
+/// with the path of the key (<see cref="ReportPaths.Group"/>, <see cref="ReportPaths.Sorting"/>), whatever the number of rows, and before any row
+/// is read. A column that a key of the groups, a key of the sorting and an element name is a count of 3, and the warning keeps the path that was
+/// told first, which is that of a key.</item>
+/// <item>A report that has no row warns of a missing column and of a missing parameter all the same: the names of the columns and of the
+/// parameters are known without a row. The elements of the sections that are printed are asked for with -1 for the row, and each missing column or
+/// parameter in them is told as it is told with rows; so are the keys of the groups and of the sorting.</item>
 /// <item>A value that is not a number (<see cref="ReportWarningKind.NotANumber"/>) counts for each value, not for each call, and for a path and a
 /// range only once: the sum that is asked for again with the same path and the same range adds nothing, whether or not the answer was kept. Three
 /// values that are not numbers in the rows of a sum are a count of 3, in a group footer and in the page footers of a report of five pages

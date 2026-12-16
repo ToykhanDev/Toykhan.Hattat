@@ -120,6 +120,25 @@ public class WarningCollectorTests
     }
 
     [Fact]
+    public void A_missing_column_that_a_key_of_the_groups_and_a_key_of_the_sorting_name_is_a_count_for_each_place_that_names_it()
+    {
+        var collector = new WarningCollector();
+
+        // The keys are told before the rows are read, so the path that stays is that of a key.
+        collector.Add(ReportWarningKind.MissingColumn, ReportPaths.Group(1), "shelf");
+        collector.Add(ReportWarningKind.MissingColumn, ReportPaths.Sorting(0), "shelf");
+        collector.Add(ReportWarningKind.MissingColumn, Title, "shelf");
+        collector.Add(ReportWarningKind.MissingColumn, ReportPaths.Sorting(2), "title");
+
+        OrdinalAssert.Equal(
+            [
+                "MissingColumn Groups[1] shelf x3",
+                "MissingColumn Sorting[2] title x1",
+            ],
+            Lines(collector));
+    }
+
+    [Fact]
     public void A_missing_parameter_is_one_warning_for_every_element_that_uses_it_and_keeps_the_place_that_met_it_first()
     {
         var collector = new WarningCollector();
