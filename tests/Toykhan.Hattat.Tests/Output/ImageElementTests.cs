@@ -414,6 +414,27 @@ public class ImageElementTests
         Assert.InRange(samples.Span[0], seen.R - 1, seen.R + 1); // and the PDF is not left with the number of the file
     }
 
+    // A JPEG is not remade for its colour space: the PDF has the file as it is and its profile, which a viewer applies as the page image does. (A PNG
+    // of one channel is the exception above, as the PDF writes it as DeviceGray and leaves its profile out.)
+    [Theory]
+    [InlineData(1.8, 146)]
+    [InlineData(1.0, 188)]
+    public void A_jpeg_of_grey_that_has_a_profile_is_in_the_pdf_as_it_is_and_has_the_tone_that_the_profile_gives(double gamma, int tone)
+    {
+        using var fonts = TestFonts.Collection();
+        var file = TestImages.JpegGrayWithProfile(128, gamma);
+        var document = Pages(fonts, TestImages.Load(file), width: 16, height: 16);
+
+        var pdf = Pdf(document);
+        using var raster = Raster(document);
+
+        Assert.True(pdf.AsSpan().IndexOf(file) >= 0, "the bytes of the JPEG file are in the PDF as they are");
+        var dictionary = Assert.Single(ImageDictionaries(pdf));
+        Assert.Contains("/DCTDecode", dictionary, StringComparison.Ordinal);
+        Assert.Contains("/ICCBased", Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
+        Assert.InRange(Pixel(raster, 4, 4).R, tone - 3, tone + 3);
+    }
+
     // ---- a picture that is thinner than a pixel of the page image ---------------------------------------------------------------
 
     // The darkest pixel of the rows of the page image that the box of the picture is in or touches.

@@ -76,6 +76,29 @@ internal static class TestImages
     /// </summary>
     public static byte[] PngGrayWithProfile(byte tone, double gamma)
     {
+        var profile = GrayProfile(gamma);
+
+        // The block of the profile: its name, a zero, the method of compression (0, deflate) and the compressed profile.
+        using var packed = new MemoryStream();
+        packed.Write(Encoding.ASCII.GetBytes("gray\0\0"));
+        using (var deflate = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+        {
+            deflate.Write(profile);
+        }
+
+        var plain = PngGray(4, 4, (_, _) => tone);
+        const int AfterHeader = 8 + 4 + 4 + 13 + 4;
+        using var file = new MemoryStream();
+        file.Write(plain.AsSpan(0, AfterHeader));
+        Chunk(file, "iCCP", packed.ToArray());
+        file.Write(plain.AsSpan(AfterHeader));
+        return file.ToArray();
+    }
+
+    // A profile of a grey with a gamma (the data of a profile that a PNG holds in iCCP and a JPEG holds in APP2): the header of a profile of the
+    // class of a monitor, the space of grey, and one tag that has the curve of tones, which is a power.
+    private static byte[] GrayProfile(double gamma)
+    {
         var profile = new byte[192];
         BinaryPrimitives.WriteUInt32BigEndian(profile, (uint)profile.Length);
         BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(8), 0x02400000); // version 2.4
@@ -101,21 +124,7 @@ internal static class TestImages
         Encoding.ASCII.GetBytes("XYZ ", profile.AsSpan(172));
         WriteD50(profile.AsSpan(180));
 
-        // The block of the profile: its name, a zero, the method of compression (0, deflate) and the compressed profile.
-        using var packed = new MemoryStream();
-        packed.Write(Encoding.ASCII.GetBytes("gray\0\0"));
-        using (var deflate = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
-        {
-            deflate.Write(profile);
-        }
-
-        var plain = PngGray(4, 4, (_, _) => tone);
-        const int AfterHeader = 8 + 4 + 4 + 13 + 4;
-        using var file = new MemoryStream();
-        file.Write(plain.AsSpan(0, AfterHeader));
-        Chunk(file, "iCCP", packed.ToArray());
-        file.Write(plain.AsSpan(AfterHeader));
-        return file.ToArray();
+        return profile;
     }
 
     // The white of the light D50 (0.9642, 1 and 0.8249) as three numbers with 16 bits after the point.
@@ -203,6 +212,31 @@ internal static class TestImages
         using var image = SKImage.FromBitmap(bitmap);
         using var data = image.Encode(SKEncodedImageFormat.Jpeg, quality);
         return data.ToArray();
+    }
+
+    /// <summary>
+    /// A JPEG of one channel of grey (a square of 16 pixels, made by the encoder of Skia) that holds the profile of
+    /// <see cref="PngGrayWithProfile"/> in a block APP2 put right after the start of the file, as a scanner or an editor writes it.
+    /// </summary>
+    public static byte[] JpegGrayWithProfile(byte tone, double gamma)
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(16, 16, SKColorType.Gray8, SKAlphaType.Opaque));
+        bitmap.GetPixelSpan().Fill(tone);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Jpeg, 100);
+        var jpeg = data.ToArray();
+        Assert.True(jpeg is [0xFF, 0xD8, ..], "a JPEG starts with the marker SOI");
+
+        var profile = GrayProfile(gamma);
+        using var block = new MemoryStream();
+        block.Write([0xFF, 0xE2]);
+        var length = 2 + 12 + 2 + profile.Length; // the two of the length, "ICC_PROFILE" and a zero, the number of the part and of the parts
+        block.WriteByte((byte)(length >> 8));
+        block.WriteByte((byte)length);
+        block.Write("ICC_PROFILE\0"u8);
+        block.Write([1, 1]);
+        block.Write(profile);
+        return [.. jpeg.AsSpan(0, 2), .. block.ToArray(), .. jpeg.AsSpan(2)];
     }
 
     /// <summary>A JPEG that has the start of the file, the frame that gives its size, and nothing after it.</summary>
