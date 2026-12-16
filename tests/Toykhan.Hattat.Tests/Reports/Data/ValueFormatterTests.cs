@@ -82,6 +82,10 @@ public class ValueFormatterTests
         DataKit.Is("1.5", Write((Half)1.5));
         DataKit.Is("1234567.5", Write(1234567.5));
         DataKit.Is("0", Write(1e-30));
+
+        // A number with more than 28 digits after the point is rounded to 28, and so one that is half of the last digit or more is not 0.
+        DataKit.Is("0.0000000000000000000000000001", Write(6e-29));
+        DataKit.Is("0", Write(5e-29));
         DataKit.Is("-2.5", Write(-2.5f));
     }
 
@@ -433,6 +437,18 @@ public class ValueFormatterTests
         DataKit.Is(string.Empty, Write(new NullText(), new ReportFormat { Decimals = 2 }, German));
         DataKit.Is(string.Empty, ValueFormatter.Key(new NullText()));
         DataKit.Is(string.Empty, DataText.Of(new NullText()));
+
+        // The same for a value that the invariant culture formats, and whose formatting gives null.
+        DataKit.Is(string.Empty, Write(new NullFormat()));
+        DataKit.Is(string.Empty, Write(new NullFormat(), new ReportFormat { Decimals = 2 }, German));
+        DataKit.Is(string.Empty, ValueFormatter.Key(new NullFormat()));
+        DataKit.Is(string.Empty, DataText.Of(new NullFormat()));
+        DataKit.Is(string.Empty, CellValue.Of(new NullFormat()).Text);
+    }
+
+    private sealed class NullFormat : IFormattable
+    {
+        public string ToString(string? format, IFormatProvider? formatProvider) => null!;
     }
 
     private sealed class NullText

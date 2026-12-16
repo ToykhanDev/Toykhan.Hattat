@@ -279,7 +279,7 @@ public class RowSorterTests
         var thrown = new InvalidOperationException("The comparer is wrong.");
 
         var caught = Assert.Throws<InvalidOperationException>(
-            () => DataKit.Read(data, DataKit.Keys([], ["k"]), DataKit.Options(comparer: new Answers((_, _) => throw thrown))));
+            () => DataKit.Read(data, DataKit.Keys([], ["k"]), DataKit.Options(comparer: new DataKit.Answers((_, _) => throw thrown))));
         Assert.Same(thrown, caught);
 
         // A comparer that answers as it likes: the rows come out in some order, every one once, and the reading ends.
@@ -288,13 +288,8 @@ public class RowSorterTests
         var rows = DataKit.Read(
             many,
             DataKit.Keys(["k"], ["n"]),
-            DataKit.Options(comparer: new Answers((_, _) => random.Next(-3, 4))));
+            DataKit.Options(comparer: new DataKit.Answers((_, _) => random.Next(-3, 4))));
         Assert.Equal(Enumerable.Range(0, 300).ToArray(), DataOrder(rows).OrderBy(place => place).ToArray());
-    }
-
-    private sealed class Answers(Func<string, string, int> answer) : IComparer<string>
-    {
-        public int Compare(string? x, string? y) => answer(x!, y!);
     }
 
     [Fact]
@@ -303,7 +298,7 @@ public class RowSorterTests
         var thread = Environment.CurrentManagedThreadId;
         var inside = 0;
         var wrong = 0;
-        var comparer = new Answers((left, right) =>
+        var comparer = new DataKit.Answers((left, right) =>
         {
             if (Interlocked.Increment(ref inside) != 1 || Environment.CurrentManagedThreadId != thread)
             {
@@ -585,7 +580,7 @@ public class RowSorterTests
         var template = DataKit.Keys([], ["k"]);
 
         var whole = 0;
-        DataKit.Read(data, template, DataKit.Options(comparer: new Answers((left, right) =>
+        DataKit.Read(data, template, DataKit.Options(comparer: new DataKit.Answers((left, right) =>
         {
             whole++;
             return string.CompareOrdinal(left, right);
@@ -595,7 +590,7 @@ public class RowSorterTests
         // before, so only the sorting can notice.
         using var source = new CancellationTokenSource();
         var made = 0;
-        var comparer = new Answers((left, right) =>
+        var comparer = new DataKit.Answers((left, right) =>
         {
             if (++made == 1000)
             {

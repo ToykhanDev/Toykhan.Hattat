@@ -386,7 +386,7 @@ public class CellComparerTests
     [Fact]
     public void A_whole_number_that_no_decimal_holds_is_never_more_than_the_next_number_in_another_type_for_any_number()
     {
-        // 20,000 numbers of 29 to 127 bits from a seed that is fixed: a number is the same in a BigInteger, an Int128 and a UInt128 where there
+        // 20,000 numbers of 97 to 127 bits from a seed that is fixed: a number is the same in a BigInteger, an Int128 and a UInt128 where there
         // is one, and the number one more (or one less, if it is below 0) is not on the other side of it.
         var random = new Random(20261218);
         var bytes = new byte[16];
@@ -422,7 +422,7 @@ public class CellComparerTests
         Assert.Equal(0, Compare(1234567890123456.8, 1234567890123456.8m));
         Assert.Equal(0, Compare(1e20, 100000000000000000000m));
 
-        // A number that is smaller than the smallest decimal is 0, and the largest decimal is itself.
+        // A number that has more than 28 digits after the point is rounded to 28 (so 1E-30 is 0), and the largest decimal is itself.
         Assert.Equal(0, Compare(1e-30, 0m));
         Assert.Equal(0, Compare(double.Epsilon, 0));
         Assert.Equal(0, Compare(7.9228162514264337593543950335E+28m, decimal.MaxValue));
@@ -453,11 +453,6 @@ public class CellComparerTests
         }
     }
 
-    private sealed class BigAnswers(Func<string, string, int> answer) : IComparer<string>
-    {
-        public int Compare(string? x, string? y) => answer(x!, y!);
-    }
-
     [Fact]
     public void Texts_are_put_in_order_by_the_comparer_of_the_application_or_else_by_their_code_units()
     {
@@ -471,13 +466,13 @@ public class CellComparerTests
         // By the comparer: it may call "a" and "A" equal; what it gives is its sign only, however large its number.
         Assert.Equal(0, Compare("a", "A", StringComparer.OrdinalIgnoreCase));
         Assert.Equal(-1, Compare("a", "B", StringComparer.OrdinalIgnoreCase));
-        Assert.Equal(-1, Compare("B", "a", new BigAnswers((_, _) => int.MinValue)));
-        Assert.Equal(1, Compare("a", "B", new BigAnswers((_, _) => int.MaxValue)));
-        Assert.Equal(0, Compare("a", "a", new BigAnswers((_, _) => 0)));
+        Assert.Equal(-1, Compare("B", "a", new DataKit.Answers((_, _) => int.MinValue)));
+        Assert.Equal(1, Compare("a", "B", new DataKit.Answers((_, _) => int.MaxValue)));
+        Assert.Equal(0, Compare("a", "a", new DataKit.Answers((_, _) => 0)));
 
         // The comparer is asked of two texts only: a number, a date and an empty value are not given to it.
         var asked = 0;
-        var counting = new BigAnswers((left, right) =>
+        var counting = new DataKit.Answers((left, right) =>
         {
             asked++;
             return string.CompareOrdinal(left, right);

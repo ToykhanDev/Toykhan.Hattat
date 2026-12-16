@@ -44,8 +44,8 @@ internal enum NumberRank : byte
 /// <summary>
 /// A value of a cell, read once into what the comparison needs, so that putting rows in order does not look at the type of a value again. A number
 /// is one decimal if a decimal holds it (a floating point number by its shortest digits, not by the digits that its bits hold), and otherwise a
-/// double
-/// beyond the decimals; so numbers of every type are put in order as one kind, and the order is transitive. The default value is an empty value.
+/// double beyond the decimals; so numbers of every type are put in order as one kind, and the order is transitive. The default value is an empty
+/// value.
 /// </summary>
 internal readonly struct CellValue
 {
@@ -217,14 +217,15 @@ internal static class DataNumber
         }
     }
 
-    // The double that is nearest to a whole number, from its digits. The conversions of .NET do not agree: that of a BigInteger cuts the digits that do
-    // not fit, and those of an Int128 and a UInt128 cut or round to the nearest by the version of .NET, so the same number would be two doubles. The
-    // parsing of the digits rounds to the nearest everywhere, so a number is one double whatever its type and the runtime.
+    // The double that is nearest to a whole number, from its digits. The conversions of .NET do not agree: that of a BigInteger cuts the digits
+    // that do not fit, and those of an Int128 and a UInt128 cut or round to the nearest by the version of .NET, so the same number would be two
+    // doubles. The parsing of the digits rounds to the nearest everywhere, so a number is one double whatever its type and the runtime.
     private static double Nearest(string digits) => double.Parse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
 
     // A floating point number is the decimal that its shortest digits make, and not the decimal that the conversion of .NET makes (which keeps 15
     // digits): 0.1 + 0.2 is 0.30000000000000004, and 0.1f is 0.1. A number that has no decimal (more than a decimal holds) is beyond the decimals, in
-    // the order of the double of its digits; one that is less than the least decimal that is not 0 is 0.
+    // the order of the double of its digits; one that has more than 28 digits after the point is rounded to 28 (6E-29 is
+    // 0.0000000000000000000000000001 and 5E-29 is 0).
     private static bool FromFloatingPoint(double approximate, string shortest, out NumberRank rank, out decimal exact, out double large)
     {
         exact = 0m;
@@ -238,7 +239,7 @@ internal static class DataNumber
         if (!double.IsInfinity(approximate) && decimal.TryParse(shortest, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
         {
             rank = NumberRank.Decimal;
-            exact = parsed == 0m ? 0m : parsed;
+            exact = parsed;
             return true;
         }
 
@@ -267,7 +268,7 @@ internal static class DataText
         TimeOnly time => time.Ticks % TimeSpan.TicksPerMinute == 0
             ? time.ToString("HH:mm", CultureInfo.InvariantCulture)
             : time.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
-        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture) ?? string.Empty,
         _ => value.ToString() ?? string.Empty,
     };
 }

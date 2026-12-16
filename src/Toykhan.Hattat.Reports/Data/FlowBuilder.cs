@@ -94,10 +94,9 @@ internal static class FlowBuilder
 
                 for (var level = change; level <= levels; level++)
                 {
-                    for (var k = level; k <= levels; k++)
-                    {
-                        lists[k] = null;
-                    }
+                    // Only the list of the groups up to this level is made again: the lists of the outer levels have the same groups still, and
+                    // those of the inner levels are made again by the iterations that come.
+                    lists[level] = null;
 
                     var group = new FlowGroup(level);
                     if (Block(headers[level], row, row, ends[(row * levels) + level - 1], Inside(level - 1)) is { } groupHeader)

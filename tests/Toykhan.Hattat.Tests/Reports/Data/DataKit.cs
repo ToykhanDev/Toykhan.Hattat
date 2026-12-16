@@ -26,6 +26,12 @@ internal static class DataKit
         Sections = sections,
     };
 
+    // A comparer of texts that answers as the test says.
+    internal sealed class Answers(Func<string, string, int> answer) : IComparer<string>
+    {
+        public int Compare(string? x, string? y) => answer(x!, y!);
+    }
+
     internal static ReportData Table(string[] columns, params object?[][] rows) => new(columns, rows);
 
     internal static SortedRows Read(

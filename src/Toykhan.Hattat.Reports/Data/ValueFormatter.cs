@@ -19,8 +19,8 @@ namespace Toykhan.Hattat.Reports;
 /// <para>
 /// <b>Dates.</b> A date is its clock and its calendar, with no offset and no zone, written with the pattern, or with the short date pattern, in the
 /// calendar of the culture. A date that this calendar does not have (the Persian calendar begins in the year 622, the Umm al-Qura calendar ends
-/// in 2077, and, on a system whose ICU has no era for them, the Japanese calendar has none for the days before 1868-10-23) is written with the
-/// same pattern in the Gregorian calendar and the invariant culture, and is never an error.
+/// in 2077, and a day that the era data of the system does not cover: on some systems the days of the Japanese calendar before 1868-10-23) is
+/// written with the same pattern in the Gregorian calendar and the invariant culture, and is never an error.
 /// </para>
 /// <para><b>Other values.</b> A text is as it is, a boolean is "True" or "False", and any other value is its text in the invariant culture. No
 /// format of a number or of a date is applied to them.</para>
@@ -82,7 +82,7 @@ internal static class ValueFormatter
         {
             // The range that a calendar says is wider than what it can write: the Japanese calendar begins on 1868-09-08 but its first era on
             // 1868-10-23, and on a system whose ICU has no era for a day between, .NET throws for it. A pattern that is not valid is a
-            // FormatException, not this one, so what is refused here is the date.
+            // FormatException and not an ArgumentException, so what is refused here is the date.
             return date.ToString(pattern, CultureInfo.InvariantCulture);
         }
     }

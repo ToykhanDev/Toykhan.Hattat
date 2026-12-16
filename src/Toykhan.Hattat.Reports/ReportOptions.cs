@@ -51,7 +51,8 @@ public sealed record ReportOptions
 
     /// <summary>
     /// The culture that gives the separators of numbers and dates, or null for the invariant culture. The culture of the thread is never read, so the
-    /// same report is the same on every machine.
+    /// same report is the same on every machine. A date is written in the calendar of the culture; a date that this calendar does not have is
+    /// written in the Gregorian calendar (the Persian calendar, for example, begins in the year 622).
     /// </summary>
     public CultureInfo? Culture { get; init; }
 

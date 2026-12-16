@@ -26,9 +26,9 @@ namespace Toykhan.Hattat.Reports;
 /// nothing is converted to the time zone of the machine; a <see cref="DateOnly"/> is midnight), and only then written with the date pattern. The
 /// pattern is one that does not read a time zone (<see cref="ReportFormat.DatePattern"/> refuses 'U' and an unquoted 'z'), so a report of a value
 /// is the same text on every machine. The date is written in the calendar of the culture of the report; a date that this calendar does not have
-/// (the Persian calendar begins in the year 622, the Umm al-Qura calendar ends in 2077, and, on a system whose ICU has no era for them, the
-/// Japanese calendar has none for the days before 1868-10-23) is written with the same pattern in the Gregorian calendar, as the invariant
-/// culture writes it, and is not an error.
+/// (the Persian calendar begins in the year 622, the Umm al-Qura calendar ends in 2077, and a day that the era data of the system does not cover:
+/// on some systems the days of the Japanese calendar before 1868-10-23) is written with the same pattern in the Gregorian calendar, as the
+/// invariant culture writes it, and is not an error.
 /// </para>
 /// <para>
 /// <b>Times of the day.</b> A <see cref="TimeOnly"/> is a text, and keeps its seconds: it is "10:30" when its seconds and their fraction are
@@ -42,9 +42,11 @@ namespace Toykhan.Hattat.Reports;
 /// 0.1 + 0.2 as doubles is 0.30000000000000004. It is the one conversion for the whole report: where numbers are put in order and rows are told to
 /// be of one group, where numbers are added, and where a number is written. A number that fits a decimal is written with its digits and never with
 /// an exponent (1E-05 is "0.00001" and 1E+20 is "100000000000000000000"), without a digit that its value does not have (1.50 is "1.5") and without
-/// a sign when it is zero; one that is smaller than a decimal can hold is 0. A number that does not fit a decimal is written with the shortest digits
-/// that .NET gives, which have an exponent when it is large ("1E+300"), unless the format gives the digits after the separator
-/// (<see cref="ReportFormat.Decimals"/>): then it is written without one. <c>NaN</c> and the infinities are written as the culture writes them.
+/// a sign when it is zero; one that has more than 28 digits after the point is rounded to 28 (6E-29 is 0.0000000000000000000000000001 and 5E-29
+/// is 0). A whole number of an integer type that does not fit a decimal is written with all its digits. A floating point number that does not fit
+/// a decimal is written with the shortest digits that .NET gives, which have an exponent when it is large ("1E+300"), unless the format gives the
+/// digits after the separator (<see cref="ReportFormat.Decimals"/>): then it is written without one. <c>NaN</c> and the infinities are written as
+/// the culture writes them.
 /// </para>
 /// <para>
 /// <b>Warnings.</b> What is not right with a value (a column that the data does not have, a parameter that is not given, a value that is not a
