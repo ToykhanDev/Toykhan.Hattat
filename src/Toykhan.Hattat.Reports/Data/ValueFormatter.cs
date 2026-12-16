@@ -17,7 +17,9 @@ namespace Toykhan.Hattat.Reports;
 /// has. Zero has no sign. NaN and the infinities are written with the symbols of the culture.
 /// </para>
 /// <para>
-/// <b>Dates.</b> A date is its clock and its calendar, with no offset and no zone, written with the pattern, or with the short date pattern.
+/// <b>Dates.</b> A date is its clock and its calendar, with no offset and no zone, written with the pattern, or with the short date pattern, in the
+/// calendar of the culture. A date that this calendar does not have (the Persian calendar begins in the year 622, and the Umm al-Qura calendar ends
+/// in 2077) is written with the same pattern in the Gregorian calendar and the invariant culture, and is never an error.
 /// </para>
 /// <para><b>Other values.</b> A text is as it is, a boolean is "True" or "False", and any other value is its text in the invariant culture. No
 /// format of a number or of a date is applied to them.</para>
@@ -57,8 +59,21 @@ internal static class ValueFormatter
     /// <param name="value">The value; not null.</param>
     internal static string Key(object value) => Write(value, new ReportFormat(), CultureInfo.InvariantCulture);
 
-    private static string WriteDate(long ticks, ReportFormat format, CultureInfo culture) =>
-        new DateTime(ticks, DateTimeKind.Unspecified).ToString(format.DatePattern ?? "d", culture);
+    private static string WriteDate(long ticks, ReportFormat format, CultureInfo culture)
+    {
+        var date = new DateTime(ticks, DateTimeKind.Unspecified);
+
+        // A calendar does not have every date (the Persian one begins in the year 622, the Umm al-Qura one ends in 2077), and .NET throws for one
+        // that it has not, with the ticks of the date in the message. The same pattern is written in the Gregorian calendar of the invariant culture
+        // then, so that a date of the data never stops a report.
+        var calendar = culture.DateTimeFormat.Calendar;
+        if (date < calendar.MinSupportedDateTime || date > calendar.MaxSupportedDateTime)
+        {
+            culture = CultureInfo.InvariantCulture;
+        }
+
+        return date.ToString(format.DatePattern ?? "d", culture);
+    }
 
     private static string WriteNumber(object value, NumberRank rank, decimal exact, double large, ReportFormat format, CultureInfo culture)
     {

@@ -39,6 +39,38 @@ public class ValueFormatterTests
         DataKit.Is("18446744073709551615", Write(ulong.MaxValue));
         DataKit.Is("7", Write((nint)7));
         DataKit.Is("7", Write((nuint)7));
+        DataKit.Is("18446744073709551615", Write(nuint.MaxValue));
+        DataKit.Is("0", Write(nuint.MinValue));
+        DataKit.Is("9223372036854775807", Write(nint.MaxValue));
+        DataKit.Is("-9223372036854775808", Write(nint.MinValue));
+        DataKit.Is("4294967295", Write(uint.MaxValue));
+        DataKit.Is("-128", Write(sbyte.MinValue));
+    }
+
+    [Fact]
+    public void The_greatest_and_the_least_decimal_are_written_in_full_in_every_type_that_can_have_them_and_the_numbers_next_to_them_are_too()
+    {
+        object[] greatest = [decimal.MaxValue, (Int128)decimal.MaxValue, (UInt128)decimal.MaxValue, new BigInteger(decimal.MaxValue)];
+        foreach (var value in greatest)
+        {
+            DataKit.Is("79228162514264337593543950335", Write(value));
+            DataKit.Is("79228162514264337593543950335.00", Write(value, new ReportFormat { Decimals = 2 }));
+        }
+
+        object[] least = [decimal.MinValue, (Int128)decimal.MinValue, new BigInteger(decimal.MinValue)];
+        foreach (var value in least)
+        {
+            DataKit.Is("-79228162514264337593543950335", Write(value));
+        }
+
+        // One more than the greatest and one less than the least are beyond the decimals, and are written with all their digits all the same.
+        DataKit.Is("79228162514264337593543950336", Write((Int128)decimal.MaxValue + 1));
+        DataKit.Is("79228162514264337593543950336", Write((UInt128)decimal.MaxValue + 1));
+        DataKit.Is("79228162514264337593543950336", Write(new BigInteger(decimal.MaxValue) + 1));
+        DataKit.Is("-79228162514264337593543950336", Write((Int128)decimal.MinValue - 1));
+        DataKit.Is("-79228162514264337593543950336", Write(new BigInteger(decimal.MinValue) - 1));
+        var grouped = new ReportFormat { Decimals = 1, UseGrouping = true };
+        DataKit.Is("79,228,162,514,264,337,593,543,950,336.0", Write(new BigInteger(decimal.MaxValue) + 1, grouped, American));
     }
 
     [Fact]
@@ -82,6 +114,9 @@ public class ValueFormatterTests
     {
         DataKit.Is("1,5E+300", Write(1.5e300, culture: German));
         DataKit.Is("1.5E+300", Write(1.5e300, culture: Invariant));
+        DataKit.Is("3,4028235E+38", Write(float.MaxValue, culture: German));
+        DataKit.Is("3.4028235E+38", Write(float.MaxValue, culture: Invariant));
+        DataKit.Is("-1,5E+30", Write(-1.5e30f, culture: German));
     }
 
     [Fact]
@@ -230,6 +265,67 @@ public class ValueFormatterTests
         DataKit.Is("12/03/2026", Write(new DateOnly(2026, 12, 3)));
     }
 
+    private static CultureInfo WithCalendar(string name, Calendar calendar)
+    {
+        // A culture of its own (the ones that GetCultureInfo gives cannot be changed) that writes its dates in the calendar that is given.
+        var culture = new CultureInfo(name);
+        culture.DateTimeFormat.Calendar = calendar;
+        return culture;
+    }
+
+    [Fact]
+    public void A_date_that_the_calendar_of_the_culture_does_not_have_is_written_in_the_gregorian_calendar_with_the_same_pattern()
+    {
+        var iso = new ReportFormat { DatePattern = "yyyy-MM-dd" };
+        var persian = new CultureInfo("fa-IR");
+        var hijri = WithCalendar("ar-SA", new UmAlQuraCalendar());
+        var japanese = WithCalendar("ja-JP", new JapaneseCalendar());
+
+        // The Persian calendar begins in the year 622: the first day of the year 1 of the Gregorian calendar is not in it, and is not an error.
+        Assert.IsType<PersianCalendar>(persian.DateTimeFormat.Calendar);
+        DataKit.Is("01/01/0001", Write(new DateTime(1, 1, 1), culture: persian));
+        DataKit.Is("0001-01-01", Write(new DateTime(1, 1, 1), iso, persian));
+        DataKit.Is("0001-01-01", Write(new DateTimeOffset(1, 1, 1, 0, 0, 0, TimeSpan.Zero), iso, persian));
+        DataKit.Is("0001-01-01", Write(new DateOnly(1, 1, 1), iso, persian));
+        DataKit.Is("0621-12-31", Write(new DateTime(621, 12, 31), iso, persian));
+
+        // The calendar of the Umm al-Qura ends in 2077 and begins in 1900.
+        DataKit.Is("12/31/2099", Write(new DateTime(2099, 12, 31), culture: hijri));
+        DataKit.Is("2099-12-31", Write(new DateTime(2099, 12, 31), iso, hijri));
+        DataKit.Is("9999-12-31", Write(new DateTime(9999, 12, 31), iso, hijri));
+        DataKit.Is("1850-01-01", Write(new DateTime(1850, 1, 1), iso, hijri));
+
+        // The Japanese calendar begins in 1868.
+        DataKit.Is("1850-01-01", Write(new DateTime(1850, 1, 1), iso, japanese));
+        DataKit.Is("0001-01-01 00:00", Write(new DateTime(1, 1, 1), new ReportFormat { DatePattern = "yyyy-MM-dd HH:mm" }, japanese));
+    }
+
+    [Fact]
+    public void A_date_that_the_calendar_of_the_culture_has_is_written_in_that_calendar_to_the_first_and_the_last_tick_of_it()
+    {
+        var iso = new ReportFormat { DatePattern = "yyyy-MM-dd" };
+        var persian = new CultureInfo("fa-IR");
+        var hijri = WithCalendar("ar-SA", new UmAlQuraCalendar());
+        var calendar = hijri.DateTimeFormat.Calendar;
+
+        DataKit.Is("1405-09-12", Write(new DateTime(2026, 12, 3), iso, persian));
+        DataKit.Is("1448-06-23", Write(new DateTime(2026, 12, 3), iso, hijri));
+        DataKit.Is("1448-06-23", Write(new DateOnly(2026, 12, 3), iso, hijri));
+        DataKit.Is("1448-06-23", Write(new DateTimeOffset(2026, 12, 3, 1, 0, 0, TimeSpan.FromHours(3)), iso, hijri));
+        DataKit.Is(new DateTime(2026, 12, 3).ToString("d", hijri), Write(new DateTime(2026, 12, 3), culture: hijri));
+
+        // The first moment that the calendar has and the last: both are in the calendar; the moment after the last, and the day before the first
+        // are not.
+        var first = calendar.MinSupportedDateTime;
+        var last = calendar.MaxSupportedDateTime;
+        DataKit.Is(first.ToString("yyyy-MM-dd", hijri), Write(first, iso, hijri));
+        DataKit.Is(last.ToString("yyyy-MM-dd", hijri), Write(last, iso, hijri));
+        DataKit.Is("2077-11-17", Write(last.AddTicks(1), iso, hijri));
+        DataKit.Is("1900-04-29", Write(first.AddTicks(-1), iso, hijri));
+        Assert.NotEqual("1900-04-30", Write(first, iso, hijri));
+        Assert.NotEqual("2077-11-16", Write(last, iso, hijri));
+    }
+
     // ---- what is not a number or a date ------------------------------------------------------------------------------------------
 
     [Fact]
@@ -261,6 +357,20 @@ public class ValueFormatterTests
         DataKit.Is("10:30", Write(new TimeOnly(10, 30), everything, German));
         DataKit.Is("01:30:00", Write(TimeSpan.FromMinutes(90), everything, German));
         DataKit.Is("http://localhost/", Write(new Uri("http://localhost/"), everything, German));
+    }
+
+    [Fact]
+    public void A_value_whose_own_text_is_null_is_written_as_the_empty_text()
+    {
+        DataKit.Is(string.Empty, Write(new NullText()));
+        DataKit.Is(string.Empty, Write(new NullText(), new ReportFormat { Decimals = 2 }, German));
+        DataKit.Is(string.Empty, ValueFormatter.Key(new NullText()));
+        DataKit.Is(string.Empty, DataText.Of(new NullText()));
+    }
+
+    private sealed class NullText
+    {
+        public override string? ToString() => null;
     }
 
     // ---- the key of an image -----------------------------------------------------------------------------------------------------

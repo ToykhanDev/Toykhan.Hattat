@@ -252,21 +252,21 @@ public class ReportValuesTests
         object?[] values =
         [
             10, "12", "n/a", true, new DateTime(2026, 12, 3), double.NaN, double.PositiveInfinity, float.NegativeInfinity,
-            Half.NaN, string.Empty, 'c', DayOfWeek.Monday, null, DBNull.Value, 5,
+            Half.NaN, Half.PositiveInfinity, Half.NegativeInfinity, string.Empty, 'c', DayOfWeek.Monday, null, DBNull.Value, 5,
         ];
         var rig = Make(DataKit.Table(["v"], values.Select(value => new object?[] { value }).ToArray()));
 
         DataKit.Is("15", Text(rig, Sum("v"), first: 0, last: values.Length - 1, path: "Sections[0].Elements[0]"));
 
-        // The empty values (null and DBNull) are left out quietly; the other 11 are each a count.
-        OrdinalAssert.Equal(["NotANumber Sections[0].Elements[0] v x11"], DataKit.Lines(rig.Warnings));
+        // The empty values (null and DBNull) are left out quietly; the other 13 are each a count.
+        OrdinalAssert.Equal(["NotANumber Sections[0].Elements[0] v x13"], DataKit.Lines(rig.Warnings));
 
         // Asked again for the same path and the same range it adds nothing; a path of its own, or a range of its own, adds what it has.
         DataKit.Is("15", Text(rig, Sum("v"), first: 0, last: values.Length - 1, path: "Sections[0].Elements[0]"));
         DataKit.Is("15", Text(rig, Sum("v"), first: 0, last: values.Length - 1, path: "Sections[1].Elements[0]"));
         DataKit.Is("10", Text(rig, Sum("v"), first: 0, last: 2, path: "Sections[0].Elements[0]"));
         OrdinalAssert.Equal(
-            ["NotANumber Sections[0].Elements[0] v x13", "NotANumber Sections[1].Elements[0] v x11"],
+            ["NotANumber Sections[0].Elements[0] v x15", "NotANumber Sections[1].Elements[0] v x13"],
             DataKit.Lines(rig.Warnings));
     }
 
@@ -308,6 +308,50 @@ public class ReportValuesTests
         AssertTooLarge(UInt128.MaxValue);
         AssertTooLarge(float.MaxValue);
         AssertTooLarge(-float.MaxValue);
+
+        // A whole number that is beyond what a double holds is too large and not an infinity that is skipped as a value that is not a number.
+        AssertTooLarge(BigInteger.Pow(10, 400));
+        AssertTooLarge(-BigInteger.Pow(10, 400));
+    }
+
+    [Fact]
+    public void The_number_after_the_greatest_decimal_and_the_number_before_the_least_are_too_large_in_every_type_that_can_have_them()
+    {
+        AssertTooLarge((Int128)decimal.MaxValue + 1);
+        AssertTooLarge((UInt128)decimal.MaxValue + 1);
+        AssertTooLarge(new BigInteger(decimal.MaxValue) + 1);
+        AssertTooLarge((Int128)decimal.MinValue - 1);
+        AssertTooLarge(new BigInteger(decimal.MinValue) - 1);
+    }
+
+    [Fact]
+    public void The_greatest_and_the_least_decimal_are_added_in_every_type_that_can_have_them_and_so_are_the_limits_of_the_types_of_whole_numbers()
+    {
+        // Each value alone in a range: the sum is the number that the value is.
+        (object Value, string Text)[] cases =
+        [
+            (decimal.MaxValue, "79228162514264337593543950335"),
+            (decimal.MinValue, "-79228162514264337593543950335"),
+            ((Int128)decimal.MaxValue, "79228162514264337593543950335"),
+            ((Int128)decimal.MinValue, "-79228162514264337593543950335"),
+            ((UInt128)decimal.MaxValue, "79228162514264337593543950335"),
+            (new BigInteger(decimal.MaxValue), "79228162514264337593543950335"),
+            (new BigInteger(decimal.MinValue), "-79228162514264337593543950335"),
+            (nuint.MaxValue, "18446744073709551615"),
+            (nuint.MinValue, "0"),
+            (nint.MaxValue, "9223372036854775807"),
+            (nint.MinValue, "-9223372036854775808"),
+            (uint.MaxValue, "4294967295"),
+            (ulong.MaxValue, "18446744073709551615"),
+            (long.MinValue, "-9223372036854775808"),
+        ];
+        foreach (var (value, text) in cases)
+        {
+            var rig = Make(DataKit.Table(["v"], [value]));
+
+            DataKit.Is(text, Text(rig, Sum("v")));
+            Assert.Empty(rig.Warnings.ToList());
+        }
     }
 
     private static void AssertTooLarge(object value)
@@ -522,6 +566,22 @@ public class ReportValuesTests
         }
     }
 
+    [Fact]
+    public void A_date_that_the_calendar_of_the_culture_does_not_have_is_written_with_the_pattern_and_does_not_stop_the_report()
+    {
+        var persian = new CultureInfo("fa-IR");
+        var data = DataKit.Table(["d"], [new DateTime(1, 1, 1)], [new DateTime(2026, 12, 3)]);
+        var iso = new ReportFormat { DatePattern = "yyyy-MM-dd" };
+        var rig = Make(data, options: Options(persian, parameters: [("since", new DateOnly(1, 1, 1))]));
+
+        DataKit.Is("01/01/0001", Text(rig, Col("d"), valueRow: 0));
+        DataKit.Is("0001-01-01", Text(rig, Col("d", iso), valueRow: 0));
+        DataKit.Is("1405-09-12", Text(rig, Col("d", iso), valueRow: 1));
+        DataKit.Is("0001-01-01", Text(rig, Param("since", iso)));
+        DataKit.Is("01/01/0001", ValueFormatter.Key(new DateTime(1, 1, 1)));
+        Assert.Empty(rig.Warnings.ToList());
+    }
+
     // ---- the formatter of the application ----------------------------------------------------------------------------------------
 
     private static string InvariantText(object value) =>
@@ -580,6 +640,53 @@ public class ReportValuesTests
                 "Aggregate|-|Count|Int32:2|-|True|yyyy",
             ],
             asked);
+    }
+
+    [Fact]
+    public void The_formatter_is_asked_in_a_report_without_rows_for_a_column_a_sum_and_a_count_with_no_value()
+    {
+        var asked = new List<string>();
+        var rig = Make(
+            DataKit.Table(["price"]),
+            options: Options(
+                formatter: value =>
+                {
+                    asked.Add(Describe(value));
+                    return "F";
+                }));
+
+        // There is no row, so there is no value of a column (-1) and no sum; the count of nothing is 0 and is a number that the formatter gets.
+        DataKit.Is("F", rig.Values.GetText(Col("price"), "Sections[0].Elements[0]", -1, 0, -1));
+        DataKit.Is("F", rig.Values.GetText(Sum("price"), "Sections[0].Elements[0]", -1, 0, -1));
+        DataKit.Is("F", rig.Values.GetText(Count("price"), "Sections[0].Elements[0]", -1, 0, -1));
+        DataKit.Is("F", rig.Values.GetText(Count(null), "Sections[0].Elements[0]", -1, 0, -1));
+
+        OrdinalAssert.Equal(
+            [
+                "Column|price|-|null|-|-|-",
+                "Aggregate|price|Sum|null|-|-|-",
+                "Aggregate|price|Count|Int32:0|-|-|-",
+                "Aggregate|-|Count|Int32:0|-|-|-",
+            ],
+            asked);
+    }
+
+    [Fact]
+    public void Zero_is_written_with_the_format_that_is_given_as_any_other_number_is()
+    {
+        var two = new ReportFormat { Decimals = 2 };
+        var grouped = new ReportFormat { Decimals = 1, UseGrouping = true };
+        var rig = Make(DataKit.Table(["v", "w"], [0, 0.0], [0m, 0L]), options: Options(parameters: [("zero", 0)]));
+
+        DataKit.Is("0.00", Text(rig, Col("v", two), valueRow: 0));
+        DataKit.Is("0.00", Text(rig, Col("w", two), valueRow: 0));
+        DataKit.Is("0.00", Text(rig, Col("v", two), valueRow: 1));
+        DataKit.Is("0.00", Text(rig, Col("w", two), valueRow: 1));
+        DataKit.Is("0.0", Text(rig, Col("v", grouped), valueRow: 0));
+        DataKit.Is("0.00", Text(rig, Param("zero", two)));
+        DataKit.Is("0.00", Text(rig, Sum("v", two), first: 0, last: 0));
+        DataKit.Is("0.00", Text(rig, Count("v", two), first: 1, last: 0));
+        DataKit.Is("0.0", Text(rig, Count("v", grouped), first: 1, last: 0));
     }
 
     [Fact]

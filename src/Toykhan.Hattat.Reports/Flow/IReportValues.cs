@@ -25,7 +25,9 @@ namespace Toykhan.Hattat.Reports;
 /// that has what the value reads as a clock and a calendar (a <see cref="DateTimeOffset"/> keeps its own reading: its offset is not applied, and
 /// nothing is converted to the time zone of the machine; a <see cref="DateOnly"/> is midnight), and only then written with the date pattern. The
 /// pattern is one that does not read a time zone (<see cref="ReportFormat.DatePattern"/> refuses 'U' and an unquoted 'z'), so a report of a value
-/// is the same text on every machine.
+/// is the same text on every machine. The date is written in the calendar of the culture of the report; a date that this calendar does not have
+/// (the Persian calendar begins in the year 622, and the Umm al-Qura calendar ends in 2077) is written with the same pattern in the Gregorian
+/// calendar, as the invariant culture writes it, and is not an error.
 /// </para>
 /// <para>
 /// <b>Numbers.</b> A <see cref="double"/>, a <see cref="float"/> or a <see cref="Half"/> is made a <see cref="decimal"/> by the shortest digits
