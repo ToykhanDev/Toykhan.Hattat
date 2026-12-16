@@ -174,10 +174,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The package: what "dotnet pack" makes of the library, looked through by tools/check-package.sh (the files that are in it, its license, its
-  # dependencies, nothing in it that must not be published). It is kept as an artifact (packages), which the smoke tests below take and try, so
-  # that what is tried is the package that was checked and not another that a job made for itself; and what a pull request would publish can be
-  # looked at. Nothing is published from here; that is done by release.yml, for a tag, after the approval of a person.
+  # The packages: what "dotnet pack" makes of the library (Toykhan.Hattat) and of the report engine (Toykhan.Hattat.Reports, which depends on the
+  # library by the exact version of its own), looked through by tools/check-package.sh in one call (the files that are in each, its license, its
+  # dependencies, nothing in it that must not be published, and that the two are of one version). They are kept as an artifact (packages), which
+  # the smoke tests below take and try, so that what is tried is what was checked and not another that a job made for itself; and what a pull
+  # request would publish can be looked at. Nothing is published from here; that is done by release.yml, for a tag, after the approval of a person.
   # The history is fetched in full because Nerdbank.GitVersioning counts commits, and no credentials are kept in the checkout.
   pack:
     name: pack
@@ -194,7 +195,9 @@ jobs:
         with:
           global-json-file: global.json
       - name: Pack
-        run: dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages
+        run: |
+          dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages
+          dotnet pack src/Toykhan.Hattat.Reports -c Release -o artifacts/packages
       # The pattern list is given to this step only, and not to a pull request from a fork, which cannot have it (as in the job policy).
       - name: Check the package
         env:
@@ -205,12 +208,14 @@ jobs:
             echo "A maintainer runs it before merging."
             exit 0
           fi
-          bash tools/check-package.sh artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
-      - name: What is in the package
+          bash tools/check-package.sh artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg
+      - name: What is in the packages
         run: |
           unzip -l artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
           unzip -p artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg Toykhan.Hattat.nuspec
-      - name: Upload the package
+          unzip -l artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg
+          unzip -p artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg Toykhan.Hattat.Reports.nuspec
+      - name: Upload the packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages

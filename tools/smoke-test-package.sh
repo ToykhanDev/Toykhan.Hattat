@@ -1,20 +1,23 @@
 #!/bin/sh
-# The smoke test of the package: what a person who installs it does. A console project, in a temporary folder away from this
-# repository, takes the package from a local source (the folder that holds it) with a PackageReference, restores its dependencies
+# The smoke test of the packages: what a person who installs them does. A console project, in a temporary folder away from this
+# repository, takes the packages from a local source (the folder that holds them) with a PackageReference, restores its dependencies
 # from nuget.org into a folder of its own, builds, makes a one-page document, writes it as a PDF and as a PNG image, and checks
-# both. It shows that the package installs, that the native libraries that come with it load, and that a document comes out, on the
-# system that this runs on (Linux, glibc or musl; Windows; macOS).
+# both. It shows that the packages install, that the native libraries that come with them load, and that a document comes out, on the
+# system that this runs on (Linux, glibc or musl; Windows; macOS). When the folder has the package of the reports too, the project takes it
+# as well, and the program loads one of its types (typeof(ReportTemplate)); that a report comes out of it is not tried here.
 #
-# Usage: smoke-test-package.sh <folder of the package> [<target framework>...]
-#   The folder has Toykhan.Hattat.<version>.nupkg (one; the symbols package beside it is not read). The version is taken from the name of
-#   the file. The target frameworks are those that the project builds and runs; net10.0 if none is given. Each needs its runtime on the machine.
+# Usage: smoke-test-package.sh <folder of the packages> [<target framework>...]
+#   The folder has Toykhan.Hattat.<version>.nupkg (one) and may have Toykhan.Hattat.Reports.<version>.nupkg (one, of the same version); the symbols
+#   packages beside them are not read. The version is taken from the name of the files. The target frameworks are those that the project builds and
+#   runs; net10.0 if none is given. Each needs its runtime on the machine.
+#   Both packages come from the folder and nothing of the name Toykhan.Hattat* comes from anywhere else; the rest comes from nuget.org.
 # Exit: 0 if the document came out right on each framework, 1 if not, 2 for a usage error.
 #
 # POSIX sh, not bash, so that it runs where bash is not (the Alpine image of the SDK).
 set -u
 
 if [ $# -lt 1 ]; then
-    echo "usage: smoke-test-package.sh <folder of the package> [<target framework>...]" >&2
+    echo "usage: smoke-test-package.sh <folder of the packages> [<target framework>...]" >&2
     exit 2
 fi
 packages=$1
@@ -30,6 +33,15 @@ if [ $# -ne 1 ] || [ ! -f "$1" ]; then
     exit 2
 fi
 package=$1
+reports=""
+set -- "$packages"/Toykhan.Hattat.Reports.[0-9]*.nupkg
+if [ -f "$1" ]; then
+    if [ $# -ne 1 ]; then
+        echo "smoke-test-package: there must be one Toykhan.Hattat.Reports.<version>.nupkg, or none, in $packages" >&2
+        exit 2
+    fi
+    reports=$1
+fi
 if [ ! -r "$font" ]; then
     echo "smoke-test-package: cannot read the font $font" >&2
     exit 2
@@ -38,6 +50,15 @@ fi
 version=$(basename "$package")
 version=${version#Toykhan.Hattat.}
 version=${version%.nupkg}
+if [ -n "$reports" ]; then
+    reports_version=$(basename "$reports")
+    reports_version=${reports_version#Toykhan.Hattat.Reports.}
+    reports_version=${reports_version%.nupkg}
+    if [ "$reports_version" != "$version" ]; then
+        echo "smoke-test-package: the packages are not of one version: $version and $reports_version" >&2
+        exit 2
+    fi
+fi
 
 work=$(mktemp -d)
 # The folder is left before it is removed: a system that does not remove the folder that a process is in (Windows) would keep it.
@@ -54,11 +75,12 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 mkdir -p "$work/feed" "$work/app"
 cp "$package" "$work/feed/"
+if [ -n "$reports" ]; then cp "$reports" "$work/feed/"; fi
 cp "$font" "$work/app/font.ttf"
 cd "$work/app" || exit 1
 
-# The package comes from the local source and nothing else does: with a source for each name, a copy of Toykhan.Hattat on nuget.org (a
-# later one, say) cannot take the place of the one that is tested. The dependencies come from nuget.org, as they do for a person who installs
+# The packages come from the local source and nothing else does: with a source for each name, a copy of Toykhan.Hattat or of Toykhan.Hattat.Reports
+# on nuget.org (a later one, say) cannot take the place of the one that is tested. The pattern Toykhan.Hattat* is both names. The dependencies come from nuget.org, as they do for a person who installs
 # the package. The paths are relative to this folder, so that no path of the system (Windows has others) is written to a file.
 cat > NuGet.Config <<'EOF'
 <?xml version="1.0" encoding="utf-8"?>
@@ -70,7 +92,7 @@ cat > NuGet.Config <<'EOF'
   </packageSources>
   <packageSourceMapping>
     <packageSource key="local">
-      <package pattern="Toykhan.Hattat" />
+      <package pattern="Toykhan.Hattat*" />
     </packageSource>
     <packageSource key="nuget.org">
       <package pattern="*" />
@@ -78,6 +100,11 @@ cat > NuGet.Config <<'EOF'
   </packageSourceMapping>
 </configuration>
 EOF
+
+reports_reference=""
+if [ -n "$reports" ]; then
+    reports_reference="    <PackageReference Include=\"Toykhan.Hattat.Reports\" Version=\"[$version]\" />"
+fi
 
 cat > smoke.csproj <<EOF
 <Project Sdk="Microsoft.NET.Sdk">
@@ -91,10 +118,38 @@ cat > smoke.csproj <<EOF
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Toykhan.Hattat" Version="[$version]" />
+$reports_reference
     <None Include="font.ttf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
 EOF
+
+# What the program checks of the reports, when their package is there: the type is loaded, and it is the type of the package of the reports.
+if [ -n "$reports" ]; then
+    cat > ReportsCheck.cs <<'EOF'
+using Toykhan.Hattat.Reports;
+
+internal static class ReportsCheck
+{
+    public static IEnumerable<string> Problems()
+    {
+        var type = typeof(ReportTemplate);
+        Console.WriteLine($"{type.Assembly.GetName().Name} {type.Assembly.GetName().Version}: {type.FullName}");
+        if (type.Assembly.GetName().Name != "Toykhan.Hattat.Reports")
+        {
+            yield return $"the type of the reports is in {type.Assembly.GetName().Name}";
+        }
+    }
+}
+EOF
+else
+    cat > ReportsCheck.cs <<'EOF'
+internal static class ReportsCheck
+{
+    public static IEnumerable<string> Problems() => Array.Empty<string>();
+}
+EOF
+fi
 
 cat > Program.cs <<'EOF'
 using System.Runtime.InteropServices;
@@ -123,6 +178,7 @@ var pdf = stream.ToArray();
 var png = document.RenderPage(0, 96);
 
 var problems = new List<string>();
+problems.AddRange(ReportsCheck.Problems());
 if (pdf.Length < 1000 || !pdf.AsSpan(0, 5).SequenceEqual("%PDF-"u8))
 {
     problems.Add($"the PDF is not a PDF ({pdf.Length} bytes)");
@@ -152,7 +208,7 @@ foreach (var problem in problems)
 return problems.Count == 0 ? 0 : 1;
 EOF
 
-echo "smoke-test-package: Toykhan.Hattat $version on: $frameworks"
+echo "smoke-test-package: Toykhan.Hattat ${reports:+and Toykhan.Hattat.Reports }$version on: $frameworks"
 status=0
 for framework in $frameworks; do
     if ! dotnet run -c Release -f "$framework"; then

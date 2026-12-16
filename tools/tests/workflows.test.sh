@@ -13,6 +13,9 @@
 #      in no other job.
 #   4. The tests of both frameworks run on Alpine (musl): the library is built, and net10.0 and net8.0 are each tested, in an image that has both
 #      runtimes, pinned by digest, and the measurements of each framework are printed.
+#   5. Both packages (Toykhan.Hattat and Toykhan.Hattat.Reports) are made, checked and published together: the job pack and the job verify pack both
+#      and check both with one call; the job publish pushes the library first and the reports second, each with --skip-duplicate (a release that
+#      stopped between the two can be run again), and to nuget.org alone; the GitHub release of a prerelease is marked as one.
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
 set -u
 
@@ -96,6 +99,42 @@ problems_release() {
     printf '%s\n' "$publish" | grep -c 'NUGET_API_KEY' | grep -q -x '[1-9][0-9]*' || echo "publish does not use the key"
 }
 
+# problems_both <ci.yml> <release.yml>: what is wrong with the way the two packages are made, checked and published, one problem a line.
+problems_both() {
+    local ci_file=$1 release_file=$2 pack verify publish pushes first second source
+    pack=$(job_lines "$ci_file" pack)
+    printf '%s\n' "$pack" | grep -q -E 'dotnet pack src/Toykhan\.Hattat -c Release -o artifacts/packages$' || echo "pack does not pack the library"
+    printf '%s\n' "$pack" | grep -q -E 'dotnet pack src/Toykhan\.Hattat\.Reports -c Release -o artifacts/packages$' || echo "pack does not pack the reports"
+    printf '%s\n' "$pack" | grep -q -F 'check-package.sh artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg' \
+        || echo "pack does not check both packages in one call"
+
+    verify=$(job_lines "$release_file" verify)
+    printf '%s\n' "$verify" | grep -q -E 'dotnet pack src/Toykhan\.Hattat -c Release --no-build -o artifacts/packages$' || echo "verify does not pack the library"
+    printf '%s\n' "$verify" | grep -q -E 'dotnet pack src/Toykhan\.Hattat\.Reports -c Release --no-build -o artifacts/packages$' || echo "verify does not pack the reports"
+    printf '%s\n' "$verify" | grep -q -F 'check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg' \
+        || echo "verify does not check both packages against the tag in one call"
+
+    publish=$(job_lines "$release_file" publish)
+    printf '%s\n' "$publish" | grep -q -F 'check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg' \
+        || echo "publish does not check both packages against the tag in one call"
+    pushes=$(printf '%s\n' "$publish" | grep 'dotnet nuget push')
+    if [ "$(printf '%s\n' "$pushes" | grep -c .)" -ne 2 ]; then
+        echo "publish does not push two packages"
+    else
+        first=$(printf '%s\n' "$pushes" | sed -n 1p)
+        second=$(printf '%s\n' "$pushes" | sed -n 2p)
+        printf '%s\n' "$first" | grep -q -F 'artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg' || echo "publish does not push the library first"
+        printf '%s\n' "$second" | grep -q -F 'artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg' || echo "publish does not push the reports second"
+        printf '%s\n' "$first" | grep -q -F -- '--skip-duplicate' || echo "publish does not skip a duplicate of the library"
+        printf '%s\n' "$second" | grep -q -F -- '--skip-duplicate' || echo "publish does not skip a duplicate of the reports"
+    fi
+    printf '%s\n' "$publish" | grep -c 'NUGET_API_KEY' | grep -q -x '[1-9][0-9]*' || echo "publish does not use the key"
+    for source in $({ code_lines "$ci_file"; code_lines "$release_file"; } | grep -o -E -- '--source [^ ]+' | cut -d' ' -f2); do
+        [ "$source" = "https://api.nuget.org/v3/index.json" ] || echo "a package is pushed to a source other than nuget.org"
+    done
+    job_lines "$release_file" github-release | grep -q -F -- '--prerelease' || echo "github-release does not mark a prerelease"
+}
+
 # problems_pins <file>...: actions that are not pinned by a commit with a version comment, and images that are not pinned by digest.
 problems_pins() {
     local file
@@ -134,6 +173,7 @@ expect "the actions and the images of the workflows are pinned" "$(problems_pins
 expect "the jobs of ci.yml that try the package keep their rules" "$(problems_smoke "$ci")"
 expect "the jobs of ci.yml that test and try the package on Alpine keep their rules" "$(problems_musl "$ci" "$dockerfile")"
 expect "the jobs of release.yml that make and publish the package keep their rules" "$(problems_release "$release")"
+expect "the two packages are made, checked and published together" "$(problems_both "$ci" "$release")"
 
 # ---- a break of each rule is found --------------------------------------------------------------------------------------------------
 
@@ -181,6 +221,46 @@ expect "a verify job that packs something other than what it tested is found" "$
 
 mutate "$release" "$copy" '/^  verify:/ { in_job = 1 } /^  publish:/ { in_job = 0 } in_job && /name: Upload the package/ { print "      - name: Key"; print "        env:"; print "          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}"; print "        run: echo key" } { print }'
 expect "the key in a job other than publish is found" "$(problems_release "$copy")" "the key is in a job other than publish"
+
+# ---- the two packages: a break of each rule is found --------------------------------------------------------------------------------
+
+copy="$work/ci.yml"
+mutate "$ci" "$copy" '/^  pack:/ { in_job = 1 } /^  package-smoke:/ { in_job = 0 } in_job && /dotnet pack src\/Toykhan.Hattat.Reports/ { next } { print }'
+expect "a pack job that does not pack the reports is found" "$(problems_both "$copy" "$release")" "pack does not pack the reports"
+
+mutate "$ci" "$copy" '/^  pack:/ { in_job = 1 } /^  package-smoke:/ { in_job = 0 } in_job && /dotnet pack src\/Toykhan.Hattat -c/ { next } { print }'
+expect "a pack job that does not pack the library is found" "$(problems_both "$copy" "$release")" "pack does not pack the library"
+
+mutate "$ci" "$copy" '/^  pack:/ { in_job = 1 } /^  package-smoke:/ { in_job = 0 } in_job && /check-package.sh/ { sub(/ artifacts\/packages\/Toykhan.Hattat.Reports.\[0-9\]\*.nupkg/, "") } { print }'
+expect "a pack job that checks the library alone is found" "$(problems_both "$copy" "$release")" "pack does not check both packages in one call"
+
+copy="$work/release.yml"
+mutate "$release" "$copy" '/^  verify:/ { in_job = 1 } /^  publish:/ { in_job = 0 } in_job && /dotnet pack src\/Toykhan.Hattat.Reports/ { next } { print }'
+expect "a verify job that does not pack the reports is found" "$(problems_both "$ci" "$copy")" "verify does not pack the reports"
+
+mutate "$release" "$copy" '/^  verify:/ { in_job = 1 } /^  publish:/ { in_job = 0 } in_job && /check-package.sh --tag/ { sub(/ artifacts\/packages\/Toykhan.Hattat.Reports.\[0-9\]\*.nupkg/, "") } { print }'
+expect "a verify job that checks the library alone is found" "$(problems_both "$ci" "$copy")" "verify does not check both packages against the tag in one call"
+
+mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /check-package.sh --tag/ { sub(/ artifacts\/packages\/Toykhan.Hattat.Reports.\[0-9\]\*.nupkg/, "") } { print }'
+expect "a publish job that checks the library alone is found" "$(problems_both "$ci" "$copy")" "publish does not check both packages against the tag in one call"
+
+mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ && /Toykhan.Hattat.Reports/ { next } { print }'
+expect "a publish job that pushes the library alone is found" "$(problems_both "$ci" "$copy")" "publish does not push two packages"
+
+mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ { pushes++; if (pushes == 1) sub(/Toykhan\.Hattat\.\[0-9\]\*/, "Toykhan.Hattat.Reports.[0-9]*"); else sub(/Toykhan\.Hattat\.Reports\.\[0-9\]\*/, "Toykhan.Hattat.[0-9]*") } { print }'
+expect "a publish job that pushes the reports before the library is found" "$(problems_both "$ci" "$copy")" "publish does not push the library first"
+
+mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ && /Toykhan.Hattat.Reports/ { sub(/ --skip-duplicate/, "") } { print }'
+expect "a push of the reports that does not skip a duplicate is found" "$(problems_both "$ci" "$copy")" "publish does not skip a duplicate of the reports"
+
+mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ && !/Toykhan.Hattat.Reports/ { sub(/ --skip-duplicate/, "") } { print }'
+expect "a push of the library that does not skip a duplicate is found" "$(problems_both "$ci" "$copy")" "publish does not skip a duplicate of the library"
+
+mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ && /Toykhan.Hattat.Reports/ { sub(/https:\/\/api.nuget.org\/v3\/index.json/, "https://packages.example.invalid/v3/index.json") } { print }'
+expect "a push to a source other than nuget.org is found" "$(problems_both "$ci" "$copy")" "a package is pushed to a source other than nuget.org"
+
+mutate "$release" "$copy" '/^  github-release:/ { in_job = 1 } in_job { gsub(/ \$\{prerelease:\+--prerelease\}/, ""); gsub(/--prerelease/, "") } { print }'
+expect "a GitHub release that does not mark a prerelease is found" "$(problems_both "$ci" "$copy")" "github-release does not mark a prerelease"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"

@@ -6,7 +6,7 @@ name: release
 # The draft is published by a person.
 #
 # What is published is the package that was tested: the job verify builds, tests, packs and checks it and keeps it as an artifact, and the job publish,
-# which is the only one with the key, takes that file, checks it again and pushes it. It does not build anything: no restore of NuGet packages, no
+# which is the only one with the key, takes those files, checks them again and pushes them. It does not build anything: no restore of NuGet packages, no
 # Nerdbank.GitVersioning, no analyzer and no code of the repository runs in a job that has the key, other than the scripts of tools/ that read the package.
 #
 # The tag has to name the version that was built: the version of a package comes from version.json and from the tag (Nerdbank.GitVersioning), and
@@ -14,8 +14,9 @@ name: release
 #
 # What the repository needs before the first tag:
 #   - the environment "nuget" (Settings, Environments) with a required reviewer, and in it the secret NUGET_API_KEY (an API key of nuget.org that may
-#     push new versions of the package Toykhan.Hattat; scope it to that package and give it an expiry date). A key of the account of a person is
-#     not to be used: make a key for this. The key is read by one step of the job publish and by nothing else.
+#     push new versions of the packages Toykhan.Hattat and Toykhan.Hattat.Reports; scope it to those two (the pattern Toykhan.Hattat* is both)
+#     and give it an expiry date). A key of the account of a person is not to be used: make a key for this. The key is read by one step of the
+#     job publish and by nothing else.
 #   - the secret HATTAT_FORBIDDEN_PATTERNS (the list that the job policy of ci.yml uses), which the check of the package reads.
 # Nuget.org can also be told to trust this workflow instead of a key (trusted publishing: the job asks GitHub for a token and gives it to nuget.org for
 # an API key that lives for minutes). That needs a step that is not in this file yet, and the permission id-token: write for the job publish.
@@ -38,7 +39,8 @@ env:
 
 jobs:
   # Everything that can be checked before a person is asked: the tag is on main, the code builds, the tests pass, the package is what it has to be, and
-  # the changelog has the notes of the version. The package that this job makes and checks is kept as the artifact "packages", for the job publish.
+  # the changelog has the notes of the version. The two packages (Toykhan.Hattat and Toykhan.Hattat.Reports) that this job makes and checks are kept as the
+  # artifact "packages", for the job publish.
   # No key and no write permission is here. The history is fetched in full because Nerdbank.GitVersioning counts commits, and no credentials are kept
   # in the checkout.
   verify:
@@ -88,19 +90,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       - name: Pack
-        run: dotnet pack src/Toykhan.Hattat -c Release --no-build -o artifacts/packages
+        run: |
+          dotnet pack src/Toykhan.Hattat -c Release --no-build -o artifacts/packages
+          dotnet pack src/Toykhan.Hattat.Reports -c Release --no-build -o artifacts/packages
       # The pattern list is given to this step only.
-      - name: Check the package
+      - name: Check the packages
         env:
           HATTAT_FORBIDDEN_PATTERNS: ${{ secrets.HATTAT_FORBIDDEN_PATTERNS }}
-        run: bash tools/check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
-      - name: What is in the package
+        run: bash tools/check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg
+      - name: What is in the packages
         run: |
           unzip -l artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
           unzip -p artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg Toykhan.Hattat.nuspec
+          unzip -l artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg
+          unzip -p artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg Toykhan.Hattat.Reports.nuspec
       - name: The changelog has notes for this version
         run: bash tools/release-notes.sh "${GITHUB_REF_NAME#v}"
-      - name: Upload the package
+      - name: Upload the packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -108,9 +114,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # The job that the environment holds: it does not start until it is approved. It takes the package that verify made and checked, checks it once more
-  # against the tag, and pushes that file. Nothing is built here (no restore, no build, no Nerdbank.GitVersioning, no analyzer), so that the code that runs
-  # next to the key is the scripts of tools/ and the .NET command that pushes, and what is pushed is the package that the tests were run for.
+  # The job that the environment holds: it does not start until it is approved. It takes the packages that verify made and checked, checks them once more
+  # against the tag, and pushes those files. Nothing is built here (no restore, no build, no Nerdbank.GitVersioning, no analyzer), so that the code that runs
+  # next to the key is the scripts of tools/ and the .NET command that pushes, and what is pushed is the packages that the tests were run for.
   publish:
     name: publish
     needs: verify
@@ -133,17 +139,20 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-      - name: Download the package
+      - name: Download the packages
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packages
           path: artifacts/packages
-      - name: Check the package
+      - name: Check the packages
         env:
           HATTAT_FORBIDDEN_PATTERNS: ${{ secrets.HATTAT_FORBIDDEN_PATTERNS }}
-        run: bash tools/check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
-      # The key is in the environment of this step and of no other. The symbols package that stands beside the package is pushed with it. A version
-      # that is already on nuget.org is an error (there is no --skip-duplicate): the run is stopped, and a version cannot be pushed twice.
+        run: bash tools/check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg
+      # The key is in the environment of this step and of no other. The library is pushed first and the reports second, as the reports depend on the
+      # library by its exact version. The symbols package that stands beside each package is pushed with it. A version that is already on nuget.org
+      # is skipped (--skip-duplicate): the two pushes are not one act, and a release that was stopped after the first (the second failed, or the job was
+      # lost) is run again for the same tag and pushes what is missing, without an error for what is there. The tag is still checked against both
+      # packages above, and nothing but the packages that were checked is pushed.
       - name: Push to nuget.org
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
@@ -152,10 +161,11 @@ jobs:
             echo "The secret NUGET_API_KEY of the environment nuget is not set."
             exit 1
           fi
-          dotnet nuget push artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json
+          dotnet nuget push artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   # A draft of the release on GitHub, with the notes of the version. This job alone may write to the repository, and it has no key. It is a draft:
-  # it is published by a person, after a look at the notes.
+  # it is published by a person, after a look at the notes. A version that has a hyphen (0.3.0-alpha.1) is a prerelease, and the release is marked as one.
   github-release:
     name: github-release
     needs: publish
@@ -173,5 +183,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           version="${GITHUB_REF_NAME#v}"
+          prerelease=""
+          case "$version" in *-*) prerelease="--prerelease" ;; esac
           bash tools/release-notes.sh "$version" > "$RUNNER_TEMP/release-notes.md"
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Hattat $version" --notes-file "$RUNNER_TEMP/release-notes.md"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag ${prerelease:+--prerelease} --title "Hattat $version" --notes-file "$RUNNER_TEMP/release-notes.md"

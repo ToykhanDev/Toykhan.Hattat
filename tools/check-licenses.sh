@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Checks the direct package dependencies of the library project, as NuGet resolved them
-# (obj/project.assets.json), so that the way a reference is written in the project file,
-# or a reference that arrives through an imported props file, makes no difference.
+# Checks the direct package dependencies of the two library projects (Toykhan.Hattat and Toykhan.Hattat.Reports), as NuGet resolved them
+# (obj/project.assets.json), so that the way a reference is written in the project file, or a reference that arrives through an imported
+# props file, makes no difference. A reference to a project of this repository (Reports to Toykhan.Hattat) is not a package and is not looked at:
+# the assets file says which are projects ("type": "project"), and a package that has the id of a project is still a package.
 #
 # Every direct dependency must be listed in one of two files:
 #   tools/allowed-packages.txt     runtime dependencies; each must also declare
@@ -12,7 +13,8 @@
 set -u
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-assets="$root/src/Toykhan.Hattat/obj/project.assets.json"
+library_assets="$root/src/Toykhan.Hattat/obj/project.assets.json"
+reports_assets="$root/src/Toykhan.Hattat.Reports/obj/project.assets.json"
 allowed="$root/tools/allowed-packages.txt"
 build_only="$root/tools/build-only-packages.txt"
 cache=${NUGET_PACKAGES:-$HOME/.nuget/packages}
@@ -20,47 +22,75 @@ cache=${NUGET_PACKAGES:-$HOME/.nuget/packages}
 for file in "$allowed" "$build_only"; do
     [ -r "$file" ] || { echo "check-licenses: cannot read $file" >&2; exit 2; }
 done
-if [ ! -r "$assets" ]; then
-    echo "check-licenses: $assets not found; run 'dotnet restore' first" >&2
-    exit 2
-fi
+for assets in "$library_assets" "$reports_assets"; do
+    if [ ! -r "$assets" ]; then
+        echo "check-licenses: $assets not found; run 'dotnet restore' first" >&2
+        exit 2
+    fi
+done
 
 listed() { tr -d '\r' < "$1" | grep -q -x -F "$2"; }
 
-# Direct dependencies appear in projectFileDependencyGroups as "Id >= version".
-dependencies=$(tr -d '\r' < "$assets" | grep -o '"[A-Za-z0-9_.-]* >= [^"]*"' | tr -d '"' | sort -u)
-if [ -z "$dependencies" ]; then
-    echo "check-licenses: no direct dependencies found in $assets" >&2
-    exit 2
-fi
+# projects <assets file>: the ids of the libraries of the file that are projects, one a line. In "libraries" each library is a key of four spaces,
+# "<id>/<version>", and its "type" (six spaces) is "package" or "project".
+projects() {
+    tr -d '\r' < "$1" | awk '
+        /^  "libraries": \{/ { in_libraries = 1; next }
+        in_libraries && /^  \}/ { in_libraries = 0 }
+        in_libraries && /^    "[^"]*": \{/ { key = $0; sub(/^    "/, "", key); sub(/".*/, "", key); sub(/\/.*/, "", key) }
+        in_libraries && /^      "type": "project"/ { print key }'
+}
 
 bad=0
-runtime=0
-while read -r id _ version; do
-    if listed "$build_only" "$id"; then
-        continue
-    fi
-    if ! listed "$allowed" "$id"; then
-        echo "check-licenses: $id is not listed in tools/allowed-packages.txt"
-        bad=1
-        continue
-    fi
-    runtime=$((runtime + 1))
-    lower=$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')
-    nuspec="$cache/$lower/$version/$lower.nuspec"
-    if [ ! -r "$nuspec" ]; then
-        echo "check-licenses: $nuspec not found; run 'dotnet restore' first" >&2
+library_runtime=0
+
+# check_assets <assets file> <name of the project>: the direct package dependencies of one project; the number of runtime ones is in $runtime.
+check_assets() {
+    local assets=$1 name=$2 dependencies project_ids id version lower nuspec
+    runtime=0
+
+    # Direct dependencies appear in projectFileDependencyGroups as "Id >= version".
+    dependencies=$(tr -d '\r' < "$assets" | grep -o '"[A-Za-z0-9_.-]* >= [^"]*"' | tr -d '"' | sort -u)
+    if [ -z "$dependencies" ]; then
+        echo "check-licenses: no direct dependencies found in $assets" >&2
         exit 2
     fi
-    if ! grep -q '<license type="expression">MIT</license>' "$nuspec"; then
-        echo "check-licenses: $id $version does not declare the MIT license expression"
-        bad=1
-    fi
-done <<EOT
+    project_ids=$(projects "$assets")
+
+    while read -r id _ version; do
+        if printf '%s\n' "$project_ids" | grep -q -x -F "$id"; then
+            continue
+        fi
+        if listed "$build_only" "$id"; then
+            continue
+        fi
+        if ! listed "$allowed" "$id"; then
+            echo "check-licenses: $id is not listed in tools/allowed-packages.txt ($name)"
+            bad=1
+            continue
+        fi
+        runtime=$((runtime + 1))
+        lower=$(printf '%s' "$id" | tr '[:upper:]' '[:lower:]')
+        nuspec="$cache/$lower/$version/$lower.nuspec"
+        if [ ! -r "$nuspec" ]; then
+            echo "check-licenses: $nuspec not found; run 'dotnet restore' first" >&2
+            exit 2
+        fi
+        if ! grep -q '<license type="expression">MIT</license>' "$nuspec"; then
+            echo "check-licenses: $id $version does not declare the MIT license expression ($name)"
+            bad=1
+        fi
+    done <<EOT
 $dependencies
 EOT
+}
 
-if [ "$bad" -eq 0 ] && [ "$runtime" -eq 0 ]; then
+# The library has runtime dependencies, and a list that finds none is wrong. The reports have none of their own: they depend on the library, a project.
+check_assets "$library_assets" Toykhan.Hattat
+library_runtime=$runtime
+check_assets "$reports_assets" Toykhan.Hattat.Reports
+
+if [ "$bad" -eq 0 ] && [ "$library_runtime" -eq 0 ]; then
     echo "check-licenses: no runtime dependency was checked; the dependency list looks wrong" >&2
     exit 2
 fi
