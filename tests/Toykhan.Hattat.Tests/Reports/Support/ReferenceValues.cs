@@ -55,20 +55,27 @@ internal sealed class ReferenceValues(
     }
 
     // A value as it is written without a format, with the invariant culture. A decimal is written with the digits of its value, not of its scale
-    // (1.50 is "1.5"); a negative zero is "0"; a date is read as a clock and a calendar (the offset of a DateTimeOffset is not applied) and is
-    // written with the short pattern and without the time.
+    // (1.50 is "1.5"); a floating point number is the decimal of its shortest digits, which has no exponent (1E+20 is "100000000000000000000"), and
+    // is written with its shortest digits and an exponent only when it does not fit a decimal; a negative zero is "0"; a date is read as a clock and
+    // a calendar (the offset of a DateTimeOffset is not applied) and is written with the short pattern and without the time.
     private static string Write(object value) => value switch
     {
         decimal number => (number / 1.0000000000000000000000000000m).ToString(null, CultureInfo.InvariantCulture),
-        double number => (number == 0 ? 0.0 : number).ToString(null, CultureInfo.InvariantCulture),
-        float number => (number == 0 ? 0f : number).ToString(null, CultureInfo.InvariantCulture),
-        Half number => (number == Half.Zero ? Half.Zero : number).ToString(null, CultureInfo.InvariantCulture),
+        double number => WriteShortest(number.ToString("R", CultureInfo.InvariantCulture)),
+        float number => WriteShortest(number.ToString("R", CultureInfo.InvariantCulture)),
+        Half number => WriteShortest(number.ToString("R", CultureInfo.InvariantCulture)),
         DateTime date => date.ToString("d", CultureInfo.InvariantCulture),
         DateTimeOffset date => date.DateTime.ToString("d", CultureInfo.InvariantCulture),
         DateOnly date => date.ToString("d", CultureInfo.InvariantCulture),
         IFormattable number => number.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? string.Empty,
     };
+
+    // The shortest digits of a floating point number that read back as the same number, as the decimal that they are if one holds them, and else
+    // as they are: with an exponent (1E+300), or NaN and an infinity.
+    private static string WriteShortest(string digits) => decimal.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+        ? Write(number)
+        : digits;
 
     private int PlaceInData(int row) => dataOrder is null ? row : dataOrder[row];
 
@@ -100,18 +107,24 @@ internal sealed class ReferenceValues(
                 number = (decimal)big;
                 return true;
             case double real when double.IsFinite(real):
-                number = (decimal)real;
+                number = Shortest(real.ToString("R", CultureInfo.InvariantCulture));
                 return true;
             case float real when float.IsFinite(real):
-                number = (decimal)real;
+                number = Shortest(real.ToString("R", CultureInfo.InvariantCulture));
                 return true;
             case Half real when Half.IsFinite(real):
-                number = (decimal)(float)real;
+                number = Shortest(real.ToString("R", CultureInfo.InvariantCulture));
                 return true;
             default:
                 return false;
         }
     }
+
+    // The decimal of the shortest digits of a floating point number (not the conversion of .NET, which keeps 15 digits). A finite number that is
+    // too large for a decimal is an OverflowException, as it is for an integer; one that is too small is 0.
+    private static decimal Shortest(string digits) => decimal.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+        ? number
+        : throw new OverflowException("The number does not fit a decimal.");
 
     // The value of a column in a row: null for none (no row, an empty value) and a warning for a column that the data does not have.
     private object? Value(string column, string path, int row)

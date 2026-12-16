@@ -120,19 +120,19 @@ public class WarningCollectorTests
     }
 
     [Fact]
-    public void A_missing_column_that_a_key_of_the_groups_and_a_key_of_the_sorting_name_is_a_count_for_each_place_that_names_it()
+    public void A_missing_column_that_a_key_of_the_groups_and_an_element_name_is_a_count_for_each_place_that_names_it()
     {
         var collector = new WarningCollector();
 
-        // The keys are told before the rows are read, so the path that stays is that of a key.
+        // The keys are told before the rows are read, so the path that stays is that of a key. The same column is not a key of the groups and of
+        // the sorting both (the check of the template refuses it); an element that is asked for once is the other place.
         collector.Add(ReportWarningKind.MissingColumn, ReportPaths.Group(1), "shelf");
-        collector.Add(ReportWarningKind.MissingColumn, ReportPaths.Sorting(0), "shelf");
         collector.Add(ReportWarningKind.MissingColumn, Title, "shelf");
         collector.Add(ReportWarningKind.MissingColumn, ReportPaths.Sorting(2), "title");
 
         OrdinalAssert.Equal(
             [
-                "MissingColumn Groups[1] shelf x3",
+                "MissingColumn Groups[1] shelf x2",
                 "MissingColumn Sorting[2] title x1",
             ],
             Lines(collector));

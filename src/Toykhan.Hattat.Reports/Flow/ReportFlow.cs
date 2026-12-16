@@ -80,8 +80,8 @@ internal sealed record FlowBlock(
 /// The sections of a report that are to be printed, in the order in which they are printed, as the data side finds them. It is all that the layout
 /// needs to know of the rows, and what it does not need is not in it.
 /// </summary>
-/// <param name="ReportHeader">The block of the report header, or null if the template has none or it is not printed. It is printed before everything
-/// else that is in the body, on the first page.</param>
+/// <param name="ReportHeader">The block of the report header, or null if the template has none or it is not printed. It is not in
+/// <paramref name="Body"/>: it is printed before the body, on the first page.</param>
 /// <param name="Body">The group headers, the details, the group footers and the report footer, in the order in which they are printed, and only the
 /// sections that are printed. A header comes before the rows of its group, and a footer after. The page header and the page footer are not in it: the
 /// layout takes them from the template and asks for their values with the row that it chooses (<see cref="IReportValues.GetText"/>), the first

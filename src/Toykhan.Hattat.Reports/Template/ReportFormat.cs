@@ -4,8 +4,8 @@ namespace Toykhan.Hattat.Reports;
 
 /// <summary>
 /// How a number or a date is written. A field that is not given (null) is taken from <see cref="ReportOptions.DefaultFormat"/>, and a field
-/// that is not given there either leaves the value as it is: a number is written with its own digits and without a separator of
-/// thousands, a date with the short pattern of the culture of the report, without the time.
+/// that is not given there either leaves the value as it is: a number is written with its own digits (never with an exponent when a decimal
+/// holds it, and 1.50 is "1.5") and without a separator of thousands, a date with the short pattern of the culture of the report, without the time.
 /// </summary>
 public sealed record ReportFormat
 {
