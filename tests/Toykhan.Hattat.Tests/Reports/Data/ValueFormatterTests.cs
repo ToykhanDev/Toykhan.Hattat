@@ -300,13 +300,34 @@ public class ValueFormatterTests
         DataKit.Is("0001-01-01 00:00", Write(new DateTime(1, 1, 1), new ReportFormat { DatePattern = "yyyy-MM-dd HH:mm" }, japanese));
     }
 
+    // The Japanese calendar of .NET begins on 1868-09-08 and its first era on 1868-10-23. Whether the 45 days between throw when they are written
+    // depends on the ICU of the system (ICU 78 has no era for them, ICU 77 and the ones before it have), so a test that uses the calendar of the
+    // system passes or fails with the machine. This calendar has the gap on every system.
+    private sealed class JapaneseCalendarWithAGap : JapaneseCalendar
+    {
+        private static readonly DateTime FirstEra = new(1868, 10, 23);
+
+        public override int GetEra(DateTime time) => time < FirstEra ? throw NoEra() : base.GetEra(time);
+
+        public override int GetYear(DateTime time) => time < FirstEra ? throw NoEra() : base.GetYear(time);
+
+        private static ArgumentException NoEra() => new("No Era was supplied.");
+    }
+
     [Fact]
     public void A_date_between_the_first_day_of_the_japanese_calendar_and_its_first_era_is_written_in_the_gregorian_calendar()
     {
         // The calendar says that it begins on 1868-09-08, but its first era begins on 1868-10-23: the 45 days between have no era, and .NET
         // throws for them in the formatting that follows the range check.
         var iso = new ReportFormat { DatePattern = "yyyy-MM-dd" };
-        var japanese = WithCalendar("ja-JP", new JapaneseCalendar());
+        var japanese = WithCalendar("ja-JP", new JapaneseCalendarWithAGap());
+
+        // The culture does throw for the gap, to the last tick of it, and does not for the first day of the era: the test is about a real gap.
+        Assert.Equal(new DateTime(1868, 9, 8), japanese.DateTimeFormat.Calendar.MinSupportedDateTime);
+        Assert.Throws<ArgumentException>(() => new DateTime(1868, 9, 8).ToString("yyyy-MM-dd", japanese));
+        Assert.Throws<ArgumentException>(() => new DateTime(1868, 10, 23).AddTicks(-1).ToString("yyyy-MM-dd", japanese));
+        Assert.Throws<ArgumentException>(() => new DateTime(1868, 10, 22).ToString("d", japanese));
+        _ = new DateTime(1868, 10, 23).ToString("yyyy-MM-dd", japanese);
 
         DataKit.Is("1868-09-08", Write(new DateTime(1868, 9, 8), iso, japanese));
         DataKit.Is("1868-10-22", Write(new DateTime(1868, 10, 22), iso, japanese));
@@ -314,9 +335,9 @@ public class ValueFormatterTests
         DataKit.Is("1868-10-22", Write(new DateTimeOffset(1868, 10, 22, 23, 59, 59, TimeSpan.FromHours(9)), iso, japanese));
         DataKit.Is("1868-10-22 23:59", Write(new DateTime(1868, 10, 22, 23, 59, 0), new ReportFormat { DatePattern = "yyyy-MM-dd HH:mm" }, japanese));
 
-        // The first day of the era is written in the calendar.
-        DataKit.Is("01-10-23", Write(new DateTime(1868, 10, 23), iso, japanese));
-        DataKit.Is(new DateTime(1868, 10, 23).ToString("yyyy-MM-dd", japanese), Write(new DateTime(1868, 10, 23), iso, japanese));
+        // The short pattern of the culture and a pattern of words are written as the invariant culture writes them.
+        DataKit.Is("10/22/1868", Write(new DateTime(1868, 10, 22), culture: japanese));
+        DataKit.Is("22 October 1868", Write(new DateTime(1868, 10, 22), new ReportFormat { DatePattern = "dd MMMM yyyy" }, japanese));
 
         // Every day of the gap, to the last tick of it, is a text and not an error.
         for (var day = new DateTime(1868, 9, 8); day < new DateTime(1868, 10, 23); day = day.AddDays(1))
@@ -325,6 +346,20 @@ public class ValueFormatterTests
         }
 
         DataKit.Is("1868-10-22", Write(new DateTime(1868, 10, 23).AddTicks(-1), iso, japanese));
+
+        // The first day of the era is written in the calendar.
+        DataKit.Is("01-10-23", Write(new DateTime(1868, 10, 23), iso, japanese));
+    }
+
+    [Fact]
+    public void The_first_day_of_the_era_of_the_japanese_calendar_is_written_in_that_calendar_with_every_icu()
+    {
+        // The first day of the first era is the same on every system, so it is the one day that the real calendar can be asked for.
+        var iso = new ReportFormat { DatePattern = "yyyy-MM-dd" };
+        var japanese = WithCalendar("ja-JP", new JapaneseCalendar());
+
+        DataKit.Is("01-10-23", Write(new DateTime(1868, 10, 23), iso, japanese));
+        DataKit.Is(new DateTime(1868, 10, 23).ToString("yyyy-MM-dd", japanese), Write(new DateTime(1868, 10, 23), iso, japanese));
     }
 
     [Fact]
