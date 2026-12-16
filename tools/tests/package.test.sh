@@ -462,6 +462,37 @@ check_absent "and the message has not the word" "secretword"
 HATTAT_FORBIDDEN_PATTERNS=$'tree !docs => secretword\n\n  \n' run bash "$checker" "$nupkg"
 check "and blank lines next to it make no difference" 2 "every line of the list is a tree line"
 
+# A list that a program of Windows saved begins with a byte order mark: its first line is a plain line, or a tree line, as any other.
+# And a line that has a byte that is not valid UTF-8 is not left out by grep as a line of a binary file: the word before the byte is looked for.
+printf '\357\273\277secretword\n' > "$work/bom-list.txt"
+HATTAT_FORBIDDEN_FILE="$work/bom-list.txt" run bash "$checker" "$nupkg"
+check "a list that begins with a byte order mark has its first line, a plain line, read as one" 1 "forbidden pattern in the content of the package: PACKAGE-README.md"
+check_absent "and what matched is not printed" "SecretWord"
+printf '\357\273\277tree => secretword\n%s\n' "$harmless" > "$work/bom-list.txt"
+HATTAT_FORBIDDEN_FILE="$work/bom-list.txt" run bash "$checker" "$nupkg"
+check "and a first line that is a tree line is left out as one" 0
+printf '\357\273\277tree => secretword\n' > "$work/bom-list.txt"
+HATTAT_FORBIDDEN_FILE="$work/bom-list.txt" run bash "$checker" "$nupkg"
+check "and a list of that line alone is a list of tree lines alone" 2 "every line of the list is a tree line"
+printf 'zz-fine-zz\nsecretword|zz-\351-zz\n' > "$work/latin1-list.txt"
+LC_ALL=C.UTF-8 HATTAT_FORBIDDEN_FILE="$work/latin1-list.txt" run bash "$checker" "$nupkg"
+check "a line with a byte that is not valid UTF-8 is not skipped" 1 "forbidden pattern in the content of the package: PACKAGE-README.md"
+check_absent "and what matched is not printed in this case either" "SecretWord"
+printf 'tree => zz-fine-zz\nsecretword|zz-\351-zz\n' > "$work/latin1-list.txt"
+LC_ALL=C.UTF-8 HATTAT_FORBIDDEN_FILE="$work/latin1-list.txt" run bash "$checker" "$nupkg"
+check "and a tree line next to it does not change that" 1 "forbidden pattern in the content of the package: PACKAGE-README.md"
+printf 'tree => zz-\351-zz\n' > "$work/latin1-list.txt"
+LC_ALL=C.UTF-8 HATTAT_FORBIDDEN_FILE="$work/latin1-list.txt" run bash "$checker" "$nupkg"
+check "and a list of one tree line with such a byte is a list of tree lines alone" 2 "every line of the list is a tree line"
+
+# A name of a file that has a byte that is not valid UTF-8 is looked at: grep takes the line for binary data and prints a note instead of it.
+new_package "$pkg"
+touch "$pkg/LICENSES/my-secretword-$(printf '\351').txt"
+pack "$pkg" "$nupkg"
+LC_ALL=C.UTF-8 HATTAT_FORBIDDEN_PATTERNS=secretword run bash "$checker" "$nupkg"
+check "a name with a byte that is not valid UTF-8 is looked at" 1 "forbidden pattern in the name of a file of the package: entry"
+check_absent "and the word is not printed" "secretword"
+
 # A pattern list that grep cannot use fails the check and never says what was in it: the output of a check reaches the log of CI, which is
 # public, and the list is private. "zz-secret-zz" stands for a private word; no message of the script contains it.
 invalid="fine"$'\n'"$secret["

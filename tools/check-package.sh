@@ -90,11 +90,15 @@ tree_keyword='^[[:space:]]*tree([[:space:]]|$)'
         file=${HATTAT_FORBIDDEN_FILE:-$(git config --get hattat.forbiddenFile 2> /dev/null)}
         if [ -n "$file" ] && [ -r "$file" ]; then cat "$file"; fi
     fi
-} | tr -d '\r' > "$list"
-grep -v -i -E "$tree_keyword" < "$list" | grep -v '^[[:space:]]*$' > "$patterns"
+} | tr -d '\r' | LC_ALL=C sed $'1s/^\xef\xbb\xbf//' > "$list"
+# grep -a in the three that read the list: a line that has a byte that is not valid in the locale (UTF-8) would be taken for binary and left out
+# (grep -v prints a note and not the line), and a pattern that is left out would let everything through. A byte order mark at the start of the list
+# (a file that a program of Windows saved) is taken off above for the same reason: the first line would be a pattern with the mark in it, and would
+# not begin with the word tree.
+grep -a -v -i -E "$tree_keyword" < "$list" | grep -a -v '^[[:space:]]*$' > "$patterns"
 
 if [ ! -s "$patterns" ]; then
-    if grep -q -i -E "$tree_keyword" < "$list"; then
+    if grep -a -q -i -E "$tree_keyword" < "$list"; then
         echo "check-package: no pattern for a package: every line of the list is a tree line, and those are for the files of the repository, not for a package." >&2
     else
         echo "check-package: no pattern source. Set HATTAT_FORBIDDEN_PATTERNS, HATTAT_FORBIDDEN_FILE or 'git config hattat.forbiddenFile <path>'." >&2
@@ -272,7 +276,8 @@ scan() {
     total=$(printf '%s\n' "$names" | grep -c .)
 
     # A name that has a forbidden pattern is told by its place in the list: grep -n puts the number of the line before each name that matches.
-    hits=$(printf '%s\n' "$names" | grep -n -i -E -f "$patterns" 2> /dev/null)
+    # grep -a: a name that has a byte that is not valid UTF-8 is a line of binary data for grep, which prints a note for it and not the line.
+    hits=$(printf '%s\n' "$names" | grep -a -n -i -E -f "$patterns" 2> /dev/null)
     status=$?
     [ "$status" -le 1 ] || grep_failed "$status"
     if [ -n "$hits" ]; then
