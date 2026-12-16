@@ -1,18 +1,17 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
-/// The texts of the repository are invented, because it is public (CONTRIBUTING.md). The examples, the documents and the tests share one invented theme, a bookshop
-/// (Hattat Books) with its books and its orders, and name no real company, person or place. Two things keep it so. A book is known by its ISBN, and a number that
-/// passes the check digit of one may be that of a real book, whose publisher is a real company: no file has such a number, so a number of that form in a sample text
-/// is one that cannot be on the register. And no file has a word of the theme that the first drafts of the samples had (a shipping company, with its cargo, its
-/// containers and its ports) or the name of a place that they named, whether the file writes the word with its letters or with escapes (the letters of Arabic and of
-/// Chinese are escapes in many a test).
+/// The texts of the repository are invented, because it is public (CONTRIBUTING.md). The examples, the documents and the tests share one invented
+/// theme, a bookshop (Hattat Books) with its books and its orders, and name no real company, person or place. This class checks one thing that a
+/// sample may get wrong without anyone seeing it. A book is known by its ISBN, and a number that passes the check digit of one may be that of a
+/// real book, whose publisher is a real company. No file has such a number, so a number of that form in a sample text is one that cannot be on the
+/// register. The words that a sample may not have are not listed in the repository: tools/check-forbidden.sh looks for them, with a list that is
+/// kept outside of it.
 /// </summary>
 public class SampleDataTests
 {
@@ -24,52 +23,11 @@ public class SampleDataTests
     // identifier), so the number has to be given as an ISBN.
     private static readonly Regex Isbn10 = new(@"ISBN(?:-10)?:?[ ]?(?<number>[0-9](?:[- ]?[0-9]){8}[- ]?[0-9X])(?![0-9X])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
-    // Words of the theme of the first drafts, which are English or Turkish words (or the Latin spelling of a name), and are looked for whole, in any case, with or without the ending of a plural: a ship, a
-    // container and a port in Turkish, and the cities that the ports were in.
-    private static readonly string[] WordsOfTheTheme =
-    [
-        "bill of lading", "cargo", "consignee", "container", "freight", "manifest", "port", "quay", "shipment", "tide", "trading", "vessel",
-        "gemi", "konteyner", "liman",
-        "Istanbul", "Jeddah", "Mersin", "Shanghai",
-    ];
-
-    // The same in the scripts that are written without a space between all the words, and so are looked for as parts of a text: Istanbul with or without the dot of its capital I (U+0130), then in Arabic
-    // trade, the name of a company ("the light"), Jeddah, port, "the container" and shipping, and in Chinese goods, the hold of a ship, the sea and port.
-    private static readonly string[] PartsOfTheTheme =
-    [
-        "stanbul",
-        "تجار", "النور", "جدة", "ميناء", "الحاوية", "شحن",
-        "货", "舱", "海", "港",
-    ];
-
-    // A word of the theme stands by itself: what is before it and after it is not a letter or a digit. An underscore is neither, so that the name of a test or of a constant, which is words that are joined by
-    // underscores, has the word that it has (a name that is Port_of_call has the word port, and one that is InContainer, which has letters beside it, has none).
-    private static readonly Regex Theme = new(
-        @"(?<![\p{L}\p{N}])(?<word>" + string.Join("|", WordsOfTheTheme.Select(word => Regex.Escape(word).Replace(@"\ ", @"\s+", StringComparison.Ordinal))) + @")(?:s|es)?(?![\p{L}\p{N}])"
-        + "|(?<part>" + string.Join("|", PartsOfTheTheme.Select(Regex.Escape)) + ")",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
-    // A character as a file of C# or JSON may write it: a backslash and a lower case u and four hexadecimal digits, or a backslash and a capital U and eight (a character that is not in the first plane of Unicode).
-    private static readonly Regex Escape = new(@"\\u(?<code>[0-9A-Fa-f]{4})|\\U(?<code>[0-9A-Fa-f]{8})", RegexOptions.CultureInvariant);
-
     // The quote, the plus and the quote that stand between two literals of C# that are joined ("978-" + "1-" + "2"): a file may write a number in parts, which a pattern of digits does not see as one number.
     private static readonly Regex GlueOfLiterals = new(@"""\s*\+\s*""", RegexOptions.CultureInvariant);
 
-    // A file may have one of these words for what it means in another field. A container is what Docker runs an image in (the build on Alpine, and a job of GitHub), and in CommonMark what holds a block: a quote or
-    // an item of a list. A manifest is also the list of the images that one name of a Docker image stands for. No other file has them, and no file has another word.
-    private static readonly (string Path, string Word)[] OtherMeanings =
-    [
-        (".github/workflows/ci.yml", "container"),
-        ("tools/ci/alpine.Dockerfile", "manifest"),
-        ("tools/tests/package.test.sh", "container"),
-        ("tests/Toykhan.Hattat.Tests/Docs/DocumentationSamplesTests.cs", "container"),
-        ("tests/Toykhan.Hattat.Tests/Support/UcdFiles.cs", "container"),
-    ];
-
-    // This file is not looked at for the words: it has all of them. The notes on the design say what the library is for and what it is not for; they are not a sample, and say what a container is of Docker.
+    // The path of this file, which has to be one of the files that are looked at.
     private const string ThisFile = "tests/Toykhan.Hattat.Tests/Support/SampleDataTests.cs";
-
-    private const string DesignNotes = "docs/design/";
 
     // The file that is at the root of the repository and of no other folder: a list of files that has it is a list of the files of the repository.
     private const string RootMarker = "Toykhan.Hattat.slnx";
@@ -186,79 +144,7 @@ public class SampleDataTests
         Assert.True(found.Count == 0, "A number that may be that of a real book is in: " + string.Join("; ", found));
     }
 
-    // ---- the words of the first drafts --------------------------------------------------------------------------------------
-
-    [Fact]
-    public void The_pattern_of_the_theme_sees_a_word_whole_in_any_case_and_a_part_of_a_text_and_nothing_inside_another_word()
-    {
-        string[] seen =
-        [
-            "Mersin Port", "the CARGO", "two containers", "a Shipment,", "one bill   of lading", "cargoes", "Trading", "(vessel)", "the tide", "on the quay",
-            "konteyner", "Liman", "Istanbul", "İstanbul", "Jeddah", "Shanghai", "freight\n", "a manifest.",
-            "Port_of_call", "A_container_in_a_list", "Cargo_manifest_is_drawn", "MERSIN_PORT", "the_tide", "_quay_", // words that are joined by underscores are words
-            "ميناء", "للتجارة", "ناشر النور", "الشحنة", "جدة", "货物", "上海",
-        ];
-        foreach (var text in seen)
-        {
-            Assert.Matches(Theme, text);
-        }
-
-        string[] notSeen =
-        [
-            "support", "an import", "ScriptIdentity", "portable", "reporter", "InContainer", "tidewater", "transport", "carton", "manifestation", "airport", "report_card", // letters beside it, or an underscore beside them
-            "Hello, world", "Hattat Books", "Book Corner", "مكتبة الخطاط", "中文", "geminate",
-        ];
-        foreach (var text in notSeen)
-        {
-            Assert.DoesNotMatch(Theme, text);
-        }
-    }
-
-    [Fact]
-    public void A_word_that_a_file_writes_with_escapes_is_a_word_of_the_file_and_the_place_is_the_line_that_has_it()
-    {
-        // The escapes are made here from the letters of the words, so that this file does not have a word of the theme written in either of the two ways.
-        (string Written, string Word)[] cases =
-        [
-            ("النور", "النور"), ("تجارة", "تجار"), ("جدة", "جدة"), ("ميناء", "ميناء"), ("شحنة", "شحن"), ("海", "海"), ("上海", "海"),
-            ("Mersin", "mersin"), ("Jeddah", "jeddah"), ("cargo", "cargo"),
-        ];
-        foreach (var (written, word) in cases)
-        {
-            foreach (var wide in new[] { false, true })
-            {
-                foreach (var lowerCase in new[] { false, true })
-                {
-                    var line = "    [InlineData(\"" + Escaped(written, wide, lowerCase) + "\")]";
-                    var place = Assert.Single(PlacesOf("first\nsecond\n" + line + "\nfourth"));
-                    Assert.Equal(3, place.Line);
-                    Assert.Equal(word, place.Word);
-                    Assert.True(place.Escaped, $"The word {word} is written with escapes in the line {line}.");
-                }
-            }
-        }
-
-        // A word of which only some letters are escapes is one all the same.
-        Assert.Equal("mersin", Assert.Single(PlacesOf("Mer" + Escaped("sin", false, false))).Word);
-        Assert.Equal("mersin", Assert.Single(PlacesOf(Escaped("M", false, true) + "ersin")).Word);
-
-        // A word that is in a line as it is and again with escapes is one place; two words of the theme in a line are two.
-        Assert.Single(PlacesOf("Mersin " + Escaped("Mersin", false, false)));
-        OrdinalAssert.Equal(["jeddah", "mersin"], PlacesOf("Mersin " + Escaped("Jeddah", false, false)).Select(place => place.Word).Order(StringComparer.Ordinal));
-        Assert.False(Assert.Single(PlacesOf("Mersin")).Escaped);
-
-        // The words that the samples have now are not words of the theme, written either way; and what is not a character that a text can have, or is not whole, stays as it is.
-        string[] notWords =
-        [
-            Escaped("كتاب النثر للقراءة", false, false), Escaped("قائمة الإصدارات الكلاسيكية في المكتبة", false, true), Escaped("文物单上", true, false), Escaped("Book Corner", false, false),
-            "\\u" + "D800", "\\u" + "D83D" + "\\u" + "DE00", "\\U" + "0001F600", "\\U" + "00110000", "\\u" + "00", "\\u" + "0001" + "pot",
-            "Mer" + "\\u" + "0000" + "sin", "a" + "\\u" + "0020" + "b", "\\" + "u" + "12G4",
-        ];
-        foreach (var text in notWords)
-        {
-            Assert.Empty(PlacesOf(text));
-        }
-    }
+    // ---- the files that are looked at ---------------------------------------------------------------------------------------
 
     [Fact]
     public void The_files_that_are_looked_at_are_the_text_files_of_the_repository_and_not_what_a_build_makes()
@@ -382,47 +268,6 @@ public class SampleDataTests
         }
     }
 
-    [Fact]
-    public void Each_file_that_may_have_a_word_for_another_meaning_has_it()
-    {
-        foreach (var (path, word) in OtherMeanings)
-        {
-            var file = Files.Value.SingleOrDefault(candidate => candidate.Path == path);
-            Assert.True(file.Path is not null, $"{path} is not a text file of the repository: take it out of the list of the files that have a word for another meaning.");
-            Assert.True(
-                PlacesOf(file.Text).Any(place => place.Word == word),
-                $"{path} does not have '{word}': take it out of the list of the files that have a word for another meaning.");
-        }
-    }
-
-    [Fact]
-    public void No_text_file_of_the_repository_has_a_word_of_the_first_drafts_or_the_name_of_a_place_that_they_had()
-    {
-        var found = new List<string>();
-        foreach (var (path, text) in Files.Value)
-        {
-            if (path == ThisFile || path.StartsWith(DesignNotes, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            foreach (var place in PlacesOf(text))
-            {
-                if (OtherMeanings.Any(other => other.Path == path && other.Word == place.Word))
-                {
-                    continue;
-                }
-
-                found.Add($"{path}:{place.Line}: {place.Text}{(place.Escaped ? " (written with escapes)" : string.Empty)}");
-            }
-        }
-
-        Assert.True(
-            found.Count == 0,
-            $"{found.Count} place(s) of the repository have a word of the theme of the first drafts (a shipping company) or the name of a real place; the samples are those of an invented bookshop (CONTRIBUTING.md): "
-            + string.Join("; ", found.Take(60)) + (found.Count > 60 ? "; ..." : string.Empty));
-    }
-
     // ---- what the tests above look at --------------------------------------------------------------------------------------
 
     // The numbers in a text that are an ISBN whose check digit is right.
@@ -531,66 +376,6 @@ public class SampleDataTests
     // The text of a file of C# with the literals that a plus joins made one ("978-" + "1-" + "2" is "978-1-2"): the quote, the plus and the quote between two literals are left out. A number that a file writes in
     // parts is whole in this text. It is for a number that a person writes so, to pass the check or by chance; a number that is hidden better (a name between the parts, a number that the code makes) is not seen.
     private static string Glued(string text) => GlueOfLiterals.Replace(text, string.Empty);
-
-    // A place of a text that has a word of the theme: the number of its line, the word (in lower case, as the part of a text that it is of a script without spaces is its own word), the text of the file that is
-    // the word, and whether the file writes it with escapes.
-    private sealed record Place(int Line, string Word, string Text, bool Escaped);
-
-    // The places of a text that have a word of the theme, each line looked at twice: as it is, and with its escapes put back to the characters that they stand for, as a compiler or a JSON reader reads it (a word
-    // that is written with escapes is a word of the file, though a pattern of letters does not see it). A line that has a word in both is one place for that word.
-    private static IReadOnlyList<Place> PlacesOf(string text)
-    {
-        var places = new List<Place>();
-        foreach (Match match in Theme.Matches(text))
-        {
-            places.Add(new Place(text.AsSpan(0, match.Index).Count('\n') + 1, WordOf(match), match.Value, Escaped: false));
-        }
-
-        var lines = text.Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (!lines[i].Contains('\\', StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            foreach (Match match in Theme.Matches(Unescaped(lines[i])))
-            {
-                var word = WordOf(match);
-                if (!places.Any(place => place.Line == i + 1 && place.Word == word))
-                {
-                    places.Add(new Place(i + 1, word, match.Value, Escaped: true));
-                }
-            }
-        }
-
-        return places;
-    }
-
-    // The text with each escape put back to the character that it stands for; an escape that is not a character that a text can have (beyond U+10FFFF) is left as it is, and two of a pair of surrogates give
-    // the character that they are the two halves of.
-    private static string Unescaped(string text) => Escape.Replace(text, match =>
-    {
-        var code = int.Parse(match.Groups["code"].Value, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
-        return code switch
-        {
-            <= 0xFFFF => ((char)code).ToString(),
-            <= 0x10FFFF => char.ConvertFromUtf32(code),
-            _ => match.Value,
-        };
-    });
-
-    // A text as a file of C# or JSON may have it, each character as an escape: a short one (a backslash, a lower case u, four digits) or a long one (a backslash, a capital U, eight digits), with the digits in
-    // upper or in lower case. It is made from the letters, so that a test of this file has no word of the theme written with escapes.
-    private static string Escaped(string text, bool wide, bool lowerCase) =>
-        string.Concat(text.Select(character =>
-        {
-            var digits = ((int)character).ToString(wide ? "X8" : "X4", CultureInfo.InvariantCulture);
-            return (wide ? "\\U" : "\\u") + (lowerCase ? digits.ToLowerInvariant() : digits);
-        }));
-
-    // The word of the theme that a match is, in lower case (the part of a text that it is of a script without spaces is its own word).
-    private static string WordOf(Match match) => (match.Groups["word"].Success ? match.Groups["word"].Value : match.Groups["part"].Value).ToLowerInvariant();
 
     // The files of the repository that are text, with their text, as paths from the root of the repository with /, in order. A file is text if it has no NUL: the fonts, the images and the like are not.
     // They are the files that git tracks, when git can say (a note that is not in the repository, the folder of an editor or the file that stands for .git in a worktree are not files of the repository, and a

@@ -44,9 +44,9 @@ public class GoldenSamplesTests
             $"The box that is cut is cut after \"{layout.Text[..end]}\" and before \"{layout.Text[end..]}\"; the golden display list and the golden image are to keep a cut inside a word: change the text of the box (SampleDocument.LongEnglish).");
     }
 
-    // The font of the test has five ideographs that the tests may draw: the four that it has besides are those of the words of the first drafts, which no file may have (see SampleDataTests). A text that has the
-    // same ideograph twice side by side is one in which the glyphs of the two cannot be told apart, nor can their places be swapped or their order be told from another, as long as the glyphs alone are looked at: so
-    // the texts that are made of them use all five and never the same one twice in a row.
+    // The Chinese texts of the tests are made of five ideographs of the font, and use all five. A text that has the same ideograph twice side by side
+    // is one in which the glyphs of the two cannot be told apart, nor can their places be swapped or their order be told from another, as long as the
+    // glyphs alone are looked at: so the texts never have the same one twice in a row.
     [Fact]
     public void The_chinese_texts_use_the_five_ideographs_of_the_font_and_never_the_same_one_twice_in_a_row()
     {

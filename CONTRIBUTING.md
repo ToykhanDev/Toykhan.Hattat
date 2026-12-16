@@ -97,11 +97,10 @@ Sample documents and test data are invented and labelled as such. Do not add rea
 data that belong to a company or a person.
 
 The invented theme of the examples and the tests is one bookshop (Hattat Books) with its books and its orders. No real
-place, company or person is named in it, and the business of a shipping company is not used for a sample. `SampleDataTests`
-fails for the words of that business, whether a file writes them with letters or with escapes (`\u` and four hexadecimal
-digits, as many a test writes Arabic and Chinese), and for a number that passes the check digit of an ISBN, because that
-may be the number of a real book. It looks at the files that git tracks (at all the files of the folder, but for
-what a build makes, where git cannot say which they are).
+place, company or person is named in it. `SampleDataTests` fails for a number that passes the check digit of an ISBN,
+because that may be the number of a real book. It looks at the files that git tracks (at all the files of the folder, but
+for what a build makes, where git cannot say which they are). A list of words that a sample may not have is kept outside
+the repository, and `tools/check-forbidden.sh` applies it in the pre-commit hook and in CI.
 
 ## License of contributions
 
