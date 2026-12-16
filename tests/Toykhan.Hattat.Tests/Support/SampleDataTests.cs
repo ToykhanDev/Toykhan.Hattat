@@ -20,8 +20,14 @@ public class SampleDataTests
     private static readonly Regex Isbn13 = new(@"(?<![\p{L}\p{N}])97[89](?:[- ]?[0-9]){10}(?![\p{L}\p{N}])", RegexOptions.CultureInvariant);
 
     // An ISBN-10 is nine digits and a tenth that may be X (10), whose sum, weighted 1 to 9, is the remainder of a division by 11. Ten digits are a number of many other things (a size, an
-    // identifier), so the number has to be given as an ISBN.
+    // identifier), so the number has to be given as an ISBN, or to be written in four groups with hyphens (see Isbn10InGroups).
     private static readonly Regex Isbn10 = new(@"ISBN(?:-10)?:?[ ]?(?<number>[0-9](?:[- ]?[0-9]){8}[- ]?[0-9X])(?![0-9X])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    // A chain of four groups of digits with hyphens between them, the last of which is one character: how a number of ten digits is written without
+    // the word ISBN before it (the digits in groups of 1, 3, 5 and 1). It stands by itself, as a number does: not in a word, and not in a longer
+    // chain of groups (a date, an identifier, a number of five groups). IsbnsIn looks at whether it has ten digits and a check digit that is right.
+    private static readonly Regex Isbn10InGroups =
+        new(@"(?<![\p{L}\p{N}-])[0-9]+(?:-[0-9]+){2}-[0-9X](?![\p{L}\p{N}-])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 
     // The quote, the plus and the quote that stand between two literals of C# that are joined ("978-" + "1-" + "2"): a file may write a number in parts, which a pattern of digits does not see as one number.
     private static readonly Regex GlueOfLiterals = new(@"""\s*\+\s*""", RegexOptions.CultureInvariant);
@@ -112,6 +118,53 @@ public class SampleDataTests
                 }
             }
         }
+    }
+
+    // A number of ten digits that is written in four groups with hyphens is a number given as an ISBN even where the word ISBN is not before it: the
+    // groups, the ten digits and the check digit that is right make it one. Ten digits that stand by themselves are not (they are many other things).
+    [Fact]
+    public void A_number_of_ten_digits_in_four_hyphenated_groups_is_seen_without_the_word_isbn_and_only_then()
+    {
+        var plainDigits = Complete(InventedDigits(9, 5));
+        var withXDigits = Enumerable.Range(6, 100).Select(number => Complete(InventedDigits(9, number))).First(number => number.EndsWith('X'));
+
+        foreach (var digits in new[] { plainDigits, withXDigits })
+        {
+            foreach (var sizes in new[] { new[] { 1, 3, 5 }, new[] { 1, 2, 6 }, new[] { 2, 4, 3 }, new[] { 5, 3, 1 } })
+            {
+                var number = Grouped(digits, sizes);
+
+                Assert.Equal(number, Assert.Single(IsbnsIn(number)));
+                Assert.Equal(number, Assert.Single(IsbnsIn($"The book {number} is on the shelf.")));
+                Assert.Equal([number, number], IsbnsIn($"({number}), and {number}."));
+                Assert.Equal(number.ToLowerInvariant(), Assert.Single(IsbnsIn(number.ToLowerInvariant()))); // x for 10 is read as X is
+                Assert.Single(IsbnsIn($"ISBN {number}")); // the word and the number are one number and not two
+                Assert.Single(IsbnsIn($"isbn-10: {number}"));
+                Assert.Empty(IsbnsIn(WithAnotherLastDigit(number))); // a check digit that is wrong: it cannot be on the register
+                Assert.Empty(IsbnsIn("e" + number + "f")); // a number that stands by itself is the number of a book
+                Assert.Empty(IsbnsIn(number + "-1")); // a group more: it is a longer chain of groups
+                Assert.Empty(IsbnsIn("1-" + number));
+                Assert.Equal(number, Assert.Single(IsbnsIn(Glued(PartsOnTwoLines(number)))));
+                Assert.Empty(IsbnsIn(PartsOnTwoLines(number))); // in parts, a pattern of digits does not see it: the glued text is what is looked at
+            }
+
+            // The same ten digits that are not in four groups are not a number that is given as an ISBN.
+            Assert.Empty(IsbnsIn(digits));
+            Assert.Empty(IsbnsIn($"{digits[..1]}-{digits[1..9]}-{digits[9]}")); // three groups
+            Assert.Empty(IsbnsIn($"{digits[..1]}-{digits[1..3]}-{digits[3..5]}-{digits[5..9]}-{digits[9]}")); // five groups
+            Assert.Empty(IsbnsIn($"{digits[..1]}-{digits[1..4]}-{digits[4..9]}{digits[9]}"));
+            Assert.Empty(IsbnsIn($"{digits[..1]}-{digits[1..4]}-{digits[4..9]}- {digits[9]}"));
+        }
+
+        // Four groups of other things: a phone number, a date with a time, an identifier, a number of nine or of eleven digits, a version, a size.
+        Assert.Empty(IsbnsIn("Call +90-212-555-0100 or 0090-212-555-0100."));
+        Assert.Empty(IsbnsIn("Made on 2026-12-16 and on 2026-12-16-10 at 10-30-00-5."));
+        Assert.Empty(IsbnsIn("The id is 123e4567-e89b-12d3-a456-426614174000."));
+        Assert.Empty(IsbnsIn("The release 1-2-3-4 is 5-6-7-8 and 10-10-10-1 big."));
+        Assert.Empty(IsbnsIn(Grouped(plainDigits[..9], 1, 3, 4))); // nine digits
+        Assert.Empty(IsbnsIn(Grouped(plainDigits + "7", 1, 3, 6))); // eleven digits
+        Assert.Empty(IsbnsIn(Grouped(plainDigits, 1, 3, 5).Replace('-', '.')));
+        Assert.Empty(IsbnsIn(Grouped(plainDigits, 1, 3, 5).Replace('-', ' ')));
     }
 
     // A number that a file writes in parts is a number of the file: "978-" + "1-" + "..." is one number for the compiler, but the digits that stand between quotes and plus signs are not one number for a pattern of digits.
@@ -281,9 +334,21 @@ public class SampleDataTests
             }
         }
 
+        var withTheWord = new List<(int Start, int End)>();
         foreach (Match match in Isbn10.Matches(text))
         {
+            withTheWord.Add((match.Index, match.Index + match.Length));
             if (PassesCheckDigit(match.Groups["number"].Value))
+            {
+                yield return match.Value;
+            }
+        }
+
+        foreach (Match match in Isbn10InGroups.Matches(text))
+        {
+            // A number that has the word before it is that number already, and is not one more.
+            var isTheNumberOfTheWord = withTheWord.Any(range => match.Index >= range.Start && match.Index < range.End);
+            if (!isTheNumberOfTheWord && match.Value.Count(character => character != '-') == 10 && PassesCheckDigit(match.Value))
             {
                 yield return match.Value;
             }
@@ -355,6 +420,28 @@ public class SampleDataTests
         digits.Length == 13
             ? $"{digits[..3]}-{digits[3]}-{digits[4..7]}-{digits[7..12]}-{digits[12]}"
             : $"{digits[0]}-{digits[1..4]}-{digits[4..9]}-{digits[9]}";
+
+    // The digits in groups of the sizes that are given (those of the first nine digits), and the last digit as a group of one.
+    private static string Grouped(string digits, params int[] sizes)
+    {
+        var groups = new List<string>();
+        var start = 0;
+        foreach (var size in sizes)
+        {
+            groups.Add(digits.Substring(start, size));
+            start += size;
+        }
+
+        groups.Add(digits[start..]);
+        return string.Join('-', groups);
+    }
+
+    // A text of C# that has the number as literals that a plus joins, over two lines: "d-" + "ddd-" + "ddddd-" + "d".
+    private static string PartsOnTwoLines(string number)
+    {
+        var groups = number.Split('-');
+        return "var number = \"" + string.Join("-\"\n            + \"", groups) + "\";";
+    }
 
     // The number with a last digit other than its own: one that does not pass the check.
     private static string WithAnotherLastDigit(string number) => number[..^1] + (number[^1] == '0' ? '1' : '0');
