@@ -719,6 +719,40 @@ public class TemplateValidatorTests
     }
 
     [Fact]
+    public void A_section_of_half_a_unit_is_refused_for_its_height_only_and_its_elements_are_not_measured_against_it()
+    {
+        // The detail keeps its six elements, which stand in the height of an ordinary section: a height that is no unit of the engine is not a
+        // height to stand in, so the elements are not refused for being outside it, and the one error is the height itself.
+        using var fonts = TestFonts.Collection();
+        var template = TemplateSamples.EditSection(TemplateSamples.Valid(), TemplateSamples.Detail, s => s with { Height = HalfUnit });
+
+        var errors = TemplateValidator.Validate(template, fonts);
+
+        Assert.Equal(6, template.Sections[TemplateSamples.Detail].Elements.Count);
+        Assert.True(errors.Count == 1, Show(errors));
+        OrdinalAssert.Equal(["Sections[3]"], errors.Select(e => e.Path));
+        OrdinalAssert.Equal(["The height of the section is not above 0."], errors.Select(e => e.Message));
+    }
+
+    [Fact]
+    public void A_page_footer_of_half_a_unit_takes_no_room_and_the_page_header_that_fills_the_content_area_is_the_one_that_leaves_no_body()
+    {
+        // The footer is refused for its height and does not count as a band, so the error of the room is the one of the header, which is first in
+        // the order of the sections. A footer that counted (0 units) would put the error on the footer, after its own error.
+        using var fonts = TestFonts.Collection();
+        var template = TemplateSamples.EditSection(
+            TemplateSamples.EditSection(TemplateSamples.Valid(), TemplateSamples.PageHeader, s => s with { Height = Length.Mm(277) }),
+            TemplateSamples.PageFooter,
+            s => s with { Height = HalfUnit });
+
+        var errors = TemplateValidator.Validate(template, fonts);
+
+        OrdinalAssert.Equal(["Sections[1]", "Sections[6]"], errors.Select(e => e.Path));
+        Assert.Contains("no room for the body", errors[0].Message, StringComparison.Ordinal);
+        Assert.Contains("height of the section is not above 0", errors[1].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_section_that_is_not_printed_is_checked_but_does_not_take_room_of_the_body()
     {
         using var fonts = TestFonts.Collection();
