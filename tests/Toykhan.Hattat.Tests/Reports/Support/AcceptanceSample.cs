@@ -4,10 +4,10 @@ using Toykhan.Hattat.Tests.Reports.Template;
 namespace Toykhan.Hattat.Tests.Reports.Support;
 
 /// <summary>
-/// The acceptance layout of the design (RM section 7): two documents, the first long, on A4 pages. The template, the data and the flow that the data
-/// makes with the template are given here together, so that the three parts that meet in the flow test against one thing: the data side builds the
-/// flow from <see cref="Data"/> and <see cref="Template"/> and compares it with <see cref="Flow()"/>; the layout paginates <see cref="Flow()"/> and
-/// expects the five pages of the table; the drawing draws them.
+/// The acceptance layout: two documents, the first long, on A4 pages. The template, the data and the flow that the data makes with the template are
+/// given here together, so that the three parts that meet in the flow test against one thing: the data side builds the flow from <see cref="Data"/>
+/// and <see cref="Template"/> and compares it with <see cref="Flow()"/>; the layout paginates <see cref="Flow()"/> and expects the five pages that
+/// are listed below; the drawing draws them.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -21,7 +21,7 @@ namespace Toykhan.Hattat.Tests.Reports.Support;
 /// </para>
 /// <para>
 /// <b>Pages.</b> A page has a body of 257 mm (the content of 277 mm, less the page header and the page footer of 10 mm each); the form is as high as
-/// the body, a detail is 70 mm high, so three of them and the headers go on a page. The pages are the table of the design: 1 the form of A; 2 the
+/// the body, a detail is 70 mm high, so three of them and the headers go on a page. The pages are these: 1 the form of A; 2 the
 /// list header and rows 0 to 2 (the header of shelf S2 goes with its first row and does not fit, so it is the next page's); 3 the list header again,
 /// the shelves S2 and S3 with rows 3 to 5, and the note; 4 the form of B (it does not fit under the note); 5 the list header, the shelf and rows 6
 /// and 7, and the note.
@@ -54,7 +54,7 @@ internal static class AcceptanceSample
     internal const int RowCount = 8;
 
     /// <summary>
-    /// The place in <see cref="ReportFlow.Body"/> of the first block of each of the five pages of the design: the form of A, the list header of A,
+    /// The place in <see cref="ReportFlow.Body"/> of the first block of each of the five pages: the form of A, the list header of A,
     /// the header of the shelf S2 (the list header is printed again above it), the form of B, and the list header of B. The report header is not in
     /// the body, and there is none.
     /// </summary>

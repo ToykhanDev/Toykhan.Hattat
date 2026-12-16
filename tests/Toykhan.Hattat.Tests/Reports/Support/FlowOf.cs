@@ -196,7 +196,7 @@ internal sealed class FlowOf
         return this;
     }
 
-    /// <summary>The flow of the acceptance layout of the design (<see cref="AcceptanceSample"/>), over the sections of a new template.</summary>
+    /// <summary>The flow of the acceptance layout (<see cref="AcceptanceSample"/>), over the sections of a new template.</summary>
     internal static ReportFlow AcceptanceLayout() => AcceptanceSample.Flow();
 
     /// <summary>The flow.</summary>

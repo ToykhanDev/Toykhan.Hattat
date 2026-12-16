@@ -12,13 +12,13 @@ namespace Toykhan.Hattat.Tests.Reports.Flow;
 /// <summary>
 /// Shows that the contract between the data and the layout is enough: the three parts that are made apart (the data side, the layout and the drawing)
 /// do what they have to with the types of the contract and nothing else. Each test does by hand, with only these types, what the part would do with
-/// them, for the acceptance layout of the design (<see cref="AcceptanceSample"/>) and for the report that has no row.
+/// them, for the acceptance layout (<see cref="AcceptanceSample"/>) and for the report that has no row.
 /// </summary>
 /// <remarks>
 /// The part that is shown here is the one that the contract has to carry: the rows that a section is given (the row of its values and the range of
 /// its sums), the header that is printed again on a new page, the rows of the page header and of the page footer, the image of an element, the text
 /// of a page number, and the paths of the warnings. How the heights are added and where the page breaks fall is the layout's own; here the breaks are
-/// the five pages of the design (<see cref="AcceptanceSample.PageStarts"/>).
+/// the five pages of the acceptance layout (<see cref="AcceptanceSample.PageStarts"/>).
 /// </remarks>
 public class ContractWalkthroughTests
 {

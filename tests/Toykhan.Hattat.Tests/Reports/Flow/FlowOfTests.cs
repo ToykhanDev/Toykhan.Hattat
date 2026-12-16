@@ -8,7 +8,7 @@ namespace Toykhan.Hattat.Tests.Reports.Flow;
 
 public class FlowOfTests
 {
-    // The flow of the acceptance layout as the design shows it, a line for each block: its place in the body, the kind and level of its section, the
+    // The flow of the acceptance layout as it is written out, a line for each block: its place in the body, the kind and level of its section, the
     // place of the section, the row of its values, its range of rows, and the groups that it is in (level#which group of the level@the place of its
     // header).
     private static readonly string[] AcceptanceLines =
