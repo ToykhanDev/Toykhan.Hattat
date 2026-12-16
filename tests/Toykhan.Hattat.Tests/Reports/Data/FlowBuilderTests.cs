@@ -304,7 +304,12 @@ public class FlowBuilderTests
         {
             PageSize = PageSize.A4,
             Groups = Enumerable.Range(1, groups).Select(level => new ReportSortKey("g" + level, random.Next(0, 2) == 0)).ToArray(),
-            Sorting = random.Next(0, 2) == 0 ? [new ReportSortKey("s")] : [],
+            Sorting = random.Next(0, 3) switch
+            {
+                0 => [],
+                1 => [new ReportSortKey("s", random.Next(0, 2) == 0)],
+                _ => [new ReportSortKey("s", random.Next(0, 2) == 0), new ReportSortKey("t", random.Next(0, 2) == 0)],
+            },
             Sections = shuffled,
         };
     }
@@ -322,59 +327,97 @@ public class FlowBuilderTests
     [Fact]
     public void The_flow_is_right_for_any_template_and_any_data()
     {
-        // 1,500 templates (0 to 3 groups, every section there or not, printed or not) and tables (0 to 30 rows, a few values in each key) from a seed
-        // that is fixed. The flow is checked by what the contract says of a flow (FlowOf.Problems), which does not read the rows, and by the rows:
-        // two details are in the same group of a level exactly when the keys of the rows are the same from the first level to it.
+        // 1,500 templates (0 to 3 groups, 0 to 2 sorting columns, each going up or down, every section there or not, printed or not) and tables
+        // (0 to 30 rows) from a seed that is fixed; half of the tables have a few values of the same type in each key, and the other half have
+        // values of mixed types (so that a 1 of two types is one value), and the texts are told apart by code units or by a comparer that does not
+        // read the case. The flow is checked by what the contract says of a flow (FlowOf.Problems), which does not read the rows, and by the rows,
+        // as the data gave them and not as the sorting put them: the rows are in the order that a stable sorting by the keys, in their direction,
+        // gives (groups first), two details are in the same group of a level exactly when the keys of the rows are equal from the first level to it,
+        // and the groups of a level are as many as the different beginnings of the keys that the rows have.
         var random = new Random(20261217);
+        var columns = new[] { "g1", "g2", "g3", "s", "t" };
         for (var round = 0; round < 1500; round++)
         {
             var groups = random.Next(0, 4);
             var template = RandomTemplate(random, groups);
             var rowCount = random.Next(0, 31);
+            var mixed = random.Next(0, 2) == 0;
             var rows = Enumerable.Range(0, rowCount)
-                .Select(_ => new object?[] { Small(random), Small(random), Small(random), Small(random) })
+                .Select(_ => Enumerable.Range(0, columns.Length).Select(_ => mixed ? DataKit.Mixed(random) : Small(random)).ToArray())
                 .ToArray();
-            var data = DataKit.Table(["g1", "g2", "g3", "s"], rows);
+            var textComparer = random.Next(0, 2) == 0 ? null : StringComparer.OrdinalIgnoreCase;
+            var data = DataKit.Table(columns, rows);
 
-            var sorted = DataKit.Read(data, template);
+            var sorted = DataKit.Read(data, template, DataKit.Options(comparer: textComparer));
             var flow = FlowBuilder.Build(template, sorted);
 
             var problems = FlowOf.Problems(flow, template);
             Assert.True(problems.Count == 0, $"Round {round}: {string.Join(" | ", problems)}");
 
-            var prefix = Enumerable.Range(0, rowCount)
-                .Select(row => Enumerable.Range(1, groups).Select(level => Show(sorted.Value(row, "g" + level))).ToArray())
+            // The keys of the template, groups first, and the value of each in each row of the data.
+            var comparer = new CellComparer(textComparer);
+            var keys = template.Groups.Concat(template.Sorting)
+                .Select(key => (Cells: rows.Select(row => CellValue.Of(row[Array.IndexOf(columns, key.Column)])).ToArray(), key.Descending))
                 .ToArray();
-            bool Same(int left, int right, int level) => prefix[left].Take(level).SequenceEqual(prefix[right].Take(level), StringComparer.Ordinal);
+
+            // The order: a stable sorting of the places of the data by the first key and then by each of the others, as LINQ gives it.
+            IEnumerable<int> expected = Enumerable.Range(0, rowCount);
+            for (var key = 0; key < keys.Length; key++)
+            {
+                var cells = keys[key].Cells;
+                var ordered = expected as IOrderedEnumerable<int>;
+                expected = (key, keys[key].Descending) switch
+                {
+                    (0, false) => expected.OrderBy(place => cells[place], comparer),
+                    (0, true) => expected.OrderByDescending(place => cells[place], comparer),
+                    (_, false) => ordered!.ThenBy(place => cells[place], comparer),
+                    (_, true) => ordered!.ThenByDescending(place => cells[place], comparer),
+                };
+            }
+
+            var order = expected.ToArray();
+            Assert.True(
+                order.SequenceEqual(Enumerable.Range(0, rowCount).Select(sorted.DataIndex)),
+                $"Round {round}: the rows are not in the order of the keys.");
+
+            // Two rows of the data are in the same group of a level when none of the keys from the first to that level tells them apart.
+            bool Same(int left, int right, int level) =>
+                Enumerable.Range(0, level).All(key => comparer.Compare(keys[key].Cells[left], keys[key].Cells[right]) == 0);
 
             var details = flow.Body.Where(block => block.Section.Kind == ReportSectionKind.Detail).ToArray();
             for (var i = 0; i + 1 < details.Length; i++)
             {
+                var left = sorted.DataIndex(details[i].ValueRow);
+                var right = sorted.DataIndex(details[i + 1].ValueRow);
                 for (var level = 1; level <= groups; level++)
                 {
                     var same = ReferenceEquals(details[i].Inside[level - 1], details[i + 1].Inside[level - 1]);
-                    Assert.True(
-                        same == Same(details[i].ValueRow, details[i + 1].ValueRow, level),
-                        $"Round {round}: the details {i} and {i + 1} at level {level}.");
+                    Assert.True(same == Same(left, right, level), $"Round {round}: the details {i} and {i + 1} at level {level}.");
                 }
             }
 
-            // The number of the groups of each level is the number of the places where the keys up to the level change.
+            // The number of the groups of each level is the number of the different beginnings (the keys up to the level) in the rows of the data.
             for (var level = 1; level <= groups; level++)
             {
-                var expected = Enumerable.Range(0, rowCount).Count(row => row == 0 || !Same(row - 1, row, level));
+                var firsts = new List<int>();
+                foreach (var place in Enumerable.Range(0, rowCount))
+                {
+                    if (!firsts.Any(first => Same(first, place, level)))
+                    {
+                        firsts.Add(place);
+                    }
+                }
+
                 var printsHeader = Prints(template, ReportSectionKind.GroupHeader, level);
                 var printsFooter = Prints(template, ReportSectionKind.GroupFooter, level);
                 Assert.True(
-                    CountOf(flow, ReportSectionKind.GroupHeader, level) == (printsHeader ? expected : 0),
+                    CountOf(flow, ReportSectionKind.GroupHeader, level) == (printsHeader ? firsts.Count : 0),
                     $"Round {round}: the headers of level {level}.");
                 Assert.True(
-                    CountOf(flow, ReportSectionKind.GroupFooter, level) == (printsFooter ? expected : 0),
+                    CountOf(flow, ReportSectionKind.GroupFooter, level) == (printsFooter ? firsts.Count : 0),
                     $"Round {round}: the footers of level {level}.");
             }
         }
-
-        static string Show(object? value) => value switch { null => "null", string text => "'" + text + "'", _ => "#" + value };
 
         static bool Prints(ReportTemplate template, ReportSectionKind kind, int level) =>
             template.Sections.Any(section => section.Kind == kind && section.GroupLevel == level && section.Print);

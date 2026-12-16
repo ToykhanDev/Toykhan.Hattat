@@ -93,6 +93,86 @@ public class RowSorterTests
         OrdinalAssert.Equal(["S1 d 2", "S1 d 5", "S1 c 4", "S2 b 1", "S2 a 3"], rows);
     }
 
+    // Five rows of the columns a, b and c. Where the groups of a go first, the sorting by b then c puts the rows of S1 in the order 4, 0, 2 and
+    // those of S2 in the order 3, 1; the order that the data gave is not that of any key, and the two sorting columns each decide a place.
+    private static ReportData ThreeColumns() => DataKit.Table(
+        ["a", "b", "c"],
+        ["S1", 1, 2],
+        ["S2", 2, 1],
+        ["S1", 3, 1],
+        ["S2", 1, 2],
+        ["S1", 1, 1]);
+
+    private static ReportTemplate Template(ReportSortKey[] groups, ReportSortKey[] sorting) =>
+        DataKit.Keys([], []) with { Groups = groups, Sorting = sorting };
+
+    [Fact]
+    public void The_groups_come_first_and_the_sorting_columns_are_compared_in_their_order_one_after_the_other()
+    {
+        var sorting = new[] { new ReportSortKey("b"), new ReportSortKey("c") };
+
+        // Group a, sorting b and then c: S1 and then S2, and inside each by b and, where b is the same, by c.
+        var grouped = DataKit.Read(ThreeColumns(), Template([new ReportSortKey("a")], sorting));
+        Assert.Equal([4, 0, 2, 3, 1], DataOrder(grouped));
+        Assert.Equal([1, 0, 0, 1, 0], Changes(grouped));
+
+        // The same sorting with no group is by b and c alone, and the rows of a are mixed (0 before 3, as the data gave them): the groups are what
+        // keeps them apart.
+        var alone = DataKit.Read(ThreeColumns(), Template([], sorting));
+        Assert.Equal([4, 0, 3, 1, 2], DataOrder(alone));
+
+        // The sorting columns the other way round are another order: c first, and b where c is the same.
+        var turned = DataKit.Read(ThreeColumns(), Template([new ReportSortKey("a")], [new ReportSortKey("c"), new ReportSortKey("b")]));
+        Assert.Equal([4, 2, 0, 1, 3], DataOrder(turned));
+
+        // One sorting column is not two: the rows that b calls equal stay in the order of the data.
+        var one = DataKit.Read(ThreeColumns(), Template([new ReportSortKey("a")], [new ReportSortKey("b")]));
+        Assert.Equal([0, 4, 2, 3, 1], DataOrder(one));
+    }
+
+    [Fact]
+    public void A_group_that_is_descending_puts_its_values_from_the_last_to_the_first_and_its_sorting_goes_on_as_it_is_given()
+    {
+        var sorting = new[] { new ReportSortKey("b"), new ReportSortKey("c") };
+
+        var rows = DataKit.Read(ThreeColumns(), Template([new ReportSortKey("a", Descending: true)], sorting));
+
+        // S2 before S1, and in each of them the same order as when the group goes up.
+        Assert.Equal([3, 1, 4, 0, 2], DataOrder(rows));
+        Assert.Equal([1, 0, 1, 0, 0], Changes(rows));
+    }
+
+    [Fact]
+    public void Each_key_has_its_own_direction_in_the_groups_and_in_the_sorting()
+    {
+        // The second group goes down: inside the shelf S1 the values of b are 3, 1, 1 and inside S2 they are 2, 1; the sorting by c goes up.
+        var inner = DataKit.Read(
+            ThreeColumns(),
+            Template([new ReportSortKey("a"), new ReportSortKey("b", Descending: true)], [new ReportSortKey("c")]));
+        Assert.Equal([2, 4, 0, 1, 3], DataOrder(inner));
+        Assert.Equal([1, 2, 0, 1, 2], Changes(inner));
+
+        // The second sorting column goes down and the first goes up: b is the same for the rows 0 and 4, and c then puts 0 before 4.
+        var second = DataKit.Read(
+            ThreeColumns(),
+            Template([new ReportSortKey("a")], [new ReportSortKey("b"), new ReportSortKey("c", Descending: true)]));
+        Assert.Equal([0, 4, 2, 3, 1], DataOrder(second));
+
+        // The first sorting column goes down and the second goes up.
+        var first = DataKit.Read(
+            ThreeColumns(),
+            Template([new ReportSortKey("a")], [new ReportSortKey("b", Descending: true), new ReportSortKey("c")]));
+        Assert.Equal([2, 4, 0, 1, 3], DataOrder(first));
+
+        // Every key down.
+        var everything = DataKit.Read(
+            ThreeColumns(),
+            Template(
+                [new ReportSortKey("a", Descending: true)],
+                [new ReportSortKey("b", Descending: true), new ReportSortKey("c", Descending: true)]));
+        Assert.Equal([1, 3, 2, 0, 4], DataOrder(everything));
+    }
+
     private static IReadOnlyList<string> DataDescribe(SortedRows rows) => Enumerable.Range(0, rows.Count)
         .Select(row => string.Create(
             CultureInfo.InvariantCulture,
@@ -473,6 +553,62 @@ public class RowSorterTests
         // The row that was being read when the token was cancelled was the last that was asked for, and the reading was ended.
         Assert.Equal(3, rows.Pulled);
         Assert.True(rows.Disposed);
+    }
+
+    [Fact]
+    public void Cancelling_while_the_rows_are_put_in_order_stops_the_sorting_and_not_after_the_whole_sorting()
+    {
+        var data = DataKit.Table(KCol, Enumerable.Range(0, 3000).Select(i => new object?[] { "t" + ((i * 7919) % 2999), i }).ToArray());
+        var template = DataKit.Keys([], ["k"]);
+
+        var whole = 0;
+        DataKit.Read(data, template, DataKit.Options(comparer: new Answers((left, right) =>
+        {
+            whole++;
+            return string.CompareOrdinal(left, right);
+        })));
+
+        // The token is cancelled by the comparer of the texts, inside the sorting, when it has made a thousand comparisons: all the rows were read
+        // before, so only the sorting can notice.
+        using var source = new CancellationTokenSource();
+        var made = 0;
+        var comparer = new Answers((left, right) =>
+        {
+            if (++made == 1000)
+            {
+                source.Cancel();
+            }
+
+            return string.CompareOrdinal(left, right);
+        });
+
+        Assert.Throws<OperationCanceledException>(() => DataKit.Read(data, template, DataKit.Options(comparer: comparer), token: source.Token));
+
+        // It stopped at the next part that is merged, and did not go on to the end (a part is at most the size of the rows, so this is not a
+        // measure of when it stops but of whether it does).
+        Assert.True(made >= 1000 && made < whole, $"The sorting made {made} comparisons of the {whole} that it needs.");
+    }
+
+    [Fact]
+    public void Putting_places_in_order_looks_at_the_token_for_each_part_that_is_merged()
+    {
+        using var source = new CancellationTokenSource();
+        var made = 0;
+
+        Assert.Throws<OperationCanceledException>(() => RowSorter.Order(
+            1000,
+            (left, right) =>
+            {
+                if (++made == 100)
+                {
+                    source.Cancel();
+                }
+
+                return left.CompareTo(right) * -1;
+            },
+            source.Token));
+
+        Assert.True(made < 500, $"The sorting made {made} comparisons after it was cancelled at 100.");
     }
 
     [Fact]
