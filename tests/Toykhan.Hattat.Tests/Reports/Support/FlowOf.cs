@@ -35,14 +35,26 @@ internal sealed class FlowOf
     private readonly List<FlowBlock> _body = [];
     private FlowBlock? _reportHeader;
 
+    // The first row that no group of the top level and no detail outside the groups has passed yet.
+    private int _rootNext;
+
     private FlowOf(ReportTemplate template, int rowCount)
     {
         _template = template;
         _rowCount = rowCount;
     }
 
-    // A group that is open: its range of rows is what its footer has.
-    private sealed record Opened(FlowGroup Group, int FirstRow, int LastRow);
+    // A group that is open: its range of rows is what its footer has; Next is the first row that nothing inside it has passed yet.
+    private sealed class Opened(FlowGroup group, int firstRow, int lastRow)
+    {
+        internal FlowGroup Group { get; } = group;
+
+        internal int FirstRow { get; } = firstRow;
+
+        internal int LastRow { get; } = lastRow;
+
+        internal int Next { get; set; } = firstRow;
+    }
 
     /// <summary>Starts a flow of a template and a number of rows.</summary>
     /// <param name="template">The template. Its sections are what the blocks are made from.</param>
@@ -73,6 +85,15 @@ internal sealed class FlowOf
             throw new ArgumentOutOfRangeException(nameof(lastRow), $"Rows {firstRow}..{lastRow} are not in {_rowCount} rows.");
         }
 
+        // The groups of a level follow each other over the rows of the group that they are in (or of the report), and stay inside it.
+        var expectedFirst = _open.Count == 0 ? _rootNext : _open[^1].Next;
+        var outerLast = _open.Count == 0 ? _rowCount - 1 : _open[^1].LastRow;
+        if (firstRow != expectedFirst || lastRow > outerLast)
+        {
+            throw new InvalidOperationException(
+                $"A group of level {level} over rows {firstRow}..{lastRow} must start at row {expectedFirst} and end at row {outerLast} at most.");
+        }
+
         var group = new FlowGroup(level);
         var header = Block(ReportSectionKind.GroupHeader, level, firstRow, firstRow, lastRow, Groups());
         if (header is not null)
@@ -99,6 +120,22 @@ internal sealed class FlowOf
             throw new ArgumentOutOfRangeException(nameof(row), $"Row {row} is not in {_rowCount} rows.");
         }
 
+        // The details come in the order of the rows, each once, and inside the innermost group.
+        var expected = _open.Count == 0 ? _rootNext : _open[^1].Next;
+        if (row != expected || (_open.Count > 0 && row > _open[^1].LastRow))
+        {
+            throw new InvalidOperationException($"The next row of the details is {expected}, not {row}, and the innermost group has to hold it.");
+        }
+
+        if (_open.Count == 0)
+        {
+            _rootNext++;
+        }
+        else
+        {
+            _open[^1].Next++;
+        }
+
         if (Block(ReportSectionKind.Detail, 0, row, row, row, Groups()) is { } block)
         {
             _body.Add(block);
@@ -119,12 +156,27 @@ internal sealed class FlowOf
         }
 
         var open = _open[^1];
+        if (open.Next != open.LastRow + 1)
+        {
+            throw new InvalidOperationException(
+                $"The group over rows {open.FirstRow}..{open.LastRow} is closed with the rows from {open.Next} on not in any group or detail.");
+        }
+
         if (Block(ReportSectionKind.GroupFooter, level, open.LastRow, open.FirstRow, open.LastRow, Groups()) is { } footer)
         {
             _body.Add(footer);
         }
 
         _open.RemoveAt(_open.Count - 1);
+        if (_open.Count == 0)
+        {
+            _rootNext = open.LastRow + 1;
+        }
+        else
+        {
+            _open[^1].Next = open.LastRow + 1;
+        }
+
         return this;
     }
 
@@ -153,6 +205,11 @@ internal sealed class FlowOf
         if (_open.Count != 0)
         {
             throw new InvalidOperationException($"{_open.Count} group(s) are still open.");
+        }
+
+        if (_rootNext != _rowCount)
+        {
+            throw new InvalidOperationException($"The rows from {_rootNext} to {_rowCount - 1} are in no group and no detail.");
         }
 
         return new ReportFlow(_reportHeader, _body.ToArray(), _rowCount);
@@ -246,6 +303,14 @@ internal sealed class FlowOf
     /// a group is a block of the body that is of its level and comes before the others that are in the group, and is null exactly when the template
     /// does not print one.
     /// </summary>
+    /// <remarks>
+    /// And the flow as a whole: the report header and the report footer are there exactly when the template prints them, and the footer is the last
+    /// block; the details are the rows 0 to <see cref="ReportFlow.RowCount"/> - 1, each once and in order (the row of the values never goes back);
+    /// each group has one header and one footer when the template prints them and not one more, the footer after everything that is in the group;
+    /// the range of a group is the same whether its header, its footer or its details tell it; the groups of a level follow each other over exactly
+    /// the rows of the group that they are in (of the report, for the top level); and a group is always with the same groups outside it, so a group
+    /// of an inner level is not carried over to the next group of an outer level.
+    /// </remarks>
     /// <param name="flow">The flow.</param>
     /// <param name="template">The template that it was made from.</param>
     internal static IReadOnlyList<string> Problems(ReportFlow flow, ReportTemplate template)
@@ -320,7 +385,269 @@ internal sealed class FlowOf
             }
         }
 
+        CheckTheWhole(flow, template, all, places, problems);
         return problems;
+    }
+
+    // What a block cannot show by itself: the parts that are there, the rows that pass once and in order, and the groups as one thing.
+    private static void CheckTheWhole(
+        ReportFlow flow,
+        ReportTemplate template,
+        List<(string Label, FlowBlock Block, int Place)> all,
+        Dictionary<FlowBlock, int> places,
+        List<string> problems)
+    {
+        bool Prints(ReportSectionKind kind, int level) =>
+            template.Sections.Any(section => section.Kind == kind && section.GroupLevel == level && section.Print);
+
+        if (Prints(ReportSectionKind.ReportHeader, 0) != (flow.ReportHeader is not null))
+        {
+            problems.Add(Prints(ReportSectionKind.ReportHeader, 0)
+                ? "the report header: the template prints one and the flow has none"
+                : "the report header: the flow has one and the template prints none");
+        }
+
+        var footers = flow.Body.Select((block, place) => (block, place)).Where(x => x.block.Section.Kind == ReportSectionKind.ReportFooter).ToArray();
+        if (Prints(ReportSectionKind.ReportFooter, 0))
+        {
+            if (footers.Length != 1 || footers[0].place != flow.Body.Count - 1)
+            {
+                problems.Add($"the report footer: the template prints one, and the flow has {footers.Length}, which is not one as the last block");
+            }
+        }
+
+        if (flow.RowCount > 0 && Prints(ReportSectionKind.Detail, 0))
+        {
+            var rows = flow.Body.Where(block => block.Section.Kind == ReportSectionKind.Detail).Select(block => block.ValueRow).ToArray();
+            if (!rows.SequenceEqual(Enumerable.Range(0, flow.RowCount)))
+            {
+                problems.Add(
+                    $"the details: they are the rows [{string.Join(",", rows)}], and should be 0 to {flow.RowCount - 1}, each once and in order");
+            }
+        }
+
+        var highest = int.MinValue;
+        foreach (var (label, block, place) in all)
+        {
+            if (place >= 0 && flow.RowCount > 0)
+            {
+                if (block.ValueRow < highest)
+                {
+                    problems.Add($"{label}: its row of values {block.ValueRow} comes after the row {highest}; the rows do not go back");
+                }
+
+                highest = Math.Max(highest, block.ValueRow);
+            }
+        }
+
+        CheckGroups(flow, template, all, places, problems);
+    }
+
+    // What is known of a group from the blocks that are in it.
+    private sealed class GroupInfo(FlowGroup group, FlowGroup[] outer, string label)
+    {
+        internal FlowGroup Group { get; } = group;
+
+        // The groups outside it, as the first block that names it has them.
+        internal FlowGroup[] Outer { get; } = outer;
+
+        // The first block that names it.
+        internal string Label { get; } = label;
+
+        // The places of the blocks that are in it, but for its own footer (its header is not in it).
+        internal List<int> Members { get; } = [];
+
+        internal List<(int Place, int FirstRow, int LastRow)> Footers { get; } = [];
+
+        internal List<int> DetailRows { get; } = [];
+
+        internal List<GroupInfo> Inner { get; } = [];
+
+        internal (int First, int Last)? Range { get; set; }
+    }
+
+    private static void CheckGroups(
+        ReportFlow flow,
+        ReportTemplate template,
+        List<(string Label, FlowBlock Block, int Place)> all,
+        Dictionary<FlowBlock, int> places,
+        List<string> problems)
+    {
+        var infos = new Dictionary<FlowGroup, GroupInfo>(ReferenceEqualityComparer.Instance);
+        var order = new List<GroupInfo>();
+        foreach (var (label, block, place) in all)
+        {
+            for (var k = 0; k < block.Inside.Count; k++)
+            {
+                var group = block.Inside[k];
+                var outer = block.Inside.Take(k).ToArray();
+                if (!infos.TryGetValue(group, out var info))
+                {
+                    info = new GroupInfo(group, outer, label);
+                    infos.Add(group, info);
+                    order.Add(info);
+                }
+                else if (!info.Outer.SequenceEqual(outer))
+                {
+                    problems.Add($"{label}: its group of level {group.Level} is with other groups outside it than in {info.Label}");
+                }
+
+                if (block.Section.Kind == ReportSectionKind.GroupFooter && k == block.Inside.Count - 1)
+                {
+                    info.Footers.Add((place, block.FirstRow, block.LastRow));
+                }
+                else
+                {
+                    info.Members.Add(place);
+                }
+
+                if (block.Section.Kind == ReportSectionKind.Detail)
+                {
+                    info.DetailRows.Add(block.ValueRow);
+                }
+            }
+        }
+
+        var claimed = new Dictionary<FlowBlock, int>(ReferenceEqualityComparer.Instance);
+        var roots = new List<GroupInfo>();
+        foreach (var info in order)
+        {
+            var level = info.Group.Level;
+            var label = info.Label;
+            if (info.Group.Header is { } header)
+            {
+                claimed[header] = claimed.GetValueOrDefault(header) + 1;
+            }
+
+            var printsFooter = template.Sections.Any(
+                section => section.Kind == ReportSectionKind.GroupFooter && section.GroupLevel == level && section.Print);
+            if (info.Footers.Count != (printsFooter ? 1 : 0))
+            {
+                problems.Add($"{label}: its group of level {level} has {info.Footers.Count} footer(s) and should have {(printsFooter ? 1 : 0)}");
+            }
+
+            if (info.Footers.Count > 0 && info.Members.Count > 0 && info.Footers.Min(footer => footer.Place) <= info.Members.Max())
+            {
+                problems.Add($"{label}: the footer of its group of level {level} does not come after all that is in the group");
+            }
+
+            var told = new List<(string Source, int First, int Last)>();
+            if (info.Group.Header is { } own && places.ContainsKey(own))
+            {
+                told.Add(("header", own.FirstRow, own.LastRow));
+            }
+
+            foreach (var footer in info.Footers)
+            {
+                told.Add(("footer", footer.FirstRow, footer.LastRow));
+            }
+
+            if (info.DetailRows.Count > 0)
+            {
+                told.Add(("details", info.DetailRows.Min(), info.DetailRows.Max()));
+                if (info.DetailRows.Count != info.DetailRows.Max() - info.DetailRows.Min() + 1)
+                {
+                    problems.Add(
+                        $"{label}: the details of its group of level {level} are not the rows {told[^1].First} to {told[^1].Last} once each");
+                }
+            }
+
+            var differs = told.FirstOrDefault(range => range.First != told[0].First || range.Last != told[0].Last);
+            if (differs.Source is not null)
+            {
+                problems.Add(
+                    $"{label}: its group of level {level} has the rows {told[0].First}..{told[0].Last} by its {told[0].Source}, "
+                    + $"and {differs.First}..{differs.Last} by its {differs.Source}");
+            }
+
+            if (told.Count > 0)
+            {
+                info.Range = (told[0].First, told[0].Last);
+            }
+
+            if (info.Outer.Length == 0)
+            {
+                roots.Add(info);
+            }
+            else if (infos.TryGetValue(info.Outer[^1], out var parent))
+            {
+                parent.Inner.Add(info);
+            }
+        }
+
+        foreach (var (header, count) in claimed)
+        {
+            if (count > 1)
+            {
+                problems.Add($"Body[{places[header]}]: it is the header of {count} groups");
+            }
+        }
+
+        // The header blocks of a level that is told by its groups are one for each group, and the header of none of them is a block of nobody.
+        foreach (var level in order.Select(info => info.Group.Level).Distinct())
+        {
+            var printsHeader = template.Sections.Any(
+                section => section.Kind == ReportSectionKind.GroupHeader && section.GroupLevel == level && section.Print);
+            var headers = flow.Body.Count(block => block.Section.Kind == ReportSectionKind.GroupHeader && block.Section.GroupLevel == level);
+            var groups = order.Count(info => info.Group.Level == level);
+            if (printsHeader && headers != groups)
+            {
+                problems.Add($"the groups of level {level}: there are {groups} group(s) and {headers} header block(s)");
+            }
+        }
+
+        // The groups of a level follow each other over the rows of the group they are in, or of the report.
+        void Tile(List<GroupInfo> children, int first, int last, string where)
+        {
+            var next = first;
+            foreach (var child in children)
+            {
+                var range = RangeOf(child);
+                if (range is not { } have)
+                {
+                    return;
+                }
+
+                if (have.First != next)
+                {
+                    problems.Add(
+                        $"{child.Label}: its group of level {child.Group.Level} starts at row {have.First} and should start at row {next}, {where}");
+                }
+
+                next = have.Last + 1;
+            }
+
+            if (children.Count > 0 && next != last + 1)
+            {
+                var lastChild = children[^1];
+                problems.Add(
+                    $"{lastChild.Label}: the groups of level {lastChild.Group.Level} end at row {next - 1} and should end at row {last}, {where}");
+            }
+        }
+
+        (int First, int Last)? RangeOf(GroupInfo info)
+        {
+            if (info.Range is { } known)
+            {
+                return known;
+            }
+
+            var inner = info.Inner.Select(RangeOf).ToArray();
+            return inner.Length > 0 && inner.All(range => range is not null) ? (inner[0]!.Value.First, inner[^1]!.Value.Last) : null;
+        }
+
+        if (flow.RowCount > 0)
+        {
+            Tile(roots, 0, flow.RowCount - 1, "in the report");
+        }
+
+        foreach (var info in order)
+        {
+            if (RangeOf(info) is { } range)
+            {
+                Tile(info.Inner, range.First, range.Last, $"in the group of level {info.Group.Level} of {info.Label}");
+            }
+        }
     }
 
     private static void CheckRows(string label, FlowBlock block, int rowCount, List<string> problems)

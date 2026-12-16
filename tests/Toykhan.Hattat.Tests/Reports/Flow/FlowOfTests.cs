@@ -375,6 +375,172 @@ public class FlowOfTests
         AssertProblem(new ReportFlow(reportHeader, [], 3), withHeader, "the report header");
     }
 
+    // Flows that are wrong as a whole, each over the acceptance template and with the problem that the check has to tell: what a block does not show
+    // by itself. The flow is made again for each, because the groups of a flow are objects that a change reaches.
+    private static readonly Dictionary<string, (Func<ReportTemplate, ReportFlow> Make, string Fragment)> WrongFlows = BuildWrongFlows();
+
+    public static TheoryData<string> WrongFlowNames()
+    {
+        var names = new TheoryData<string>();
+        foreach (var name in WrongFlows.Keys)
+        {
+            names.Add(name);
+        }
+
+        return names;
+    }
+
+    private static Dictionary<string, (Func<ReportTemplate, ReportFlow> Make, string Fragment)> BuildWrongFlows()
+    {
+        var flows = new Dictionary<string, (Func<ReportTemplate, ReportFlow> Make, string Fragment)>(StringComparer.Ordinal);
+        void Wrong(string name, string fragment, Func<ReportTemplate, ReportFlow> make) => flows.Add(name, (make, fragment));
+        ReportFlow Without(ReportFlow flow, Func<FlowBlock, int, bool> drop) =>
+            flow with { Body = flow.Body.Where((block, i) => !drop(block, i)).ToArray() };
+
+        Wrong("a-detail-is-missing", "the details", t => Without(AcceptanceSample.Flow(t), (_, i) => i == 4));
+        Wrong("a-footer-is-missing", "has 0 footer(s)", t => Without(AcceptanceSample.Flow(t), (_, i) => i == 11));
+        Wrong("every-footer-is-missing", "footer(s)", t =>
+            Without(AcceptanceSample.Flow(t), (b, _) => b.Section.Kind == ReportSectionKind.GroupFooter));
+        Wrong("a-footer-is-there-twice", "has 2 footer(s)", t =>
+        {
+            var flow = AcceptanceSample.Flow(t);
+            return flow with { Body = [.. flow.Body.Take(12), flow.Body[11] with { }, .. flow.Body.Skip(12)] };
+        });
+        Wrong("a-detail-is-there-twice", "the details", t =>
+        {
+            var flow = AcceptanceSample.Flow(t);
+            return flow with { Body = [.. flow.Body.Take(4), flow.Body[4] with { }, .. flow.Body.Skip(4)] };
+        });
+        Wrong("details-are-out-of-order", "the details", t =>
+        {
+            var body = AcceptanceSample.Flow(t).Body.ToArray();
+            (body[3], body[5]) = (body[5], body[3]);
+            return new ReportFlow(null, body, AcceptanceSample.RowCount);
+        });
+        Wrong("only-the-first-document-is-there", "the details", t => Without(AcceptanceSample.Flow(t), (_, i) => i >= 12));
+        Wrong("the-body-is-empty-and-there-are-rows", "the details", t => AcceptanceSample.Flow(t) with { Body = [] });
+        Wrong("a-footer-comes-before-its-rows", "comes after the row", t =>
+        {
+            var body = AcceptanceSample.Flow(t).Body.ToList();
+            var footer = body[11];
+            body.RemoveAt(11);
+            body.Insert(3, footer);
+            return new ReportFlow(null, body, AcceptanceSample.RowCount);
+        });
+        Wrong("an-inner-group-is-not-opened-again-with-the-outer-group", "other groups outside it", t =>
+        {
+            var flow = AcceptanceSample.Flow(t);
+            var secondOrder = new FlowGroup(1) { Header = flow.Body[12] };
+            var (list, shelf) = (flow.Body[3].Inside[1], flow.Body[3].Inside[2]);
+            FlowGroup[] inside = [secondOrder, list, shelf];
+            return flow with { Body = [.. flow.Body.Take(13), flow.Body[15] with { Inside = inside }, flow.Body[16] with { Inside = inside }] };
+        });
+        Wrong("a-header-tells-rows-that-are-not-those-of-its-details", "by its header", t =>
+        {
+            var flow = AcceptanceSample.Flow(t);
+            var body = flow.Body.ToArray();
+            body[1] = body[1] with { LastRow = 7 };
+            foreach (var block in body.Skip(2).Take(10))
+            {
+                block.Inside[1].Header = body[1];
+            }
+
+            return flow with { Body = body };
+        });
+        Wrong("a-footer-tells-rows-that-are-not-those-of-its-details", "by its footer", t =>
+        {
+            var body = AcceptanceSample.Flow(t).Body.ToArray();
+            body[11] = body[11] with { FirstRow = 4 };
+            return new ReportFlow(null, body, AcceptanceSample.RowCount);
+        });
+        Wrong("a-header-is-the-header-of-two-groups", "header of 2 groups", t =>
+        {
+            var flow = AcceptanceSample.Flow(t);
+            flow.Body[15].Inside[0].Header = flow.Body[0];
+            return flow;
+        });
+        Wrong("a-header-block-is-there-twice-for-one-group", "header block(s)", t =>
+        {
+            var flow = AcceptanceSample.Flow(t);
+            return flow with { Body = [.. flow.Body.Take(1), flow.Body[0] with { }, .. flow.Body.Skip(1)] };
+        });
+
+        return flows;
+    }
+
+    [Theory]
+    [MemberData(nameof(WrongFlowNames))]
+    public void A_flow_that_is_wrong_as_a_whole_is_found(string name)
+    {
+        var template = AcceptanceSample.Template();
+        var (make, fragment) = WrongFlows[name];
+
+        var problems = FlowOf.Problems(make(template), template);
+
+        Assert.True(
+            problems.Any(problem => problem.Contains(fragment, StringComparison.Ordinal)),
+            $"{name}: wanted '{fragment}', got [{string.Join(" | ", problems)}]");
+    }
+
+    [Fact]
+    public void The_report_header_and_the_report_footer_are_there_when_the_template_prints_them_and_the_footer_is_last()
+    {
+        var template = TemplateSamples.Valid();
+        var good = FlowOf.For(template, 2).ReportHeader().Open(1, 0, 1).Detail(0).Detail(1).Close(1).ReportFooter().Done();
+        Assert.Empty(FlowOf.Problems(good, template));
+
+        AssertProblem(good with { ReportHeader = null }, template, "the report header");
+        AssertProblem(good with { Body = good.Body.Take(good.Body.Count - 1).ToArray() }, template, "the report footer");
+        AssertProblem(good with { Body = [good.Body[^1], .. good.Body.Take(good.Body.Count - 1)] }, template, "the report footer");
+        var withoutHeader = TemplateSamples.EditSection(template, TemplateSamples.ReportHeader, section => section with { Print = false });
+        AssertProblem(good, withoutHeader, "the report header");
+    }
+
+    [Fact]
+    public void The_groups_of_a_level_follow_each_other_over_the_rows_of_the_group_they_are_in()
+    {
+        // The details are not printed, so that only the groups tell the rows: two groups over rows 0..2 and 3..5.
+        var template = TemplateSamples.EditSection(TemplateSamples.Valid(), TemplateSamples.Detail, section => section with { Print = false });
+        var good = FlowOf.For(template, 6)
+            .ReportHeader()
+            .Open(1, 0, 2).Detail(0).Detail(1).Detail(2).Close(1)
+            .Open(1, 3, 5).Detail(3).Detail(4).Detail(5).Close(1)
+            .ReportFooter()
+            .Done();
+        Assert.Empty(FlowOf.Problems(good, template));
+
+        var gap = good.Body.ToArray();
+        gap[2] = gap[2] with { FirstRow = 4, ValueRow = 4 };
+        gap[3] = gap[3] with { FirstRow = 4 };
+        AssertProblemHas(good with { Body = gap }, template, "starts at row 4 and should start at row 3");
+        var shorter = good.Body.ToArray();
+        shorter[2] = shorter[2] with { LastRow = 4 };
+        shorter[3] = shorter[3] with { LastRow = 4, ValueRow = 4 };
+        AssertProblemHas(good with { Body = shorter }, template, "end at row 4 and should end at row 5");
+    }
+
+    [Fact]
+    public void The_builder_refuses_the_flows_that_cover_the_rows_wrongly()
+    {
+        var template = AcceptanceSample.Template();
+
+        // An inner group larger than the outer, a detail outside its group, the same detail three times, a group without a detail, rows in no group.
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 2).Open(2, 0, 5));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 2).Open(2, 0, 2).Open(3, 0, 2).Detail(5));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 5).Open(2, 0, 5).Open(3, 0, 5).Detail(1));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 5).Open(2, 0, 5).Open(3, 0, 5).Detail(0).Detail(0));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 5).Close(1));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 5).Open(2, 0, 5).Open(3, 0, 5).Detail(0).Close(3));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 2).Open(2, 0, 2).Open(3, 0, 2).Detail(0).Detail(1).Detail(2)
+            .Close(3).Close(2).Close(1).Done());
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 1, 2));
+        Assert.Throws<InvalidOperationException>(() => FlowOf.For(template, 6).Open(1, 0, 1).Open(2, 0, 1).Open(3, 0, 1).Detail(0).Detail(1)
+            .Close(3).Open(3, 0, 1));
+    }
+
+    private static void AssertProblemHas(ReportFlow flow, ReportTemplate template, string fragment) =>
+        Assert.Contains(FlowOf.Problems(flow, template), problem => problem.Contains(fragment, StringComparison.Ordinal));
+
     private static void AssertProblem(ReportFlow flow, ReportTemplate template, string startsWith) =>
         Assert.Contains(FlowOf.Problems(flow, template), problem => problem.StartsWith(startsWith, StringComparison.Ordinal));
 
