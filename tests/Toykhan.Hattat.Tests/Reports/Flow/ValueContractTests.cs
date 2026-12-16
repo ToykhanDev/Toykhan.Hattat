@@ -1,3 +1,4 @@
+using System.Globalization;
 using Toykhan.Hattat.Reports;
 using Toykhan.Hattat.Tests.Reports.Support;
 using Toykhan.Hattat.Tests.Support;
@@ -368,5 +369,38 @@ public class ValueContractTests
         Assert.Null(values.GetImageKey(empty, "Sections[0].Elements[2]", 3));
         Assert.Null(values.GetImageKey(missing, "Sections[0].Elements[3]", 3));
         Assert.Equal(ReportWarningKind.MissingColumn, Assert.Single(warnings.ToList()).Kind);
+    }
+
+    [Fact]
+    public void The_key_of_an_image_from_a_column_is_the_text_as_it_is_and_the_other_values_written_without_a_format_and_in_the_invariant_culture()
+    {
+        object?[] keys = ["  Book 7 ", 12, 1234567.5, 1234.50m, 0.1f, new DateOnly(2026, 12, 3), true];
+        var warnings = new WarningCollector();
+        var values = new ReferenceValues(
+            new Dictionary<string, object?[]>(StringComparer.Ordinal) { ["cover"] = keys },
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            keys.Length,
+            warnings);
+        var element = new ImageElement { Width = Length.Mm(5), Height = Length.Mm(5), Column = "cover" };
+
+        string?[] written = Enumerable.Range(0, keys.Length).Select(row => values.GetImageKey(element, "Sections[2].Elements[3]", row)).ToArray();
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            // A culture that writes the decimal separator as a comma and groups the digits does not change a key.
+            CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+            string?[] again = Enumerable.Range(0, keys.Length).Select(row => values.GetImageKey(element, "Sections[2].Elements[3]", row)).ToArray();
+
+            OrdinalAssert.Equal(written.Select(key => key ?? "-"), again.Select(key => key ?? "-"));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+
+        OrdinalAssert.Equal(
+            ["  Book 7 ", "12", "1234567.5", "1234.5", "0.1", "12/03/2026", "True"],
+            written.Select(key => key ?? "-"));
+        Assert.Empty(warnings.ToList());
     }
 }

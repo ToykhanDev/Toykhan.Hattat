@@ -99,10 +99,17 @@ internal interface IReportValues
     string GetText(ReportTextElement element, string path, int valueRow, int firstRow, int lastRow);
 
     /// <summary>
-    /// The key of the image that an image element draws: its <see cref="ImageElement.Key"/> if it has one, or else the text of the value of its
+    /// The key of the image that an image element draws: its <see cref="ImageElement.Key"/> if it has one, or else the value of its
     /// <see cref="ImageElement.Column"/> in the row. Null if there is none: the value is empty, the report has no row, or the column is not in the
     /// data (which is a warning). The key is given to <see cref="ImageResolver"/>, which finds the image and says that there is none.
     /// </summary>
+    /// <remarks>
+    /// The value of a column is a key, and not a text that is printed: the <see cref="ReportOptions.Formatter"/> is not asked, and neither the
+    /// format of the element nor <see cref="ReportOptions.DefaultFormat"/> is applied, and the culture of the report is not used. A text is the
+    /// key as it is (its spaces are kept). A value of any other type is written as it is without a format, with the invariant culture: a number
+    /// with its own digits and without a separator of thousands (12 is "12", 1234567.5 is "1234567.5"), so that the same data has the same keys
+    /// whatever the culture of the report or of the machine.
+    /// </remarks>
     /// <param name="element">The element.</param>
     /// <param name="path">The path of the element in the template, which the warnings that this call has are for.</param>
     /// <param name="valueRow">The row that the value of the column comes from, or -1 for none.</param>

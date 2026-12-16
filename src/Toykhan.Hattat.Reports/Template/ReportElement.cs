@@ -200,7 +200,9 @@ public sealed record ImageElement : ReportElement
     public string? Key { get; init; }
 
     /// <summary>The name of a column whose value is the key of the image. Either this or <see cref="Key"/> is given, not both, and not
-    /// empty.</summary>
+    /// empty. The value is not printed, so it is not formatted: a text is the key as it is, and a value of another type is written without a
+    /// format and with the invariant culture (a number with its own digits and no separator of thousands), whatever the culture of the report.
+    /// </summary>
     public string? Column { get; init; }
 
     /// <summary>Where the image stands in the box. The default is the middle.</summary>
