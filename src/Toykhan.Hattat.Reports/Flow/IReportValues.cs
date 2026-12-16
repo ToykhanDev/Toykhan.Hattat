@@ -31,6 +31,11 @@ namespace Toykhan.Hattat.Reports;
 /// culture writes it, and is not an error.
 /// </para>
 /// <para>
+/// <b>Times of the day.</b> A <see cref="TimeOnly"/> is a text, and keeps its seconds: it is "10:30" when its seconds and their fraction are
+/// zero, and else "10:30:45", with the fraction that it has and no zero at the end of it ("10:30:45.5"), so two times that differ by a second
+/// are two values.
+/// </para>
+/// <para>
 /// <b>Numbers.</b> A <see cref="double"/>, a <see cref="float"/> or a <see cref="Half"/> is made a <see cref="decimal"/> by the shortest digits
 /// that read back as the same number (the text that .NET writes for it with the format "R"), and not by the conversion of .NET to a decimal, which
 /// keeps 15 digits and so changes the last digit of a number of 16 or 17: 9007199254740992.0 is that number and not 9007199254740990, and

@@ -417,6 +417,11 @@ public class ValueFormatterTests
         DataKit.Is("Monday", Write(DayOfWeek.Monday, everything, German));
         DataKit.Is("00000000-0000-0000-0000-000000000000", Write(Guid.Empty, everything, German));
         DataKit.Is("10:30", Write(new TimeOnly(10, 30), everything, German));
+        DataKit.Is("10:30:45", Write(new TimeOnly(10, 30, 45), everything, German));
+        DataKit.Is("00:00:01", Write(new TimeOnly(0, 0, 1), everything, German));
+        DataKit.Is("10:30:45.5", Write(new TimeOnly(10, 30, 45, 500), everything, German));
+        DataKit.Is("10:30:00.001", Write(new TimeOnly(10, 30, 0, 1), everything, German));
+        DataKit.Is("10:30:45.0000001", Write(new TimeOnly(new TimeOnly(10, 30, 45).Ticks + 1), everything, German));
         DataKit.Is("01:30:00", Write(TimeSpan.FromMinutes(90), everything, German));
         DataKit.Is("http://localhost/", Write(new Uri("http://localhost/"), everything, German));
     }

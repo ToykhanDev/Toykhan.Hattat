@@ -253,11 +253,20 @@ internal static class DataNumber
 /// <summary>The text of a value that is not text: written the same way whatever the culture of the machine.</summary>
 internal static class DataText
 {
-    /// <summary>The text of a value: a string as it is, a value that the invariant culture can format, and any other by its own text.</summary>
+    /// <summary>
+    /// The text of a value: a string as it is, a time of the day with its seconds when it has any, a value that the invariant culture can format, and
+    /// any other by its own text.
+    /// </summary>
     /// <param name="value">The value; not null.</param>
     internal static string Of(object value) => value switch
     {
         string text => text,
+
+        // 10:30 when the seconds and their fraction are zero, and else 10:30:45 with the fraction that it has and no zero at its end: the text of a
+        // time of .NET has no seconds, so two times that differ by a second would be one value. The texts are in the order of the clock.
+        TimeOnly time => time.Ticks % TimeSpan.TicksPerMinute == 0
+            ? time.ToString("HH:mm", CultureInfo.InvariantCulture)
+            : time.ToString("HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? string.Empty,
     };

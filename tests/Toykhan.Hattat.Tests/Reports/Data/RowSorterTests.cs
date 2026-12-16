@@ -226,6 +226,29 @@ public class RowSorterTests
     }
 
     [Fact]
+    public void Times_that_differ_by_a_second_are_two_groups_in_the_order_of_the_clock()
+    {
+        // A time of the day keeps its seconds and their fraction: 10:30:15 and 10:30:45 are not one value, and a time with no seconds is as it was.
+        var data = DataKit.Table(
+            ["v"],
+            [new TimeOnly(10, 30, 45)],
+            [new TimeOnly(10, 31)],
+            [new TimeOnly(10, 30, 15)],
+            [new TimeOnly(10, 30)],
+            [new TimeOnly(10, 30, 15)],
+            [new TimeOnly(10, 30, 15, 500)],
+            [new TimeOnly(10, 30, 15, 250)],
+            [new TimeOnly(9, 59, 59)]);
+
+        var rows = DataKit.Read(data, DataKit.Keys(["v"], []));
+
+        // The rows by their place in the data: 09:59:59, 10:30, the two 10:30:15 (in the order that they came), 10:30:15.250, 10:30:15.500,
+        // 10:30:45 and 10:31.
+        Assert.Equal([7, 3, 2, 4, 6, 5, 0, 1], DataOrder(rows));
+        Assert.Equal([1, 1, 1, 0, 1, 1, 1, 1], Changes(rows));
+    }
+
+    [Fact]
     public void Texts_that_the_comparer_calls_equal_do_not_split_a_group()
     {
         var comparer = StringComparer.OrdinalIgnoreCase;
