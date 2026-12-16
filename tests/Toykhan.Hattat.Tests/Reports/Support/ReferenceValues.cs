@@ -132,12 +132,11 @@ internal sealed class ReferenceValues(
         }
 
         var range = Enumerable.Range(firstRow, rows)
-            .Where(row => row >= 0 && row < rowCount)
-            .Select(row => values[row])
-            .Where(value => !IsEmpty(value));
+            .Where(row => row >= 0 && row < rowCount && !IsEmpty(values[row]))
+            .ToArray();
         if (aggregate.Function == AggregateFunction.Count)
         {
-            return range.Count().ToString(CultureInfo.InvariantCulture);
+            return range.Length.ToString(CultureInfo.InvariantCulture);
         }
 
         if (_sums.TryGetValue((path, firstRow, lastRow), out var known))
@@ -147,17 +146,38 @@ internal sealed class ReferenceValues(
 
         decimal sum = 0;
         var any = false;
-        foreach (var value in range)
+        foreach (var row in range)
         {
-            if (TryNumber(value!, out var number))
+            // A value that is a number but does not fit in a decimal, and a sum that does not, are errors of the data: the column and the row are in
+            // the message, and the value is not.
+            bool isNumber;
+            decimal number;
+            try
             {
-                sum += number;
-                any = true;
+                isNumber = TryNumber(values[row]!, out number);
             }
-            else
+            catch (OverflowException)
+            {
+                throw new ReportDataException(
+                    $"A value in row {row.ToString(CultureInfo.InvariantCulture)} of the column '{name}' is too large to be added.", row, name);
+            }
+
+            if (!isNumber)
             {
                 warnings.Add(ReportWarningKind.NotANumber, path, name);
+                continue;
             }
+
+            try
+            {
+                sum += number;
+            }
+            catch (OverflowException)
+            {
+                throw new ReportDataException($"The sum of the column '{name}' is too large.", null, name);
+            }
+
+            any = true;
         }
 
         var text = any ? Write(sum) : string.Empty;

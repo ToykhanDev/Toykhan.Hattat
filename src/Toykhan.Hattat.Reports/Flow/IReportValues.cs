@@ -64,7 +64,8 @@ namespace Toykhan.Hattat.Reports;
 /// </para>
 /// <para>
 /// <b>Calls.</b> The calls come from the thread that makes the report, one at a time. The application's formatter is called from them, and what it
-/// throws comes out as it is. A sum that does not fit in a number throws a <see cref="ReportDataException"/>.
+/// throws comes out as it is. A value that is too large to be added, and a sum that is too large, throw a
+/// <see cref="ReportDataException"/> that names the column and has no value.
 /// </para>
 /// </remarks>
 internal interface IReportValues
@@ -84,7 +85,7 @@ internal interface IReportValues
     /// <returns>The text.</returns>
     /// <exception cref="InvalidOperationException"><paramref name="element"/> is a <see cref="PageNumberElement"/>: the layout does not ask for
     /// it.</exception>
-    /// <exception cref="ReportDataException">A sum is too large for a number.</exception>
+    /// <exception cref="ReportDataException">A value or a sum is too large for a number.</exception>
     string GetText(ReportTextElement element, string path, int valueRow, int firstRow, int lastRow);
 
     /// <summary>

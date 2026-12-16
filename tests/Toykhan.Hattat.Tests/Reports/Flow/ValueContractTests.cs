@@ -196,6 +196,104 @@ public class ValueContractTests
         OrdinalAssert.Equal(["Sections[2].Elements[1] 4", "Sections[2].Elements[2] 3"], warnings.ToList().Select(w => $"{w.Path} {w.Count}"));
     }
 
+    // The sum of the values that one column of the data has, over a range of all its rows.
+    private static (string Text, WarningCollector Warnings) SumOf(params object?[] column)
+    {
+        var warnings = new WarningCollector();
+        var values = new ReferenceValues(
+            new Dictionary<string, object?[]>(StringComparer.Ordinal) { ["amount"] = column },
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            column.Length,
+            warnings);
+        return (values.GetText(Sum("amount"), "Sections[4].Elements[0]", -1, 0, column.Length - 1), warnings);
+    }
+
+    [Fact]
+    public void A_sum_adds_each_integer_type_that_there_is_and_the_native_and_big_ones_too()
+    {
+        // nint 1 + nuint 2 + Int128 3 + UInt128 4 + BigInteger 5 + byte 6 + ushort 7 + int 8 + long 9 + uint 10
+        var (text, warnings) = SumOf((nint)1, (nuint)2, (Int128)3, (UInt128)4, new System.Numerics.BigInteger(5), (byte)6, (ushort)7, 8, 9L, 10u);
+
+        OrdinalAssert.Equal(["55"], [text]);
+        Assert.Empty(warnings.ToList());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    public void A_sum_counts_each_kind_of_number_on_its_own(int which)
+    {
+        // Each of them is an object of its own type: the arms of a switch that has a type of its own to make would all become the one that every
+        // other converts to.
+        object[] kinds =
+        [
+            (nint)40,
+            (nuint)40,
+            (Int128)40,
+            (UInt128)40,
+            new System.Numerics.BigInteger(40),
+            (byte)40,
+            (ushort)40,
+        ];
+
+        var (text, warnings) = SumOf(2, kinds[which - 1]);
+
+        OrdinalAssert.Equal(["42"], [text]);
+        Assert.Empty(warnings.ToList());
+    }
+
+    [Fact]
+    public void A_half_that_is_not_a_number_or_is_infinite_is_not_a_number_in_a_sum()
+    {
+        var (text, warnings) = SumOf(1, Half.NaN, Half.PositiveInfinity, Half.NegativeInfinity, (Half)2);
+
+        OrdinalAssert.Equal(["3"], [text]);
+        Assert.Equal(3, Assert.Single(warnings.ToList()).Count);
+    }
+
+    [Fact]
+    public void A_value_that_is_too_large_for_a_number_is_a_data_error_with_the_column_and_without_the_value()
+    {
+        object?[][] columns =
+        [
+            [1, 1e300],
+            [1, double.MaxValue],
+            [1, float.MaxValue, 1e30f],
+            [1, Int128.MaxValue],
+            [1, UInt128.MaxValue],
+            [1, System.Numerics.BigInteger.Pow(10, 40)],
+            [1, -System.Numerics.BigInteger.Pow(10, 40)],
+        ];
+
+        foreach (var column in columns)
+        {
+            var exception = Assert.Throws<ReportDataException>(() => SumOf(column));
+            OrdinalAssert.Equal(["amount"], [exception.Column ?? string.Empty]);
+            Assert.DoesNotContain("E+", exception.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("1000000", exception.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_sum_that_is_too_large_for_a_number_is_a_data_error_with_the_column_and_without_the_sum()
+    {
+        var exception = Assert.Throws<ReportDataException>(() => SumOf(decimal.MaxValue, decimal.MaxValue));
+
+        OrdinalAssert.Equal(["amount"], [exception.Column ?? string.Empty]);
+        Assert.Null(exception.RowIndex);
+        Assert.DoesNotContain("79228", exception.Message, StringComparison.Ordinal);
+        Assert.Throws<ReportDataException>(() => SumOf(decimal.MinValue, decimal.MinValue));
+
+        // The largest number that fits, and a sum that comes back into the range, are no error.
+        OrdinalAssert.Equal([decimal.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture)], [SumOf(decimal.MaxValue).Text]);
+        OrdinalAssert.Equal(["0"], [SumOf(decimal.MaxValue, decimal.MinValue).Text]);
+    }
+
     [Fact]
     public void The_key_of_an_image_is_its_key_or_the_value_of_its_column_and_null_when_there_is_none()
     {
