@@ -108,6 +108,48 @@ public sealed class Page
         return layout;
     }
 
+    /// <summary>
+    /// Puts a text on the page that is already laid out (<see cref="TextLayout.Create"/>), as it is: nothing is laid out again. The layout is
+    /// made once and may be put on any number of pages, and in any number of documents that have its collection of fonts; what is put on a
+    /// page does not change when the layout is put somewhere else. The warnings of the layout are added to <see cref="Document.Warnings"/>.
+    /// </summary>
+    /// <param name="layout">The layout. It is made with the font collection of the document.</param>
+    /// <param name="x">The distance of the left edge of the width that the lines were aligned in (<see cref="TextLayoutOptions.MaxWidth"/>) from the
+    /// left edge of the content area of the page.</param>
+    /// <param name="y">The distance of the top edge of the first line from the top edge of the content area of the page (it grows downward).</param>
+    /// <param name="color">The colour of the text. The layout has no colour; a colour that cannot be seen is accepted and draws nothing.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="layout"/> is null.</exception>
+    /// <exception cref="ArgumentException">The layout was made with another <see cref="FontCollection"/> than that of the document.</exception>
+    /// <remarks>
+    /// What this draws is what <see cref="AddText(TextBox)"/> draws for the layout that it gives back, when the box is at the same place and the
+    /// style has the same colour. What the document is to do about a character that no font has (<see cref="DocumentOptions.MissingGlyphs"/>) is
+    /// for the layouts that it makes itself: a layout that is made already has its warnings, which are added to the document, and it is never an
+    /// error here. If an exception is thrown nothing is added to the page and no warning to the document.
+    /// </remarks>
+    public void AddText(TextLayout layout, Length x, Length y, Color color)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        if (!ReferenceEquals(layout.Fonts, _document.Fonts))
+        {
+            throw new ArgumentException("The layout was made with another font collection than that of the document.", nameof(layout));
+        }
+
+        _document.AddWarnings(layout.Warnings);
+        _entries.Add(new TextEntry(Fx(x), Fx(y), layout, color));
+    }
+
+    /// <summary>
+    /// Puts an image on the page, in a box. The box is made as large as it can be in the box without changing the proportions of the image (a
+    /// small image is made larger), and what the box has over stands where <see cref="ImageBox.Align"/> says.
+    /// </summary>
+    /// <param name="box">The box.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="box"/> or its image is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The width or the height of the box is not above 0, or its alignment is not one of the defined values.
+    /// </exception>
+    /// <remarks>If an exception is thrown nothing is added to the page.</remarks>
+    public void AddImage(ImageBox box) => throw new NotImplementedException();
+
     /// <summary>Puts a straight line on the page, with flat ends. A line that cannot be seen (it has no thickness or a fully transparent colour) is accepted and draws nothing.</summary>
     /// <param name="x1">The x of the first end.</param>
     /// <param name="y1">The y of the first end.</param>

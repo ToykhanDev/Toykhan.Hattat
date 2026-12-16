@@ -7,7 +7,7 @@ namespace Toykhan.Hattat;
 
 /// <summary>
 /// A document: pages, and on each page the text, lines and rectangles that are put on it. Text is laid out when it is added
-/// (<see cref="Page.AddText"/> gives the layout back at once, so that its height can be used to place what comes next), and
+/// (<see cref="Page.AddText(TextBox)"/> gives the layout back at once, so that its height can be used to place what comes next), and
 /// the document keeps what is to be drawn.
 /// </summary>
 /// <remarks>

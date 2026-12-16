@@ -13,7 +13,7 @@ public sealed record DocumentOptions
     /// <summary>
     /// What is done when no font of the collection has a character of a text: put the placeholder glyph of the font and report it in
     /// <see cref="Document.Warnings"/> (the default), throw <see cref="HattatFontException"/> from
-    /// <see cref="Page.AddText"/>, or put the placeholder and say nothing.
+    /// <see cref="Page.AddText(TextBox)"/>, or put the placeholder and say nothing.
     /// </summary>
     public MissingGlyphBehavior MissingGlyphs { get; init; } = MissingGlyphBehavior.WarnAndUsePlaceholder;
 }

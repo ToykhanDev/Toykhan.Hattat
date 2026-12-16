@@ -63,7 +63,8 @@ public sealed class TextLayout
         ReadOnlyCollection<TextLine> lines,
         ReadOnlyCollection<HattatWarning> warnings,
         ReadOnlyCollection<LayoutLine> layoutLines,
-        ReadOnlyCollection<int> baselinesFixed)
+        ReadOnlyCollection<int> baselinesFixed,
+        FontCollection fonts)
     {
         Text = text;
         Width = width;
@@ -73,6 +74,7 @@ public sealed class TextLayout
         Warnings = warnings;
         LayoutLines = layoutLines;
         BaselinesFixed = baselinesFixed;
+        Fonts = fonts;
     }
 
     /// <summary>The text that was laid out, as it was given: it does not change when a line is cut.</summary>
@@ -118,6 +120,12 @@ public sealed class TextLayout
     /// </summary>
     internal IReadOnlyList<int> BaselinesFixed { get; }
 
+    /// <summary>
+    /// The collection of fonts that the layout was made with: the glyphs of its lines belong to its fonts, so a page of a document that has another
+    /// collection does not take the layout (see <see cref="Page.AddText(TextLayout, Length, Length, Color)"/>).
+    /// </summary>
+    internal FontCollection Fonts { get; }
+
     /// <summary>One line that is kept, with what it needs to be measured: its paragraph, the height of the lines of that paragraph and their baseline in them.</summary>
     private readonly record struct Placed(LayoutLine Line, ShapedParagraph Paragraph, int Height, int Baseline);
 
@@ -157,7 +165,7 @@ public sealed class TextLayout
 
         var placed = LayOutParagraphs(text, style, matcher, options, maxWidth, warnings, out var dropped);
         var cut = CutLines(placed, dropped, text, style, matcher, options, maxWidth, warnings);
-        return Measure(text, placed, dropped || cut, warnings);
+        return Measure(text, placed, dropped || cut, warnings, fonts);
     }
 
     // The lines of the paragraphs, in order, as many as are kept. The paragraphs end where a line must end, which is found for each paragraph
@@ -250,7 +258,7 @@ public sealed class TextLayout
     }
 
     // The measures of the layout, and its lines with indices that count from the start of the text.
-    private static TextLayout Measure(string text, List<Placed> placed, bool isTruncated, List<HattatWarning> warnings)
+    private static TextLayout Measure(string text, List<Placed> placed, bool isTruncated, List<HattatWarning> warnings, FontCollection fonts)
     {
         var textLines = new TextLine[placed.Count];
         var layoutLines = new LayoutLine[placed.Count];
@@ -283,7 +291,8 @@ public sealed class TextLayout
             new ReadOnlyCollection<TextLine>(textLines),
             new ReadOnlyCollection<HattatWarning>(warnings.Distinct().ToArray()),
             new ReadOnlyCollection<LayoutLine>(layoutLines),
-            new ReadOnlyCollection<int>(baselines));
+            new ReadOnlyCollection<int>(baselines),
+            fonts);
     }
 
     // A length that is a whole number of 1/64 of a point (an int or a long of them): an exact number of points.
