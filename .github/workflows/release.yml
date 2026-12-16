@@ -149,10 +149,12 @@ jobs:
           HATTAT_FORBIDDEN_PATTERNS: ${{ secrets.HATTAT_FORBIDDEN_PATTERNS }}
         run: bash tools/check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg
       # The key is in the environment of this step and of no other. The library is pushed first and the reports second, as the reports depend on the
-      # library by its exact version. The symbols package that stands beside each package is pushed with it. A version that is already on nuget.org
-      # is skipped (--skip-duplicate): the two pushes are not one act, and a release that was stopped after the first (the second failed, or the job was
-      # lost) is run again for the same tag and pushes what is missing, without an error for what is there. The tag is still checked against both
-      # packages above, and nothing but the packages that were checked is pushed.
+      # library by its exact version. The symbols package of each is pushed by a command of its own, after its package: with --skip-duplicate a push of
+      # a package that is already on nuget.org answers 409 and the symbols package beside it is not sent, so a release that was stopped between the two
+      # would lose the symbols for good. A version that is already on nuget.org is skipped (--skip-duplicate): the pushes are not one act, and a
+      # release that was stopped after one of them (a later one failed, or the job was lost) is run again for the same tag and pushes what is
+      # missing, without an error for what is there. The tag is still checked against both packages above, and nothing but the packages that were
+      # checked is pushed.
       - name: Push to nuget.org
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
@@ -161,8 +163,10 @@ jobs:
             echo "The secret NUGET_API_KEY of the environment nuget is not set."
             exit 1
           fi
-          dotnet nuget push artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
-          dotnet nuget push artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg --no-symbols --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push artifacts/packages/Toykhan.Hattat.[0-9]*.snupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg --no-symbols --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.snupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
 
   # A draft of the release on GitHub, with the notes of the version. This job alone may write to the repository, and it has no key. It is a draft:
   # it is published by a person, after a look at the notes. A version that has a hyphen (0.3.0-alpha.1) is a prerelease, and the release is marked as one.

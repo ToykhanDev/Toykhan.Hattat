@@ -14,8 +14,12 @@
 #   4. The tests of both frameworks run on Alpine (musl): the library is built, and net10.0 and net8.0 are each tested, in an image that has both
 #      runtimes, pinned by digest, and the measurements of each framework are printed.
 #   5. Both packages (Toykhan.Hattat and Toykhan.Hattat.Reports) are made, checked and published together: the job pack and the job verify pack both
-#      and check both with one call; the job publish pushes the library first and the reports second, each with --skip-duplicate (a release that
-#      stopped between the two can be run again), and to nuget.org alone; the GitHub release of a prerelease is marked as one.
+#      and check both with one call; the job publish pushes the library first and the reports second, each package without its symbols and then its
+#      symbols package by a command of its own (a push of a package that the server has already does not send the symbols package beside it), all
+#      four with --skip-duplicate (a release that stopped between two of them can be run again), and to nuget.org alone.
+#   6. The draft of the release on GitHub: the job that makes it waits for publish, which waits for verify; the token of the workflow only reads and
+#      only that job writes; the release is a draft, is made for the tag as it is, and is marked as a prerelease by the flag that is set for a version
+#      that has a hyphen and for no other.
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
 set -u
 
@@ -118,21 +122,72 @@ problems_both() {
     printf '%s\n' "$publish" | grep -q -F 'check-package.sh --tag "$GITHUB_REF_NAME" artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg' \
         || echo "publish does not check both packages against the tag in one call"
     pushes=$(printf '%s\n' "$publish" | grep 'dotnet nuget push')
-    if [ "$(printf '%s\n' "$pushes" | grep -c .)" -ne 2 ]; then
-        echo "publish does not push two packages"
-    else
-        first=$(printf '%s\n' "$pushes" | sed -n 1p)
-        second=$(printf '%s\n' "$pushes" | sed -n 2p)
-        printf '%s\n' "$first" | grep -q -F 'artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg' || echo "publish does not push the library first"
-        printf '%s\n' "$second" | grep -q -F 'artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg' || echo "publish does not push the reports second"
-        printf '%s\n' "$first" | grep -q -F -- '--skip-duplicate' || echo "publish does not skip a duplicate of the library"
-        printf '%s\n' "$second" | grep -q -F -- '--skip-duplicate' || echo "publish does not skip a duplicate of the reports"
+    [ "$(printf '%s\n' "$pushes" | grep -c .)" -eq 4 ] || echo "publish does not push exactly the two packages and their two symbols packages"
+    # Each of the four pushes by the file that it pushes: the number of the line (in the pushes) of each, 0 when it is not there.
+    local library_package library_symbols reports_package reports_symbols name var line
+    for name in library_package:Toykhan.Hattat.[0-9]*.nupkg library_symbols:Toykhan.Hattat.[0-9]*.snupkg \
+        reports_package:Toykhan.Hattat.Reports.[0-9]*.nupkg reports_symbols:Toykhan.Hattat.Reports.[0-9]*.snupkg; do
+        var=${name%%:*}
+        line=$(printf '%s\n' "$pushes" | grep -n -F -- "artifacts/packages/${name#*:}" | head -n 1 | cut -d: -f1)
+        printf -v "$var" '%s' "${line:-0}"
+    done
+    [ "$library_package" -ne 0 ] || echo "publish does not push the library"
+    [ "$library_symbols" -ne 0 ] || echo "publish does not push the symbols of the library"
+    [ "$reports_package" -ne 0 ] || echo "publish does not push the reports"
+    [ "$reports_symbols" -ne 0 ] || echo "publish does not push the symbols of the reports"
+    if [ "$library_package" -ne 0 ] && [ "$reports_package" -ne 0 ] && [ "$library_package" -gt "$reports_package" ]; then
+        echo "publish does not push the library first"
     fi
+    if [ "$library_package" -ne 0 ] && [ "$library_symbols" -ne 0 ] && [ "$library_symbols" -lt "$library_package" ]; then
+        echo "publish pushes the symbols of the library before the library"
+    fi
+    if [ "$reports_package" -ne 0 ] && [ "$reports_symbols" -ne 0 ] && [ "$reports_symbols" -lt "$reports_package" ]; then
+        echo "publish pushes the symbols of the reports before the reports"
+    fi
+    for name in library_package:the\ library library_symbols:the\ symbols\ of\ the\ library reports_package:the\ reports reports_symbols:the\ symbols\ of\ the\ reports; do
+        var=${name%%:*}
+        line=${!var}
+        [ "$line" -ne 0 ] || continue
+        printf '%s\n' "$pushes" | sed -n "${line}p" | grep -q -F -- '--skip-duplicate' || echo "publish does not skip a duplicate of ${name#*:}"
+    done
+    # The package is pushed without its symbols, which are pushed by the command that follows: the symbols that the push of a package would send
+    # are not sent when the server answers that the package is there.
+    for var in library_package reports_package; do
+        line=${!var}
+        [ "$line" -ne 0 ] || continue
+        printf '%s\n' "$pushes" | sed -n "${line}p" | grep -q -F -- '--no-symbols' || echo "the push of the ${var%_package} sends its symbols with the package"
+    done
     printf '%s\n' "$publish" | grep -c 'NUGET_API_KEY' | grep -q -x '[1-9][0-9]*' || echo "publish does not use the key"
     for source in $({ code_lines "$ci_file"; code_lines "$release_file"; } | grep -o -E -- '--source [^ ]+' | cut -d' ' -f2); do
         [ "$source" = "https://api.nuget.org/v3/index.json" ] || echo "a package is pushed to a source other than nuget.org"
     done
-    job_lines "$release_file" github-release | grep -q -F -- '--prerelease' || echo "github-release does not mark a prerelease"
+}
+
+# problems_github_release <release.yml>: what is wrong with the order of the jobs of the release, the permissions of the token and the draft of the release on
+# GitHub (which is marked as a prerelease for a version that has a hyphen and for no other), one problem a line.
+problems_github_release() {
+    local file=$1 job gh sets
+    printf '%s\n' "$(job_lines "$file" publish)" | grep -q -E '^    needs: verify$' || echo "publish does not wait for verify"
+    printf '%s\n' "$(job_lines "$file" github-release)" | grep -q -E '^    needs: publish$' || echo "github-release does not wait for publish"
+    # The token may read and no more, except in the job that makes the draft of the release.
+    code_lines "$file" | awk '/^permissions:/ { in_block = 1; next } /^[^ ]/ { in_block = 0 } in_block { print }' | grep -q -x '  contents: read' \
+        || echo "the permissions of the workflow are not contents: read"
+    code_lines "$file" | awk '/^permissions:/ { in_block = 1; next } /^[^ ]/ { in_block = 0 } in_block { print }' | grep -q -E ': write' \
+        && echo "the permissions of the workflow give a right to write"
+    { job_lines "$file" verify; job_lines "$file" publish; } | grep -q -E 'permissions:|: write' && echo "verify or publish has permissions of its own"
+    job=$(job_lines "$file" github-release)
+    printf '%s\n' "$job" | grep -q -x '      contents: write' || echo "github-release cannot write the contents to make the release"
+    gh=$(printf '%s\n' "$job" | grep 'gh release create')
+    [ -n "$gh" ] || echo "github-release does not make the release with gh release create"
+    printf '%s\n' "$gh" | grep -q -F -- ' --draft ' || echo "the release of github-release is not a draft"
+    printf '%s\n' "$gh" | grep -q -F -- ' --verify-tag ' || echo "the release of github-release does not verify the tag"
+    printf '%s\n' "$gh" | grep -q -F -- '${prerelease:+--prerelease}' || echo "the line of gh release create does not give --prerelease to a prerelease"
+    printf '%s\n' "$gh" | sed 's/\${prerelease:+--prerelease}//' | grep -q -F -- '--prerelease' && echo "every release is marked as a prerelease"
+    printf '%s\n' "$job" | grep -q -E '^ *prerelease=""$' || echo "the flag --prerelease does not start empty"
+    sets=$(printf '%s\n' "$job" | grep -F -- 'prerelease="--prerelease"')
+    if [ "$(printf '%s\n' "$sets" | grep -c .)" -ne 1 ] || ! printf '%s\n' "$sets" | grep -q -F 'case "$version" in *-*) prerelease="--prerelease"'; then
+        echo "the flag --prerelease is not set for the versions that have a hyphen and no other"
+    fi
 }
 
 # problems_pins <file>...: actions that are not pinned by a commit with a version comment, and images that are not pinned by digest.
@@ -174,6 +229,7 @@ expect "the jobs of ci.yml that try the package keep their rules" "$(problems_sm
 expect "the jobs of ci.yml that test and try the package on Alpine keep their rules" "$(problems_musl "$ci" "$dockerfile")"
 expect "the jobs of release.yml that make and publish the package keep their rules" "$(problems_release "$release")"
 expect "the two packages are made, checked and published together" "$(problems_both "$ci" "$release")"
+expect "the draft of the release, its jobs and its permissions keep their rules" "$(problems_github_release "$release")"
 
 # ---- a break of each rule is found --------------------------------------------------------------------------------------------------
 
@@ -244,23 +300,84 @@ expect "a verify job that checks the library alone is found" "$(problems_both "$
 mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /check-package.sh --tag/ { sub(/ artifacts\/packages\/Toykhan.Hattat.Reports.\[0-9\]\*.nupkg/, "") } { print }'
 expect "a publish job that checks the library alone is found" "$(problems_both "$ci" "$copy")" "publish does not check both packages against the tag in one call"
 
-mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ && /Toykhan.Hattat.Reports/ { next } { print }'
-expect "a publish job that pushes the library alone is found" "$(problems_both "$ci" "$copy")" "publish does not push two packages"
+# The awk programs below find the four pushes of the job publish by what each pushes: the library (Toykhan.Hattat.[0-9]*.nupkg), its symbols
+# (.snupkg), the reports and their symbols.
+publish_in='/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 }'
+library_package='/dotnet nuget push/ && /Toykhan\.Hattat\.\[0-9\]\*\.nupkg/'
+library_symbols='/dotnet nuget push/ && /Toykhan\.Hattat\.\[0-9\]\*\.snupkg/'
+reports_package='/dotnet nuget push/ && /Toykhan\.Hattat\.Reports\.\[0-9\]\*\.nupkg/'
+reports_symbols='/dotnet nuget push/ && /Toykhan\.Hattat\.Reports\.\[0-9\]\*\.snupkg/'
 
-mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ { pushes++; if (pushes == 1) sub(/Toykhan\.Hattat\.\[0-9\]\*/, "Toykhan.Hattat.Reports.[0-9]*"); else sub(/Toykhan\.Hattat\.Reports\.\[0-9\]\*/, "Toykhan.Hattat.[0-9]*") } { print }'
+mutate "$release" "$copy" "$publish_in in_job && $reports_package { next } in_job && $reports_symbols { next } { print }"
+expect "a publish job that pushes the library alone is found" "$(problems_both "$ci" "$copy")" "publish does not push the reports"
+
+mutate "$release" "$copy" "$publish_in in_job && $library_symbols { next } { print }"
+expect "a publish job that does not push the symbols of the library is found" "$(problems_both "$ci" "$copy")" "publish does not push the symbols of the library"
+
+mutate "$release" "$copy" "$publish_in in_job && $reports_symbols { next } { print }"
+expect "a publish job that does not push the symbols of the reports is found" "$(problems_both "$ci" "$copy")" "publish does not push the symbols of the reports"
+
+mutate "$release" "$copy" "$publish_in in_job && /dotnet nuget push/ { pushes++; if (pushes <= 2) sub(/Toykhan\\.Hattat\\.\\[0-9\\]\\*/, \"Toykhan.Hattat.Reports.[0-9]*\"); else sub(/Toykhan\\.Hattat\\.Reports\\.\\[0-9\\]\\*/, \"Toykhan.Hattat.[0-9]*\") } { print }"
 expect "a publish job that pushes the reports before the library is found" "$(problems_both "$ci" "$copy")" "publish does not push the library first"
 
-mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ && /Toykhan.Hattat.Reports/ { sub(/ --skip-duplicate/, "") } { print }'
+mutate "$release" "$copy" "$publish_in in_job && /dotnet nuget push/ { pushes++; if (pushes == 1) sub(/\\.nupkg/, \".snupkg\"); else if (pushes == 2) sub(/\\.snupkg/, \".nupkg\") } { print }"
+expect "a publish job that pushes the symbols of the library before the library is found" "$(problems_both "$ci" "$copy")" "publish pushes the symbols of the library before the library"
+
+mutate "$release" "$copy" "$publish_in in_job && /dotnet nuget push/ { pushes++; if (pushes == 3) sub(/\\.nupkg/, \".snupkg\"); else if (pushes == 4) sub(/\\.snupkg/, \".nupkg\") } { print }"
+expect "a publish job that pushes the symbols of the reports before the reports is found" "$(problems_both "$ci" "$copy")" "publish pushes the symbols of the reports before the reports"
+
+mutate "$release" "$copy" "$publish_in in_job && $reports_package { sub(/ --skip-duplicate/, \"\") } { print }"
 expect "a push of the reports that does not skip a duplicate is found" "$(problems_both "$ci" "$copy")" "publish does not skip a duplicate of the reports"
 
-mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ && !/Toykhan.Hattat.Reports/ { sub(/ --skip-duplicate/, "") } { print }'
+mutate "$release" "$copy" "$publish_in in_job && $library_package { sub(/ --skip-duplicate/, \"\") } { print }"
 expect "a push of the library that does not skip a duplicate is found" "$(problems_both "$ci" "$copy")" "publish does not skip a duplicate of the library"
+
+mutate "$release" "$copy" "$publish_in in_job && $library_symbols { sub(/ --skip-duplicate/, \"\") } { print }"
+expect "a push of the symbols of the library that does not skip a duplicate is found" "$(problems_both "$ci" "$copy")" "publish does not skip a duplicate of the symbols of the library"
+
+mutate "$release" "$copy" "$publish_in in_job && $reports_symbols { sub(/ --skip-duplicate/, \"\") } { print }"
+expect "a push of the symbols of the reports that does not skip a duplicate is found" "$(problems_both "$ci" "$copy")" "publish does not skip a duplicate of the symbols of the reports"
+
+mutate "$release" "$copy" "$publish_in in_job && $library_package { sub(/ --no-symbols/, \"\") } { print }"
+expect "a push of the library that sends its symbols with it is found" "$(problems_both "$ci" "$copy")" "the push of the library sends its symbols with the package"
+
+mutate "$release" "$copy" "$publish_in in_job && $reports_package { sub(/ --no-symbols/, \"\") } { print }"
+expect "a push of the reports that sends its symbols with it is found" "$(problems_both "$ci" "$copy")" "the push of the reports sends its symbols with the package"
 
 mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /dotnet nuget push/ && /Toykhan.Hattat.Reports/ { sub(/https:\/\/api.nuget.org\/v3\/index.json/, "https://packages.example.invalid/v3/index.json") } { print }'
 expect "a push to a source other than nuget.org is found" "$(problems_both "$ci" "$copy")" "a package is pushed to a source other than nuget.org"
 
-mutate "$release" "$copy" '/^  github-release:/ { in_job = 1 } in_job { gsub(/ \$\{prerelease:\+--prerelease\}/, ""); gsub(/--prerelease/, "") } { print }'
-expect "a GitHub release that does not mark a prerelease is found" "$(problems_both "$ci" "$copy")" "github-release does not mark a prerelease"
+# ---- the draft of the release, its order and its permissions: a break of each rule is found ---------------------------------------------
+
+mutate "$release" "$copy" '/^  github-release:/ { in_job = 1 } in_job { gsub(/ \$\{prerelease:\+--prerelease\}/, "") } { print }'
+expect "a draft that is not given --prerelease for a prerelease is found" "$(problems_github_release "$copy")" "does not give --prerelease to a prerelease"
+
+mutate "$release" "$copy" '/^  github-release:/ { in_job = 1 } in_job { gsub(/\$\{prerelease:\+--prerelease\}/, "--prerelease") } { print }'
+expect "a draft of every release marked as a prerelease is found" "$(problems_github_release "$copy")" "every release is marked as a prerelease"
+
+mutate "$release" "$copy" '/^  github-release:/ { in_job = 1 } in_job && /case "\$version" in/ { print "          prerelease=\"--prerelease\""; next } { print }'
+expect "a flag that is set for a version that has no hyphen is found" "$(problems_github_release "$copy")" "the flag --prerelease is not set for the versions that have a hyphen and no other"
+
+mutate "$release" "$copy" '/^  github-release:/ { in_job = 1 } in_job && /prerelease=""/ { print "          prerelease=\"--prerelease\""; next } { print }'
+expect "a flag that does not start empty is found" "$(problems_github_release "$copy")" "the flag --prerelease does not start empty"
+
+mutate "$release" "$copy" '/^  github-release:/ { in_job = 1 } in_job { gsub(/ --draft/, "") } { print }'
+expect "a release that is not a draft is found" "$(problems_github_release "$copy")" "the release of github-release is not a draft"
+
+mutate "$release" "$copy" '/^  github-release:/ { in_job = 1 } in_job { gsub(/ --verify-tag/, "") } { print }'
+expect "a release that does not verify the tag is found" "$(problems_github_release "$copy")" "the release of github-release does not verify the tag"
+
+mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /^    needs: verify$/ { next } { print }'
+expect "a publish job that does not wait for verify is found" "$(problems_github_release "$copy")" "publish does not wait for verify"
+
+mutate "$release" "$copy" '/^  github-release:/ { in_job = 1 } in_job && /^    needs: publish$/ { print "    needs: verify"; next } { print }'
+expect "a draft that waits for verify and not for publish is found" "$(problems_github_release "$copy")" "github-release does not wait for publish"
+
+mutate "$release" "$copy" '/^permissions:/ { in_block = 1; print; next } in_block && /contents: read/ { sub(/read/, "write"); in_block = 0 } { print }'
+expect "a token of the workflow that may write is found" "$(problems_github_release "$copy")" "the permissions of the workflow give a right to write"
+
+mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /^    environment: nuget$/ { print; print "    permissions:"; print "      contents: write"; next } { print }'
+expect "a publish job that may write the contents is found" "$(problems_github_release "$copy")" "verify or publish has permissions of its own"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"
