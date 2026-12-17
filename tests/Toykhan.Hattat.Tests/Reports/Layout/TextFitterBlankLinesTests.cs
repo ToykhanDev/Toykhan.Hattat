@@ -470,6 +470,55 @@ public sealed class TextFitterBlankLinesTests
     }
 
     [Fact]
+    public void A_paragraph_that_is_wrapped_into_the_most_lines_and_is_followed_by_blank_lines_is_not_cut_in_a_box_that_grows()
+    {
+        // The paragraph is wrapped in two lines, which are all that the element allows; what the most lines leaves out is the three line ends.
+        using var rig = new LayoutRig();
+        const string text = "one two three four five six seven eight nine ten\n\n\n";
+        var element = Label(text, 0, OneLine, widthMm: 40, maxLines: 2);
+        var paragraph = text.TrimEnd('\n');
+        var wrapped = rig.Fitter.Measure(Label(paragraph, 0, OneLine, widthMm: 40), paragraph, canGrow: true);
+        Assert.Equal(2, Assert.IsType<TextLayout>(wrapped.Layout).LineCount);
+
+        var placed = rig.Fitter.Place(rig.Fitter.Measure(element, text, canGrow: true), Where, shift: 0, share: 100 * Line);
+
+        AssertNotCut(rig, Assert.IsType<TextLayout>(placed.Layout), 2);
+    }
+
+    [Fact]
+    public void A_paragraph_that_is_wrapped_into_more_lines_than_the_most_is_cut_for_the_words_that_are_left_out()
+    {
+        using var rig = new LayoutRig();
+        const string text = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen\n\n";
+        var element = Label(text, 0, OneLine, widthMm: 40, maxLines: 2);
+
+        var placed = rig.Fitter.Place(rig.Fitter.Measure(element, text, canGrow: true), Where, shift: 0, share: 100 * Line);
+
+        AssertCutOnce(rig, Assert.IsType<TextLayout>(placed.Layout), 2);
+    }
+
+    [Fact]
+    public void A_line_that_is_too_wide_for_a_box_that_cannot_grow_is_cut_once_when_the_lines_that_are_lost_are_blank()
+    {
+        // The box holds two lines and the most lines is two. The first line is wider than the box and is cut with an ellipsis, the second is not,
+        // and what the box and the most lines leave out is blank: one cut, and only the first line ends with a mark of it.
+        using var rig = new LayoutRig();
+        const string text = "a line that is much too wide for the box of thirty millimetres\nB\n\n";
+        var element = Label(text, 0, TwoLines, widthMm: 30, grows: false, maxLines: 2);
+
+        var placed = Fit(rig, element, text, canGrow: false);
+
+        var layout = Assert.IsType<TextLayout>(placed.Layout);
+        Assert.Equal(2, layout.LineCount);
+        Assert.True(layout.IsTruncated);
+        Assert.True(layout.LayoutLines[0].Fragments.Any(fragment => fragment.TextLength == 0), "the first line ends with an ellipsis");
+        Assert.False(layout.LayoutLines[1].Fragments.Any(fragment => fragment.TextLength == 0), "the second line does not");
+        var warning = Assert.Single(rig.Warnings.ToList());
+        Assert.Equal(ReportWarningKind.TextCut, warning.Kind);
+        Assert.Equal(1, warning.Count);
+    }
+
+    [Fact]
     public void The_text_that_the_most_lines_leaves_out_is_not_looked_at_for_a_character_that_no_font_has()
     {
         // The line after the last that is allowed is laid out to see where it starts, and a character of it that no font has is not an error that

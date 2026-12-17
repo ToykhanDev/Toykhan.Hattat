@@ -731,6 +731,40 @@ public class ReportValuesTests
         DataKit.Is("2", Text(twoDecimals, Count("v"), path: "Sections[0].Elements[2]"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void One_format_object_gives_a_count_and_a_number_their_own_decimals_whichever_of_them_is_asked_first(bool countFirst)
+    {
+        // The default format has 2 decimals, which are meant for amounts: the sum and the column take them, the count does not. The format of
+        // the elements is one object (it has no decimals of its own), so a text that is kept for a count must not be handed to a number.
+        var rig = Make(DataKit.Table(["v"], [1000], [234.5m]), options: Options(format: new ReportFormat { Decimals = 2 }));
+        var shared = new ReportFormat { UseGrouping = true };
+        string count = string.Empty, sum = string.Empty, cell = string.Empty;
+
+        void AskCount() => count = Text(rig, Count("v", shared), path: "Sections[0].Elements[0]");
+        void AskNumbers()
+        {
+            sum = Text(rig, Sum("v", shared), path: "Sections[0].Elements[1]");
+            cell = Text(rig, Col("v", shared), path: "Sections[0].Elements[2]");
+        }
+
+        if (countFirst)
+        {
+            AskCount();
+            AskNumbers();
+        }
+        else
+        {
+            AskNumbers();
+            AskCount();
+        }
+
+        DataKit.Is("2", count);
+        DataKit.Is("1,234.50", sum);
+        DataKit.Is("1,000.00", cell);
+    }
+
     [Fact]
     public void The_count_of_a_missing_column_is_written_as_any_count_is_and_the_formatter_is_not_asked_for_it()
     {
