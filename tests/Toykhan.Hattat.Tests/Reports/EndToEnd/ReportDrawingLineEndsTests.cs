@@ -241,6 +241,14 @@ public sealed partial class ReportDrawingTests
         ["a bottom band that only touches the end"] = ([Column(50), Frame(0, 20, 100, 29, Black, 2), Column(50, 50)], 49),
         ["an outline that is wider than the box it has"] = ([Column(50), Frame(0, 46, 100, 3, Black, 8), Column(50, 50)], 49),
         ["a translucent outline over the end"] = ([Column(50), Frame(0, 20, 100, 30, Color.FromHex("#B0B0B080"), 2), Column(50, 50)], 50),
+
+        // The cut of the side bands at the width of the box: a band that is wider than the box is as wide as the box, not as thick as the outline.
+        ["an outline wider than a narrow box beside the line"] = ([Column(50), Frame(16, 20, 3, 60, Black, 8), Column(50, 50)], 49),
+
+        // A band is on the inside of the edge of the box: a band that is put on the edge itself would touch the line from the outside.
+        ["a left band that only touches the end"] = ([Column(50), Frame(14, 20, 60, 60, Black, 2), Column(50, 50)], 49),
+        ["a right band that only touches the end"] = ([Column(50), Frame(0, 20, 10, 60, Black, 2), Column(50, 50)], 49),
+        ["a top band that only touches the end"] = ([Column(50), Frame(0, 50, 100, 40, Black, 2), Column(50, 50)], 49),
     };
 
     public static TheoryData<string> OutlineCaseNames => new(OutlineCases.Keys);
@@ -266,6 +274,30 @@ public sealed partial class ReportDrawingTests
         // The rectangle is 100 pt from the top of the section as it is designed and 120 pt as it is printed, and it is over the end of the line
         // (119 to 120 pt), which is not so in 100 pt.
         Assert.Equal([Span(0, 120), Span(120, 240)], Verticals(Render(fonts, template, Rows(2))));
+    }
+
+    [Fact]
+    public void The_outline_of_a_rectangle_that_stretches_with_a_section_that_has_grown_is_as_high_as_it_has_become()
+    {
+        using var fonts = TestFonts.Collection();
+        var growing = Label("A\nB\nC\nD", height: 20) with { CanGrow = true, Width = Length.Pt(100), X = Length.Pt(30) };
+        var template = Template(Rows100(growing, Column(stretch: true), Frame(0, 0, 100, 100, Black, 2) with { StretchToSection = true }));
+
+        // The bottom band is 118 to 120 pt as it is printed and 98 to 100 pt as it is designed, and the end of the line is 119 to 120 pt.
+        Assert.Equal([Span(0, 120), Span(120, 240)], Verticals(Render(fonts, template, Rows(2))));
+    }
+
+    [Fact]
+    public void The_side_bands_of_a_rectangle_that_stretches_with_a_section_that_has_grown_are_as_high_as_it_has_become()
+    {
+        using var fonts = TestFonts.Collection();
+        var growing = Label("A\nB\nC\nD", height: 20) with { CanGrow = true, Width = Length.Pt(100), X = Length.Pt(30) };
+        var template = Template(Rows100(
+            growing, Column(40, 50), Frame(12, 0, 60, 100, Black, 2) with { StretchToSection = true }, Column(10, 90)));
+
+        // The left band of the outline is as high as the outline is printed (120 pt), so it paints over the end of the first line (109 to
+        // 110 pt) and the line from 110 pt is not joined to it; at the designed 100 pt the band would end before the line does.
+        Assert.Equal([Span(70, 110), Span(110, 120)], Verticals(Render(fonts, template, Rows(1))));
     }
 
     [Fact]
