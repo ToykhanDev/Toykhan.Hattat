@@ -15,8 +15,9 @@ dotnet add package Toykhan.Hattat.Reports --prerelease
 **Version 0.3, a first preview. The API may still change before 1.0.**
 
 The shop, the names and the figures in the examples are invented. The examples need `using Toykhan.Hattat;` and
-`using Toykhan.Hattat.Reports;`, and they read `fontFolder` and `outputFolder` as the folder of your font files and the folder to write to. The
-code of every example is compiled and run by the tests of the repository, so it is code that works.
+`using Toykhan.Hattat.Reports;` (the one on [formats](#values-and-formats) also needs `using System.Globalization;`), and they read
+`fontFolder` and `outputFolder` as the folder of your font files and the folder to write to. The code of every example is compiled and run
+by the tests of the repository, so it is code that works.
 
 ## A first report
 
@@ -165,6 +166,14 @@ a page footer and a page number cannot grow.
 A vertical line or a rectangle with `StretchToSection` keeps its top edge, moved down by the shift of the elements above it, and its
 bottom edge moves down by the amount that the section grows. So the bottom edge keeps the distance from the bottom of the section that
 it was designed with. It does not push other elements, and it may stand over them. A horizontal line cannot do this.
+
+**Lines and rectangles.** A `LineElement` needs a `Length`, above 0, and a `Thickness`, 0 or more; there is no default for either. `Orientation`
+is `Horizontal` (the default) or `Vertical`. A horizontal line is `Length` wide and `Thickness` high, a vertical line is `Length` high and
+`Thickness` wide, and `X` and `Y` are the top left corner of the rectangle that the line covers. `Color` is black by default. A `RectangleElement`
+needs a `Width` and a `Height`, both above 0. Its `Fill` (the inside) and its `Stroke` (the outline) are fully transparent by default, so a
+rectangle that is given only its size prints nothing, and no warning says so: give it a `Fill`, a `Stroke` or both. `StrokeWidth` is the width of
+the outline, which is drawn inside the rectangle; it is 0 by default. The example [below](#a-report-of-orders) has a grey rectangle behind the head of an
+order, and a vertical line between its labels and its values, and both stretch with the head.
 
 ## Data
 
@@ -451,6 +460,23 @@ var template = new ReportTemplate
             RepeatOnEveryPage = true,
             Elements =
             [
+                // A grey band behind the head, and a vertical line between its labels and its values; both stretch when the address grows.
+                new RectangleElement
+                {
+                    Width = Length.Mm(124),
+                    Height = Length.Mm(23),
+                    Fill = Color.FromHex("#F0F0F0"),
+                    StretchToSection = true,
+                },
+                new LineElement
+                {
+                    X = Length.Mm(20),
+                    Orientation = LineOrientation.Vertical,
+                    Length = Length.Mm(20),
+                    Thickness = Length.Pt(0.5),
+                    Color = Color.FromHex("#808080"),
+                    StretchToSection = true,
+                },
                 new StaticTextElement { Text = "Order", Width = Length.Mm(20), Height = Length.Mm(6), Style = text },
                 new ColumnElement { Column = "order", X = Length.Mm(22), Width = Length.Mm(60), Height = Length.Mm(6), Style = bold },
                 new StaticTextElement { Text = "Customer", Y = Length.Mm(7), Width = Length.Mm(20), Height = Length.Mm(6), Style = text },

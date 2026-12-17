@@ -21,7 +21,7 @@ namespace Toykhan.Hattat.Tests.Docs;
 /// fences are left out, and the end of the last line; line ends are not changed (the repository keeps its files with LF). The methods
 /// are run, and what each writes is checked: a PDF that a reader opens, and PNG files, and what the sample says of its result.
 /// </summary>
-public sealed class DocumentationSamplesTests
+public sealed partial class DocumentationSamplesTests
 {
     // The folders that hold what a build or a run makes, or what a tool keeps, and no document of the repository (a build copies the README of the test fonts next to
     // the test assembly, and that copy is no document).
@@ -1576,6 +1576,23 @@ public sealed class DocumentationSamplesTests
                     RepeatOnEveryPage = true,
                     Elements =
                     [
+                        // A grey band behind the head, and a vertical line between its labels and its values; both stretch when the address grows.
+                        new RectangleElement
+                        {
+                            Width = Length.Mm(124),
+                            Height = Length.Mm(23),
+                            Fill = Color.FromHex("#F0F0F0"),
+                            StretchToSection = true,
+                        },
+                        new LineElement
+                        {
+                            X = Length.Mm(20),
+                            Orientation = LineOrientation.Vertical,
+                            Length = Length.Mm(20),
+                            Thickness = Length.Pt(0.5),
+                            Color = Color.FromHex("#808080"),
+                            StretchToSection = true,
+                        },
                         new StaticTextElement { Text = "Order", Width = Length.Mm(20), Height = Length.Mm(6), Style = text },
                         new ColumnElement { Column = "order", X = Length.Mm(22), Width = Length.Mm(60), Height = Length.Mm(6), Style = bold },
                         new StaticTextElement { Text = "Customer", Y = Length.Mm(7), Width = Length.Mm(20), Height = Length.Mm(6), Style = text },
