@@ -12,7 +12,7 @@ namespace Toykhan.Hattat.Tests.Reports.EndToEnd;
 /// the number of a page is made of. Each test has a template of its own, small enough that the places are worked out by hand: the margins are 20 pt
 /// and the sizes are whole points, so a place that is a sum is a sum that the test can write.
 /// </summary>
-public sealed class ReportDrawingTests
+public sealed partial class ReportDrawingTests
 {
     private static readonly string Ellipsis = ((char)0x2026).ToString();
     private static readonly Color Red = Color.FromHex("#FF0000");
@@ -487,7 +487,27 @@ public sealed class ReportDrawingTests
                     Style = BookshopOrder.Style(),
                 }),
             Section(ReportSectionKind.Detail, 200, Cell("title")),
-            Section(ReportSectionKind.PageFooter, 20, Cell("title", width: 100)));
+            Section(
+                ReportSectionKind.PageFooter,
+                20,
+                Cell("title", width: 100),
+                new AggregateElement
+                {
+                    Function = AggregateFunction.Count,
+                    X = Length.Pt(100),
+                    Width = Length.Pt(40),
+                    Height = Length.Pt(12),
+                    Style = BookshopOrder.Style(),
+                },
+                new AggregateElement
+                {
+                    Function = AggregateFunction.Sum,
+                    Column = "n",
+                    X = Length.Pt(140),
+                    Width = Length.Pt(60),
+                    Height = Length.Pt(12),
+                    Style = BookshopOrder.Style(),
+                }));
         var asked = new List<Asked>();
         var rows = Enumerable.Range(1, 7).Select(i => (IReadOnlyList<object?>)[$"Row {i}", i]).ToList();
 
@@ -505,17 +525,21 @@ public sealed class ReportDrawingTests
             });
 
         // Seven rows of 200 pt, three to a page: pages of rows 1 to 3, 4 to 6 and 7. The header has the title of the first row of its page, and the
-        // number and the sum of all seven rows on each page; the footer has the title of the last row of its page.
+        // number and the sum of all seven rows on each page; the footer has the title of the last row of its page, and the number and the sum of
+        // all seven rows as well (a sum of the page footer covers the report, and not the rows of its page).
         var texts = Drawn.Texts(Drawn.Lists(result));
         Assert.Equal(3, texts.Count);
         OrdinalAssert.Equal(["Row 1", "7", "28"], texts[0].Take(3));
         OrdinalAssert.Equal(["Row 4", "7", "28"], texts[1].Take(3));
         OrdinalAssert.Equal(["Row 7", "7", "28"], texts[2].Take(3));
-        OrdinalAssert.Equal(["Row 3", "Row 6", "Row 7"], texts.Select(page => page[^1]));
+        OrdinalAssert.Equal(["Row 3", "7", "28"], texts[0].TakeLast(3));
+        OrdinalAssert.Equal(["Row 6", "7", "28"], texts[1].TakeLast(3));
+        OrdinalAssert.Equal(["Row 7", "7", "28"], texts[2].TakeLast(3));
 
-        // Laid out once for each page: the count of the header is asked three times (and the sum three times); nothing else asks for either.
-        Assert.Equal(3, asked.Count(value => value.Function == AggregateFunction.Count));
-        Assert.Equal(3, asked.Count(value => value.Function == AggregateFunction.Sum));
+        // Laid out once for each page: the count of the header and that of the footer are asked three times each (and the sums too); nothing else
+        // asks for either.
+        Assert.Equal(6, asked.Count(value => value.Function == AggregateFunction.Count));
+        Assert.Equal(6, asked.Count(value => value.Function == AggregateFunction.Sum));
     }
 
     [Fact]
