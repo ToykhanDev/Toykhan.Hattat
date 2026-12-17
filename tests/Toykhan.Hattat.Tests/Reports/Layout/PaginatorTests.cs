@@ -454,16 +454,29 @@ public sealed class PaginatorTests
     }
 
     [Fact]
-    public void A_detail_that_is_not_the_last_has_no_footer_with_it_and_a_footer_is_not_taken_by_a_header()
+    public void A_header_is_kept_with_its_footer_when_the_rows_are_not_printed()
     {
-        // A footer follows the row only when the row is the last of its group; a footer after a header (the rows are not printed) is a chain of the
-        // header and the footer, but the footer does not take the header with it to the next page as a row does.
+        // The rows are not printed, so a header is followed by its footer and the two are a chain; the rows give no footer to a chain when they
+        // are not the last of their group.
         var rig = new PaginatorRig(1, Header(1, Cells(3)), Detail(Cells(1), print: false), Footer(1, Cells(3)));
         var flow = rig.Flow(2).Open(1, 0, 1).Detail(0).Detail(1).Close(1).Done();
 
         var run = rig.Paginate(flow, Cells(10));
 
         OrdinalAssert.Equal(["GH1 GF1"], run.Lines);
+    }
+
+    [Fact]
+    public void A_header_and_its_footer_that_do_not_fit_what_is_left_go_to_the_next_page_together()
+    {
+        // The first group takes 6 of the 10; the header of the second (3) would fit the 4 that are left, but not with its footer (3). The two are
+        // a chain, so they go together, and the header is not left alone at the foot of the page.
+        var rig = new PaginatorRig(1, Header(1, Cells(3)), Detail(Cells(1), print: false), Footer(1, Cells(3)));
+        var flow = rig.Flow(4).Open(1, 0, 1).Detail(0).Detail(1).Close(1).Open(1, 2, 3).Detail(2).Detail(3).Close(1).Done();
+
+        var run = rig.Paginate(flow, Cells(10));
+
+        OrdinalAssert.Equal(["GH1 GF1", "GH1 GF1"], run.Lines);
     }
 
     [Fact]
