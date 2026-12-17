@@ -52,15 +52,56 @@ public class VerticalLineJoinsTests
     [Theory]
     [InlineData(1, 0, 0)]
     [InlineData(0, 1, 0)]
-    [InlineData(0, 0, 1)]
     [InlineData(0, 0, -1)]
     [InlineData(0, 0, 2)]
-    public void A_line_of_another_left_edge_or_thickness_or_that_begins_a_unit_away_is_not_joined(long left, long thickness, long gap)
+    [InlineData(0, 0, -2)]
+    [InlineData(0, 0, 3)]
+    public void A_line_of_another_edge_or_thickness_or_that_overlaps_by_a_unit_or_is_two_units_away_is_not_joined(
+        long left,
+        long thickness,
+        long gap)
     {
         var joins = new VerticalLineJoins();
         joins.Start(10 * Point, 4 * Point, Red, 0, 100 * Point);
 
         Assert.Equal((100 * Point) + gap, joins.Start((10 * Point) + left, (4 * Point) + thickness, Red, (100 * Point) + gap, 10 * Point));
+    }
+
+    [Fact]
+    public void A_line_that_begins_one_unit_after_the_end_of_a_line_is_joined_as_if_it_began_where_that_ends()
+    {
+        // The Y, the length and the height of a design in millimetres are rounded down one by one, so a line that was drawn to end where its
+        // section does can end one unit short of it. A page cannot tell one unit from none, and the pale seam is there all the same.
+        var joins = new VerticalLineJoins();
+
+        Assert.Equal(0, joins.Start(10 * Point, 4 * Point, Red, 0, 100 * Point));
+        Assert.Equal((100 * Point) + 1 - Point, joins.Start(10 * Point, 4 * Point, Red, (100 * Point) + 1, 100 * Point));
+    }
+
+    [Fact]
+    public void A_line_that_is_joined_across_a_gap_of_one_unit_is_the_overlap_of_the_line_that_goes_on_from_it_by_its_true_length()
+    {
+        var joins = new VerticalLineJoins();
+
+        Assert.Equal(0, joins.Start(0, Point, Red, 0, Point / 2));
+        Assert.Equal(1, joins.Start(0, Point, Red, (Point / 2) + 1, 10 * Point));
+    }
+
+    [Fact]
+    public void The_longest_of_the_lines_that_end_at_the_place_and_one_unit_before_it_decides()
+    {
+        foreach (var order in new[] { new[] { 0, 1 }, new[] { 1, 0 } })
+        {
+            var joins = new VerticalLineJoins();
+            (long Top, long Length)[] lines = [(0, (Point / 2) - 1), (Point / 4, Point / 4)];
+            foreach (var index in order)
+            {
+                joins.Start(0, Point, Red, lines[index].Top, lines[index].Length);
+            }
+
+            // One ends at Point / 2 and is a quarter of a point long; the other ends one unit before it and is longer: it decides.
+            Assert.Equal(1, joins.Start(0, Point, Red, Point / 2, 10 * Point));
+        }
     }
 
     [Fact]

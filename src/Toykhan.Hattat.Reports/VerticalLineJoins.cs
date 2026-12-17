@@ -12,11 +12,12 @@ namespace Toykhan.Hattat.Reports;
 /// <remarks>
 /// <para>
 /// A line is joined to an earlier one that was drawn on the same page, is opaque, has the same left edge, the same thickness and the same color,
-/// and ends exactly (in units) where this one begins; a gap or an overlap of one unit is no join. It goes up by <see cref="Overlap"/>, or by the
+/// and ends where this one begins, or one unit before it (a gap of one unit is a join; an overlap of one unit, and a gap of two units or more,
+/// are not). It goes up by <see cref="Overlap"/>, or by the
 /// length of the earlier line if that is less. A line that is not opaque is drawn as it is, and is not kept: two layers of it would show as a
 /// darker band. The overlap is worked out from the true ends and the true lengths of the lines, not from where they were drawn, so a row of
-/// three sections, each with a line, is joined at both places by the same amount. Of several earlier lines that end at the same place, the
-/// longest decides.
+/// three sections, each with a line, is joined at both places by the same amount. Of several earlier lines that end at the place or one unit
+/// before it, the longest decides.
 /// </para>
 /// <para>
 /// The state is one object for a page: the report header, the page header, the body and the page footer are all drawn with it, in the order in
@@ -30,7 +31,7 @@ internal sealed class VerticalLineJoins
     internal const long Overlap = ReportUnits.PerPoint;
 
     // The lines that are drawn, by what a line that goes on from one must have the same: the left edge, the thickness, the color, and where the
-    // line ends (the place at which the next begins). The value is the longest true length of the lines that end there.
+    // line ends (the place at which the next begins, or one unit after it). The value is the longest true length of the lines that end there.
     private readonly Dictionary<(long Left, long Thickness, Color Color, long End), long> _lengths = [];
 
     /// <summary>
@@ -49,8 +50,12 @@ internal sealed class VerticalLineJoins
             return top;
         }
 
+        // Two lines that are meant to meet may be a unit apart: the Y, the length and the height of a design in millimetres are each rounded down
+        // to a unit, so a line can end one unit short of its section. The page cannot tell one unit from none, so a line that ends one unit before
+        // this one begins is joined as one that ends where it begins. A line that ends one unit after is not: that does not come of the rounding.
         var start = top;
-        if (_lengths.TryGetValue((left, thickness, color, top), out var earlier))
+        var earlier = Math.Max(LengthEndingAt(left, thickness, color, top), LengthEndingAt(left, thickness, color, top - 1));
+        if (earlier > 0)
         {
             start = top - Math.Min(Overlap, earlier);
         }
@@ -63,4 +68,8 @@ internal sealed class VerticalLineJoins
 
         return start;
     }
+
+    // The longest line that ends at a place, or 0 if there is none (a line that is kept has a length above 0).
+    private long LengthEndingAt(long left, long thickness, Color color, long end) =>
+        _lengths.TryGetValue((left, thickness, color, end), out var length) ? length : 0;
 }

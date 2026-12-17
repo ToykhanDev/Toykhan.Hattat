@@ -128,24 +128,105 @@ public sealed partial class ReportDrawingTests
         Assert.Equal([Span(0, 50), joined ? Span(49, 100) : Span(50, 100)], Spans(result));
     }
 
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(1)]
-    public void A_gap_or_an_overlap_of_one_unit_is_not_a_join(int units)
+    [Fact]
+    public void A_gap_of_one_unit_is_a_join_and_the_line_goes_up_by_a_point()
     {
         using var fonts = TestFonts.Collection();
         var unit = 1.0 / ReportUnits.PerPoint;
         var template = Template(
-            Section(ReportSectionKind.ReportHeader, 100, Rule(100 + (units * unit))),
+            Section(ReportSectionKind.ReportHeader, 100, Rule(100 - unit)),
             Section(ReportSectionKind.Detail, 50, Rule(50)));
 
         var result = Render(fonts, template, Rows(1));
 
-        // The line above ends a unit before the line below begins, or a unit after. A unit is less than a 1/64 of a point, so the page cannot tell
-        // them apart, but the lines are not joined, and the line below begins where its section does.
+        // The line above ends a unit before its section does. A unit is less than a 1/64 of a point, so the page cannot tell, and the line below,
+        // which begins where the section does, is joined to it all the same.
+        var lines = Drawn.Lines(Drawn.Lists(result)[0]);
+        Assert.Equal(Margin + Drawn.Fixed(99), lines[1].Y1Fixed);
+    }
+
+    [Fact]
+    public void An_overlap_of_one_unit_is_not_a_join()
+    {
+        using var fonts = TestFonts.Collection();
+        var unit = 1.0 / ReportUnits.PerPoint;
+        var template = Template(
+            Section(ReportSectionKind.ReportHeader, 100, Rule(100 + unit)),
+            Section(ReportSectionKind.Detail, 50, Rule(50)));
+
+        var result = Render(fonts, template, Rows(1));
+
         var lines = Drawn.Lines(Drawn.Lists(result)[0]);
         Assert.Equal(Margin + Drawn.Fixed(100), lines[1].Y1Fixed);
     }
+
+    [Fact]
+    public void A_gap_of_two_units_is_not_a_join()
+    {
+        using var fonts = TestFonts.Collection();
+        var unit = 1.0 / ReportUnits.PerPoint;
+        var template = Template(
+            Section(ReportSectionKind.ReportHeader, 100, Rule(100 - (2 * unit))),
+            Section(ReportSectionKind.Detail, 50, Rule(50)));
+
+        var result = Render(fonts, template, Rows(1));
+
+        var lines = Drawn.Lines(Drawn.Lists(result)[0]);
+        Assert.Equal(Margin + Drawn.Fixed(100), lines[1].Y1Fixed);
+    }
+
+    [Theory]
+    [InlineData(10, 5, 15)]
+    [InlineData(5, 15, 20)]
+    [InlineData(3, 7, 10)]
+    [InlineData(0, 15, 15)]
+    [InlineData(7, 11, 18)]
+    public void A_line_that_is_designed_in_millimetres_to_end_where_its_section_does_is_joined_whatever_the_rounding(
+        double y,
+        double length,
+        double section)
+    {
+        // Y, length and height are each rounded down to a unit, so the sum of the first two may be a unit short of the third. The line of the next
+        // section, which begins at 0 and goes as far as that section does, must overlap this one by a point on the page.
+        using var fonts = TestFonts.Collection();
+        var template = Template(
+            Mm(ReportSectionKind.ReportHeader, section, Ruler(y, length)),
+            Mm(ReportSectionKind.Detail, 8, Ruler(0, 8)));
+
+        var result = Render(fonts, template, Rows(1));
+
+        var lines = Drawn.Lines(Drawn.Lists(result)[0]);
+        Assert.Equal(Drawn.Fixed(1), lines[0].Y2Fixed - lines[1].Y1Fixed);
+    }
+
+    [Fact]
+    public void Every_whole_millimetre_design_of_a_line_that_ends_with_its_section_is_joined()
+    {
+        // The same as above for the pairs of Y and length from 1 to 20 mm whose sum is a section height of up to 40 mm: no pair is left with a seam.
+        using var fonts = TestFonts.Collection();
+        var seams = new List<string>();
+        for (var y = 1; y <= 20; y++)
+        {
+            for (var length = 1; length <= 20; length++)
+            {
+                var template = Template(
+                    Mm(ReportSectionKind.ReportHeader, y + length, Ruler(y, length)),
+                    Mm(ReportSectionKind.Detail, 8, Ruler(0, 8)));
+                var lines = Drawn.Lines(Drawn.Lists(Render(fonts, template, Rows(1)))[0]);
+                if (lines[0].Y2Fixed - lines[1].Y1Fixed != Drawn.Fixed(1))
+                {
+                    seams.Add($"{y}+{length}");
+                }
+            }
+        }
+
+        Assert.Empty(seams);
+    }
+
+    private static LineElement Ruler(double yMm, double lengthMm) => Rule(1) with { Y = Length.Mm(yMm), Length = Length.Mm(lengthMm) };
+
+    private static ReportSection Mm(ReportSectionKind kind, double heightMm, params ReportElement[] elements) =>
+        new() { Kind = kind, Height = Length.Mm(heightMm), Elements = elements };
 
     [Fact]
     public void A_line_is_joined_to_the_longest_of_the_lines_that_end_where_it_begins()
