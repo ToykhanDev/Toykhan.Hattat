@@ -377,6 +377,12 @@ Leading spaces and spaces in a row are kept.
   its designed height. Each cut gives a `TextCut` warning, as above.
 - With `VerticalAlign.Middle`, the lines that fit the designed height are centred together in the box, and any further
   lines follow below them. With `Top`, the first line starts at the top edge of the box.
+- Blank lines at the end of a text are not a cut. When the lines that are not printed are all blank (empty, or white space
+  only), nothing that can be seen is lost, so there is no ellipsis and no `TextCut` warning. This holds for a box that does
+  not grow, for `MaxLines` and for the room of the page alike, whatever the line end is and whatever the direction of the
+  text. Blank lines that fit are printed: they take their height in a box that grows and they count when `Middle` centres
+  the lines. A line that is lost and has a visible character cuts the text as before, also when blank lines come before or
+  after it, and a line that is wider than a box that does not grow is cut with an ellipsis whatever follows it.
 
 An element that grows pushes down the elements under it. The shift of an element is the largest "shift plus growth" of the
 elements above it. An element is above another when its bottom edge is at the top edge of the other or higher, or lower than it by no more than
@@ -780,7 +786,7 @@ place is the first one that met it. A warning never contains a value of a row. A
 | `MissingParameter` | A parameter that the template uses is not given. Its value is empty. |
 | `NotANumber` | A value that is summed is not a finite number. It is left out of the sum. |
 | `MissingImage` | The images have no image for a key. Nothing is drawn. |
-| `TextCut` | A text is cut with an ellipsis, because it is wider than its box or has more lines than can be printed. |
+| `TextCut` | A text is cut with an ellipsis, because it is wider than its box or has more lines than can be printed. Blank lines are not a cut. |
 | `SectionTooTall` | A section is taller than the body of a page. It is printed on an empty page anyway, and may go beyond the body. |
 | `RepeatedHeaderDropped` | A repeated header is left off a page, because it does not fit there. |
 

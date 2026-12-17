@@ -15,7 +15,10 @@ public enum ReportWarningKind
     /// <summary>The images of the report have no image for a key; nothing is drawn.</summary>
     MissingImage,
 
-    /// <summary>A text is cut with an ellipsis, because it is wider than its box, or has more lines than may be printed.</summary>
+    /// <summary>
+    /// A text is cut with an ellipsis, because it is wider than its box, or has more lines than may be printed. Lines that are left out at the end
+    /// of a text and are all blank (empty, or white space only) are not a cut: nothing that can be seen is lost.
+    /// </summary>
     TextCut,
 
     /// <summary>A section is higher than the body of a page; it is printed anyway, and may go beyond the body of the page.</summary>

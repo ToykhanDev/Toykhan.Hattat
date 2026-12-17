@@ -81,11 +81,15 @@ public abstract record ReportTextElement : ReportElement
     /// <summary>
     /// Whether the box grows downward when the text has more lines than the designed height has room for. A page header, a page footer and a
     /// page number cannot grow. A box that cannot grow does not wrap its words: a line that is wider than the box is cut with an ellipsis, and a
-    /// <see cref="ReportWarningKind.TextCut"/> warning is given.
+    /// <see cref="ReportWarningKind.TextCut"/> warning is given. The lines that it does not print are a cut too, unless they are all blank (empty, or
+    /// white space only).
     /// </summary>
     public bool CanGrow { get; init; }
 
-    /// <summary>The most lines that are printed, or null for no limit. If it is given it is 1 or more.</summary>
+    /// <summary>
+    /// The most lines that are printed, or null for no limit. If it is given it is 1 or more. Lines that it leaves out are a cut
+    /// (<see cref="ReportWarningKind.TextCut"/>) unless they are all blank (empty, or white space only).
+    /// </summary>
     public int? MaxLines { get; init; }
 }
 

@@ -13,7 +13,16 @@ namespace Toykhan.Hattat.Reports;
 /// <param name="LinesThatFit">The lines that the box holds: the most lines whose heights together pass the height of the box by 0.1 mm at most,
 /// and one at least. 0 for an empty text.</param>
 /// <param name="CanGrow">Whether the lines are wrapped by words and the box may grow for those that it does not hold.</param>
-internal sealed record NaturalText(ReportTextElement Element, string Text, TextLayout? Layout, int LinesThatFit, bool CanGrow);
+/// <param name="LeftOutFrom">Where in <paramref name="Text"/> the text that the most lines of the element leaves out begins, which the layout does
+/// not have: the index of its first character. Null when the most lines leaves out nothing (the element has none, or the text has no more lines
+/// than it allows).</param>
+internal sealed record NaturalText(
+    ReportTextElement Element,
+    string Text,
+    TextLayout? Layout,
+    int LinesThatFit,
+    bool CanGrow,
+    int? LeftOutFrom = null);
 
 /// <summary>A text as it is printed: the lines that are printed, where they start in the box and how much the box has grown for them.</summary>
 /// <param name="Layout">The lines that are printed, with an ellipsis where the text is cut, or null for an empty text.</param>
@@ -52,7 +61,8 @@ internal sealed class TextFitter
     /// <summary>
     /// Lays a text out in the width of its element and counts the lines that the height of the element holds. A line feed starts a line. A text
     /// that may grow is wrapped by words; one that may not is not wrapped, and a line that is wider than the box is cut with an ellipsis. The most
-    /// lines of the element holds for both.
+    /// lines of the element holds for both: the layout has no more lines than it allows, and <see cref="NaturalText.LeftOutFrom"/> says where the
+    /// text that it leaves out begins, so that <see cref="Place"/> can tell whether what is lost is only blank lines.
     /// </summary>
     /// <param name="element">The element.</param>
     /// <param name="text">The text.</param>
@@ -82,7 +92,7 @@ internal sealed class TextFitter
             fit++;
         }
 
-        return new NaturalText(element, text, layout, Math.Max(1, fit), canGrow);
+        return new NaturalText(element, text, layout, Math.Max(1, fit), canGrow, LeftOutByMostLines(element, text, canGrow, layout));
     }
 
     /// <summary>
@@ -90,7 +100,9 @@ internal sealed class TextFitter
     /// prints all its lines but for those that would take its slide and its growth together past the room of the section by more than 0.1 mm; the
     /// lines that the box holds are printed whatever the room. A text that is printed with fewer lines than it has is laid out again, once, with
     /// that many as its most, so that the last line ends with an ellipsis. A cut text, whether it has lines that are not printed or a line that is
-    /// wider than the box, is told as one <see cref="ReportWarningKind.TextCut"/>.
+    /// wider than the box, is told as one <see cref="ReportWarningKind.TextCut"/>. Lines that are not printed and are all blank (empty, or white
+    /// space only) are no cut, for the box that cannot grow, for the most lines of the element and for the room that is left alike: nothing that can
+    /// be seen is lost, so the text is laid out without them, with no ellipsis, and nothing is told.
     /// </summary>
     /// <param name="natural">The text and its lines, from <see cref="Measure"/>.</param>
     /// <param name="path">The path of the element, for the warning.</param>
@@ -122,7 +134,7 @@ internal sealed class TextFitter
 
         // The heights of the lines are those of the first layout, for the room and for the offset: the ellipsis of a cut does not change the height
         // of the line that ends with it.
-        var printedLayout = printed < layout.LineCount ? LayOutLines(natural.Element, natural.Text, natural.CanGrow, printed) : layout;
+        var printedLayout = LayOutPrinted(natural, layout, printed);
         if (printedLayout.IsTruncated)
         {
             _warnings.Add(ReportWarningKind.TextCut, path, null);
@@ -141,6 +153,71 @@ internal sealed class TextFitter
     /// <returns>The text as it is printed.</returns>
     internal PlacedText PlaceFixed(ReportTextElement element, string path, string text) =>
         Place(Measure(element, text, canGrow: false), path, shift: 0, share: 0);
+
+    // The layout of the lines that are printed. What is left out starts at the first line that is not printed, or where the most lines of the element
+    // leaves out the text if all the lines of the layout are printed. If it has a character that can be seen, the last line that is printed ends with
+    // an ellipsis (the layout is made with that many lines as its most). If it is blank, nothing that can be seen is lost: the text is laid out
+    // without it, so that no line ends with a mark of a cut but a line that is wider than its box. The lines that are printed are the same in both,
+    // because the text that is left out starts where a line starts, and the lines before it do not depend on what follows.
+    private TextLayout LayOutPrinted(NaturalText natural, TextLayout layout, int printed)
+    {
+        var leftOut = printed < layout.LineCount ? layout.Lines[printed].TextStart : natural.LeftOutFrom;
+        if (leftOut is not { } start)
+        {
+            return layout;
+        }
+
+        if (HasVisibleCharacter(natural.Text, start))
+        {
+            return printed < layout.LineCount ? LayOutLines(natural.Element, natural.Text, natural.CanGrow, printed) : layout;
+        }
+
+        return LayOutLines(natural.Element, natural.Text[..start], natural.CanGrow, natural.Element.MaxLines);
+    }
+
+    // Whether the text from an index to its end has a character that is not white space. White space is what char.IsWhiteSpace says: the spaces and
+    // every line end that the text engine knows (line feed, carriage return, line tabulation, form feed, next line, the line and the paragraph
+    // separator), and it does not depend on a culture.
+    private static bool HasVisibleCharacter(string text, int start)
+    {
+        for (var i = start; i < text.Length; i++)
+        {
+            if (!char.IsWhiteSpace(text[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Where the text that the most lines of the element leaves out begins, or null if it leaves out nothing. The layout of the lines that are
+    // allowed cannot say: its last line ends with an ellipsis, which may have taken some of its text, and where its text ends is not where the
+    // next line begins. A layout of one line more begins that line where the text that is left out begins. It is made without an ellipsis and
+    // with no error for a character that no font has: only where its last line starts is wanted, and that line is not printed.
+    private int? LeftOutByMostLines(ReportTextElement element, string text, bool wrap, TextLayout layout)
+    {
+        if (element.MaxLines is not { } most || most == int.MaxValue || layout.LineCount < most || !layout.IsTruncated)
+        {
+            return null;
+        }
+
+        var probe = TextLayout.Create(
+            text,
+            element.Style,
+            _fonts,
+            new TextLayoutOptions
+            {
+                MaxWidth = ReportUnits.ToLength(ReportUnits.Of(element.Width)),
+                MaxLines = most + 1,
+                Wrap = wrap,
+                Ellipsis = false,
+                Align = element.Align,
+                Direction = element.Direction,
+                MissingGlyphs = MissingGlyphBehavior.UsePlaceholderSilently,
+            });
+        return probe.LineCount > most ? probe.Lines[most].TextStart : null;
+    }
 
     private TextLayout LayOutLines(ReportTextElement element, string text, bool wrap, int? maxLines) => TextLayout.Create(
         text,
