@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.Text.RegularExpressions;
 using Toykhan.Hattat.Reports;
+using UglyToad.PdfPig;
 
 namespace Toykhan.Hattat.Tests.Docs;
 
@@ -33,14 +35,26 @@ public sealed partial class DocumentationSamplesTests
     // escapes, and a verbatim string).
     private static readonly Regex NotCode = new("//[^\\n]*|@\"(?:[^\"]|\"\")*\"|\"(?:[^\"\\\\\\n]|\\\\.)*\"", RegexOptions.CultureInvariant);
 
-    // The public types of the assemblies of the project, by namespace: the names of the types without the arity of a generic one.
+    // The types of the assemblies that the samples use, by namespace: the names of the public types without the arity of a generic one. A namespace that has
+    // only types that a reader cannot see (the namespaces of the drawing and of the Unicode data are such) is there with no name, so that "not in the table"
+    // means that no assembly of the table has the namespace. The assemblies are those of the types that the lines of using of the samples name; a namespace
+    // of another assembly is reported by NamespacesWithoutTypes, never skipped.
     private static Dictionary<string, HashSet<string>> TypesByNamespace()
     {
-        var assemblies = new[] { typeof(object).Assembly, typeof(Color).Assembly, typeof(Report).Assembly, typeof(System.Linq.Enumerable).Assembly };
+        var assemblies = new[]
+        {
+            typeof(object).Assembly,
+            typeof(Color).Assembly,
+            typeof(Report).Assembly,
+            typeof(System.Linq.Enumerable).Assembly,
+            typeof(Regex).Assembly,
+            typeof(BinaryPrimitives).Assembly,
+            typeof(PdfDocument).Assembly,
+        };
         var found = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var assembly in assemblies.Distinct())
         {
-            foreach (var type in assembly.GetExportedTypes())
+            foreach (var type in assembly.GetTypes())
             {
                 if (type.Namespace is not { } name)
                 {
@@ -52,16 +66,28 @@ public sealed partial class DocumentationSamplesTests
                     found[name] = names = new HashSet<string>(StringComparer.Ordinal);
                 }
 
-                var tick = type.Name.IndexOf('`', StringComparison.Ordinal);
-                names.Add(tick < 0 ? type.Name : type.Name[..tick]);
+                if (type.IsVisible)
+                {
+                    var tick = type.Name.IndexOf('`', StringComparison.Ordinal);
+                    names.Add(tick < 0 ? type.Name : type.Name[..tick]);
+                }
             }
         }
 
         return found;
     }
 
+    // The namespaces of the samples that the table of types does not know: the lock cannot see what a sample takes from them, so it says so and does not
+    // skip them (a namespace of an assembly that the table does not load is the case).
+    private static List<string> NamespacesWithoutTypes(IReadOnlyList<string> compiledWith, IReadOnlyDictionary<string, HashSet<string>> types) => compiledWith
+        .Except(ImplicitNamespaces, StringComparer.Ordinal)
+        .Where(name => !types.ContainsKey(name))
+        .Select(name => $"The samples are compiled with the namespace '{name}', which no assembly of the table of types has: a page that leaves it out cannot be seen.")
+        .ToList();
+
     // The problems of a page: a namespace that it names and that has no public type, and a sample of the page that uses a type of a namespace that the
-    // samples are compiled with (the lines of this file) and that the page does not name. A page that names no namespace says nothing about them.
+    // samples are compiled with (the lines of this file and the namespaces that enclose it) and that the page does not name. A page that has a sample
+    // must name a namespace: it is the reader's only way to know what the code needs.
     private static List<string> UsingProblems(
         string page,
         string text,
@@ -72,18 +98,24 @@ public sealed partial class DocumentationSamplesTests
         var problems = new List<string>();
         var prose = Fence.Replace(text, string.Empty);
         var named = NamedUsing.Matches(prose).Select(match => match.Groups["namespace"].Value).Distinct(StringComparer.Ordinal).ToList();
+        var samples = NamedSample.Matches(text).Select(match => match.Groups["name"].Value).Distinct(StringComparer.Ordinal).ToList();
         if (named.Count == 0)
         {
+            if (samples.Count > 0)
+            {
+                problems.Add($"{page}: it has {samples.Count} sample(s) and names no `using` that they need.");
+            }
+
             return problems;
         }
 
-        foreach (var name in named.Where(name => !types.ContainsKey(name)))
+        foreach (var name in named.Where(name => !types.TryGetValue(name, out var names) || names.Count == 0))
         {
             problems.Add($"{page}: it names the namespace '{name}', which has no public type.");
         }
 
         var candidates = compiledWith.Except(ImplicitNamespaces, StringComparer.Ordinal).Except(named, StringComparer.Ordinal).ToList();
-        foreach (var sample in NamedSample.Matches(text).Select(match => match.Groups["name"].Value).Distinct(StringComparer.Ordinal))
+        foreach (var sample in samples)
         {
             if (!regions.TryGetValue(sample, out var code))
             {
@@ -103,11 +135,31 @@ public sealed partial class DocumentationSamplesTests
         return problems;
     }
 
-    private static List<string> NamespacesTheSamplesAreCompiledWith(string source) => Regex
-        .Matches(source, "^using (?<namespace>[A-Za-z_][A-Za-z0-9_.]*);\\r?$", RegexOptions.CultureInvariant | RegexOptions.Multiline)
-        .Select(match => match.Groups["namespace"].Value)
-        .Where(name => !name.StartsWith("Toykhan.Hattat.Tests", StringComparison.Ordinal))
-        .ToList();
+    // The namespaces that the samples see: the lines of using, and the namespace of the file with the namespaces that enclose it (a file-scoped namespace brings
+    // in the types of each of them, which is why the main namespace has no line of its own). The namespaces of the tests are no namespace of a reader, and a
+    // name of one segment has no type.
+    private static List<string> NamespacesTheSamplesAreCompiledWith(string source)
+    {
+        var found = Regex
+            .Matches(source, "^using (?<namespace>[A-Za-z_][A-Za-z0-9_.]*);\\r?$", RegexOptions.CultureInvariant | RegexOptions.Multiline)
+            .Select(match => match.Groups["namespace"].Value)
+            .ToList();
+
+        var own = Regex.Match(source, "^namespace (?<namespace>[A-Za-z_][A-Za-z0-9_.]*);\\r?$", RegexOptions.CultureInvariant | RegexOptions.Multiline);
+        if (own.Success)
+        {
+            var parts = own.Groups["namespace"].Value.Split('.');
+            for (var length = parts.Length; length >= 2; length--)
+            {
+                found.Add(string.Join('.', parts.Take(length)));
+            }
+        }
+
+        return found
+            .Where(name => !name.StartsWith("Toykhan.Hattat.Tests", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+    }
 
     [Fact]
     public void The_usings_that_a_page_names_are_those_that_its_samples_need()
@@ -116,7 +168,7 @@ public sealed partial class DocumentationSamplesTests
         var regions = RegionsOf(source);
         var compiledWith = NamespacesTheSamplesAreCompiledWith(source);
         var types = TypesByNamespace();
-        var problems = new List<string>();
+        var problems = NamespacesWithoutTypes(compiledWith, types);
         var pagesWithNames = 0;
 
         foreach (var document in MarkdownDocumentsUnder(RepositoryRoot))
@@ -132,6 +184,74 @@ public sealed partial class DocumentationSamplesTests
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
         Assert.True(pagesWithNames >= 3, "The pages that name a namespace for their examples were not found.");
+    }
+
+    [Fact]
+    public void The_namespaces_that_the_samples_are_compiled_with_are_the_using_lines_and_the_namespaces_that_enclose_the_tests()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot, "tests", "Toykhan.Hattat.Tests", "Docs", "DocumentationSamplesTests.cs"));
+
+        var compiledWith = NamespacesTheSamplesAreCompiledWith(source);
+
+        // The main namespace is no using line of that file, for the namespace of the file encloses it.
+        Assert.Contains("Toykhan.Hattat", compiledWith);
+        Assert.Contains("Toykhan.Hattat.Reports", compiledWith);
+        Assert.Contains("System.Text.RegularExpressions", compiledWith);
+        Assert.DoesNotContain(compiledWith, name => name.StartsWith("Toykhan.Hattat.Tests", StringComparison.Ordinal));
+        Assert.Empty(NamespacesWithoutTypes(compiledWith, TypesByNamespace()));
+    }
+
+    [Fact]
+    public void A_namespace_that_the_samples_are_compiled_with_and_that_the_table_of_types_does_not_know_is_reported()
+    {
+        var problems = NamespacesWithoutTypes(["System", "Toykhan.Hattat", "System.Nonsense.Here"], TypesByNamespace());
+
+        var problem = Assert.Single(problems);
+        Assert.Contains("System.Nonsense.Here", problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_page_that_leaves_out_the_main_namespace_or_a_namespace_of_another_assembly_is_reported()
+    {
+        var source = File.ReadAllText(Path.Combine(RepositoryRoot, "tests", "Toykhan.Hattat.Tests", "Docs", "DocumentationSamplesTests.cs"));
+        var compiledWith = NamespacesTheSamplesAreCompiledWith(source);
+        var types = TypesByNamespace();
+        var regions = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["main"] = "var color = Color.Black;",
+            ["expression"] = "Console.WriteLine(Regex.IsMatch(\"a\", \"a\"));",
+        };
+
+        var withoutMain = UsingProblems(
+            "main.md",
+            "The examples need `using Toykhan.Hattat.Reports;`.\n\n<!-- sample: main -->\n```csharp\nx\n```\n",
+            regions,
+            compiledWith,
+            types);
+
+        var withoutExpression = UsingProblems(
+            "expression.md",
+            "The examples need `using Toykhan.Hattat;`.\n\n<!-- sample: expression -->\n```csharp\nx\n```\n",
+            regions,
+            compiledWith,
+            types);
+
+        Assert.Contains("'Toykhan.Hattat'", Assert.Single(withoutMain), StringComparison.Ordinal);
+        Assert.Contains("'System.Text.RegularExpressions'", Assert.Single(withoutExpression), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_page_that_has_a_sample_and_names_no_using_is_reported_and_one_without_a_sample_is_not()
+    {
+        var compiledWith = new[] { "Toykhan.Hattat" };
+        var types = TypesByNamespace();
+        var regions = new Dictionary<string, string>(StringComparer.Ordinal) { ["plain"] = "var x = 1;" };
+
+        var withSample = UsingProblems("a.md", "No using here.\n\n<!-- sample: plain -->\n```csharp\nx\n```\n", regions, compiledWith, types);
+        var withoutSample = UsingProblems("b.md", "No using and no sample here.\n", regions, compiledWith, types);
+
+        Assert.Contains("a.md", Assert.Single(withSample), StringComparison.Ordinal);
+        Assert.Empty(withoutSample);
     }
 
     [Fact]
