@@ -531,29 +531,21 @@ public class ImageOutputTests
             $"No limits are set for golden images on this system ({RuntimeInformation.OSDescription}, "
             + $"{RuntimeInformation.ProcessArchitecture}): add it to GoldenImages.Classify.");
 
-        // Only the limits of Linux x64, where the golden image is made, are set here: they are strict. The other kinds of system have no limits for
-        // these parts until the first run of CI on them has measured what they give (the table of GoldenImages has its rows set from the log of that
-        // run), and a part with no limits is a failure that says so. Every part of the picture is a region on its own, so that a fault in one cannot
-        // hide in the others.
+        // Every part of the picture is a region on its own, so that a fault in one cannot hide in the others; each is judged by the limits that the
+        // table of GoldenImages has for it on this system, and a part with no limits is a failure that says so.
         var golden = File.ReadAllBytes(Golden.OutputPath(name));
-        var parts = new List<JudgedPart>();
+        var measurements = new List<ImageMeasurement>();
         foreach (var region in regions)
         {
             var (x, y, width, height) = region.Pixels(Dpi);
-            var measurement = GoldenImages.Measure(region.Name, image, golden, x, y, width, height);
-            parts.Add(new JudgedPart(measurement, GoldenImages.LimitsOf(system.Value, region.Name) ?? Fallback(system.Value)));
+            measurements.Add(GoldenImages.Measure(region.Name, image, golden, x, y, width, height));
         }
 
-        var whole = GoldenImages.MeasurePage("page 1 of pictures", image, golden);
-        parts.Add(new JudgedPart(whole, GoldenImages.LimitsOf(system.Value, whole.Name) ?? Fallback(system.Value)));
-        GoldenImages.Log(system.Value, parts);
+        measurements.Add(GoldenImages.MeasurePage("page 1 of pictures", image, golden));
 
-        var failure = GoldenImages.FailureMessage(system.Value, parts);
+        var failure = GoldenImages.Judge(system.Value, measurements);
         Assert.True(failure is null, failure);
     }
-
-    // The limits of a part that GoldenImages has none for: strict on Linux x64, where the golden image is made, and none anywhere else.
-    private static ImageLimits? Fallback(ImageSystem system) => system == ImageSystem.LinuxX64 ? GoldenImages.Strict : null;
 
     [Fact]
     public void The_golden_image_of_the_pictures_has_the_size_of_the_page_at_96_dpi()

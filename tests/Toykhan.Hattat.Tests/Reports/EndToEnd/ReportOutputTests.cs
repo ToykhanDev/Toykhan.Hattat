@@ -92,25 +92,19 @@ public sealed class ReportOutputTests
             $"No limits are set for golden images on this system ({RuntimeInformation.OSDescription}, "
             + $"{RuntimeInformation.ProcessArchitecture}): add it to GoldenImages.Classify.");
 
-        // Only the limits of Linux x64, where the golden images are made, are set here: they are strict. The other kinds of system have no limits for
-        // these pages until the first run of CI on them has measured what they give, and a part with no limits is a failure that says so. Each page
-        // is a part of its own, so that a fault on one cannot hide in the ink of the others. What is drawn is the same on every system (the display
-        // lists above are compared byte for byte on all of them), so a fault of the drawing is in the image of Linux x64 as well.
-        var parts = new List<JudgedPart>();
+        // Each page is a part of its own, so that a fault on one cannot hide in the ink of the others, and each is judged by the limits that the table
+        // of GoldenImages has for it on this system. What is drawn is the same on every system (the display lists above are compared byte for byte on
+        // all of them), so a fault of the drawing is in the image of Linux x64 as well.
+        var measurements = new List<ImageMeasurement>();
         for (var page = 0; page < OrderPages.Length; page++)
         {
             var golden = File.ReadAllBytes(Golden.OutputPath(OrderPages[page]));
-            var measurement = GoldenImages.MeasurePage($"page {page + 1} of the orders", images[page], golden);
-            parts.Add(new JudgedPart(measurement, GoldenImages.LimitsOf(system.Value, measurement.Name) ?? Fallback(system.Value)));
+            measurements.Add(GoldenImages.MeasurePage($"page {page + 1} of the orders", images[page], golden));
         }
 
-        GoldenImages.Log(system.Value, parts);
-        var failure = GoldenImages.FailureMessage(system.Value, parts);
+        var failure = GoldenImages.Judge(system.Value, measurements);
         Assert.True(failure is null, failure);
     }
-
-    // The limits of a part that GoldenImages has none for: strict on Linux x64, where the golden images are made, and none anywhere else.
-    private static ImageLimits? Fallback(ImageSystem system) => system == ImageSystem.LinuxX64 ? GoldenImages.Strict : null;
 
     // ---- the PDF files, read by others ------------------------------------------------------------------------------------------------
 
