@@ -399,19 +399,20 @@ header and makes the body of that page smaller. A section that is not printed is
 **Groups stay together.** A chain is the sections that are kept together on one page when they fit on one: the headers of groups that go
 inward (each group inside the one before), then one detail row, then the footers that go outward (each group footer outside the one before,
 the report footer last). Any of the three parts may be empty. A section that breaks that order starts a new chain of its own: a header of
-the same level or a level above, a header after a detail row or a footer, a second detail row, or a footer of the same level or a level
-below the footer before it. So the headers of groups that follow each other, with no detail row between them, are not kept together: a
-report whose rows are not printed starts its list on the first page. A header is kept with the footer that follows it, and a footer with the
-footers outside it and the report footer, so the report footer is not left alone on a page. When the rows are printed, the headers go with
-the first row after them, and the footers with the last row of their group. A section with `StartOnNewPage` cuts a chain: it begins a new
-chain of its own, so the sections before it and the sections from it on are not kept together. A footer that does not fit takes the last
-detail row with it to the new page, so the footers are not left alone on a page behind the repeated headers. This holds when the last row
-and the footers fit on a page together. When they do not, they are placed one by one (see below), and a footer may then stand alone.
+the same level or of a group outside the one before, a header after a detail row or a footer, a second detail row, a detail row after a
+footer, or a footer of the same level or of a group inside the footer before it. So the headers of groups that follow each other, with no
+detail row between them, are not kept together: a report whose rows are not printed starts its list on the first page. A header is kept
+with the footer that follows it, and a footer with the footers outside it and the report footer, so the report footer is not left alone on
+a page. When the rows are printed, the headers go with the first row after them, and the footers with the last row of their group. A
+section with `StartOnNewPage` cuts a chain: it begins a new chain of its own, so the sections before it and the sections from it on are not
+kept together. A footer that does not fit takes the last detail row with it to the new page, so the footers are not left alone on a page
+behind the repeated headers. This holds when the last row and the footers fit on a page together. When they do not, they are placed one by
+one (see below), and a footer may then stand alone.
 
-**New pages.** A section with `StartOnNewPage` starts a new page, unless the page is still empty. A page is empty when it
-holds only the page header, the page footer and the repeated headers. A chain (see above) that does
-not fit in the room left goes to a new page when it fits there in full, with the repeated headers. Otherwise the sections are placed one by
-one: the sections that fit stay, and a section that does not fit starts a new page, unless the page is empty.
+**New pages.** A section with `StartOnNewPage` starts a new page, unless the page is still empty. A page is empty when it holds only the
+page header, the page footer and the repeated headers. A chain (see above) that does not fit in the room left goes to a new page when it
+fits there in full, with the repeated headers. Otherwise the sections are placed one by one: the sections that fit stay, and a section
+that does not fit starts a new page, unless the page is empty.
 
 A section that does not fit on an empty page is printed on it anyway, and a `SectionTooTall` warning is given. The engine
 does not move from an empty page to a new one. A report therefore has at most as many pages as it has printed sections,

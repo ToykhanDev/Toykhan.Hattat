@@ -37,19 +37,20 @@ internal sealed record ReportPage(PlacedSection? ReportHeader, long PageHeaderTo
 /// <para>
 /// <b>Chains.</b> The sections that are kept together are a chain. A chain is, in this order and each part possibly empty: headers of groups whose
 /// level grows (each group inside the one before), one detail, and footers that go outward (the level of a group footer falls, and the report
-/// footer is the outermost). A section that breaks the order starts a new chain: a header of the same level or a level above, a header after a
-/// detail or a footer, a second detail, a detail after a footer, a footer of the same level or a level below the footer before it. So when the
-/// detail is not printed, the headers of groups that follow each other are not one chain, but a header is kept with the footer that follows it,
-/// and a footer with the footers outside it and the report footer. A report whose detail is printed has the chains that the headers, the first
-/// detail and the footers after it make. A section that starts a page cuts a chain before it and starts the next. For each chain, in turn: (1) if
-/// its first section starts a page and the page is not empty, a
-/// new page is opened; (2) if the chain fits what is left of the page it is put there; (3) otherwise, if the page is not empty and the chain fits a
-/// new page together with the headers that are printed again on it (those that the page leaves out for the first section of the chain are
-/// not on it), a new page is opened and the chain is put there; (4) otherwise the sections are
-/// put one by one, and each that does not fit goes on a new page if the page is not empty; (5) a section that does not fit an empty page is put
-/// there all the same, with a <see cref="ReportWarningKind.SectionTooTall"/>. A page that has only the headers that are printed again, or nothing,
-/// is empty, and the report header makes the first page not empty. An empty page is never left for a new one, so the pages are at most as many as
-/// the sections, and the work ends for any input.
+/// footer is the outermost). A section that breaks the order starts a new chain: a header of the same level or of a group outside the one before,
+/// a header after a detail or a footer, a second detail, a detail after a footer, a footer of the same level or of a group inside the footer
+/// before it. So when the detail is not printed, the headers of groups that follow each other are not one chain, but a header is kept with the
+/// footer that follows it, and a footer with the footers outside it and the report footer. A report whose detail is printed has the chains that
+/// the headers, the first detail and the footers after it make. A section that starts a page cuts a chain before it and starts the next.
+/// </para>
+/// <para>
+/// For each chain, in turn: (1) if its first section starts a page and the page is not empty, a new page is opened; (2) if the chain fits what is
+/// left of the page it is put there; (3) otherwise, if the page is not empty and the chain fits a new page together with the headers that are
+/// printed again on it (those that the page leaves out for the first section of the chain are not on it), a new page is opened and the chain is
+/// put there; (4) otherwise the sections are put one by one, and each that does not fit goes on a new page if the page is not empty; (5) a
+/// section that does not fit an empty page is put there all the same, with a <see cref="ReportWarningKind.SectionTooTall"/>. A page that has
+/// only the headers that are printed again, or nothing, is empty, and the report header makes the first page not empty. An empty page is never
+/// left for a new one, so the pages are at most as many as the sections, and the work ends for any input.
 /// </para>
 /// <para>
 /// <b>Headers that are printed again.</b> A page that is opened for a section has, at its top, the headers of the groups that the section is in, from
