@@ -26,7 +26,7 @@ public enum ReportValueSource
 /// <param name="Value">The value: null if it is empty. A number, a date and a text are as the data gives them; the result of an aggregate is a
 /// number.</param>
 /// <param name="Format">The format that the engine would write it with: that of the element, with what it leaves out taken from the default
-/// format.</param>
+/// format. The decimals of a count are those of its element alone, and are not taken from the default format.</param>
 public sealed record ReportValue(ReportValueSource Source, string? Name, AggregateFunction? Function, object? Value, ReportFormat Format);
 
 /// <summary>
@@ -79,7 +79,7 @@ public sealed record ReportOptions
     public IComparer<string>? TextComparer { get; init; }
 
     /// <summary>What the format of an element leaves out is taken from here. The default leaves everything out. It is checked like the format of an
-    /// element.</summary>
+    /// element. The decimals of this format are not taken for a count (see <see cref="ReportFormat.Decimals"/>).</summary>
     public ReportFormat DefaultFormat { get; init; } = new();
 
     /// <summary>What is done when no font has a character of a text. The default is to draw the placeholder of the font and to put a warning in the

@@ -9,7 +9,10 @@ namespace Toykhan.Hattat.Reports;
 /// </summary>
 public sealed record ReportFormat
 {
-    /// <summary>The digits after the decimal separator of a number: 0 to 10.</summary>
+    /// <summary>
+    /// The digits after the decimal separator of a number: 0 to 10. A count is a whole number and takes no decimals from
+    /// <see cref="ReportOptions.DefaultFormat"/>: its decimals are those that the format of its element gives.
+    /// </summary>
     public int? Decimals { get; init; }
 
     /// <summary>Whether the digits of a number are grouped in thousands, with the separator of the culture of the report.</summary>

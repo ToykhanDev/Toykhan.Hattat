@@ -5,11 +5,12 @@ namespace Toykhan.Hattat.Tests.Reports.Support;
 
 /// <summary>
 /// The smallest <see cref="IReportValues"/> that keeps to what the contract says of the values that are wrong: an executable form of the text of the
-/// interface, for the tests of the contract and as the standard that the real object is read against. It has no formats (a number is written with the
-/// invariant culture) and no formatter; what it has is what the contract is about: the rows, the parameters, the sum and the count over a range, and
-/// the warnings with their counts. The rows are in the order in which the layout asks for them; <c>dataOrder</c> gives, for each of them, its place
-/// in the data as the application gave it (the error of a value says that place, not the one of the row among the rows that were put in order),
-/// and is the order itself when it is not given.
+/// interface, for the tests of the contract and as the standard that the real object is read against. It has no default format, no grouping and no
+/// formatter, and a number is written with the invariant culture; the one format that it knows is the decimals that the element of a count gives
+/// (a count takes none from a default format). What it has is what the contract is about: the rows, the parameters, the sum and the count over a
+/// range, and the warnings with their counts. The rows are in the order in which the layout asks for them; <c>dataOrder</c> gives, for each of
+/// them, its place in the data as the application gave it (the error of a value says that place, not the one of the row among the rows that
+/// were put in order), and is the order itself when it is not given.
 /// </summary>
 internal sealed class ReferenceValues(
     IReadOnlyDictionary<string, object?[]> columns,
@@ -77,6 +78,14 @@ internal sealed class ReferenceValues(
         ? Write(number)
         : digits;
 
+    // A count is a whole number, written with as many zeros after the point as the decimals of its element say, and none if it says none (the
+    // reference has no default format to take decimals from, and a count would not take them from it).
+    private static string WriteCount(int count, AggregateElement element)
+    {
+        var whole = count.ToString(CultureInfo.InvariantCulture);
+        return element.Format?.Decimals is > 0 and var decimals ? whole + "." + new string('0', decimals) : whole;
+    }
+
     private int PlaceInData(int row) => dataOrder is null ? row : dataOrder[row];
 
     // Empty is null and DBNull and nothing else: an empty string is a text.
@@ -143,7 +152,7 @@ internal sealed class ReferenceValues(
         var rows = Math.Max(0, lastRow - firstRow + 1);
         if (aggregate.Function == AggregateFunction.Count && aggregate.Column is null)
         {
-            return rows.ToString(CultureInfo.InvariantCulture);
+            return WriteCount(rows, aggregate);
         }
 
         if (aggregate.Column is not { } name)
@@ -154,7 +163,7 @@ internal sealed class ReferenceValues(
         if (!columns.TryGetValue(name, out var values))
         {
             warnings.Add(ReportWarningKind.MissingColumn, path, name);
-            return aggregate.Function == AggregateFunction.Count ? "0" : string.Empty;
+            return aggregate.Function == AggregateFunction.Count ? WriteCount(0, aggregate) : string.Empty;
         }
 
         var range = Enumerable.Range(firstRow, rows)
@@ -162,7 +171,7 @@ internal sealed class ReferenceValues(
             .ToArray();
         if (aggregate.Function == AggregateFunction.Count)
         {
-            return range.Length.ToString(CultureInfo.InvariantCulture);
+            return WriteCount(range.Length, aggregate);
         }
 
         if (_sums.TryGetValue((path, firstRow, lastRow), out var known))

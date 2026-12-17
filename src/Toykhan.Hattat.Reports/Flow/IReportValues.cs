@@ -89,7 +89,9 @@ namespace Toykhan.Hattat.Reports;
 /// (the count of a column is that of its values that are not empty, and there are none). In a sum, a value that is empty is left out without a
 /// warning, a value that is not a number is left out with a <see cref="ReportWarningKind.NotANumber"/> warning, and the rest is added: the sum is the
 /// sum of the numbers that there are, and it is empty when there are none. A count without a column is the number of rows of the range, and a count
-/// is "0" for an empty range.
+/// is "0" for an empty range. A count is written as a whole number with the decimals of the format of its element alone (the decimals of the
+/// default format are not taken for it), and "0" for a count over a column that the data does not have is written in the same way, without the
+/// formatter being asked.
 /// </para>
 /// <para>
 /// <b>Calls.</b> The calls come from the thread that makes the report, one at a time. The application's formatter is called from them, and what it

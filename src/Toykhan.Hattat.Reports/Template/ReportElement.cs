@@ -135,7 +135,11 @@ public sealed record AggregateElement : ReportTextElement
     /// </summary>
     public string? Column { get; init; }
 
-    /// <summary>How the result is written, or null for <see cref="ReportOptions.DefaultFormat"/>.</summary>
+    /// <summary>
+    /// How the result is written, or null for <see cref="ReportOptions.DefaultFormat"/>. The decimals of a count come from here only: the decimals
+    /// of the default format are meant for amounts and are not taken for a count (its grouping and its date pattern are still taken from the
+    /// default). A sum takes everything that is not given from the default.
+    /// </summary>
     public ReportFormat? Format { get; init; }
 }
 

@@ -689,6 +689,119 @@ public class ReportValuesTests
         DataKit.Is("0.0", Text(rig, Count("v", grouped), first: 1, last: 0));
     }
 
+    // ---- the count and the default format ---------------------------------------------------------------------------------------
+
+    private static ReportData Rows(int count) => DataKit.Table(["v"], Enumerable.Range(0, count).Select(i => new object?[] { i }).ToArray());
+
+    [Fact]
+    public void The_decimals_of_a_count_come_from_its_element_and_never_from_the_default_format()
+    {
+        var rig = Make(DataKit.Table(["v"], [1], [2], [null]), options: Options(format: new ReportFormat { Decimals = 3 }));
+
+        DataKit.Is("2", Text(rig, Count("v")));
+        DataKit.Is("3", Text(rig, Count(null), path: "Sections[0].Elements[1]"));
+        DataKit.Is("2.0", Text(rig, Count("v", new ReportFormat { Decimals = 1 }), path: "Sections[0].Elements[2]"));
+        DataKit.Is("3", Text(rig, Count(null, new ReportFormat { UseGrouping = true }), path: "Sections[0].Elements[3]"));
+        DataKit.Is("3.00", Text(rig, Count(null, new ReportFormat { Decimals = 2 }), path: "Sections[0].Elements[4]"));
+        DataKit.Is("3", Text(rig, Count(null, new ReportFormat { Decimals = 0 }), path: "Sections[0].Elements[5]"));
+    }
+
+    [Fact]
+    public void The_grouping_of_a_count_still_comes_from_the_default_format_and_the_element_may_say_otherwise()
+    {
+        var rig = Make(Rows(1234), options: Options(format: new ReportFormat { Decimals = 2, UseGrouping = true }));
+
+        DataKit.Is("1,234", Text(rig, Count(null), last: 1233));
+        DataKit.Is("1,234", Text(rig, Count("v"), last: 1233, path: "Sections[0].Elements[1]"));
+        DataKit.Is("1234", Text(rig, Count(null, new ReportFormat { UseGrouping = false }), path: "Sections[0].Elements[2]"));
+        DataKit.Is("1,234.0", Text(rig, Count(null, new ReportFormat { Decimals = 1 }), path: "Sections[0].Elements[3]"));
+        DataKit.Is("1234.00", Text(rig, Count(null, new ReportFormat { Decimals = 2, UseGrouping = false }), path: "Sections[0].Elements[4]"));
+    }
+
+    [Fact]
+    public void A_count_with_no_default_format_is_as_it_was_and_a_sum_takes_the_decimals_of_the_default_format_as_it_did()
+    {
+        var plain = Make(Rows(1234));
+        var twoDecimals = Make(DataKit.Table(["v"], [1000], [234.5m]), options: Options(format: new ReportFormat { Decimals = 2 }));
+
+        DataKit.Is("1234", Text(plain, Count(null)));
+        DataKit.Is("1234.0", Text(plain, Count(null, new ReportFormat { Decimals = 1 }), path: "Sections[0].Elements[1]"));
+        DataKit.Is("1234.50", Text(twoDecimals, Sum("v")));
+        DataKit.Is("1234.5", Text(twoDecimals, Sum("v", new ReportFormat { Decimals = 1 }), path: "Sections[0].Elements[1]"));
+        DataKit.Is("2", Text(twoDecimals, Count("v"), path: "Sections[0].Elements[2]"));
+    }
+
+    [Fact]
+    public void The_count_of_a_missing_column_is_written_as_any_count_is_and_the_formatter_is_not_asked_for_it()
+    {
+        var asked = 0;
+        var rig = Make(
+            DataKit.Table(["a"], ["x"]),
+            options: Options(
+                format: new ReportFormat { Decimals = 2, UseGrouping = true },
+                formatter: _ =>
+                {
+                    asked++;
+                    return "formatted";
+                }));
+
+        DataKit.Is("0", Text(rig, Count("isbn")));
+        DataKit.Is("0.0", Text(rig, Count("isbn", new ReportFormat { Decimals = 1 }), path: "Sections[0].Elements[1]"));
+        DataKit.Is("0.000", Text(rig, Count("isbn", new ReportFormat { Decimals = 3, UseGrouping = false }), path: "Sections[0].Elements[2]"));
+        DataKit.Is(string.Empty, Text(rig, Sum("isbn", new ReportFormat { Decimals = 1 }), path: "Sections[0].Elements[3]"));
+
+        Assert.Equal(0, asked);
+
+        // One warning for the column, one count for each call that needed it.
+        OrdinalAssert.Equal(["MissingColumn Sections[0].Elements[0] isbn x4"], DataKit.Lines(rig.Warnings));
+    }
+
+    [Fact]
+    public void The_format_that_the_formatter_is_given_for_a_count_is_the_one_that_the_engine_would_use()
+    {
+        var asked = new List<string>();
+        var rig = Make(
+            DataKit.Table(["price"], [10], [null]),
+            options: Options(
+                format: new ReportFormat { Decimals = 2, UseGrouping = true, DatePattern = "yyyy" },
+                formatter: value =>
+                {
+                    asked.Add(Describe(value));
+                    return null;
+                }));
+
+        DataKit.Is("2", Text(rig, Count(null)));
+        DataKit.Is("1", Text(rig, Count("price"), path: "Sections[0].Elements[1]"));
+        DataKit.Is("1.0", Text(rig, Count("price", new ReportFormat { Decimals = 1, UseGrouping = false }), path: "Sections[0].Elements[2]"));
+        DataKit.Is("10.00", Text(rig, Sum("price"), path: "Sections[0].Elements[3]"));
+        DataKit.Is("0", Text(rig, Count(null), first: 1, last: 0, path: "Sections[0].Elements[4]"));
+
+        // The decimals of a count are those of the element and none from the default format; its grouping and its date pattern are merged as ever,
+        // and a sum is merged as ever.
+        OrdinalAssert.Equal(
+            [
+                "Aggregate|-|Count|Int32:2|-|True|yyyy",
+                "Aggregate|price|Count|Int32:1|-|True|yyyy",
+                "Aggregate|price|Count|Int32:1|1|False|yyyy",
+                "Aggregate|price|Sum|Decimal:10|2|True|yyyy",
+                "Aggregate|-|Count|Int32:0|-|True|yyyy",
+            ],
+            asked);
+    }
+
+    [Fact]
+    public void The_text_that_the_formatter_gives_for_a_count_is_used_whatever_the_formats_are()
+    {
+        var rig = Make(
+            DataKit.Table(["v"], [1]),
+            options: Options(
+                format: new ReportFormat { Decimals = 4 },
+                formatter: value => value.Function == AggregateFunction.Count ? "n=" + value.Value : null));
+
+        DataKit.Is("n=1", Text(rig, Count("v", new ReportFormat { Decimals = 2 })));
+        DataKit.Is("1.0000", Text(rig, Sum("v"), path: "Sections[0].Elements[1]"));
+    }
+
     [Fact]
     public void The_formatter_is_not_asked_for_a_column_or_a_parameter_that_is_missing()
     {
@@ -820,6 +933,8 @@ public class ReportValuesTests
                 .. names.Select(name => (ReportElement)Count(name)),
                 Count(null), Param("p"), Param("year"), Col("nope"), Sum("nope"), Count("nope"), Static("text"),
                 Image(null, "c1"), Image("key", "c1"), Image(null, null), Image(null, "nope"),
+                .. names.Select(name => (ReportElement)Count(name, new ReportFormat { Decimals = 1 })),
+                Count(null, new ReportFormat { Decimals = 2 }), Count("nope", new ReportFormat { Decimals = 3 }),
             ];
             Assert.Equal(count, rows.Count);
 

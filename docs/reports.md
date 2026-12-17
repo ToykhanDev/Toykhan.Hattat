@@ -241,6 +241,11 @@ A number can be written with 0 to 10 decimals, with its thousands grouped, and a
 not give it either, a number is written with its own digits and without grouping, and a date is written with the short
 date pattern of the culture, without the time.
 
+A `Count` is a whole number, and the decimals of the default format are meant for amounts: the decimals of a count come only
+from the `Format` of its element, and a count without them is written with its own digits (`1234`, never `1234.00`).
+Its grouping and the date pattern are still taken from the default. This holds for the count of a column that the data does not
+have, too: it is `0`, or `0.0` when the element says one decimal. A sum takes all three fields from the default as before.
+
 The separators come from `ReportOptions.Culture`. When it is null, the invariant culture is used. The culture of the
 thread is never read, so the same report is the same on every machine.
 

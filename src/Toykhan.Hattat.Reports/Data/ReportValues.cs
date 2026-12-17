@@ -15,9 +15,12 @@ internal sealed class ReportValues : IReportValues
     private readonly WarningCollector _warnings;
     private readonly CultureInfo _culture;
 
-    // The format of an element with what it leaves out taken from the default format, kept for each format that is met.
+    // The format of an element with what it leaves out taken from the default format, kept for each format that is met. A count has formats of its
+    // own: it takes no decimals from the default format.
     private readonly Dictionary<ReportFormat, ReportFormat> _formats = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<ReportFormat, ReportFormat> _countFormats = new(ReferenceEqualityComparer.Instance);
     private ReportFormat? _defaultOnly;
+    private ReportFormat? _countDefaultOnly;
 
     // The result of a sum or a count of a column over a range is worked out once, whatever the number of the elements that ask for it.
     private readonly Dictionary<(string Column, AggregateFunction Function, int First, int Last), Total> _totals = [];
@@ -123,7 +126,7 @@ internal sealed class ReportValues : IReportValues
         var count = element.Function == AggregateFunction.Count;
         if (count && element.Column is null)
         {
-            return Text(ReportValueSource.Aggregate, null, element.Function, Math.Max(0, last - first + 1), element.Format);
+            return Text(ReportValueSource.Aggregate, null, element.Function, Math.Max(0, last - first + 1), element.Format, isCount: true);
         }
 
         if (element.Column is not { } column)
@@ -134,12 +137,15 @@ internal sealed class ReportValues : IReportValues
         if (!_rows.HasColumn(column))
         {
             _warnings.Add(ReportWarningKind.MissingColumn, path, column);
-            return count ? "0" : string.Empty;
+
+            // The count of nothing is the number 0 and is written as a count is, with the decimals of its element; the formatter is not asked, as
+            // it is not for any value of a column that is missing.
+            return count ? ValueFormatter.Write(0, Merged(element.Format, isCount: true), _culture) : string.Empty;
         }
 
         var total = TotalOf(column, element.Function, path, first, last);
         object? value = count ? total.Count : (object?)total.Sum;
-        return Text(ReportValueSource.Aggregate, column, element.Function, value, element.Format);
+        return Text(ReportValueSource.Aggregate, column, element.Function, value, element.Format, count);
     }
 
     // The sum or the count of a column over a range: once for each column, function and range, with the values that are not numbers told once for
@@ -250,9 +256,15 @@ internal sealed class ReportValues : IReportValues
     }
 
     // The text of a value that is asked for: the formatter of the application first, and the format if it gives nothing.
-    private string Text(ReportValueSource source, string? name, AggregateFunction? function, object? value, ReportFormat? elementFormat)
+    private string Text(
+        ReportValueSource source,
+        string? name,
+        AggregateFunction? function,
+        object? value,
+        ReportFormat? elementFormat,
+        bool isCount = false)
     {
-        var format = Merged(elementFormat);
+        var format = Merged(elementFormat, isCount);
         if (_options.Formatter is { } formatter && formatter(new ReportValue(source, name, function, value, format)) is { } text)
         {
             return text;
@@ -261,29 +273,31 @@ internal sealed class ReportValues : IReportValues
         return ValueFormatter.Write(value, format, _culture);
     }
 
-    // The format of an element, field by field, with what it does not give taken from the default format.
-    private ReportFormat Merged(ReportFormat? element)
+    // The format of an element, field by field, with what it does not give taken from the default format. A count is a whole number, and the
+    // decimals that the default format gives are meant for amounts: they are not taken for a count.
+    private ReportFormat Merged(ReportFormat? element, bool isCount)
     {
         if (element is null)
         {
-            return _defaultOnly ??= Merge(null);
+            return isCount ? _countDefaultOnly ??= Merge(null, isCount) : _defaultOnly ??= Merge(null, isCount);
         }
 
-        if (!_formats.TryGetValue(element, out var merged))
+        var formats = isCount ? _countFormats : _formats;
+        if (!formats.TryGetValue(element, out var merged))
         {
-            merged = Merge(element);
-            _formats.Add(element, merged);
+            merged = Merge(element, isCount);
+            formats.Add(element, merged);
         }
 
         return merged;
     }
 
-    private ReportFormat Merge(ReportFormat? element)
+    private ReportFormat Merge(ReportFormat? element, bool isCount)
     {
         var fallback = _options.DefaultFormat;
         return new ReportFormat
         {
-            Decimals = element?.Decimals ?? fallback.Decimals,
+            Decimals = isCount ? element?.Decimals : element?.Decimals ?? fallback.Decimals,
             UseGrouping = element?.UseGrouping ?? fallback.UseGrouping,
             DatePattern = element?.DatePattern ?? fallback.DatePattern,
         };
