@@ -168,6 +168,9 @@ public sealed class ReportTimeTests(ITestOutputHelper output)
         var template = Template();
         var options = Options(fonts);
 
+        // A report of 50,000 rows takes 6 to 7 seconds of work and as much again for the garbage collector on a fast machine, which is half of the
+        // limit for a run that does not end (20 s): a runner that is two or three times slower would fail a test whose rule is the ratio. The limit is
+        // for work that never ends, so it is six times as long here.
         var result = LinearTime.AssertLinear(
             "make a report of many rows",
             size: 50_000,
@@ -176,7 +179,8 @@ public sealed class ReportTimeTests(ITestOutputHelper output)
             {
                 var report = Report.Render(template, data, options);
                 return report.Document.Pages.Count;
-            });
+            },
+            hangLimit: TimeSpan.FromSeconds(120));
 
         // What the time is per row is written, and not judged: it is the size of the machine that sets it. More than a millisecond a row is a finding
         // for the report that is written about the work, not a failure of the test (the ratio above is the rule).
