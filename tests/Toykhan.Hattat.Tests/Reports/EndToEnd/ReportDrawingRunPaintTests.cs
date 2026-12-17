@@ -63,12 +63,16 @@ public sealed partial class ReportDrawingTests
         ["a black bar with alpha 0"] = (Bar(48, 2, color: Color.FromHex("#00000000")), false),
         ["a bar of another color by one level"] = (Bar(48, 2, color: Color.FromHex("#B0B0B1")), true),
         ["a bar beside the line"] = (Bar(48, 2, x: 50), false),
-        ["a bar that only touches the line from the left"] = (Bar(48, 2, x: 0, length: 10), false),
+        ["a bar that only touches the line from the left"] = (Bar(48, 2, x: 0, length: 10), true),
+        ["a bar that ends a point from the line on the left"] = (Bar(48, 2, x: 0, length: 9), false),
+        ["a bar that ends within a point of the line on the left"] = (Bar(48, 2, x: 0, length: 9.5), true),
         ["a bar that goes one unit into the line from the left"] = (new LineElement
         {
             Y = Length.Pt(48), Length = Length.Pt(10 + Unit), Thickness = Length.Pt(2), Color = Black,
         }, true),
-        ["a bar that only touches the line from the right"] = (Bar(48, 2, x: 14, length: 50), false),
+        ["a bar that only touches the line from the right"] = (Bar(48, 2, x: 14, length: 50), true),
+        ["a bar that begins a point from the line on the right"] = (Bar(48, 2, x: 15, length: 50), false),
+        ["a bar that begins within a point of the line on the right"] = (Bar(48, 2, x: 14.5, length: 50), true),
         ["a bar that goes one unit into the line from the right"] = (new LineElement
         {
             X = Length.Pt(14 - Unit), Y = Length.Pt(48), Length = Length.Pt(50), Thickness = Length.Pt(2), Color = Black,
@@ -85,8 +89,11 @@ public sealed partial class ReportDrawingTests
         {
             X = Length.Pt(14 - Unit), Y = Length.Pt(40), Width = Length.Pt(50), Height = Length.Pt(20), Fill = Black,
         }, true),
-        ["a fill that only touches the line from the right"] = (Frame(14, 40, 50, 20, null, 0, Black), false),
-        ["a fill that only touches the line from the left"] = (Frame(0, 40, 10, 20, null, 0, Black), false),
+        ["a fill that only touches the line from the right"] = (Frame(14, 40, 50, 20, null, 0, Black), true),
+        ["a fill that only touches the line from the left"] = (Frame(0, 40, 10, 20, null, 0, Black), true),
+        ["a fill that is a point from the line on the right"] = (Frame(15, 40, 50, 20, null, 0, Black), false),
+        ["a fill that is a point from the line on the left"] = (Frame(0, 40, 9, 20, null, 0, Black), false),
+        ["a fill of the color of the line that only touches the line"] = (Frame(14, 40, 50, 20, null, 0, PaleGrey), false),
         ["an outline whose top and bottom bands cross the line"] = (Frame(0, 40, 100, 20, Black, 2), true),
         ["an outline of the color of the line"] = (Frame(0, 40, 100, 20, PaleGrey, 2), false),
         ["an outline whose side band lies on the line"] = (Frame(12, 20, 30, 60, Black, 2), true),
@@ -98,8 +105,10 @@ public sealed partial class ReportDrawingTests
         ["a fill of the color of the line with an outline across it"] = (Frame(0, 40, 100, 20, Black, 2, PaleGrey), true),
         ["a black fill with an outline of the color of the line"] = (Frame(0, 40, 100, 20, PaleGrey, 2, Black), true),
         ["a fill and an outline of the color of the line"] = (Frame(0, 40, 100, 20, PaleGrey, 2, PaleGrey), false),
-        ["an outline whose bands only touch the line from the right"] = (Frame(14, 20, 60, 60, Black, 2), false),
-        ["an outline whose bands only touch the line from the left"] = (Frame(0, 20, 10, 60, Black, 2), false),
+        ["an outline whose bands only touch the line from the right"] = (Frame(14, 20, 60, 60, Black, 2), true),
+        ["an outline whose bands only touch the line from the left"] = (Frame(0, 20, 10, 60, Black, 2), true),
+        ["an outline whose bands are a point from the line on the right"] = (Frame(15, 20, 60, 60, Black, 2), false),
+        ["an outline whose bands are a point from the line on the left"] = (Frame(0, 20, 9, 60, Black, 2), false),
         ["a narrow box on the left of the line with a wide outline"] = (Frame(5, 20, 3, 60, Black, 8), false),
         ["a narrow box on the right of the line with a wide outline"] = (Frame(16, 20, 3, 60, Black, 8), false),
 
@@ -111,7 +120,8 @@ public sealed partial class ReportDrawingTests
         ["a text with a background with alpha 0"] = (Label("Shelf", x: 0, y: 40) with { Background = Color.FromHex("#00000000") }, false),
         ["a column text with a background"] = (Cell("title", x: 0, y: 40) with { Background = Black }, true),
         ["an empty text with a background"] = (Label(string.Empty, x: 0, y: 40) with { Background = Black }, true),
-        ["a text with a background that is beside the line"] = (Label("Shelf", x: 14, y: 40, width: 100) with { Background = Black }, false),
+        ["a text with a background that is beside the line"] = (Label("Shelf", x: 15, y: 40, width: 100) with { Background = Black }, false),
+        ["a text with a background that only touches the line"] = (Label("Shelf", x: 14, y: 40, width: 100) with { Background = Black }, true),
         ["a page number with a background"] = (Number("{page}", 100) with { Y = Length.Pt(40), Background = Black }, true),
         ["a page number without a background"] = (Number("{page}", 100) with { Y = Length.Pt(40) }, false),
 
@@ -119,7 +129,8 @@ public sealed partial class ReportDrawingTests
         ["a black vertical line across the line"] = (Rule(100, 12, 4, Black), true),
         ["a vertical line of the color of the line"] = (Rule(100, 12, 4, PaleGrey), false),
         ["a translucent vertical line across the line"] = (Rule(100, 12, 4, Color.FromHex("#00000080")), true),
-        ["a black vertical line that only touches the line"] = (Rule(100, 14, 4, Black), false),
+        ["a black vertical line that only touches the line"] = (Rule(100, 14, 4, Black), true),
+        ["a black vertical line that is a point from the line"] = (Rule(100, 15, 4, Black), false),
     };
 
     private static AggregateElement Count(Color background) => new()
@@ -184,18 +195,25 @@ public sealed partial class ReportDrawingTests
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void A_picture_whose_box_only_touches_the_line_paints_nothing_of_it(bool before)
+    [InlineData(true, 14, true)]
+    [InlineData(false, 14, true)]
+    [InlineData(true, 14.5, true)]
+    [InlineData(false, 14.5, true)]
+    [InlineData(true, 15, false)]
+    [InlineData(false, 15, false)]
+    public void A_picture_whose_box_is_within_a_point_of_the_line_paints_some_of_it_and_one_that_is_a_point_away_does_not(
+        bool before,
+        double x,
+        bool paints)
     {
         using var fonts = TestFonts.Collection();
         var image = Wide();
-        var picture = Picture(14, 40, 50, 20, "wide");
+        var picture = Picture(x, 40, 50, 20, "wide");
         var template = Template(before ? Rows100(picture, Column(), OverBar) : Rows100(UnderFill, Column(), picture));
 
         var result = Render(fonts, template, Rows(3), options => options with { Images = key => key == "wide" ? image : null });
 
-        Assert.Equal(OneLine, TheColumn(result));
+        Assert.Equal(paints ? ApartRows : OneLine, TheColumn(result));
     }
 
     [Fact]

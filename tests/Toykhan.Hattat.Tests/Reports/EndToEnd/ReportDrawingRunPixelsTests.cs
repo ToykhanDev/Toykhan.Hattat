@@ -107,4 +107,78 @@ public sealed partial class ReportDrawingTests
 
         Assert.Equal(reference.Bytes, shown.Bytes);
     }
+    // The height of a row of a table, in points: 6.3 mm, so that the rows do not begin on whole pixels.
+    private const double Row = 17.86;
+
+    private static Color Pale => Color.FromHex("#E8E8E8");
+
+    // The pixels of the page along one row of the image, at the given columns: what the rule and the cells beside it look like in that row.
+    private static List<SKColor> PixelsOfRow(SKBitmap bitmap, int row, IEnumerable<int> columns) => columns.Select(column => bitmap.GetPixel(column, row)).ToList();
+
+    // The columns of pixels that the rule, and the cell on each side of it, reach into.
+    private static List<int> ColumnsAround(double x, double thickness, int dpi) =>
+        Enumerable.Range((int)Math.Floor((MarginPt + x) * dpi / 72.0) - 1, (int)Math.Ceiling(thickness * dpi / 72.0) + 3).ToList();
+
+    // Rows of cells that are filled up to the edges of the rule (or to a distance of 0.2 pt from them), with the rule after the cells in the
+    // template. The rule may also be in the page header, over no cells.
+    private static ReportTemplate TableOfFilledCells(double x, double thickness, double gap, bool left, bool header)
+    {
+        var rule = Rule(Row, x, thickness, Black, stretch: true);
+        var cells = new List<ReportElement>();
+        if (left)
+        {
+            cells.Add(Box(Pale, 0, 0, x - gap, Row));
+        }
+
+        cells.Add(Box(Pale, x + thickness + gap, 0, 60, Row));
+        cells.Add(rule);
+        var detail = Section(ReportSectionKind.Detail, Row, [.. cells]);
+        return header ? Template(Section(ReportSectionKind.PageHeader, Row, rule), detail) : Template(detail);
+    }
+
+    // The cells beside the rule: (filled on the left too, distance from the rule, the rule is in the page header as well).
+    public static TheoryData<int, double, double, bool, double, bool> RulesBetweenCells
+    {
+        get
+        {
+            var data = new TheoryData<int, double, double, bool, double, bool>();
+            foreach (var (dpi, x, thickness) in RuleGeometries.Select(row => ((int)row[0], (double)row[1], (double)row[2])))
+            {
+                foreach (var (left, gap, header) in new[] { (true, 0.0, false), (true, 0.0, true), (false, 0.0, false), (false, 0.0, true), (true, 0.2, false) })
+                {
+                    data.Add(dpi, x, thickness, left, gap, header);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(RulesBetweenCells))]
+    public void A_rule_between_cells_that_are_filled_up_to_its_edges_looks_the_same_in_every_row_of_the_table(
+        int dpi,
+        double x,
+        double thickness,
+        bool left,
+        double gap,
+        bool header)
+    {
+        using var fonts = TestFonts.Collection();
+        const int rows = 8;
+        var result = Render(fonts, TableOfFilledCells(x, thickness, gap, left, header), Rows(rows));
+        using var shown = Image(result, dpi);
+        var columns = ColumnsAround(x, thickness, dpi);
+        var first = header ? 1 : 0;
+
+        // The middle of each row of the table, as far from the places where rows meet as can be.
+        List<SKColor> Middle(int row) => PixelsOfRow(shown, (int)Math.Floor((MarginPt + ((row + 0.5) * Row)) * dpi / 72.0), columns);
+
+        for (var row = first + 1; row < first + rows; row++)
+        {
+            Assert.True(
+                Middle(first).SequenceEqual(Middle(row)),
+                $"row {row - first}: {string.Join(' ', Middle(row))} and the first row has {string.Join(' ', Middle(first))}");
+        }
+    }
 }

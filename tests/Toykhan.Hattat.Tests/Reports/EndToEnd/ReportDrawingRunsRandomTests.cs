@@ -244,7 +244,8 @@ public sealed partial class ReportDrawingTests
     private static bool IsPiece(Printed element) =>
         element.Element is LineElement { Orientation: LineOrientation.Vertical, Color.Alpha: 255 } && element.Bottom > element.Top;
 
-    // Whether an element paints some of the area of a piece: a common area above 0, and not paint that is opaque and of the color of the piece.
+    // Whether an element paints some of the area of a piece: a common height above 0 and, across, a common width above 0 once the piece is a point
+    // wider on each side (the pixel that a side edge is in is the one beside it as well); and not paint that is opaque and of the color of the piece.
     private static bool PaintsOn(Printed piece, Printed other)
     {
         var line = (LineElement)piece.Element;
@@ -255,7 +256,7 @@ public sealed partial class ReportDrawingTests
                 continue;
             }
 
-            var across = Math.Min(piece.Right, area.Right) > Math.Max(piece.Left, area.Left);
+            var across = Math.Min(piece.Right + ReportUnits.PerPoint, area.Right) > Math.Max(piece.Left - ReportUnits.PerPoint, area.Left);
             var along = Math.Min(piece.Bottom, area.Bottom) > Math.Max(piece.Top, area.Top);
             if (across && along)
             {

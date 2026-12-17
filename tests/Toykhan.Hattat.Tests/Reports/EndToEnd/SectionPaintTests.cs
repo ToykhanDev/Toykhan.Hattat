@@ -116,11 +116,17 @@ public class SectionPaintTests
         Assert.Equal(over, Over(paint, 0, top, bottom));
     }
 
+    // A side edge of a line is hardly ever on a pixel, and the pixel that it is in is the one of the area beside it as well: an area that is within a
+    // point of the side edge of the piece paints some of it, and one that is a point away or more does not. The piece is 10 to 14 pt from the left.
     [Theory]
-    [InlineData(14, false)]
+    [InlineData(15, false)]
+    [InlineData(14.99998474121, true)]
+    [InlineData(14, true)]
     [InlineData(13.99998474121, true)]
     [InlineData(0, true)]
-    public void Areas_that_only_touch_the_piece_at_its_right_edge_do_not_meet_it_and_those_that_are_a_unit_in_do(double barLeft, bool over)
+    public void An_area_that_is_within_a_point_of_the_right_edge_of_the_piece_paints_some_of_it_and_one_that_is_a_point_away_does_not(
+        double barLeft,
+        bool over)
     {
         var paint = Paint(Piece(), Placed(Bar(barLeft, 20, 2, Black), 40 * Point, 2 * Point));
 
@@ -128,14 +134,40 @@ public class SectionPaintTests
     }
 
     [Theory]
-    [InlineData(0, 10, false)]
-    [InlineData(0, 10.00001525879, true)]
+    [InlineData(0, 9, false)]
+    [InlineData(0, 9.00001525879, true)]
+    [InlineData(0, 10, true)]
     [InlineData(0, 14, true)]
-    public void Areas_that_only_touch_the_piece_at_its_left_edge_do_not_meet_it_and_those_a_unit_in_do(double barLeft, double barLength, bool over)
+    public void An_area_that_is_within_a_point_of_the_left_edge_of_the_piece_paints_some_of_it_and_one_that_is_a_point_away_does_not(
+        double barLeft,
+        double barLength,
+        bool over)
     {
         var paint = Paint(Piece(), Placed(Bar(barLeft, barLength, 2, Black), 40 * Point, 2 * Point));
 
         Assert.Equal(over, Over(paint, 0, 0, 100 * Point));
+    }
+
+    [Theory]
+    [InlineData(0, 14, true)]
+    [InlineData(0.5, 14.5, true)]
+    [InlineData(1, 15, false)]
+    public void A_cell_on_each_side_of_the_piece_is_under_it_if_it_comes_before_it_and_over_it_if_it_comes_after_it_when_it_is_near_the_edge(
+        double gapOnLeft,
+        double rightBegins,
+        bool paints)
+    {
+        // The piece is 10 to 14 pt from the left; the left cell ends gapOnLeft before it and the right one begins where rightBegins says.
+        var left = Fill(Yellow, x: 0, width: 10 - gapOnLeft);
+        var right = Fill(Yellow, x: rightBegins, width: 50);
+
+        var before = Paint(left, right, Piece());
+        var after = Paint(Piece(), left, right);
+
+        Assert.Equal(paints, Under(before, 2, 0, 100 * Point));
+        Assert.False(Over(before, 2, 0, 100 * Point));
+        Assert.Equal(paints, Over(after, 0, 0, 100 * Point));
+        Assert.False(Under(after, 0, 0, 100 * Point));
     }
 
     [Fact]
@@ -149,7 +181,7 @@ public class SectionPaintTests
         Assert.True(Over(paint, 0, 90 * Point, 100 * Point)); // across the band at the bottom
         Assert.True(Over(paint, 0, 20 * Point, 80 * Point, left: 0, thickness: 4 * Point)); // along the band at the left
         Assert.True(Over(paint, 0, 20 * Point, 80 * Point, left: 98 * Point, thickness: 4 * Point)); // along the band at the right
-        Assert.False(Over(paint, 0, 20 * Point, 80 * Point, left: 100 * Point, thickness: 4 * Point)); // outside the box
+        Assert.False(Over(paint, 0, 20 * Point, 80 * Point, left: 101 * Point, thickness: 4 * Point)); // a point from the box
     }
 
     [Fact]
@@ -160,7 +192,7 @@ public class SectionPaintTests
         var paint = Paint(Piece(), box);
 
         Assert.True(Over(paint, 0, 51 * Point, 52 * Point));
-        Assert.False(Over(paint, 0, 51 * Point, 52 * Point, left: 15 * Point, thickness: 2 * Point)); // touches the right edge
+        Assert.False(Over(paint, 0, 51 * Point, 52 * Point, left: 16 * Point, thickness: 2 * Point)); // a point from the right edge
         Assert.False(Over(paint, 0, 40 * Point, 50 * Point)); // touches the top edge
         Assert.False(Over(paint, 0, 53 * Point, 60 * Point)); // touches the bottom edge
     }
@@ -231,7 +263,7 @@ public class SectionPaintTests
 
         Assert.True(Over(paint, 0, 0, 100 * Point));
         Assert.False(Over(paint, 0, 0, 20 * Point));
-        Assert.False(Over(paint, 0, 0, 100 * Point, left: 12 * Point + Unit, thickness: 2 * Point));
+        Assert.False(Over(paint, 0, 0, 100 * Point, left: (13 * Point) + Unit, thickness: 2 * Point)); // a point from the box
     }
 
     [Fact]
