@@ -242,6 +242,13 @@ public sealed partial class ReportDrawingTests
         ["an outline that is wider than the box it has"] = ([Column(50), Frame(0, 46, 100, 3, Black, 8), Column(50, 50)], 49),
         ["a translucent outline over the end"] = ([Column(50), Frame(0, 20, 100, 30, Color.FromHex("#B0B0B080"), 2), Column(50, 50)], 50),
 
+        // The line is joined in each of these: a band that is wider than its box is the box, and a band in the colour of the line is not paint
+        // over it. Each case has one band that is wrong if it alone is cut or coloured wrongly, which the shared 'along' and 'across' do not show.
+        ["a narrow box on the left of the line with a wide outline"] = ([Column(50), Frame(5, 20, 3, 60, Black, 8), Column(50, 50)], 49),
+        ["a low box under the end of the line with a wide outline"] = ([Column(50), Frame(0, 52, 100, 3, Black, 8), Column(50, 50)], 49),
+        ["a top band in the colour of the line"] = ([Column(50), Frame(0, 49, 100, 40, PaleGrey, 2), Column(50, 50)], 49),
+        ["a right band in the colour of the line"] = ([Column(50), Frame(0, 20, 12, 60, PaleGrey, 2), Column(50, 50)], 49),
+
         // The cut of the side bands at the width of the box: a band that is wider than the box is as wide as the box, not as thick as the outline.
         ["an outline wider than a narrow box beside the line"] = ([Column(50), Frame(16, 20, 3, 60, Black, 8), Column(50, 50)], 49),
 
@@ -297,6 +304,20 @@ public sealed partial class ReportDrawingTests
 
         // The left band of the outline is as high as the outline is printed (120 pt), so it paints over the end of the first line (109 to
         // 110 pt) and the line from 110 pt is not joined to it; at the designed 100 pt the band would end before the line does.
+        Assert.Equal([Span(70, 110), Span(110, 120)], Verticals(Render(fonts, template, Rows(1))));
+    }
+
+    [Fact]
+    public void The_right_band_of_a_rectangle_that_stretches_with_a_section_that_has_grown_is_as_high_as_it_has_become()
+    {
+        using var fonts = TestFonts.Collection();
+        var growing = Label("A\nB\nC\nD", height: 20) with { CanGrow = true, Width = Length.Pt(100), X = Length.Pt(30) };
+        var template = Template(Rows100(
+            growing, Column(40, 50), Frame(0, 0, 12, 100, Black, 2) with { StretchToSection = true }, Column(10, 90)));
+
+        // Only the right band of this outline (10 to 12 pt) meets the line (10 to 14 pt); the left band (0 to 2 pt) does not. The right band is as
+        // high as the outline is printed (120 pt), so it paints over the end of the first line (109 to 110 pt) and the line from 110 pt is not
+        // joined to it; at the designed 100 pt the band would end before the line does.
         Assert.Equal([Span(70, 110), Span(110, 120)], Verticals(Render(fonts, template, Rows(1))));
     }
 
