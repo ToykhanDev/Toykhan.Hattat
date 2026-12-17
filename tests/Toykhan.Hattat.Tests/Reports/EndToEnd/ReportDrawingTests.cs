@@ -565,6 +565,27 @@ public sealed partial class ReportDrawingTests
     }
 
     [Fact]
+    public void The_formatter_is_not_asked_for_a_static_text_or_a_page_number()
+    {
+        using var fonts = TestFonts.Collection();
+        var template = Template(
+            Section(ReportSectionKind.PageHeader, 20, Label("Order"), Number()),
+            Section(ReportSectionKind.Detail, 100, Cell("title")));
+        var asked = new List<string?>();
+
+        var result = Render(
+            fonts,
+            template,
+            Rows(2),
+            options => options with { Formatter = value => { asked.Add(value.Name); return null; } });
+
+        var texts = Drawn.Texts(Drawn.Lists(result));
+        Assert.Contains("Order", texts[0]);
+        Assert.Contains("1 / 1", texts[0]);
+        OrdinalAssert.Equal(["title", "title"], asked);
+    }
+
+    [Fact]
     public void A_page_header_and_a_page_footer_that_are_not_printed_take_no_room_and_ask_for_nothing()
     {
         using var fonts = TestFonts.Collection();

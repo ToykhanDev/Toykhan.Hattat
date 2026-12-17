@@ -431,6 +431,17 @@ public class ValueFormatterTests
     }
 
     [Fact]
+    public void The_date_pattern_is_applied_to_a_date_and_never_to_a_time_of_the_day()
+    {
+        var pattern = new ReportFormat { DatePattern = "HH:mm:ss" };
+        DataKit.Is("10:30:00", Write(new DateTime(2026, 12, 3, 10, 30, 0), pattern, German));
+        DataKit.Is("10:30:00", Write(new DateTimeOffset(2026, 12, 3, 10, 30, 0, TimeSpan.FromHours(3)), pattern, German));
+        DataKit.Is("00:00:00", Write(new DateOnly(2026, 12, 3), pattern, German));
+        DataKit.Is("10:30", Write(new TimeOnly(10, 30), pattern, German));
+        DataKit.Is("10:30:45", Write(new TimeOnly(10, 30, 45), pattern, German));
+    }
+
+    [Fact]
     public void A_value_whose_own_text_is_null_is_written_as_the_empty_text()
     {
         DataKit.Is(string.Empty, Write(new NullText()));

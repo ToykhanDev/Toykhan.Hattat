@@ -289,3 +289,4 @@ File.WriteAllBytes(Path.Combine(outputFolder, "threads.pdf"), files[0]);
 - [fonts.md](fonts.md): registering fonts, matching, the fallback chain, what a missing character does.
 - [text-layout.md](text-layout.md): what the layout implements, how it is checked and where it stops.
 - [output.md](output.md) and [pdf-text-extraction.md](pdf-text-extraction.md): PDF and PNG, and how readers read the text back.
+- [reports.md](reports.md): the `Toykhan.Hattat.Reports` package, which makes a paginated document from a template and rows of data.

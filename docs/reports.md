@@ -244,8 +244,16 @@ date pattern of the culture, without the time.
 The separators come from `ReportOptions.Culture`. When it is null, the invariant culture is used. The culture of the
 thread is never read, so the same report is the same on every machine.
 
+A value that is not a number or a date is written without these formats. A text is written as it is, and a boolean is `True` or
+`False`. A `TimeOnly` is written as `10:30` when its seconds are zero, and as `10:30:45` when they are not (with the fraction after
+the seconds, if there is one, and no zero at its end), so two times that differ by a second are two values. A `TimeSpan` and any other
+kind of value, such as an enum, are written as their own text in the invariant culture (`01:30:00`, `Monday`). `DatePattern` is applied
+to a `DateTime`, a `DateTimeOffset` and a `DateOnly`, and never to a `TimeOnly`: with the pattern `HH:mm:ss`, a `DateTime` is written
+as `10:30:00` and a `TimeOnly` of the same time as `10:30`.
+
 `ReportOptions.Formatter` may write a column, a parameter or an aggregate itself. The formatter is asked first. When it
-returns null, the engine writes the value with its format.
+returns null, the engine writes the value with its format. It is not asked for a column or a parameter that is missing (that gives a
+warning and an empty value), for a static text, or for a page number. For an empty value it is asked, and `ReportValue.Value` is null.
 
 The example below writes prices with two decimals and grouped thousands, dates with the pattern of the default format, and the numbers and dates as
 the German culture writes them. It has a parameter, a total in the report footer and a formatter that writes a column of its own:
