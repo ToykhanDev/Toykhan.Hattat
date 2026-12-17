@@ -231,15 +231,29 @@ internal sealed class ReportRenderer
         return new PageSection(laid, top, images, placed);
     }
 
-    // Draws the elements of a section in the order of the template. The top of the section is in units from the top of the content area. A vertical
-    // line is drawn as its run says (see VerticalRuns): the runs are those of the page, whatever the sections that their pieces are in.
+    // Draws the elements of a section in the order of the template. The top of the section is in units from the top of the content area. The
+    // lines of the runs of vertical lines (see VerticalRuns) are the one thing that is not where the template puts it: a line is drawn before the
+    // element that its run says, and the pieces that it is the line of draw nothing.
     private static void Draw(Page page, PageSection section, int index, VerticalRuns runs)
     {
         var laid = section.Layout;
         var top = section.Top;
         var images = section.Images;
-        for (var i = 0; i < laid.Elements.Count; i++)
+        for (var i = 0; i <= laid.Elements.Count; i++)
         {
+            if (runs.Before(index, i) is { } before)
+            {
+                foreach (var run in before)
+                {
+                    DrawRun(page, run);
+                }
+            }
+
+            if (i == laid.Elements.Count || runs.Absorbs(index, i))
+            {
+                continue;
+            }
+
             var element = laid.Elements[i];
             var y = top + element.Top;
             switch (element.Element)
@@ -252,7 +266,7 @@ internal sealed class ReportRenderer
                     DrawText(page, text, element, element.Text, y, top + element.TextTop);
                     break;
                 case LineElement line:
-                    DrawLine(page, line, element, y, line.Orientation == LineOrientation.Vertical ? runs.Of(index, i) : default);
+                    DrawLine(page, line, element, y);
                     break;
                 case RectangleElement rectangle:
                     page.AddRectangle(new Rectangle
@@ -317,21 +331,14 @@ internal sealed class ReportRenderer
     }
 
     // A line is given to the page by its centre line: a horizontal one is as far from the top of its place as half its thickness, a vertical one from
-    // the left. A vertical line that is a piece of a run of two or more (see VerticalRuns) is not drawn, or is drawn as the whole of the run.
-    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top, RunSlot run)
+    // the left.
+    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top)
     {
         var left = ReportUnits.Of(line.X);
         var thickness = ReportUnits.Of(line.Thickness);
         if (line.Orientation == LineOrientation.Vertical)
         {
-            if (run.Role == RunRole.Absorbed)
-            {
-                return;
-            }
-
-            var centre = ReportUnits.ToLength(left + (thickness / 2));
-            var (start, end) = run.Role == RunRole.Carrier ? (run.Top, run.Bottom) : (top, top + element.Height);
-            page.AddLine(centre, ReportUnits.ToLength(start), centre, ReportUnits.ToLength(end), ReportUnits.ToLength(thickness), line.Color);
+            DrawRun(page, new RunLine(left, thickness, line.Color, top, top + element.Height, 0));
             return;
         }
 
@@ -342,6 +349,19 @@ internal sealed class ReportRenderer
             ReportUnits.ToLength(left + ReportUnits.Of(line.Length)),
             middle,
             ReportUnits.ToLength(thickness),
+            line.Color);
+    }
+
+    // A vertical line, which is a piece of a rule as it is, or the one line of a run of pieces.
+    private static void DrawRun(Page page, RunLine line)
+    {
+        var centre = ReportUnits.ToLength(line.Left + (line.Thickness / 2));
+        page.AddLine(
+            centre,
+            ReportUnits.ToLength(line.Top),
+            centre,
+            ReportUnits.ToLength(line.Bottom),
+            ReportUnits.ToLength(line.Thickness),
             line.Color);
     }
 }
