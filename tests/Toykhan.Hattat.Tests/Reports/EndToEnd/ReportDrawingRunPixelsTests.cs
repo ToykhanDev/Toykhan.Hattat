@@ -174,15 +174,25 @@ public sealed partial class ReportDrawingTests
         var first = header ? 1 : 0;
 
         // The middle of each row of the table, as far from the places where rows meet as can be.
-        List<SKColor> Middle(int row) => PixelsOfRow(shown, (int)Math.Floor((MarginPt + ((row + 0.5) * Row)) * dpi / 72.0), columns);
+        List<SKColor> Middle(SKBitmap bitmap, int row) =>
+            PixelsOfRow(bitmap, (int)Math.Floor((MarginPt + ((row + 0.5) * Row)) * dpi / 72.0), columns);
 
-        for (var row = first + 1; row < first + rows; row++)
+        // The first row of a table is not a safe measure of the others: when the rule is gone from all of the rows, they are all the same. The
+        // measure is the first row of the same table without the page header, which has only the rule of its own row and the cells beside it.
+        using var alone = Image(Render(fonts, TableOfFilledCells(x, thickness, gap, left, header: false), Rows(rows)), dpi);
+        var expected = Middle(alone, 0);
+
+        // The rule is there at all: some pixel of the row is the colour of the rule, not that of the cells.
+        Assert.Contains(expected, pixel => pixel.Red < 0x60);
+
+        for (var row = first; row < first + rows; row++)
         {
             Assert.True(
-                Middle(first).SequenceEqual(Middle(row)),
-                $"row {row - first}: {string.Join(' ', Middle(row))} and the first row has {string.Join(' ', Middle(first))}");
+                Middle(shown, row).SequenceEqual(expected),
+                $"row {row - first}: {string.Join(' ', Middle(shown, row))} and the table without the page header has {string.Join(' ', expected)}");
         }
     }
+
     // A row of 36 pt, and a top margin of 36 pt: at 96 and at 150 dpi they are whole pixels, so that the rows of a table are equal blocks of pixels.
     private const double TallRow = 36;
 
@@ -218,13 +228,19 @@ public sealed partial class ReportDrawingTests
         var top = height;
         var width = (int)((MarginPt + 130) * dpi / 72.0);
         var firstRow = header ? 1 : 0;
-        var first = BlockOfRows(shown, top + (firstRow * height), height, width);
 
-        for (var row = firstRow + 1; row < firstRow + 8; row++)
+        // The first row of a table is not a safe measure of the others when the rule is in the page header: if all of the rows have the letters on
+        // the wrong side of it, they are all the same. The measure is the first row of the same table without the page header, in which the rule
+        // has no other place to be than the rows, and the letters are over it or under it as the template says.
+        var alone = Render(fonts, Template(detail) with { MarginTop = Length.Pt(TallRow) }, Rows(8));
+        using var reference = Image(alone, dpi);
+        var first = BlockOfRows(reference, top, height, width);
+
+        for (var row = firstRow; row < firstRow + 8; row++)
         {
             var block = BlockOfRows(shown, top + (row * height), height, width);
             var different = Enumerable.Range(0, block.Count).Count(i => !block[i].Equals(first[i]));
-            Assert.True(different == 0, $"row {row - firstRow} has {different} pixels that the first row does not have");
+            Assert.True(different == 0, $"row {row - firstRow} differs from the first row of the table without a page header in {different} pixels");
         }
     }
 }
