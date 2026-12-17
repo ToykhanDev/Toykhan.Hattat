@@ -33,10 +33,10 @@ internal readonly record struct PieceFacts(int LastUnder, int FirstAcross, int L
 /// <para>
 /// The letters of a text that has no background are the lines that it prints, from their first letter to their last, taken half a point in from
 /// each end, and from the top of the letters to the bottom of them (see <see cref="TextLetters"/>). They are looked at where they overlap the piece
-/// by more than the page can tell from none (two steps of 1/64 pt), and are across it when they overlap it by more than paint beside it does and
-/// beside it when they do not. A text that has a background paints it, and its letters are not looked at. The sections of a page do not overlap, so
-/// only the section of a piece is looked at (a section that is higher than the body of a page may run into the next one, which is not handled), and
-/// the cost is that of the elements of the section for each piece.
+/// by more than the page can tell from none (two steps of 1/64 pt), and are across it when they overlap it by more than paint beside it does or lie
+/// wholly inside it (a narrow letter on a thick rule), and beside it when they do not. A text that has a background paints it, and its letters are
+/// not looked at. The sections of a page do not overlap, so only the section of a piece is looked at (a section that is higher than the body of a
+/// page may run into the next one, which is not handled), and the cost is that of the elements of the section for each piece.
 /// </para>
 /// </remarks>
 internal sealed class SectionPaint
@@ -149,7 +149,8 @@ internal sealed class SectionPaint
                 (element, across, beside) = (area.Element, false, false);
             }
 
-            var over = IsAcross(overlap, thickness);
+            // A letter that lies wholly inside the piece is across it, however narrow: the piece would hide it, as it hides paint that is as thin.
+            var over = IsAcross(overlap, thickness) || (area.Left >= left && area.Right <= right);
             (across, beside) = (across || over, beside || !over);
         }
 

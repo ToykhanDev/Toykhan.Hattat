@@ -165,6 +165,34 @@ public sealed partial class ReportDrawingTests
         Assert.Single(Ops(result), Op.Line);
     }
 
+    // A narrow letter centred on a thick rule, after it, over a cell that is under the rule: the letter lies wholly inside the rule, so it is
+    // across it, as a fill or a line as thin is, and the rule is drawn before it in every row. The letters are less than a point wide, as the paint
+    // takes them, for the 6 pt ones.
+    public static TheoryData<string, double, double> NarrowLetterOnTheRule => new()
+    {
+        { "l", 6, 2 },
+        { "l", 6, 4 },
+        { "l", 6, 6 },
+        { ".", 6, 4 },
+        { "-", 6, 6 },
+        { "I", 9, 6 },
+    };
+
+    [Theory]
+    [MemberData(nameof(NarrowLetterOnTheRule))]
+    public void A_narrow_letter_that_lies_wholly_inside_the_rule_and_after_it_is_over_it_in_every_row(string letter, double size, double thickness)
+    {
+        using var fonts = TestFonts.Collection();
+        var text = Label(letter, 10, 40, thickness, 12) with { Align = TextAlign.Center, Style = BookshopOrder.Style(size) };
+        var template = Template(Rows100(CellLeft(), PaleRule(10, thickness), text));
+
+        var result = Render(fonts, template, Rows(3));
+
+        // The cell is under the rule and the letter is over it, in every row: the rule cannot be one line, and every row keeps what it has.
+        Assert.Equal([Span(0, 100), Span(100, 200), Span(200, 300)], Verticals(result, color: PaleGrey));
+        Assert.Equal(Repeat(3, Op.Fill, Op.Line, Op.Text), Ops(result));
+    }
+
     // ---- where the letters are, from top to bottom -------------------------------------------------------------------------------
 
     // A header of two printed lines (the long first line is as wide as the rule's place, the short second line is not), with the rule beginning

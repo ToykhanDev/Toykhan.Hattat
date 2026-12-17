@@ -574,4 +574,42 @@ public class SectionPaintTests
 
         Assert.Equal(Across(1), facts);
     }
+
+    // A letter that is narrower than the room that a piece takes is wholly inside it, and a piece that has it after it cannot be drawn over it.
+    // The width of the letters, taken half a point in from each end, is less than a point for these (at 6 pt), and more for the others.
+    [Theory]
+    [InlineData("l", 6, 2)]
+    [InlineData("l", 6, 4)]
+    [InlineData("l", 6, 6)]
+    [InlineData(".", 6, 4)]
+    [InlineData("-", 6, 4)]
+    [InlineData("-", 6, 6)]
+    [InlineData(".", 9, 6)]
+    [InlineData("I", 9, 6)]
+    public void A_letter_that_lies_wholly_inside_the_piece_is_across_it_however_narrow_it_is(string letter, double size, double thickness)
+    {
+        using var fonts = TestFonts.Collection();
+        var text = Printed(fonts, letter, 10, thickness, TextAlign.Center, textStyle: BookshopOrder.Style(size));
+        var area = new List<(long Left, long Right, long Top, long Bottom)>();
+        TextLetters.Add(area, (ReportTextElement)text.Element, text.Text!, 0, Extents);
+
+        // The letters, in from the ends by half a point, are in the piece: they are in the middle of the box, and the box is the piece.
+        Assert.Single(area);
+        Assert.InRange(area[0].Left + (Point / 2), 10 * Point, ((long)(10 + thickness) * Point) - 1);
+
+        Assert.Equal(Across(1), Facts(Paint(Piece(), text), 0, left: 10 * Point, thickness: (long)(thickness * Point)));
+        Assert.Equal(new PieceFacts(0, Nothing, -1), Facts(Paint(text, Piece()), 1, left: 10 * Point, thickness: (long)(thickness * Point)));
+    }
+
+    [Fact]
+    public void A_narrow_letter_that_is_not_wholly_inside_the_piece_is_beside_it_when_it_overlaps_it_by_a_little()
+    {
+        using var fonts = TestFonts.Collection();
+
+        // The letter is about half a point wide as the paint takes it, and its box ends so that the letter ends 0.25 pt in the piece, which it also
+        // begins before: it is not inside it, and is over it by more than the page can tell, and by less than a point.
+        var text = Printed(fonts, "l", 0, 10.75, TextAlign.Right, textStyle: BookshopOrder.Style(6));
+
+        Assert.Equal(Beside(1), Facts(Paint(Piece(), text), 0, left: 10 * Point, thickness: 6 * Point));
+    }
 }

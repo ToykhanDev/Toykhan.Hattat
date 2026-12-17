@@ -66,7 +66,7 @@ public sealed partial class ReportDrawingTests
 
         for (var i = 0; i < count; i++)
         {
-            switch (random.Next(22))
+            switch (random.Next(23))
             {
                 case 0 or 1 or 2 or 3 or 21:
                     var offset = Pick(random, new[] { 0.0, 0, 0, 0, 0, -Unit, Unit, -2 * Unit });
@@ -124,6 +124,18 @@ public sealed partial class ReportDrawingTests
                         x: Pick(random, new[] { 0.0, 5, 9, 13, 9.3, 13.17, 4.61, 20.7 }),
                         y: Math.Min(Pick(random, new[] { 0.0, 10, 20 }), height - 12),
                         width: words.Length > 5 ? 140 : 40));
+                    break;
+                case 22:
+                    // A narrow letter (less than a point wide, as the paint takes it) centred in a box that is as wide as a rule: wholly inside it.
+                    elements.Add(Label(
+                        Pick(random, new[] { "l", ".", "-" }),
+                        x: Pick(random, new[] { 10.0, 12, 30 }),
+                        y: Math.Min(Pick(random, new[] { 0.0, 10, 20 }), height - 12),
+                        width: Pick(random, new[] { 2.0, 4, 6 })) with
+                    {
+                        Align = TextAlign.Center,
+                        Style = BookshopOrder.Style(6),
+                    });
                     break;
                 case 18:
                     // Something thin that lies wholly inside a rule: a fill of half a point, a point or two across, as high as the section or less.
@@ -299,11 +311,18 @@ public sealed partial class ReportDrawingTests
     {
         var runs = list.Items.OfType<GlyphRunItem>().ToList();
         var at = 0;
-        var probe = TextLayout.Create("A", BookshopOrder.Style() with { LineHeight = null }, fonts).Lines[0];
-        var (above, below) = (U(probe.Baseline.Points), Math.Max(0, U(probe.Height.Points) - U(probe.Baseline.Points)));
+        var known = new Dictionary<TextStyle, (long Above, long Below)>();
         foreach (var element in page.Where(e => e.Element is ReportTextElement))
         {
             var text = (StaticTextElement)element.Element;
+            if (!known.TryGetValue(text.Style, out var extents))
+            {
+                var probe = TextLayout.Create("A", text.Style with { LineHeight = null }, fonts).Lines[0];
+                extents = (U(probe.Baseline.Points), Math.Max(0, U(probe.Height.Points) - U(probe.Baseline.Points)));
+                known[text.Style] = extents;
+            }
+
+            var (above, below) = extents;
             for (var line = text.Text.Count(c => c == '\n') + 1; line > 0; line--, at++)
             {
                 var run = runs[at];
@@ -393,8 +412,12 @@ public sealed partial class ReportDrawingTests
             var overlap = Math.Min(piece.Right, area.Right) - Math.Max(piece.Left, area.Left);
             if (overlap > RandomSlack && Math.Min(piece.Bottom, area.Bottom) > Math.Max(piece.Top, area.Top))
             {
+                // Letters that lie wholly inside the piece are across it, however narrow, as paint is.
+                var inside = area.Left >= piece.Left && area.Right <= piece.Right;
+                var wide = overlap > Math.Min((piece.Right - piece.Left) / 2, RandomReach) + 1;
+                counts.LettersInside += inside && !wide ? 1 : 0;
                 lettersOver = true;
-                lettersAcross |= overlap > Math.Min((piece.Right - piece.Left) / 2, RandomReach) + 1;
+                lettersAcross |= wide || inside;
             }
         }
 
@@ -546,6 +569,8 @@ public sealed partial class ReportDrawingTests
         public int LettersAcross { get; set; }
 
         public int Crossing { get; set; }
+
+        public int LettersInside { get; set; }
 
         public int Moved { get; set; }
     }
@@ -874,6 +899,7 @@ public sealed partial class ReportDrawingTests
         Need(counts.Meetings, 5_000, "pieces and paint that meet");
         Need(counts.FooterRuns, 100, "runs that end in the page footer");
         Need(counts.LettersAcross, 100, "letters that are across a piece");
+        Need(counts.LettersInside, 100, "narrow letters that lie wholly inside a rule and are across it");
         Need(counts.Crossing, 50, "rules that cross a piece");
         Assert.Empty(thin);
     }

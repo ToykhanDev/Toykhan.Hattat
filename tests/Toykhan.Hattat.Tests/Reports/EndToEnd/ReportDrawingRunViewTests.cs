@@ -337,4 +337,33 @@ public sealed partial class ReportDrawingTests
         Assert.True(Redness(without) > 0);
         Assert.InRange(Redness(with), Redness(without) * 0.98, Redness(without) * 1.02);
     }
+
+    [Theory]
+    [InlineData(96, "l", 6, 2)]
+    [InlineData(150, "l", 6, 4)]
+    [InlineData(96, "l", 6, 6)]
+    [InlineData(150, "l", 6, 6)]
+    [InlineData(96, ".", 6, 6)]
+    [InlineData(150, ".", 6, 6)]
+    [InlineData(96, "-", 6, 6)]
+    [InlineData(150, "-", 6, 6)]
+    public void A_narrow_letter_in_the_middle_of_a_thick_rule_is_over_it_in_every_row(int dpi, string letter, double size, double thickness)
+    {
+        using var fonts = TestFonts.Collection();
+        var x = ViewX(thickness);
+        var red = BookshopOrder.Style(size) with { Color = Color.FromHex("#FF0000") };
+        var text = Label(letter, x, 0, thickness, TallRow) with { Align = TextAlign.Center, Style = red };
+
+        ReportSection Rows(bool rule) => Section(
+            ReportSectionKind.Detail,
+            TallRow,
+            [Box(Pale, 0, 0, x, TallRow), .. rule ? new ReportElement[] { ViewRule(thickness, PaleGrey) } : [], text]);
+
+        using var with = PageImage(Render(fonts, Tall(Rows(true)), ReportDrawingTests.Rows(8)), 0, dpi);
+        using var without = PageImage(Render(fonts, Tall(Rows(false)), ReportDrawingTests.Rows(8)), 0, dpi);
+
+        // The letter is red over the rule, and as red as it is without the rule: the rule is under it in all of the eight rows.
+        Assert.True(Redness(without) > 0);
+        Assert.InRange(Redness(with), Redness(without) * 0.9, Redness(without) * 1.1);
+    }
 }
