@@ -217,11 +217,25 @@ public sealed class PaginatorPropertyTests
 
     // ---- what is true of every division ----------------------------------------------------------------------------------------------------
 
-    private enum ChainState
+    // Where a section stands in the order of a chain, and its level: the headers go in (the level grows), then one detail, then the footers go out
+    // (the level falls, and the report footer, at the level 0, is the outermost).
+    private static (int Stage, int Level) Position(FlowBlock block) => block.Section.Kind switch
     {
-        Closed,
-        Headers,
-        Detail,
+        ReportSectionKind.GroupHeader => (0, block.Section.GroupLevel),
+        ReportSectionKind.Detail => (1, 0),
+        ReportSectionKind.GroupFooter => (2, block.Section.GroupLevel),
+        _ => (2, 0),
+    };
+
+    // Whether a section goes on the chain that the section before it is in, by the order of a chain: a later part, or the same part when it is
+    // the headers (a deeper level) or the footers (a shallower level). Two details are not in one chain, and a section that starts a page is not
+    // in the chain before it.
+    private static bool Follows(FlowBlock previous, FlowBlock next)
+    {
+        var (before, beforeLevel) = Position(previous);
+        var (after, afterLevel) = Position(next);
+        return !StartsPage(next)
+            && (after > before || (after == before && ((before == 0 && afterLevel > beforeLevel) || (before == 2 && afterLevel < beforeLevel))));
     }
 
     private static bool StartsPage(FlowBlock block) =>
@@ -383,18 +397,12 @@ public sealed class PaginatorPropertyTests
         var chainStart = new int[count];
         var chainTotal = new long[count];
         var chainEnd = new int[count];
-        var state = ChainState.Closed;
         for (var i = 0; i < count; i++)
         {
-            var kind = blocks[i].Section.Kind;
-            var footer = kind is ReportSectionKind.GroupFooter or ReportSectionKind.ReportFooter;
-            var continues = i > 0 && !StartsPage(blocks[i]) && (state == ChainState.Headers || (state == ChainState.Detail && footer));
+            var continues = i > 0 && Follows(blocks[i - 1], blocks[i]);
             chainStart[i] = continues ? chainStart[i - 1] : i;
             chainTotal[chainStart[i]] += H(blocks[i]);
             chainEnd[chainStart[i]] = i;
-            state = kind == ReportSectionKind.GroupHeader
-                ? ChainState.Headers
-                : kind == ReportSectionKind.Detail || (continues && state == ChainState.Detail) ? ChainState.Detail : ChainState.Closed;
         }
 
         // ---- where a page ends -----------------------------------------------------------------------------------------------------------

@@ -20,8 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   - The elements print texts, the values of columns and parameters, sums and counts, page numbers, lines, rectangles and pictures. Numbers and dates
     are written with the culture and the formats that the report is given, and never with those of the machine.
   - A text box can grow with its lines and push down what is under it. A section grows with its elements.
-  - The pages are filled one by one. The headers of a group are kept with the first section after them, the last row of a group is kept with the
-    footers that follow it, a section can start a page, and the headers that are marked to repeat are printed again at the top of every page that
+  - The pages are filled one by one. The headers of groups that are inside each other are kept with the first row after them, and the last row
+    is kept with the footers that follow it; when the rows are not printed, a header is kept with the footers that follow it, up to the report
+    footer. A section can start a page, and the headers that are marked to repeat are printed again at the top of every page that
     their group goes on to. `{page}` and `{pages}` give the number of the page and of the pages of the report.
   - The template is checked before any row is read, and every error is reported at once with its path (`Sections[2].Elements[5]`). What the data or
     the options lack (a column, a parameter, a picture) and what is cut is reported as a warning, without a value of a row in it.

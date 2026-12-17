@@ -14,7 +14,7 @@ public sealed class PaginatorTimeTests
 {
     // Three levels of groups, a header of each that is printed again, rows in groups of ten, and footers: so each page opens with headers that are
     // printed again, and a chain of a header and its first row is kept together at the end of almost every page.
-    private static (ReportFlow Flow, ReportTemplate Template) Make(int blocks)
+    private static (ReportFlow Flow, ReportTemplate Template) Make(int blocks, bool printDetail = true)
     {
         var rig = new PaginatorRig(
             3,
@@ -22,7 +22,7 @@ public sealed class PaginatorTimeTests
             Header(1, Cells(1), repeat: true),
             Header(2, Cells(1), repeat: true),
             Header(3, Cells(1), repeat: true),
-            Detail(Cells(1)),
+            Detail(Cells(1), print: printDetail),
             Footer(3, Cells(1)),
             Footer(2, Cells(1)),
             Footer(1, Cells(1)),
@@ -30,7 +30,7 @@ public sealed class PaginatorTimeTests
 
         // A group of the third level has 10 rows: 12 blocks with its header and its footer. A group of the second level has 10 of them, and one of
         // the first level 10 of those.
-        var perThird = 12;
+        var perThird = printDetail ? 12 : 2;
         var thirds = Math.Max(1, blocks / perThird);
         var rows = thirds * 10;
         var flow = rig.Flow(rows).ReportHeader();
@@ -95,6 +95,31 @@ public sealed class PaginatorTimeTests
 
         // A page holds about 25 rows under its headers, so the pages are far fewer than the blocks, and far more than one.
         Assert.InRange(result.Large, 3_000, 10_000);
+        Assert.True(result.Large > result.Small * 5, $"{result.Small} and {result.Large} pages");
+    }
+
+    [Fact]
+    public void The_time_to_divide_into_pages_grows_in_step_when_the_rows_are_not_printed()
+    {
+        // The same groups with no row on the page: the headers that go in and the footers that go out are the chains, and a chain is met once.
+        var result = LinearTime.AssertLinear(
+            "divide a flow whose rows are not printed",
+            size: 100_000,
+            create: blocks => Make(blocks, printDetail: false).Flow,
+            work: flow =>
+            {
+                var pages = Paginator.Paginate(
+                    flow,
+                    block => new LaidOutSection(block.Section, block.SectionIndex, Cells(1), []),
+                    Cells(30),
+                    Cells(1),
+                    Cells(1),
+                    new WarningCollector(),
+                    CancellationToken.None);
+                return pages.Count;
+            });
+
+        Assert.InRange(result.Large, 1_000, 10_000);
         Assert.True(result.Large > result.Small * 5, $"{result.Small} and {result.Large} pages");
     }
 
