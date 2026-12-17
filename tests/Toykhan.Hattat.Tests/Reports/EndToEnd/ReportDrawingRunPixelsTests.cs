@@ -243,4 +243,112 @@ public sealed partial class ReportDrawingTests
             Assert.True(different == 0, $"row {row - firstRow} differs from the first row of the table without a page header in {different} pixels");
         }
     }
+
+    // The rules that a table of filled cells is tried with: wide enough to have pixels that they cover all of, with their side edges and the places
+    // where the rows meet in the middle of pixels.
+    public static TheoryData<int, double, double> WideRuleGeometries => new()
+    {
+        { 150, 10.3, 2.2 },
+        { 96, 10.3, 2.2 },
+        { 150, 12.37, 4.75 },
+        { 96, 12.37, 4.75 },
+        { 150, 10.9, 3.3 },
+        { 96, 10.9, 3.3 },
+    };
+
+    // A table of filled cells with the rule between them, as a table has it: the cell on the left, the rule, and the cell on the right. The cells
+    // are boxes, or texts with a background.
+    private static ReportTemplate TableWithRuleBetween(double x, double thickness, bool texts)
+    {
+        ReportElement left = texts
+            ? Label("A", 0, 0, x, Rung) with { Background = Pale }
+            : Box(Pale, 0, 0, x, Rung);
+        ReportElement right = texts
+            ? Label("B", x + thickness, 0, 60, Rung) with { Background = Pale }
+            : Box(Pale, x + thickness, 0, 60, Rung);
+        return Template(Section(ReportSectionKind.Detail, Rung, left, Rule(Rung, x, thickness, Black), right));
+    }
+
+    [Theory]
+    [MemberData(nameof(WideRuleGeometries))]
+    public void A_rule_between_filled_cells_has_no_pale_row_where_the_rows_meet(int dpi, double x, double thickness)
+    {
+        using var fonts = TestFonts.Collection();
+        const int rows = 4;
+        Assert.InRange(IntoPixel(MarginPt + x, dpi), 0.1, 0.9);
+        Assert.InRange(IntoPixel(MarginPt + x + thickness, dpi), 0.1, 0.9);
+        foreach (var junction in Enumerable.Range(1, rows - 1))
+        {
+            Assert.InRange(IntoPixel(MarginPt + (junction * Rung), dpi), 0.1, 0.9);
+        }
+
+        // The pixels that the rule covers all of, from side to side, and the pixel rows that it covers all of, from the first row to the last.
+        var columns = Enumerable
+            .Range((int)Math.Ceiling((MarginPt + x) * dpi / 72.0), 12)
+            .Where(column => (column + 1) * 72.0 / dpi <= MarginPt + x + thickness)
+            .ToList();
+        Assert.NotEmpty(columns);
+        var first = (int)Math.Ceiling(MarginPt * dpi / 72.0);
+        var last = (int)Math.Floor((MarginPt + (rows * Rung)) * dpi / 72.0) - 1;
+
+        foreach (var texts in new[] { false, true })
+        {
+            using var shown = Image(Render(fonts, TableWithRuleBetween(x, thickness, texts), Rows(rows)), dpi);
+            foreach (var column in columns)
+            {
+                var along = PixelsOfColumn(shown, column).Skip(first).Take(last - first + 1).ToList();
+                Assert.True(along.Distinct().Count() == 1, $"column {column} (cells are texts: {texts}) is not one colour along the table");
+                Assert.True(along[0].Red < 0x10, $"column {column} (cells are texts: {texts}) is not the colour of the rule");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(WideRuleGeometries))]
+    public void A_rule_between_filled_cells_and_the_cells_look_in_every_row_as_they_do_in_the_first(int dpi, double x, double thickness)
+    {
+        using var fonts = TestFonts.Collection();
+        var rule = Enumerable.Range((int)Math.Floor((MarginPt + x) * dpi / 72.0) - 1, (int)Math.Ceiling(thickness * dpi / 72.0) + 3).ToList();
+
+        foreach (var texts in new[] { false, true })
+        {
+            using var shown = Image(Render(fonts, TableWithRuleBetween(x, thickness, texts), Rows(4)), dpi);
+
+            // The middle of each row, as far from where rows meet as can be. Where the rule and a cell share a pixel, the colour of it is that of
+            // the one that is drawn last, which must be the same in every row.
+            int Middle(int row) => (int)Math.Floor((MarginPt + ((row + 0.5) * Rung)) * dpi / 72.0);
+            var expected = PixelsOfRow(shown, Middle(0), rule);
+            for (var row = 1; row < 4; row++)
+            {
+                Assert.True(PixelsOfRow(shown, Middle(row), rule).SequenceEqual(expected), $"row {row} (cells are texts: {texts}) differs");
+            }
+        }
+    }
+
+    // A text over a rule that is over a background: in every row the rule is over the background and under the letters (the letters are over the
+    // rule, which is itself over the cells of its row), so each row must look as the one row of a table that has only one.
+    [Theory]
+    [InlineData(150)]
+    [InlineData(96)]
+    public void A_text_that_crosses_a_rule_that_is_over_a_background_is_the_same_in_every_row_as_in_a_table_of_one_row(int dpi)
+    {
+        using var fonts = TestFonts.Collection();
+        var background = Box(Pale, 0, 0, 130, TallRow);
+        var rule = Rule(TallRow, 12.37, 0.75, Grey, stretch: true);
+        var text = Label("Books and shelves", 0, 6, 120, 24);
+        var template = Template(Section(ReportSectionKind.Detail, TallRow, background, rule, text)) with { MarginTop = Length.Pt(TallRow) };
+
+        using var shown = Image(Render(fonts, template, Rows(8)), dpi);
+        using var alone = Image(Render(fonts, template, Rows(1)), dpi);
+        var height = (int)(TallRow * dpi / 72.0);
+        var width = (int)((MarginPt + 130) * dpi / 72.0);
+        var one = BlockOfRows(alone, height, height, width);
+
+        for (var row = 0; row < 8; row++)
+        {
+            var block = BlockOfRows(shown, height + (row * height), height, width);
+            var different = Enumerable.Range(0, block.Count).Count(i => !block[i].Equals(one[i]));
+            Assert.True(different == 0, $"row {row} differs from the row of a table of one row in {different} pixels");
+        }
+    }
 }
