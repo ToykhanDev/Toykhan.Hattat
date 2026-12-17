@@ -186,14 +186,15 @@ the body and the page footer are all one page, and a line of one page is never j
 it is, because two layers of it would show as a darker band. An overlap of one unit, and a gap of two units or more, between two lines are not a
 join.
 
-There is one exception, for a line whose end something is painted over. The end of a line is its last 1 pt (all of it, if it is shorter). If an
-element that comes after the line in its own section paints over any part of the end, the line is not kept for the lines that go on from it, and
-the line below it is drawn from its own top: a line that went up over the end would cut what was painted there, such as a black line along the
-bottom of the row under grey column lines. What paints is a line whose color is not fully transparent, a rectangle's fill, the edges of a
-rectangle's outline (the inside of a rectangle that has only an outline paints nothing), the box of a text that has a background, and a picture
-that is drawn. The letters of a text do not paint, whatever their box covers, and neither does paint that is opaque and of the same color as the
-line (a table whose lines are all of one color keeps its joins). Elements that come before the line, and elements of other sections, do not count,
-and boxes that only touch the end do not paint over it. The positions are those of the printed elements, after they have slid and stretched.
+There is one exception, for a line whose end is painted over. The end of a line is its last 1 pt (all of it, if it is shorter). If an element that
+comes after the line in its own section paints over any part of the end, the line is not kept for the lines that go on from it, and the line below it
+is drawn from its own top: a line that went up over the end would cut what was painted there, such as a black line along the bottom of the row under
+grey column lines. What paints is a line whose color is not fully transparent, a rectangle's fill, the edges of a rectangle's outline (the inside of a
+rectangle that has only an outline paints nothing), the box of a text that has a background, and the box of a picture that is drawn (all of the box,
+also where the picture does not fill it). The letters of a text do not paint, whatever their box covers, and neither does paint that is opaque and of
+the same color as the line (a table whose lines are all of one color keeps its joins). Elements that come before the line, and elements of other
+sections, do not count, and boxes that only touch the end do not paint over it. The positions are those of the printed elements, after they have slid
+and stretched.
 
 ## Data
 

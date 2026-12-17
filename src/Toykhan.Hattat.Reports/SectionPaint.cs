@@ -9,8 +9,9 @@ namespace Toykhan.Hattat.Reports;
 /// <para>
 /// What paints is what the page shows: a line (of either direction) whose color is not fully transparent, as its box; a rectangle's fill, as its
 /// box, and its outline as the four bands along its edges, inside the rectangle (the inside of a rectangle that has only an outline paints nothing);
-/// the box of a text that has a background that is not fully transparent, as it is printed; and the box of a picture that is drawn. The letters of a
-/// text paint nothing here: the boxes of texts often lie over column lines, and the join must stay there.
+/// the box of a text that has a background that is not fully transparent, as it is printed; and the box of a picture that is drawn (all of the
+/// box, also where the picture does not fill it). The letters of a text paint nothing here: the boxes of texts often lie over column lines, and the
+/// join must stay there.
 /// </para>
 /// <para>
 /// Paint that is opaque and of the color of the line is not counted: the line cannot cut it. Areas that only touch do not meet; the common area must
