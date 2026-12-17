@@ -169,32 +169,33 @@ internal sealed class ReportRenderer
                 _template.MarginRight,
                 _template.MarginBottom);
             var numbers = new PageNumbers(number, pages.Count);
+            var joins = new VerticalLineJoins();
 
             // The order of drawing within a page: the report header (the first page), the page header, the body from the top down (what is printed
             // again first), and the page footer.
             if (plan.ReportHeader is { } reportHeader)
             {
-                Draw(page, fitter, reportHeader.Layout, reportHeader.Top, numbers);
+                Draw(page, fitter, reportHeader.Layout, reportHeader.Top, numbers, joins);
             }
 
             if (_pageHeader >= 0)
             {
                 var laid = _layouter!.LayOut(_template.Sections[_pageHeader], _pageHeader, plan.HeaderRow, 0, lastRow, _bodyHeight);
                 ResolveImages(laid, plan.HeaderRow);
-                Draw(page, fitter, laid, plan.PageHeaderTop, numbers);
+                Draw(page, fitter, laid, plan.PageHeaderTop, numbers, joins);
                 _images.Remove(laid); // laid out for this page only: a long report does not keep one for each page
             }
 
             foreach (var placed in plan.Body)
             {
-                Draw(page, fitter, placed.Layout, placed.Top, numbers);
+                Draw(page, fitter, placed.Layout, placed.Top, numbers, joins);
             }
 
             if (_pageFooter >= 0)
             {
                 var laid = _layouter!.LayOut(_template.Sections[_pageFooter], _pageFooter, plan.FooterRow, 0, lastRow, _bodyHeight);
                 ResolveImages(laid, plan.FooterRow);
-                Draw(page, fitter, laid, _contentHeight - laid.Height, numbers);
+                Draw(page, fitter, laid, _contentHeight - laid.Height, numbers, joins);
                 _images.Remove(laid);
             }
         }
@@ -204,8 +205,9 @@ internal sealed class ReportRenderer
 
     private readonly record struct PageNumbers(int Page, int Pages);
 
-    // Draws the elements of a section in the order of the template. The top of the section is in units from the top of the content area.
-    private void Draw(Page page, TextFitter fitter, LaidOutSection laid, long top, PageNumbers numbers)
+    // Draws the elements of a section in the order of the template. The top of the section is in units from the top of the content area. The joins
+    // are those of the page: what a vertical line was drawn there, whatever the section it is in.
+    private void Draw(Page page, TextFitter fitter, LaidOutSection laid, long top, PageNumbers numbers, VerticalLineJoins joins)
     {
         _images.TryGetValue(laid, out var images);
         for (var i = 0; i < laid.Elements.Count; i++)
@@ -222,7 +224,7 @@ internal sealed class ReportRenderer
                     DrawText(page, text, element, element.Text, y, top + element.TextTop);
                     break;
                 case LineElement line:
-                    DrawLine(page, line, element, y);
+                    DrawLine(page, line, element, y, joins);
                     break;
                 case RectangleElement rectangle:
                     page.AddRectangle(new Rectangle
@@ -287,8 +289,9 @@ internal sealed class ReportRenderer
     }
 
     // A line is given to the page by its centre line: a horizontal one is as far from the top of its place as half its thickness, a vertical one from
-    // the left.
-    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top)
+    // the left. A vertical line that goes on from another one (a column rule of two sections that lie one under the other) is drawn from a little
+    // higher, so that the edges of the two, which are not on a pixel of the page, cover the row of pixels that they share (see VerticalLineJoins).
+    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top, VerticalLineJoins joins)
     {
         var left = ReportUnits.Of(line.X);
         var thickness = ReportUnits.Of(line.Thickness);
@@ -296,7 +299,8 @@ internal sealed class ReportRenderer
         {
             var centre = ReportUnits.ToLength(left + (thickness / 2));
             var end = ReportUnits.ToLength(top + element.Height);
-            page.AddLine(centre, ReportUnits.ToLength(top), centre, end, ReportUnits.ToLength(thickness), line.Color);
+            var start = joins.Start(left, thickness, line.Color, top, element.Height);
+            page.AddLine(centre, ReportUnits.ToLength(start), centre, end, ReportUnits.ToLength(thickness), line.Color);
             return;
         }
 

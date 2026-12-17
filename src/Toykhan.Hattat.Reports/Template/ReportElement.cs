@@ -151,7 +151,15 @@ public sealed record PageNumberElement : ReportTextElement
     public string Pattern { get; init; } = "{page} / {pages}";
 }
 
-/// <summary>A straight line, horizontal or vertical.</summary>
+/// <summary>
+/// A straight line, horizontal or vertical.
+/// </summary>
+/// <remarks>
+/// A vertical line that begins exactly where an opaque vertical line of the same <see cref="ReportElement.X"/>, <see cref="Thickness"/> and
+/// <see cref="Color"/> that was drawn before it on the same page ends is drawn from 1 pt higher (from the top of the earlier line if that is
+/// shorter than 1 pt), so that a rule that runs through several sections has no pale row of pixels where two of them meet. It ends where it did,
+/// and nothing else about it, the layout or the order of drawing changes. A line that is not opaque is drawn as it is.
+/// </remarks>
 public sealed record LineElement : ReportElement
 {
     /// <summary>The direction of the line.</summary>

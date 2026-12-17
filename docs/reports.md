@@ -176,6 +176,15 @@ the rectangle, and it is 0 by default, so a `Stroke` alone prints nothing either
 with a `StrokeWidth` above 0, or both. The example [below](#a-report-of-orders) has a grey rectangle behind the head of an
 order, and a vertical line between its labels and its values, and both stretch with the head.
 
+**A rule that runs through several sections.** A vertical line in each of several sections that lie one under the other is one rule to the
+reader, such as the line between the columns of a table. Where one line ends and the next begins is rarely on a pixel of the page, and a row of
+pixels that is half the end of one line and half the beginning of the other is paler than the rest. So a vertical line that begins exactly where
+an opaque vertical line that was drawn before it on the same page ends, with the same `X`, `Thickness` and `Color`, is drawn from 1 pt higher (or
+from the top of the earlier line, if that is shorter than 1 pt). It ends where it did, and the layout and the order of drawing do not change. The
+report header, the page header, the body and the page footer are all one page, and a line of one page is never joined to a line of another. A
+line that is not opaque is drawn as it is, because two layers of it would show as a darker band, and a gap or an overlap of one unit (1/65,536 pt)
+between two lines is not a join.
+
 ## Data
 
 `ReportData` holds the names of the columns and the rows. Each row has a value for each column, in the order of the
