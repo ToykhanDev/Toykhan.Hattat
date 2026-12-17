@@ -81,14 +81,15 @@ public abstract record ReportTextElement : ReportElement
     /// <summary>
     /// Whether the box grows downward when the text has more lines than the designed height has room for. A page header, a page footer and a
     /// page number cannot grow. A box that cannot grow does not wrap its words: a line that is wider than the box is cut with an ellipsis, and a
-    /// <see cref="ReportWarningKind.TextCut"/> warning is given. The lines that it does not print are a cut too, unless they are all blank (empty, or
-    /// white space only).
+    /// <see cref="ReportWarningKind.TextCut"/> warning is given. The lines that it does not print are a cut too, unless they are all blank
+    /// (empty, white space, or only characters that print nothing, such as a zero width space).
     /// </summary>
     public bool CanGrow { get; init; }
 
     /// <summary>
     /// The most lines that are printed, or null for no limit. If it is given it is 1 or more. Lines that it leaves out are a cut
-    /// (<see cref="ReportWarningKind.TextCut"/>) unless they are all blank (empty, or white space only).
+    /// (<see cref="ReportWarningKind.TextCut"/>) unless they are all blank (empty, white space, or only characters that
+    /// print nothing, such as a zero width space).
     /// </summary>
     public int? MaxLines { get; init; }
 }
@@ -155,10 +156,11 @@ public sealed record PageNumberElement : ReportTextElement
 /// A straight line, horizontal or vertical.
 /// </summary>
 /// <remarks>
-/// A vertical line that begins exactly where an opaque vertical line of the same <see cref="ReportElement.X"/>, <see cref="Thickness"/> and
-/// <see cref="Color"/> that was drawn before it on the same page ends is drawn from 1 pt higher (from the top of the earlier line if that is
-/// shorter than 1 pt), so that a rule that runs through several sections has no pale row of pixels where two of them meet. It ends where it did,
-/// and nothing else about it, the layout or the order of drawing changes. A line that is not opaque is drawn as it is.
+/// A vertical line that begins where an opaque vertical line of the same <see cref="ReportElement.X"/>, <see cref="Thickness"/> and
+/// <see cref="Color"/> that was drawn before it on the same page ends, or one unit (1/65,536 pt) below it, is drawn from 1 pt higher (from
+/// the top of the earlier line if that is shorter than 1 pt), so that a rule that runs through several sections has no pale row of pixels
+/// where two of them meet. It ends where it did, and nothing else about it, the layout or the order of drawing changes. A line that is not
+/// opaque is drawn as it is.
 /// </remarks>
 public sealed record LineElement : ReportElement
 {

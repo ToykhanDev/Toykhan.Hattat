@@ -6,9 +6,10 @@ using Toykhan.Hattat.Tests.Support;
 namespace Toykhan.Hattat.Tests.Reports.EndToEnd;
 
 /// <summary>
-/// The joins of vertical lines: a vertical line that begins exactly where an opaque one of the same left edge, thickness and color that was drawn
-/// before it on the page ends is drawn from 1 pt higher (or from the top of the earlier one, if that is less than 1 pt long), so that the edges of
-/// the two, which are not on a pixel of the page, do not leave a pale seam. Where a line ends and the order of drawing do not change.
+/// The joins of vertical lines: a vertical line that begins where an opaque one of the same left edge, thickness and color that was drawn
+/// before it on the page ends, or one unit (1/65,536 pt) below it, is drawn from 1 pt higher (or from the top of the earlier one, if that
+/// is less than 1 pt long), so that the edges of the two, which are not on a pixel of the page, do not leave a pale seam. Where a line ends
+/// and the order of drawing do not change.
 /// </summary>
 public sealed partial class ReportDrawingTests
 {

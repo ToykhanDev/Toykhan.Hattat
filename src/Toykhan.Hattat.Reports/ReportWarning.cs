@@ -16,8 +16,9 @@ public enum ReportWarningKind
     MissingImage,
 
     /// <summary>
-    /// A text is cut with an ellipsis, because it is wider than its box, or has more lines than may be printed. Lines that are left out at the end
-    /// of a text and are all blank (empty, or white space only) are not a cut: nothing that can be seen is lost.
+    /// A text is cut with an ellipsis, because it is wider than its box, or has more lines than may be printed. Lines that are left out at
+    /// the end of a text and are all blank (empty, white space, or only characters that print nothing, such as a zero width space) are not
+    /// a cut: nothing that can be seen is lost.
     /// </summary>
     TextCut,
 

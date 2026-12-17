@@ -5,11 +5,12 @@ using static Toykhan.Hattat.Tests.Reports.Layout.LayoutRig;
 namespace Toykhan.Hattat.Tests.Reports.Layout;
 
 /// <summary>
-/// The lines at the end of a text that are blank (empty, or white space only): when they are all that a box leaves out, nothing that can be seen
-/// is lost, so there is no ellipsis and no <see cref="ReportWarningKind.TextCut"/>. It holds for the three limits (a box that cannot grow, the
-/// most lines of the element, and the room of the body for a box that grows) and does not depend on the line end or on the direction of the text.
-/// A line that is lost and has a visible character, and a line that is wider than its box, are cut as ever. A line of the text of these tests is
-/// 12 pt high, and a box of 4.5 mm holds one of them.
+/// The lines at the end of a text that are blank (empty, white space, or only characters that print nothing, such as a zero width space):
+/// when they are all that a box leaves out, nothing that can be seen is lost, so there is no ellipsis and no
+/// <see cref="ReportWarningKind.TextCut"/>. It holds for the three limits (a box that cannot grow, the most lines of the element, and the room
+/// of the body for a box that grows) and does not depend on the line end or on the direction of the text. A line that is lost and has a
+/// visible character, and a line that is wider than its box, are cut as ever. A line of the text of these tests is 12 pt high, and a box of
+/// 4.5 mm holds one of them.
 /// </summary>
 public sealed class TextFitterBlankLinesTests
 {
