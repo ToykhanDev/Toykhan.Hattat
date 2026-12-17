@@ -189,17 +189,17 @@ is not opaque is drawn as it is. The layout, the warnings and everything else on
 The one line is drawn where one of its lines was in the order of drawing, and what lies over or under each line stays over or under it. In its own
 section, an element that comes after a line and paints some of it lies over it, and one that comes before it and paints some of it lies under it.
 So grey column lines with a black line along the bottom of each row are one line drawn under the black lines, and column lines in front of a grey
-background are one line drawn over the backgrounds. Where no place keeps all of that, such as a fill before the column in one section and a black
-line after it in the next, the rule is cut from the top down into the fewest lines that can be drawn. What paints is a line whose color is not
+background are one line drawn over the backgrounds. Where no place keeps all of that, such as a black line after the column in one section and a
+fill before it in the next, the rule is cut from the top down into the fewest lines that can be drawn. What paints is a line whose color is not
 fully transparent, a rectangle's fill, the edges of a rectangle's outline (the inside of a rectangle that has only an outline paints nothing),
 the box of a text that has a background, and the box of a picture that is drawn (all of the box, also where the picture does not fill it). The
 letters of a text do not paint, whatever their box covers, and neither does paint that is opaque and of the same color as the line. The letters
 never cut the rule either: among the places that keep what paints, the line is drawn where it is over the letters of the texts that are before it
-in the template and under those that are after it, if such a place is left. Along a
-line, boxes that only touch it do not paint. Across it, a box that reaches to within a point of a side edge of the line does, because a pixel at
-the edge of a line is shared with the box beside it, so a rule between cells that are filled up to it looks the same in every row. The positions
-are those of the printed elements, after they have slid and stretched, and only the section of a line is looked at: the sections of a page do not
-overlap, except where a section is higher than the body of the page, which is not handled.
+in the template and under those that are after it, if such a place is left. Along a line, boxes that only touch it do not paint. Across it, a box
+that reaches to within a point of a side edge of the line does, because a pixel at the edge of a line is shared with the box beside it, so a rule
+between cells that are filled up to it looks the same in every row. The positions are those of the printed elements, after they have slid and
+stretched, and only the section of a line is looked at: the sections of a page do not overlap, except where a section is higher than the body of
+the page, which is not handled.
 
 ## Data
 

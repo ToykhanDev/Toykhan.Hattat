@@ -275,6 +275,26 @@ public sealed partial class ReportDrawingTests
         Assert.Equal([Op.Fill, Op.Fill, Op.Fill, Op.Line, Op.Line], Ops(result));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_black_line_after_the_column_in_one_section_and_a_fill_before_it_in_the_next_are_two_lines_and_the_other_way_round_is_one(bool cut)
+    {
+        using var fonts = TestFonts.Collection();
+        var fill = Frame(0, 0, 100, 100, null, 0, Yellow);
+
+        // The example of the documents: the piece of the first section lies under the black line and the piece of the second lies over the fill, and
+        // no line is both. The other way round, the piece of the first section lies over the fill and the piece of the second lies under the black
+        // line, and the one line is over the fill and under the black line.
+        var template = cut
+            ? Template(Section(ReportSectionKind.PageHeader, 100, Column(), Bar(98, 2)), Rows100(fill, Column()))
+            : Template(Section(ReportSectionKind.PageHeader, 100, fill, Column()), Rows100(Column(), Bar(98, 2)));
+
+        var result = Render(fonts, template, Rows(1));
+
+        Assert.Equal(cut ? [Span(0, 100), Span(100, 200)] : [Span(0, 200)], TheColumn(result));
+    }
+
     [Fact]
     public void A_rule_with_a_background_before_it_and_a_black_line_over_it_in_every_row_is_a_piece_of_its_own_in_every_row()
     {

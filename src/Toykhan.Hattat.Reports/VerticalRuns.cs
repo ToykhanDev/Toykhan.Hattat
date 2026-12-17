@@ -30,17 +30,16 @@ internal readonly record struct RunSlot(RunRole Role, long Top, long Bottom);
 /// The pieces that go on from one another (see <see cref="LineChains"/>) are drawn as one line, from the top of the first to the end of the last,
 /// at the place in the order of drawing of one of them, the carrier. The others draw nothing. What an element is drawn over, or under, must not
 /// change, so each piece is asked about the elements of its own section (see <see cref="SectionPaint"/>): if an element that comes after it paints
-/// some of it, it is over it; if one that comes before it does, it is under it. A piece can be the carrier when no piece before it is over
-/// something (the line would be under it, where the piece is over it), and no piece after it is under something (the line would be over it, where
-/// the piece is under it). The sections of a page do not overlap, so only the section of a piece is looked at; a section that is higher than the
-/// body of a page is the one case where they do, and it is not handled.
+/// some of it, that paint is over the piece; if one that comes before it does, that paint is under the piece. A piece can be the carrier when no
+/// piece before it has paint over it (the line would be over that paint, where the piece is under it), and no piece after it has paint under it
+/// (the line would be under that paint, where the piece is over it). The sections of a page do not overlap, so only the section of a piece is
+/// looked at; a section that is higher than the body of a page is the one case where they do, and it is not handled.
 /// </para>
 /// <para>
 /// A chain is cut from the top down into runs, each as long as it can be: a piece is added to a run as long as the run still has a place for a
-/// carrier, and where it has not, a new run begins with that piece. Of the places that can be the carrier, the first is the one that is used, so a
-/// line goes where its first piece is as long as nothing is painted over it later, and a run with nothing over or under it is drawn at the place of
-/// its first piece. A run of one piece is drawn as it is. Whether a run still has a place for a carrier is known from two numbers, the first piece
-/// that is over something and the last that is under something: the places are those from the last to the first.
+/// carrier, and where it has not, a new run begins with that piece. Whether a run still has a place for a carrier is known from two numbers, the
+/// first piece that has paint over it and the last that has paint under it: the places are those from the last to the first. A run of one piece is
+/// drawn as it is.
 /// </para>
 /// <para>
 /// Of the places that can be the carrier, the first is used, so a line goes where its first piece is as long as no later piece has paint under it.
@@ -135,8 +134,8 @@ internal sealed class VerticalRuns
     {
         var first = head;
         var count = 0;
-        var firstOver = int.MaxValue; // the place in the run of the first piece that is over something
-        var lastUnder = -1; // the place in the run of the last piece that is under something
+        var firstOver = int.MaxValue; // the place in the run of the first piece that has paint over it
+        var lastUnder = -1; // the place in the run of the last piece that has paint under it
         var last = head;
         for (var at = head; at >= 0; at = chains.Next[at])
         {
@@ -145,8 +144,8 @@ internal sealed class VerticalRuns
             var paint = paints[piece.Section]!;
             var under = paint.PaintsUnder(piece.Element, piece.Left, piece.Thickness, piece.Color, piece.Top, piece.Bottom);
 
-            // Whether the run, with this piece in it, has a place for a carrier: no piece before the carrier is over something, and no piece after
-            // it is under something. Whether a piece is over something is only asked while no piece of the run is.
+            // Whether the run, with this piece in it, has a place for a carrier: no piece before the carrier has paint over it, and no piece after
+            // it has paint under it. Whether a piece has paint over it is only asked while no piece of the run has.
             var newLastUnder = under ? count : lastUnder;
             var newFirstOver = firstOver;
             if (firstOver == int.MaxValue && paint.PaintsOver(piece.Element, piece.Left, piece.Thickness, piece.Color, piece.Top, piece.Bottom))
@@ -177,8 +176,8 @@ internal sealed class VerticalRuns
         Close(first, last, count, lastUnder, firstOver, pieces, chains, paints, slots);
     }
 
-    // Puts a run in the slots. The carrier is a place that keeps what paints, from the last piece that is under something to the first that is over
-    // something. Of those, the first that also keeps the letters of the texts is used, and if none does, the first (see ChooseCarrier).
+    // Puts a run in the slots. The carrier is a place that keeps what paints, from the last piece that has paint under it to the first that has paint
+    // over it. Of those, the first that also keeps the letters of the texts is used, and if none does, the first (see ChooseCarrier).
     private static void Close(
         int first,
         int last,
