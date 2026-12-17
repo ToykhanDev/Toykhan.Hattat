@@ -3,12 +3,11 @@ namespace Toykhan.Hattat.Reports;
 /// <summary>What lies under and over a piece of a vertical line in its own section, as the places in the section of the elements that do.</summary>
 /// <param name="LastUnder">The last element before the piece that has paint across or beside it, or letters over it; -1 if there is none.</param>
 /// <param name="FirstAcross">The first element after the piece that has paint or letters across it; <see cref="int.MaxValue"/> if none.</param>
-/// <param name="FirstBeside">The first element after the piece that has paint beside it; <see cref="int.MaxValue"/> if there is none.</param>
-/// <param name="LastBeside">The last element after the piece that has paint beside it; -1 if there is none.</param>
-internal readonly record struct PieceFacts(int LastUnder, int FirstAcross, int FirstBeside, int LastBeside)
+/// <param name="LastBeside">The last element after the piece that has paint or letters beside it; -1 if there is none.</param>
+internal readonly record struct PieceFacts(int LastUnder, int FirstAcross, int LastBeside)
 {
     /// <summary>A piece that has nothing under it or over it.</summary>
-    internal static readonly PieceFacts None = new(-1, int.MaxValue, int.MaxValue, -1);
+    internal static readonly PieceFacts None = new(-1, int.MaxValue, -1);
 }
 
 /// <summary>
@@ -25,18 +24,19 @@ internal readonly record struct PieceFacts(int LastUnder, int FirstAcross, int F
 /// whichever comes first. Along a piece, areas that only touch it do not meet it: the common length must be above 0 units.
 /// </para>
 /// <para>
-/// Sideways, paint that meets a piece is beside it or across it. It is beside it when it reaches to within a point of a side edge of the piece
-/// without overlapping it, or overlaps it by no more than half of the thickness of the piece and no more than a point (a unit more is allowed on
-/// each, for rounding), as a cell does where the piece is centred on the border of two cells: the pixel that the two share is the colors of
-/// both, so the one that is drawn last shows. It is across it when it overlaps it by more. An element is across a piece if any of its areas is,
-/// and beside it if not. An opaque vertical line that overlaps a piece is always across it, so that two rules keep the order of the template.
+/// Sideways, paint that meets a piece is beside it or across it. A line of either direction that overlaps the piece by more than a unit is across
+/// it: it is a line that the piece must not cut. Any other paint is across it when it lies wholly inside the piece, however thin, or overlaps it by
+/// more than half of its thickness and more than a point (a unit more is allowed on each, for rounding). Else it is beside it, as the cells of a
+/// table are where the piece is centred on the border of two cells: they reach to within a point of a side edge of the piece, or overlap it by
+/// no more than half of the thickness and no more than a point. An element is across a piece if any of its areas is, and beside it if not.
 /// </para>
 /// <para>
 /// The letters of a text that has no background are the lines that it prints, from their first letter to their last, taken half a point in from
-/// each end (see <see cref="TextLetters"/>). They are looked at where they overlap the piece, and are across it when they overlap it by more than
-/// paint beside it does. A text that has a background paints it, and its letters are not looked at. The sections of a page do not overlap, so only
-/// the section of a piece is looked at (a section that is higher than the body of a page may run into the next one, which is not handled), and the
-/// cost is that of the elements of the section for each piece.
+/// each end, and from the top of the letters to the bottom of them (see <see cref="TextLetters"/>). They are looked at where they overlap the piece
+/// by more than the page can tell from none (two steps of 1/64 pt), and are across it when they overlap it by more than paint beside it does and
+/// beside it when they do not. A text that has a background paints it, and its letters are not looked at. The sections of a page do not overlap, so
+/// only the section of a piece is looked at (a section that is higher than the body of a page may run into the next one, which is not handled), and
+/// the cost is that of the elements of the section for each piece.
 /// </para>
 /// </remarks>
 internal sealed class SectionPaint
@@ -48,7 +48,10 @@ internal sealed class SectionPaint
     // How far in from each end of a line the letters are taken to be: half a point, for the room that the shape of a letter does not fill.
     private const long Margin = ReportUnits.PerPoint / 2;
 
-    private readonly record struct Area(int Element, long Left, long Right, long Top, long Bottom, Color Color, bool Rule);
+    // How far letters must overlap a piece to be looked at: two steps of the page, 1/64 pt each, for the rounding that puts them where they are.
+    private const long Slack = 2 * ReportUnits.PerPoint / 64;
+
+    private readonly record struct Area(int Element, long Left, long Right, long Top, long Bottom, Color Color, bool Line);
 
     // In the order of the template, and so in the order of the index of the element that they come from (an element has none, one or five).
     private readonly List<Area> _areas = [];
@@ -58,7 +61,8 @@ internal sealed class SectionPaint
 
     /// <summary>Collects what the elements of a section paint and where their letters are.</summary>
     /// <param name="section">The section as it is put on its page.</param>
-    internal SectionPaint(PageSection section)
+    /// <param name="extents">The extents of the fonts, for the height of the letters of the texts that have a line height.</param>
+    internal SectionPaint(PageSection section, FontExtents extents)
     {
         var laid = section.Layout;
         for (var i = 0; i < laid.Elements.Count; i++)
@@ -71,14 +75,13 @@ internal sealed class SectionPaint
                     Add(_areas, i, ReportUnits.Of(text.X), ReportUnits.Of(text.Width), y, element.Height, text.Background);
                     break;
                 case ReportTextElement text:
-                    AddLetters(i, text, element, section);
+                    AddLetters(i, text, element, section, extents);
                     break;
                 case LineElement { Color.Alpha: > 0 } line when line.Orientation == LineOrientation.Vertical:
-                    var opaque = line.Color.Alpha == byte.MaxValue;
-                    Add(_areas, i, ReportUnits.Of(line.X), ReportUnits.Of(line.Thickness), y, element.Height, line.Color, opaque);
+                    Add(_areas, i, ReportUnits.Of(line.X), ReportUnits.Of(line.Thickness), y, element.Height, line.Color, true);
                     break;
                 case LineElement { Color.Alpha: > 0 } line:
-                    Add(_areas, i, ReportUnits.Of(line.X), ReportUnits.Of(line.Length), y, element.Height, line.Color);
+                    Add(_areas, i, ReportUnits.Of(line.X), ReportUnits.Of(line.Length), y, element.Height, line.Color, true);
                     break;
                 case RectangleElement rectangle:
                     AddRectangle(i, rectangle, y, element.Height);
@@ -102,8 +105,8 @@ internal sealed class SectionPaint
     /// <returns>The elements of the section that are under the piece, and those that are over it.</returns>
     internal PieceFacts Of(int index, long left, long thickness, Color color, long top, long bottom)
     {
-        var facts = PieceFacts.None;
         var right = left + thickness;
+        var facts = PieceFacts.None;
 
         // The areas of one element come together, and an element that has any area across the piece is across it, whatever else of it is beside it.
         var (element, across, beside) = (-1, false, false);
@@ -124,22 +127,33 @@ internal sealed class SectionPaint
             }
 
             var overlap = Math.Min(right, area.Right) - Math.Max(left, area.Left);
-            var over = (area.Rule && overlap > 0) || IsAcross(overlap, thickness);
+            var inside = overlap > 1 && area.Left >= left && area.Right <= right;
+            var over = (area.Line && overlap > 1) || inside || IsAcross(overlap, thickness);
             (across, beside) = (across || over, beside || !over);
         }
 
         facts = Note(facts, index, element, across, beside);
+        (element, across, beside) = (-1, false, false);
         foreach (var area in _letters)
         {
             var overlap = Math.Min(right, area.Right) - Math.Max(left, area.Left);
-            if (area.Element != index && overlap > 0 && Math.Min(bottom, area.Bottom) > Math.Max(top, area.Top))
+            if (area.Element == index || overlap <= Slack || Math.Min(bottom, area.Bottom) <= Math.Max(top, area.Top))
             {
-                // Letters that overlap the piece are under it if they come before it; after it, only those that are across it are over it.
-                facts = Note(facts, index, area.Element, IsAcross(overlap, thickness), beside: false);
+                continue;
             }
+
+            // Letters that overlap the piece are under it if they come before it, and over it if they come after it: across it, or beside it.
+            if (area.Element != element)
+            {
+                facts = Note(facts, index, element, across, beside);
+                (element, across, beside) = (area.Element, false, false);
+            }
+
+            var over = IsAcross(overlap, thickness);
+            (across, beside) = (across || over, beside || !over);
         }
 
-        return facts;
+        return Note(facts, index, element, across, beside);
     }
 
     // Across a piece is more than half of its thickness and more than a point, with a unit for rounding on each.
@@ -162,13 +176,11 @@ internal sealed class SectionPaint
             return facts with { FirstAcross = Math.Min(facts.FirstAcross, element) };
         }
 
-        return beside
-            ? facts with { FirstBeside = Math.Min(facts.FirstBeside, element), LastBeside = Math.Max(facts.LastBeside, element) }
-            : facts;
+        return beside ? facts with { LastBeside = Math.Max(facts.LastBeside, element) } : facts;
     }
 
     // The letters of a text that has no background: the lines that it prints, each taken in from its ends.
-    private void AddLetters(int index, ReportTextElement text, LaidOutElement element, PageSection section)
+    private void AddLetters(int index, ReportTextElement text, LaidOutElement element, PageSection section, FontExtents extents)
     {
         var layout = element.Text;
         var top = section.Top + element.TextTop;
@@ -186,7 +198,7 @@ internal sealed class SectionPaint
         }
 
         var lines = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(lines, text, layout, top);
+        TextLetters.Add(lines, text, layout, top, extents);
         foreach (var (left, right, lineTop, lineBottom) in lines)
         {
             if (right - left > 2 * Margin)
@@ -196,11 +208,11 @@ internal sealed class SectionPaint
         }
     }
 
-    private static void Add(List<Area> areas, int element, long left, long width, long top, long height, Color color, bool rule = false)
+    private static void Add(List<Area> areas, int element, long left, long width, long top, long height, Color color, bool line = false)
     {
         if (width > 0 && height > 0)
         {
-            areas.Add(new Area(element, left, left + width, top, top + height, color, rule));
+            areas.Add(new Area(element, left, left + width, top, top + height, color, line));
         }
     }
 

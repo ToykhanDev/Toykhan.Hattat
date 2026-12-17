@@ -7,32 +7,32 @@ namespace Toykhan.Hattat.Reports;
 /// <remarks>
 /// A line is put in the width of the box as the alignment says, by its letters: the spaces that end it hang over the edge and are not in its width.
 /// The page counts across in whole 1/64 of a point, and a line that does not fill the box has half of what is left taken down to a whole one, so
-/// the same steps are used here and the areas are where the glyphs are. Down, a line begins where the lines before it end, and goes up from its
-/// baseline by 1.1 times the size of the text and down by 0.35 times it if that is more than the height of the line: the letters of a line that is
-/// lower than its font go out of its box (a height of 1.0 or less is the case), and what they cover there is covered by the area. Only what a
-/// layout and an element say is read: the width, the height, the baseline and the direction of a line, the size of the text, and the alignment of
-/// the element.
+/// the same steps are used here and the areas are where the glyphs are. Down, the letters of a line are in its box, which is as high as the font
+/// asks, when the style has no line height. When it has one, the box has no relation to the letters, which are as far from the baseline as the
+/// font asks (see <see cref="FontExtents"/>), the line being lower or higher than that. Only what a layout and an element say is read: the width,
+/// the height, the baseline and the direction of a line, the style and the alignment of the element.
 /// </remarks>
 internal static class TextLetters
 {
     // The size of a step across, in units: 1/64 pt.
     private const long Step = ReportUnits.PerPoint / 64;
 
-    // How far the letters of a line go above its baseline and under it, in tenths and hundredths of the size of the text: more than the tallest
-    // capital with a mark over it, and than the longest tail of a letter.
-    private const long AboveTenths = 11;
-    private const long BelowHundredths = 35;
-
     /// <summary>Adds the areas of the lines of a text; a line that has no letters has none.</summary>
     /// <param name="areas">Where the areas are added, as left, right, top and bottom in units from the top left corner of the content area.</param>
     /// <param name="text">The element; its left edge, its width, its size and its alignment are read.</param>
     /// <param name="layout">The lines that are printed.</param>
     /// <param name="top">The top of the first line, in units from the top of the content area.</param>
-    internal static void Add(List<(long Left, long Right, long Top, long Bottom)> areas, ReportTextElement text, TextLayout layout, long top)
+    /// <param name="extents">How far the letters of a style go from the baseline, for a text that has a line height.</param>
+    internal static void Add(
+        List<(long Left, long Right, long Top, long Bottom)> areas,
+        ReportTextElement text,
+        TextLayout layout,
+        long top,
+        FontExtents extents)
     {
         var left = Fixed(ReportUnits.ToLength(ReportUnits.Of(text.X)));
         var box = Fixed(ReportUnits.ToLength(ReportUnits.Of(text.Width)));
-        var size = ReportUnits.Of(Length.Pt(text.Style.Size));
+        var (above, below) = text.Style.LineHeight is null ? (0, 0) : extents.Of(text.Style);
         var first = top;
         foreach (var line in layout.Lines)
         {
@@ -58,8 +58,8 @@ internal static class TextLetters
                 areas.Add((
                     start,
                     start + (width * Step),
-                    Math.Min(top, baseline - (size * AboveTenths / 10)),
-                    Math.Max(top + (height * Step), baseline + (size * BelowHundredths / 100))));
+                    text.Style.LineHeight is null ? top : baseline - above,
+                    text.Style.LineHeight is null ? top + (height * Step) : baseline + below));
             }
 
             top += height * Step;

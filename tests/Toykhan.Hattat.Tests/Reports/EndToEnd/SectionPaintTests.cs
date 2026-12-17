@@ -17,7 +17,7 @@ public class SectionPaintTests
     private const double One = 1.0 / ReportUnits.PerPoint; // a unit, in points (a power of two, so that sums with it are exact)
 
     private static SectionPaint Paint(long top, DocumentImage?[]? images, PlacedText[]? numbers, params LaidOutElement[] elements) =>
-        new(new PageSection(Laid(200 * Point, elements), top, images, numbers));
+        new(new PageSection(Laid(200 * Point, elements), top, images, numbers), Extents);
 
     private static SectionPaint Paint(params LaidOutElement[] elements) => Paint(0, null, null, elements);
 
@@ -39,9 +39,9 @@ public class SectionPaintTests
     private static readonly PieceFacts None = PieceFacts.None;
 
     // What an element that is after a piece is to it: across it, beside it, or nothing.
-    private static PieceFacts Across(int element) => new(-1, element, Nothing, -1);
+    private static PieceFacts Across(int element) => new(-1, element, -1);
 
-    private static PieceFacts Beside(int element) => new(-1, Nothing, element, element);
+    private static PieceFacts Beside(int element) => new(-1, Nothing, element);
 
     [Theory]
     [InlineData(true, true)]
@@ -77,8 +77,8 @@ public class SectionPaintTests
         // The piece at the middle has the color that is asked about only for the first question; it is of another color for the others.
         Assert.Equal(None, Facts(Paint(Piece()), 0, color: Red));
         Assert.Equal(Across(2), Facts(paint, 0));
-        Assert.Equal(new PieceFacts(0, 2, Nothing, -1), Facts(paint, 1));
-        Assert.Equal(new PieceFacts(1, Nothing, Nothing, -1), Facts(paint, 2, color: Red));
+        Assert.Equal(new PieceFacts(0, 2, -1), Facts(paint, 1));
+        Assert.Equal(new PieceFacts(1, Nothing, -1), Facts(paint, 2, color: Red));
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class SectionPaintTests
         double barLeft,
         string kind)
     {
-        var paint = Paint(Piece(), Placed(Bar(barLeft, 20, 2, Black), 40 * Point, 2 * Point));
+        var paint = Paint(Piece(), Fill(Black, 40 * Point, 2 * Point, barLeft, 20));
 
         Assert.Equal(Expected(kind, 1), Facts(paint, 0));
     }
@@ -148,7 +148,7 @@ public class SectionPaintTests
         double barLength,
         string kind)
     {
-        var paint = Paint(Piece(), Placed(Bar(0, barLength, 2, Black), 40 * Point, 2 * Point));
+        var paint = Paint(Piece(), Fill(Black, 40 * Point, 2 * Point, 0, barLength));
 
         Assert.Equal(Expected(kind, 1), Facts(paint, 0));
     }
@@ -180,7 +180,7 @@ public class SectionPaintTests
         var after = Facts(Paint(rule, cells[0], cells[1]), 0, left: left, thickness: width);
 
         Assert.Equal(1, before.LastUnder);
-        Assert.Equal(beside ? new PieceFacts(-1, Nothing, 1, 2) : Across(1), after);
+        Assert.Equal(beside ? new PieceFacts(-1, Nothing, 2) : Across(1), after);
     }
 
     [Theory]
@@ -201,7 +201,7 @@ public class SectionPaintTests
 
         Assert.Equal(meets ? 1 : -1, before.LastUnder);
         Assert.Equal(Nothing, before.FirstAcross);
-        Assert.Equal(meets ? new PieceFacts(-1, Nothing, 1, 2) : None, after);
+        Assert.Equal(meets ? new PieceFacts(-1, Nothing, 2) : None, after);
     }
 
     [Fact]
@@ -213,8 +213,9 @@ public class SectionPaintTests
         Assert.Equal(None, Facts(paint, 0, 20 * Point, 80 * Point)); // in the hollow
         Assert.Equal(Across(1), Facts(paint, 0, 0, 10 * Point)); // across the band at the top
         Assert.Equal(Across(1), Facts(paint, 0, 90 * Point, 100 * Point)); // across the band at the bottom
-        Assert.Equal(Beside(1), Facts(paint, 0, 20 * Point, 80 * Point, left: 0, thickness: 4 * Point)); // along the band at the left, which is 1 pt
-        Assert.Equal(Beside(1), Facts(paint, 0, 20 * Point, 80 * Point, left: 98 * Point, thickness: 4 * Point)); // along the band at the right
+        Assert.Equal(Beside(1), Facts(paint, 0, 20 * Point, 80 * Point, left: -3 * Point, thickness: 7 * Point / 2)); // the band at the left, 1 pt
+        Assert.Equal(Beside(1), Facts(paint, 0, 20 * Point, 80 * Point, left: (99 * Point) + (Point / 2), thickness: 4 * Point)); // the right band
+        Assert.Equal(Across(1), Facts(paint, 0, 20 * Point, 80 * Point, left: 0, thickness: 4 * Point)); // the band is wholly inside a rule of 4 pt
         Assert.Equal(None, Facts(paint, 0, 20 * Point, 80 * Point, left: 101 * Point, thickness: 4 * Point)); // a point from the box
     }
 
@@ -308,7 +309,7 @@ public class SectionPaintTests
         var below = Placed(Frame(0, 30, null, Black, 1), 70 * Point, 30 * Point);
         var paint = Paint(above, Piece(), below);
 
-        Assert.Equal(new PieceFacts(0, Nothing, Nothing, -1), Facts(paint, 1, 0, 10 * Point));
+        Assert.Equal(new PieceFacts(0, Nothing, -1), Facts(paint, 1, 0, 10 * Point));
         Assert.Equal(Across(2), Facts(paint, 1, 90 * Point, 100 * Point));
         Assert.Equal(None, Facts(paint, 2, 90 * Point, 100 * Point)); // the outline at the foot is the element that is asked about
         Assert.Equal(None, Facts(paint, 0, 0, 10 * Point));
@@ -332,17 +333,17 @@ public class SectionPaintTests
         var thin = Placed(Rule(12, 1, Black), 0, 100 * Point);
 
         Assert.Equal(Across(1), Facts(Paint(thick, thin), 0, thickness: 6 * Point));
-        Assert.Equal(new PieceFacts(0, Nothing, Nothing, -1), Facts(Paint(thin, thick), 1, thickness: 6 * Point));
+        Assert.Equal(new PieceFacts(0, Nothing, -1), Facts(Paint(thin, thick), 1, thickness: 6 * Point));
     }
 
     [Fact]
-    public void A_vertical_rule_that_only_touches_the_piece_or_is_not_opaque_is_beside_it_as_any_other_paint_is()
+    public void A_vertical_rule_that_only_touches_the_piece_is_beside_it_and_one_that_is_not_opaque_is_across_it_as_any_other_line_is()
     {
         var touching = Placed(Rule(14, 1, Black), 0, 100 * Point);
         var pale = Placed(Rule(12, 1, Color.FromHex("#00000080")), 0, 100 * Point);
 
         Assert.Equal(Beside(1), Facts(Paint(Piece(), touching), 0));
-        Assert.Equal(Beside(1), Facts(Paint(Piece(), pale), 0, thickness: 6 * Point));
+        Assert.Equal(Across(1), Facts(Paint(Piece(), pale), 0, thickness: 6 * Point));
     }
 
     // ---- the letters of the texts: from the lines that the text engine makes, taken half a point in from each end -----------------------------
@@ -358,7 +359,7 @@ public class SectionPaintTests
         var text = Words(fonts, 0, 100);
 
         Assert.Equal(Across(1), Facts(Paint(Piece(), text), 0));
-        Assert.Equal(new PieceFacts(0, Nothing, Nothing, -1), Facts(Paint(text, Piece()), 1));
+        Assert.Equal(new PieceFacts(0, Nothing, -1), Facts(Paint(text, Piece()), 1));
     }
 
     [Fact]
@@ -392,7 +393,6 @@ public class SectionPaintTests
 
         Assert.Equal(meets ? 0 : -1, before.LastUnder);
         Assert.Equal(meets && overlap > 1 ? 1 : Nothing, after.FirstAcross);
-        Assert.Equal(Nothing, after.FirstBeside);
     }
 
     [Fact]
@@ -413,18 +413,95 @@ public class SectionPaintTests
         var text = Printed(fonts, "Shelf Shelf Shelf", 0, 100, top: 20 * Point);
         var paint = Paint(Piece(), text);
 
-        // The line begins at the top of the text or goes 1.1 sizes up from its baseline, if that is higher, and ends at the foot of the line or
-        // 0.35 sizes under the baseline, if that is lower.
-        var line = text.Text!.Lines[0];
-        var baseline = (20 * Point) + ReportUnits.Of(line.Baseline);
-        var size = ReportUnits.Of(Length.Pt(10));
-        var top = Math.Min(20 * Point, baseline - (size * 11 / 10));
-        var bottom = Math.Max((20 * Point) + ReportUnits.Of(line.Height), baseline + (size * 35 / 100));
+        // The line is as far from its baseline as the font goes up and down from it, as the engine measures it.
+        var (above, below) = Extents.Of(BookshopOrder.Style());
+        var baseline = (20 * Point) + ReportUnits.Of(text.Text!.Lines[0].Baseline);
+        var top = baseline - above;
+        var bottom = baseline + below;
 
         Assert.Equal(None, Facts(paint, 0, 0, top - (Point / 2)));
         Assert.Equal(Across(1), Facts(paint, 0, 0, top + (Point / 2)));
         Assert.Equal(Across(1), Facts(paint, 0, bottom - (Point / 2), 200 * Point));
         Assert.Equal(None, Facts(paint, 0, bottom + (Point / 2), 200 * Point));
+    }
+
+    // Where the letters of a text end, as the paint takes them (half a point in from the end of the line).
+    private static long LettersEnd(LaidOutElement text)
+    {
+        var areas = new List<(long Left, long Right, long Top, long Bottom)>();
+        TextLetters.Add(areas, (ReportTextElement)text.Element, text.Text!, 0, Extents);
+        return areas[0].Right - (Point / 2);
+    }
+
+    [Theory]
+    [InlineData(0, "none")]
+    [InlineData(1000, "none")]
+    [InlineData(2048, "none")]
+    [InlineData(2049, "beside")]
+    [InlineData(9000, "beside")]
+    [InlineData(65536, "beside")]
+    [InlineData(65538, "across")]
+    public void Letters_after_the_piece_are_beside_it_when_they_overlap_it_by_more_than_two_steps_of_the_page_and_across_it_by_more_than_a_point(
+        long overlap,
+        string kind)
+    {
+        using var fonts = TestFonts.Collection();
+        var text = Printed(fonts, "Shelf Shelf Shelf", 0, 100);
+        var paint = Paint(Piece(), text);
+
+        // The piece is moved to the left to overlap the end of the letters by what is asked.
+        var facts = Facts(paint, 0, left: LettersEnd(text) - overlap, thickness: 6 * Point);
+
+        Assert.Equal(Expected(kind, 1), facts);
+    }
+
+    [Theory]
+    [InlineData(2048, "none")]
+    [InlineData(2049, "under")]
+    [InlineData(65538, "under")]
+    public void Letters_before_the_piece_are_under_it_only_when_they_overlap_it_by_more_than_two_steps_of_the_page(long overlap, string kind)
+    {
+        using var fonts = TestFonts.Collection();
+        var text = Printed(fonts, "Shelf Shelf Shelf", 0, 100);
+        var paint = Paint(text, Piece());
+
+        var facts = Facts(paint, 1, left: LettersEnd(text) - overlap, thickness: 6 * Point);
+
+        Assert.Equal(kind == "under" ? 0 : -1, facts.LastUnder);
+        Assert.Equal(Nothing, facts.FirstAcross);
+    }
+
+    [Theory]
+    [InlineData(0.49, false)]
+    [InlineData(0.54, true)]
+    public void Letters_are_taken_half_a_point_in_from_the_right_end_of_the_line(double reach, bool touch)
+    {
+        using var fonts = TestFonts.Collection();
+        var text = Printed(fonts, "Shelf Shelf Shelf", 0, 100);
+        var areas = new List<(long Left, long Right, long Top, long Bottom)>();
+        TextLetters.Add(areas, (ReportTextElement)text.Element, text.Text!, 0, Extents);
+
+        // The piece begins reach points before the end of the letters of the line: the margin is half a point, and what is above it is over the
+        // piece by more than the two steps that the page rounds by if it is 0.54 and is not over it at all if it is 0.49.
+        var facts = Facts(Paint(Piece(), text), 0, left: areas[0].Right - ReportUnits.Of(Length.Pt(reach)), thickness: 6 * Point);
+
+        Assert.Equal(touch ? Beside(1) : None, facts);
+    }
+
+    [Theory]
+    [InlineData(0.49, false)]
+    [InlineData(0.54, true)]
+    public void Letters_are_taken_half_a_point_in_from_the_left_end_of_the_line(double reach, bool touch)
+    {
+        using var fonts = TestFonts.Collection();
+        var text = Printed(fonts, "Shelf Shelf Shelf", 40, 100);
+        var areas = new List<(long Left, long Right, long Top, long Bottom)>();
+        TextLetters.Add(areas, (ReportTextElement)text.Element, text.Text!, 0, Extents);
+
+        // The piece ends reach points after the left end of the letters of the line.
+        var facts = Facts(Paint(Piece(), text), 0, left: areas[0].Left + ReportUnits.Of(Length.Pt(reach)) - (4 * Point), thickness: 4 * Point);
+
+        Assert.Equal(touch ? Beside(1) : None, facts);
     }
 
     [Fact]
@@ -467,5 +544,34 @@ public class SectionPaintTests
 
         Assert.Equal(Across(1), Facts(paint, 0, 0, 12 * Point));
         Assert.Equal(None, Facts(paint, 0, 40 * Point, 100 * Point));
+    }
+
+    [Fact]
+    public void The_letters_of_a_page_number_that_is_in_the_middle_of_its_box_are_where_the_page_has_moved_them_to_and_not_where_the_box_begins()
+    {
+        using var fonts = TestFonts.Collection();
+        var style = BookshopOrder.Style();
+        var number = new PageNumberElement { Pattern = "1234", X = Length.Pt(0), Width = Length.Pt(100), Height = Length.Pt(1), Style = style };
+        var layout = TextLayout.Create("1234", style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(100), Align = TextAlign.Left });
+        var placed = new LaidOutElement(number, "Sections[0].Elements[0]", 0, 100 * Point, null, 0);
+        var numbers = new PlacedText[] { default, new PlacedText(layout, 40 * Point, 0) };
+
+        var paint = Paint(0, null, numbers, Piece(), placed);
+
+        // The number is 40 pt down in its box: the top of the box has nothing over the piece, and the place of the number has.
+        Assert.Equal(None, Facts(paint, 0, 0, 20 * Point));
+        Assert.Equal(Across(1), Facts(paint, 0, 40 * Point, 52 * Point));
+    }
+
+    [Fact]
+    public void An_element_that_has_one_area_across_the_piece_and_another_beside_it_is_across_it_whatever_the_order_of_the_areas()
+    {
+        // An outline of 1 pt in a box 100 pt wide, and a piece of 4 pt at 99 pt: the band at the top and the one at the bottom are 1 pt over the
+        // piece, which is beside it, and the band at the right is wholly in it, which is across it. The areas of an element are looked at as one.
+        var outline = Placed(Frame(0, 100, null, Black, 1), 0, 100 * Point);
+
+        var facts = Facts(Paint(Piece(0, 100 * Point), outline), 0, 0, 100 * Point, left: 99 * Point, thickness: 4 * Point);
+
+        Assert.Equal(Across(1), facts);
     }
 }

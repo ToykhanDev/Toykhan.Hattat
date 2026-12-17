@@ -22,7 +22,7 @@ public class VerticalRunsTests
 
     // The lines of the runs of the page: for each, the element that it is drawn before, as its section and its place in it, and its span.
     private static List<(int Section, int Before, long Top, long Bottom)> Of(params PageSection[] sections) =>
-        Lines(VerticalRuns.Of(sections), sections);
+        Lines(VerticalRuns.Of(sections, Extents), sections);
 
     private static (int Section, int Before, long Top, long Bottom) Line(int section, int before, int firstRow, int endRow) =>
         (section, before, firstRow * Row, endRow * Row);
@@ -33,14 +33,14 @@ public class VerticalRunsTests
         Assert.Empty(Of(Rows(0, Bar(0, 50, 2, Red))));
         Assert.Empty(Of(Rows(0, Rule())));
         Assert.Empty(Of());
-        Assert.False(VerticalRuns.Of([Rows(0, Rule())]).Absorbs(0, 0));
+        Assert.False(VerticalRuns.Of([Rows(0, Rule())], Extents).Absorbs(0, 0));
     }
 
     [Fact]
     public void Rules_that_go_on_from_one_another_are_one_line_from_the_top_of_the_first_to_the_end_of_the_last_where_the_first_is()
     {
         PageSection[] sections = [Rows(0, Rule()), Rows(1, Rule()), Rows(2, Rule())];
-        var runs = VerticalRuns.Of(sections);
+        var runs = VerticalRuns.Of(sections, Extents);
 
         Assert.Equal([Line(0, 0, 0, 3)], Lines(runs, sections));
         Assert.True(runs.Absorbs(0, 0));
@@ -52,7 +52,7 @@ public class VerticalRunsTests
     public void A_piece_is_found_by_its_section_and_its_place_in_it()
     {
         PageSection[] sections = [Rows(0, Bar(0, 50, 2, Red), Rule()), Rows(1, Rule(), Bar(0, 50, 2, Red))];
-        var runs = VerticalRuns.Of(sections);
+        var runs = VerticalRuns.Of(sections, Extents);
 
         // The rule is over a bar in the first section, and under one in the second: the line goes where the first piece is, after its bar.
         Assert.Equal([Line(0, 1, 0, 2)], Lines(runs, sections));
@@ -71,7 +71,7 @@ public class VerticalRunsTests
             Rows(0, Rule(50, 4, Color.FromHex("#B0B0B080")), Bar(10, 50, 4, Grey), Rule()),
             Section(Row, Row, Placed(Rule(50, 4, Color.FromHex("#B0B0B080")), 0, Row), Placed(Rule(), 0, 0), Placed(Rule(), 0, Row)),
         ];
-        var runs = VerticalRuns.Of(sections);
+        var runs = VerticalRuns.Of(sections, Extents);
 
         // Only the last element of each section is a piece, and the line that is not high enough to be one is not in the way of the others.
         Assert.Equal([Line(0, 2, 0, 2)], Lines(runs, sections));
@@ -140,7 +140,7 @@ public class VerticalRunsTests
         // The second section is as high as a section that runs into the next one: its black line is where the rule of the third section is. The
         // sections of a page do not overlap, so the line is not looked at for the third, and the one line is where the first piece is.
         PageSection[] sections = [Rows(0, Rule()), Rows(1, Bar(0, 100, 2, Black)), Rows(1, Rule())];
-        var runs = VerticalRuns.Of(sections);
+        var runs = VerticalRuns.Of(sections, Extents);
 
         Assert.Equal([Line(0, 0, 0, 2)], Lines(runs, sections));
         Assert.True(runs.Absorbs(2, 0));
@@ -161,14 +161,14 @@ public class VerticalRunsTests
     public void A_chain_of_thousands_of_pieces_is_one_run()
     {
         var sections = Enumerable.Range(0, 5_000).Select(row => Rows(row, Rule(), Frame(0, 100, null, Black, 1))).ToArray();
-        var runs = VerticalRuns.Of(sections);
+        var runs = VerticalRuns.Of(sections, Extents);
 
         // The outline is over the rule at its top and bottom: the first piece is under something, and no piece is over anything.
         Assert.Equal([Line(0, 0, 0, 5_000)], Lines(runs, sections));
         Assert.True(runs.Absorbs(4_999, 0));
     }
 
-    // ---- what is beside a piece: before all of it or after all of it, and never some before and some after ---------------------------------
+    // ---- what is beside a piece: it is before the line, where the line can be after it, and the one line is after all of it -------------
 
     [Fact]
     public void A_fill_up_to_the_rule_and_one_from_it_in_every_piece_put_the_one_line_after_the_last_of_them()
@@ -183,13 +183,13 @@ public class VerticalRunsTests
     }
 
     [Fact]
-    public void A_fill_before_the_rule_only_puts_the_line_after_the_last_of_them_and_a_fill_after_it_only_keeps_the_line_before_all_of_them()
+    public void A_fill_before_the_rule_and_a_fill_after_it_that_is_beside_it_both_put_the_line_after_the_last_of_them()
     {
         var before = Of(Rows(0, Frame(0, 10, Yellow), Rule()), Rows(1, Frame(0, 10, Yellow), Rule()), Rows(2, Frame(0, 10, Yellow), Rule()));
         var after = Of(Rows(0, Rule(), Frame(14, 50, Yellow)), Rows(1, Rule(), Frame(14, 50, Yellow)), Rows(2, Rule(), Frame(14, 50, Yellow)));
 
         Assert.Equal([Line(2, 1, 0, 3)], before);
-        Assert.Equal([Line(0, 0, 0, 3)], after);
+        Assert.Equal([Line(2, 2, 0, 3)], after);
     }
 
     [Fact]
@@ -203,22 +203,23 @@ public class VerticalRunsTests
     }
 
     [Fact]
-    public void A_cell_that_is_beside_the_piece_and_a_line_across_it_after_the_cell_cut_the_run_where_no_place_is_left()
+    public void A_cell_that_is_beside_the_piece_and_a_line_across_it_in_the_next_piece_have_the_one_line_between_them()
     {
-        // The first piece has a fill beside it that comes after it; the second has a black line across it after the fill of the first. The line
-        // can neither be before the fill (it would be over a piece that comes after the black line) nor after it, so the pieces are two lines.
+        // The first piece has a fill beside it that comes after it; the second has a black line across it, which is after the fill of the first. The
+        // line is after the fill and before the black line: the end of the first section, and it is one line for both pieces.
         var lines = Of(Rows(0, Rule(), Frame(14, 50, Yellow)), Rows(1, Rule(), Bar(0, 100, 2, Black)));
 
-        Assert.Equal([Line(0, 0, 0, 2)], lines);
+        Assert.Equal([Line(0, 2, 0, 2)], lines);
     }
 
     [Fact]
-    public void A_line_after_the_cells_is_not_after_what_is_across_the_rule_after_them()
+    public void A_line_after_the_cells_is_not_after_what_is_across_the_rule_after_them_and_the_run_is_cut_where_it_cannot_be_both()
     {
-        // A fill beside the rule, and a bar across it after the fill: the line cannot be after the bar, so it is before the fill.
+        // A fill beside the rule, and a bar across it after the fill, in each piece: the line of each is after its fill and before its bar, and the
+        // second cannot go with the first, as the fill of the second is after the bar of the first: two lines, each where it is after its fill.
         var lines = Of(Rows(0, Rule(), Frame(14, 50, Yellow), Bar(0, 100, 2, Black)), Rows(1, Rule(), Frame(14, 50, Yellow), Bar(0, 100, 2, Black)));
 
-        Assert.Equal([Line(0, 0, 0, 2)], lines);
+        Assert.Equal([Line(0, 2, 0, 1), Line(1, 2, 1, 2)], lines);
     }
 
     [Fact]
@@ -244,7 +245,7 @@ public class VerticalRunsTests
     public void A_thin_rule_over_a_thick_one_in_every_section_is_drawn_after_it_and_both_are_one_line()
     {
         PageSection[] sections = [Rows(0, Thick(), Thin()), Rows(1, Thick(), Thin()), Rows(2, Thick(), Thin())];
-        var runs = VerticalRuns.Of(sections);
+        var runs = VerticalRuns.Of(sections, Extents);
         var lines = Lines(runs, sections);
 
         // The grey one is before the first black piece, which is the first element that is over it, and the black one is at its last piece, where
@@ -259,7 +260,7 @@ public class VerticalRunsTests
         // The grey rule has a fill before it in each section, so its line would be after the last of them, which is after the black piece of the
         // first section, which is across it: the grey pieces are drawn where they are, before the black pieces, and the black line is after them.
         PageSection[] sections = Enumerable.Range(0, 3).Select(row => Rows(row, Frame(0, 10, Yellow), Thick(), Thin())).ToArray();
-        var runs = VerticalRuns.Of(sections);
+        var runs = VerticalRuns.Of(sections, Extents);
 
         Assert.Equal([Line(2, 2, 0, 3)], Lines(runs, sections));
         Assert.False(runs.Absorbs(0, 1));
@@ -275,7 +276,7 @@ public class VerticalRunsTests
             .Select(row => Rows(row, Frame(14, 16, Yellow), Rule(10, 4, Grey), Rule(30, 4, Red), Frame(14, 16, Yellow)))
             .ToArray();
 
-        var here = VerticalRuns.Of(sections).Before(2, 4);
+        var here = VerticalRuns.Of(sections, Extents).Before(2, 4);
 
         Assert.NotNull(here);
         Assert.Equal([Grey, Red], here!.Select(line => line.Color).ToArray());
@@ -298,7 +299,7 @@ public class VerticalRunsTests
     }
 
     [Fact]
-    public void Letters_that_are_after_the_rule_in_every_piece_leave_the_one_line_where_the_first_piece_is_so_that_it_is_before_all_of_them()
+    public void Letters_across_the_rule_after_it_in_every_piece_leave_the_one_line_where_the_first_piece_is_so_that_it_is_before_all_of_them()
     {
         using var fonts = TestFonts.Collection();
 

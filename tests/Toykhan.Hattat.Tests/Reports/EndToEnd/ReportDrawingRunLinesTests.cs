@@ -97,14 +97,14 @@ public sealed partial class ReportDrawingTests
     }
 
     [Fact]
-    public void A_cell_that_is_filled_from_the_rule_only_after_it_has_the_line_drawn_before_all_of_the_fills()
+    public void A_cell_that_is_filled_from_the_rule_only_after_it_has_the_line_drawn_after_all_of_the_fills()
     {
         using var fonts = TestFonts.Collection();
 
         var result = Render(fonts, Template(Rows100(Column(), CellRight())), Rows(3));
 
         Assert.Equal(OneLine, TheColumn(result));
-        Assert.Equal([Op.Line, Op.Fill, Op.Fill, Op.Fill], Ops(result));
+        Assert.Equal([Op.Fill, Op.Fill, Op.Fill, Op.Line], Ops(result));
     }
 
     [Theory]
@@ -239,7 +239,7 @@ public sealed partial class ReportDrawingTests
     }
 
     [Fact]
-    public void A_black_line_across_the_rule_in_the_header_does_not_cut_it_when_the_rows_have_cells_only_after_the_rule()
+    public void A_black_line_across_the_rule_in_the_header_cuts_it_under_the_header_when_the_rows_have_cells_only_after_the_rule()
     {
         using var fonts = TestFonts.Collection();
         var template = WholePage(
@@ -248,8 +248,9 @@ public sealed partial class ReportDrawingTests
 
         var result = Render(fonts, template, Rows(3));
 
-        Assert.Equal([Span(0, 340)], Verticals(result, color: PaleGrey));
-        Assert.Equal([Op.Line, Op.Bar, Op.Fill, Op.Fill, Op.Fill], Ops(result));
+        // The rows have the line over their cells whether it is cut under the header or not: it is after the cells of the last row.
+        Assert.Equal([Span(0, 40), Span(40, 340)], Verticals(result, color: PaleGrey));
+        Assert.Equal([Op.Line, Op.Bar, Op.Fill, Op.Fill, Op.Fill, Op.Line], Ops(result));
     }
 
     [Theory]

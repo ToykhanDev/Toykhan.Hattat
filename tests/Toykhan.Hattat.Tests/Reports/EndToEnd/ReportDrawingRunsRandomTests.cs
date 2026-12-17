@@ -48,7 +48,7 @@ public sealed partial class ReportDrawingTests
     private static T Pick<T>(Random random, IReadOnlyList<T> values) => values[random.Next(values.Count)];
 
     private static LineElement RandomRule(Random random, double length, double y, bool stretch) =>
-        Rule(length, Pick(random, new[] { 10.0, 12.0, 30.0 }), Pick(random, new[] { 2.0, 4.0 }), Pick(random, RuleColors), y, stretch);
+        Rule(length, Pick(random, new[] { 10.0, 12.0, 30.0 }), Pick(random, new[] { 2.0, 4.0, 6.0 }), Pick(random, RuleColors), y, stretch);
 
     // The elements of a random section: rules that run the height of the section (and a unit more or less, or from a unit down) so that they go on
     // from one section to the next, rules of other lengths, and what paints or does not, in a random order.
@@ -66,9 +66,9 @@ public sealed partial class ReportDrawingTests
 
         for (var i = 0; i < count; i++)
         {
-            switch (random.Next(18))
+            switch (random.Next(22))
             {
-                case 0 or 1 or 2 or 3:
+                case 0 or 1 or 2 or 3 or 21:
                     var offset = Pick(random, new[] { 0.0, 0, 0, 0, 0, -Unit, Unit, -2 * Unit });
                     var down = random.Next(8) == 0 ? Unit : 0;
                     elements.Add(RandomRule(random, height + offset - down, down, growing && random.Next(5) > 0));
@@ -116,12 +116,36 @@ public sealed partial class ReportDrawingTests
                     });
                     break;
                 case 11 or 12 or 13:
-                    // Letters only: a text with no background that crosses the rules of the section.
+                    // Letters only: a text with no background that crosses the rules of the section, short or long, from a place that is not on a
+                    // grid of 1/64 pt.
+                    var words = Pick(random, new[] { "A", "A", "AAAA", "Shelf of the long name" });
                     elements.Add(Label(
-                        "A",
-                        x: Pick(random, new[] { 0.0, 5, 9, 13 }),
+                        words,
+                        x: Pick(random, new[] { 0.0, 5, 9, 13, 9.3, 13.17, 4.61, 20.7 }),
                         y: Math.Min(Pick(random, new[] { 0.0, 10, 20 }), height - 12),
-                        width: 40));
+                        width: words.Length > 5 ? 140 : 40));
+                    break;
+                case 18:
+                    // Something thin that lies wholly inside a rule: a fill of half a point, a point or two across, as high as the section or less.
+                    var thinLeft = Pick(random, new[] { 10.5, 11, 12, 12.5, 13 });
+                    elements.Add(Frame(
+                        thinLeft,
+                        Pick(random, new[] { 0.0, 0, 10 }),
+                        Pick(random, new[] { 0.5, 1, 1, 2 }),
+                        Math.Min(height - 10, Pick(random, new[] { 20.0, 100 })),
+                        Color.Transparent,
+                        0,
+                        Pick(random, RandomPaints)));
+                    break;
+                case 19 or 20:
+                    // A short horizontal line wholly inside a rule, or crossing its edge by a little.
+                    var shortThickness = Pick(random, new[] { 0.5, 1, 2 });
+                    elements.Add(Bar(
+                        Math.Min(Pick(random, new[] { 0.0, 5, 10, 21 }), height - shortThickness),
+                        shortThickness,
+                        Pick(random, new[] { 10.5, 11, 12, 9, 13 }),
+                        Pick(random, new[] { 0.5, 1, 2, 3 }),
+                        Pick(random, RandomPaints)));
                     break;
                 default:
                     elements.Add(Picture(
@@ -186,7 +210,7 @@ public sealed partial class ReportDrawingTests
         public List<RefArea> Letters { get; } = [];
     }
 
-    private readonly record struct RefArea(long Left, long Right, long Top, long Bottom, Color Color);
+    private readonly record struct RefArea(long Left, long Right, long Top, long Bottom, Color Color, bool Line = false);
 
     private sealed record RandomSectionPlan(ReportSectionKind Kind, double Height, bool Growing, IReadOnlyList<ReportElement> Elements);
 
@@ -235,7 +259,7 @@ public sealed partial class ReportDrawingTests
         switch (element)
         {
             case LineElement { Color.Alpha: > 0 } line:
-                areas.Add(new RefArea(left, right, top, bottom, line.Color));
+                areas.Add(new RefArea(left, right, top, bottom, line.Color, true));
                 break;
             case RectangleElement frame:
                 if (frame.Fill.Alpha > 0)
@@ -269,12 +293,14 @@ public sealed partial class ReportDrawingTests
     // The letters of the texts that have no background, from the glyphs of the page as it is drawn when no vertical line joins (the texts are in the
     // order of the page, a line of a text is a run of glyphs, and a run begins at its first letter and goes as far as the sum of its advances): the
     // letters of a line go from half a point in from where the first letter is to half a point in from where the last ends, and up from the
-    // baseline by 1.1 times the size of the text and down by 0.35 times it.
-    private static void ReadLetters(List<Printed> page, DisplayList list)
+    // baseline by what the font of the text goes up from it, and down by what it goes down, as a line of the text with no line height says (the
+    // baseline of that line, and the rest of its height).
+    private static void ReadLetters(List<Printed> page, DisplayList list, FontCollection fonts)
     {
         var runs = list.Items.OfType<GlyphRunItem>().ToList();
         var at = 0;
-        var size = U(10);
+        var probe = TextLayout.Create("A", BookshopOrder.Style() with { LineHeight = null }, fonts).Lines[0];
+        var (above, below) = (U(probe.Baseline.Points), Math.Max(0, U(probe.Height.Points) - U(probe.Baseline.Points)));
         foreach (var element in page.Where(e => e.Element is ReportTextElement))
         {
             var text = (StaticTextElement)element.Element;
@@ -300,8 +326,8 @@ public sealed partial class ReportDrawingTests
                     element.Letters.Add(new RefArea(
                         first + (ReportUnits.PerPoint / 2),
                         end - (ReportUnits.PerPoint / 2),
-                        baseline - (size * 11 / 10),
-                        baseline + (size * 35 / 100),
+                        baseline - above,
+                        baseline + below,
                         Color.Transparent));
                 }
             }
@@ -315,10 +341,13 @@ public sealed partial class ReportDrawingTests
 
     private const long RandomReach = ReportUnits.PerPoint;
 
+    // The letters of a line that overlap a piece by no more than this (two steps of the page) are not over it: the page rounds by a step.
+    private const long RandomSlack = 2 * ReportUnits.PerPoint / 64;
+
     // How near an area is to a piece: 0 if it is not (no common height above 0, or no common width once the piece is a point wider on each side), 1
-    // if it is beside the piece (it overlaps it by no more than half of its width and a point, a unit more for rounding), 2 if it is across it; an
-    // area of an opaque vertical line is across it as soon as it overlaps it.
-    private static int NearTo(Printed piece, RefArea area, bool opaqueRule)
+    // if it is beside the piece (it overlaps it by no more than half of its width and a point, a unit more for rounding), 2 if it is across it. A
+    // line of either direction is across a piece as soon as it overlaps it by more than a unit, and so is anything that lies wholly inside it.
+    private static int NearTo(Printed piece, RefArea area, RandomCounts counts)
     {
         var along = Math.Min(piece.Bottom, area.Bottom) > Math.Max(piece.Top, area.Top);
         var wide = Math.Min(piece.Right + RandomReach, area.Right) > Math.Max(piece.Left - RandomReach, area.Left);
@@ -329,17 +358,24 @@ public sealed partial class ReportDrawingTests
 
         var overlap = Math.Min(piece.Right, area.Right) - Math.Max(piece.Left, area.Left);
         var limit = Math.Min((piece.Right - piece.Left) / 2, RandomReach) + 1;
-        return (opaqueRule && overlap > 0) || overlap > limit ? 2 : 1;
+        var inside = overlap > 1 && area.Left >= piece.Left && area.Right <= piece.Right;
+        var line = area.Line && overlap > 1;
+        if (overlap <= limit)
+        {
+            counts.Inside += inside ? 1 : 0;
+            counts.ThinLines += line && !inside ? 1 : 0;
+        }
+
+        return line || inside || overlap > limit ? 2 : 1;
     }
 
     // What an element is to a piece: whether it has paint beside or across it, and whether it has letters across it or over it at all.
     private readonly record struct Meeting(bool Beside, bool Across, bool LettersOver, bool LettersAcross);
 
-    private static Meeting MeetingOf(Printed piece, Printed other)
+    private static Meeting MeetingOf(Printed piece, Printed other, RandomCounts counts)
     {
         var line = (LineElement)piece.Element;
         var (beside, across) = (false, false);
-        var rule = other.Element is LineElement { Orientation: LineOrientation.Vertical, Color.Alpha: 255 };
         foreach (var area in other.Areas)
         {
             if (area.Color.Alpha == 255 && area.Color.Equals(line.Color))
@@ -347,7 +383,7 @@ public sealed partial class ReportDrawingTests
                 continue;
             }
 
-            var near = NearTo(piece, area, rule);
+            var near = NearTo(piece, area, counts);
             (beside, across) = (beside || near == 1, across || near == 2);
         }
 
@@ -355,7 +391,7 @@ public sealed partial class ReportDrawingTests
         foreach (var area in other.Letters)
         {
             var overlap = Math.Min(piece.Right, area.Right) - Math.Max(piece.Left, area.Left);
-            if (overlap > 0 && Math.Min(piece.Bottom, area.Bottom) > Math.Max(piece.Top, area.Top))
+            if (overlap > RandomSlack && Math.Min(piece.Bottom, area.Bottom) > Math.Max(piece.Top, area.Top))
             {
                 lettersOver = true;
                 lettersAcross |= overlap > Math.Min((piece.Right - piece.Left) / 2, RandomReach) + 1;
@@ -463,7 +499,7 @@ public sealed partial class ReportDrawingTests
 
     // What the pieces of a run say about the place of its line: the line is drawn before the element that is at the place (the number of the
     // elements of the page for the end of it).
-    private sealed record RefRun(List<int> Pieces, int Place, int Rank, long Top, long Bottom, bool After);
+    private sealed record RefRun(List<int> Pieces, int Place, int Rank, long Top, long Bottom, bool After, bool Fallback);
 
     private enum Side
     {
@@ -477,8 +513,7 @@ public sealed partial class ReportDrawingTests
         List<(int, int, int, int, int, Color)> Verticals,
         int[] OpOf,
         int[] OpEnd,
-        List<(Printed Piece, Printed Other, Side Side)> Meetings,
-        List<(RefRun Run, List<Printed> Beside)> BesideRuns);
+        List<(Printed Piece, Printed Other, Side Side)> Meetings);
 
     private sealed class RandomCounts
     {
@@ -494,9 +529,15 @@ public sealed partial class ReportDrawingTests
 
         public int Cut { get; set; }
 
-        public int BeforeAll { get; set; }
-
         public int AfterAll { get; set; }
+
+        public int Alone { get; set; }
+
+        public int Inside { get; set; }
+
+        public int ThinLines { get; set; }
+
+        public int LettersBeside { get; set; }
 
         public int Meetings { get; set; }
 
@@ -549,15 +590,15 @@ public sealed partial class ReportDrawingTests
             i => i,
             i => page
                 .Where(o => o.Section == page[i].Section && o.Index != page[i].Index)
-                .Select(o => (Other: o, Meeting: MeetingOf(page[i], o)))
+                .Select(o => (Other: o, Meeting: MeetingOf(page[i], o, counts)))
                 .ToList());
 
-        // The place of the line of the pieces, or -1: the place of the last piece that has something under it (of the first if none has), if that is
-        // not after what is across a piece and after it, and not after what is beside a piece and after it; and else right after the last of what
-        // is beside, if that is not after what is across.
-        int PlaceOf(List<int> run, out int rank, out bool after)
+        // The place of the line of the pieces, or -1: right after the last of what is beside a piece and after it, but not before the place of the
+        // last piece that has something under it (of the first if none has), if that is not after what is across a piece and after it. A piece alone
+        // that has no such place is drawn where it is.
+        int PlaceOf(List<int> run, out int rank, out bool fallback)
         {
-            (rank, after) = (0, false);
+            fallback = false;
             var under = run
                 .Where(i => others[i].Any(o => o.Other.At < i && (o.Meeting.Beside || o.Meeting.Across || o.Meeting.LettersOver)))
                 .ToList();
@@ -566,24 +607,23 @@ public sealed partial class ReportDrawingTests
             var across = run
                 .SelectMany(i => others[i].Where(o => o.Other.At > i && (o.Meeting.Across || o.Meeting.LettersAcross)))
                 .Select(o => o.Other.At);
-            var beside = run.SelectMany(i => others[i].Where(o => o.Other.At > i && o.Meeting.Beside)).Select(o => o.Other.At).ToList();
+            var beside = run
+                .SelectMany(i => others[i].Where(o => o.Other.At > i && (o.Meeting.Beside || (o.Meeting.LettersOver && !o.Meeting.LettersAcross))))
+                .Select(o => o.Other.At)
+                .ToList();
             var high = across.DefaultIfEmpty(int.MaxValue).Min();
-            if (anchor <= high && (beside.Count == 0 || anchor <= beside.Min()))
+            var after = beside.Count > 0 ? Math.Max(anchor, beside.Max() + 1) : anchor;
+            if (after <= high)
             {
-                return anchor;
+                return after;
             }
 
-            if (beside.Count > 0 && Math.Max(anchor, beside.Max() + 1) <= high)
-            {
-                after = true;
-                return Math.Max(anchor, beside.Max() + 1);
-            }
-
-            return -1;
+            fallback = run.Count == 1;
+            return fallback ? anchor : -1;
         }
 
         var runs = new List<RefRun>();
-        foreach (var head in pieces.Where(i => previous[i] == -1 && next[i] != -1))
+        foreach (var head in pieces.Where(i => previous[i] == -1))
         {
             var chain = new List<int>();
             for (var at = head; at != -1; at = next[at])
@@ -600,16 +640,18 @@ public sealed partial class ReportDrawingTests
                     end++;
                 }
 
-                if (end > start)
+                var members = chain.GetRange(start, end + 1 - start);
+                var place = PlaceOf(members, out var rank, out var fallback);
+                if (members.Count > 1 || place != members[0])
                 {
-                    var members = chain.GetRange(start, end + 1 - start);
-                    var place = PlaceOf(members, out var rank, out var after);
-                    runs.Add(new RefRun(members, place, rank, page[chain[start]].Top, page[chain[end]].Bottom, after));
-                    counts.Runs++;
+                    var after = members.Any(i => others[i].Any(o => o.Other.At > i && o.Meeting.Beside))
+                        || members.Any(i => others[i].Any(o => o.Other.At > i && o.Meeting.LettersOver && !o.Meeting.LettersAcross));
+                    runs.Add(new RefRun(members, place, rank, page[chain[start]].Top, page[chain[end]].Bottom, after, fallback));
+                    counts.Runs += members.Count > 1 ? 1 : 0;
+                    counts.Alone += members.Count == 1 ? 1 : 0;
                     counts.Cut += end + 1 < chain.Count || start > 0 ? 1 : 0;
                     counts.FooterRuns += page[chain[end]].Section == footer ? 1 : 0;
                     counts.AfterAll += after ? 1 : 0;
-                    counts.BeforeAll += !after && members.Any(i => others[i].Any(o => o.Other.At > i && o.Meeting.Beside)) ? 1 : 0;
                 }
 
                 start = end + 1;
@@ -683,13 +725,13 @@ public sealed partial class ReportDrawingTests
         }
 
         var meetings = new List<(Printed, Printed, Side)>();
-        var besideRuns = new List<(RefRun, List<Printed>)>();
         foreach (var piece in pieces)
         {
             foreach (var (other, meeting) in others[piece])
             {
                 var before = other.At < piece;
                 var touching = other.Element is LineElement { Orientation: LineOrientation.Vertical, Color.Alpha: 255 } && !meeting.Across;
+                var lettersBeside = meeting.LettersOver && !meeting.LettersAcross;
                 if (before && !touching && (meeting.Beside || meeting.Across || meeting.LettersOver))
                 {
                     meetings.Add((page[piece], other, Side.Under));
@@ -700,21 +742,15 @@ public sealed partial class ReportDrawingTests
                     counts.LettersAcross += meeting.LettersAcross ? 1 : 0;
                     counts.Crossing += other.Element is LineElement { Orientation: LineOrientation.Vertical, Color.Alpha: 255 } ? 1 : 0;
                 }
-                else if (!before && meeting.Beside && runOf.TryGetValue(piece, out var run))
+                else if (!before && !touching && (meeting.Beside || lettersBeside) && runOf.TryGetValue(piece, out var run) && !run.Fallback)
                 {
-                    if (besideRuns.FindIndex(b => b.Item1 == run) is var index and >= 0)
-                    {
-                        besideRuns[index].Item2.Add(other);
-                    }
-                    else
-                    {
-                        besideRuns.Add((run, [other]));
-                    }
+                    meetings.Add((page[piece], other, Side.Beside));
+                    counts.LettersBeside += lettersBeside ? 1 : 0;
                 }
             }
         }
 
-        return new Reference(drew, verticals, opOf, opEnd, meetings, besideRuns);
+        return new Reference(drew, verticals, opOf, opEnd, meetings);
     }
 
     // The ops of a page with the glyphs of texts that follow one another as one: how many runs a text is drawn in is not what is looked at.
@@ -762,7 +798,7 @@ public sealed partial class ReportDrawingTests
             var unjoined = Render(fonts, apart, Rows(rows), options => options with { Images = key => key == "p" ? image : null });
             counts.Pages++;
             var (elements, footer) = PrintedPage(plan, rows);
-            ReadLetters(elements, Drawn.Lists(unjoined)[0]);
+            ReadLetters(elements, Drawn.Lists(unjoined)[0], fonts);
             var reference = Reason(elements, footer, counts);
             reference = reference with { Drew = Collapsed(reference.Drew) };
 
@@ -792,30 +828,22 @@ public sealed partial class ReportDrawingTests
             }
 
             // The meaning: for each piece, what is under it or across it is on the side that the template says: what is under it is drawn before the
-            // line, and what is across it and after it is drawn after the line.
+            // line, and what is across it and after it is drawn after the line; what is beside it and after it is drawn before the line, where a
+            // place is left for that.
             foreach (var (piece, other, side) in reference.Meetings)
             {
                 counts.Meetings++;
                 var pieceAt = reference.OpOf[piece.At];
-                var ok = side == Side.Under
-                    ? reference.OpEnd[other.At] >= 0 && reference.OpEnd[other.At] < pieceAt
-                    : reference.OpOf[other.At] >= 0 && pieceAt >= 0 && pieceAt < reference.OpOf[other.At];
+                var ok = side switch
+                {
+                    Side.Under => reference.OpEnd[other.At] >= 0 && reference.OpEnd[other.At] < pieceAt,
+                    Side.Beside => reference.OpEnd[other.At] < 0 || (pieceAt >= 0 && reference.OpEnd[other.At] < pieceAt),
+                    _ => reference.OpOf[other.At] >= 0 && pieceAt >= 0 && pieceAt < reference.OpOf[other.At],
+                };
                 if (!ok)
                 {
                     mismatches.Add(
                         $"page {counts.Pages}: section {piece.Section}, elements {piece.Index} and {other.Index} ({side}) are not in template order");
-                }
-            }
-
-            // What is beside the pieces of a run and after them is all before the line or all after it, and never some of each.
-            foreach (var (run, beside) in reference.BesideRuns)
-            {
-                var line = reference.OpOf[run.Pieces[0]];
-                var before = beside.Count(o => line < reference.OpOf[o.At]);
-                var behind = beside.Count(o => line > reference.OpEnd[o.At]);
-                if (before != beside.Count && behind != beside.Count)
-                {
-                    mismatches.Add($"page {counts.Pages}: what is beside the line is some before it and some after it");
                 }
             }
         }
@@ -836,10 +864,13 @@ public sealed partial class ReportDrawingTests
         Need(counts.Links, 3_000, "links from one piece to the next");
         Need(counts.Unit, 100, "links that are a unit apart");
         Need(counts.Ambiguous, 100, "links with more than one piece to go on from");
-        Need(counts.Runs, 2_000, "runs of two pieces or more");
+        Need(counts.Runs, 1_500, "runs of two pieces or more");
         Need(counts.Cut, 300, "runs that are not the whole of their chain");
-        Need(counts.BeforeAll, 100, "runs with what is beside them all after the line");
-        Need(counts.AfterAll, 100, "runs with what is beside them all before the line");
+        Need(counts.AfterAll, 100, "lines that are drawn after what is beside them");
+        Need(counts.Alone, 100, "pieces alone that have their line at another place than their own");
+        Need(counts.Inside, 100, "things that are wholly inside a rule and across it");
+        Need(counts.ThinLines, 100, "lines of a point or less that cross a rule");
+        Need(counts.LettersBeside, 100, "letters that overlap a piece without crossing it");
         Need(counts.Meetings, 5_000, "pieces and paint that meet");
         Need(counts.FooterRuns, 100, "runs that end in the page footer");
         Need(counts.LettersAcross, 100, "letters that are across a piece");

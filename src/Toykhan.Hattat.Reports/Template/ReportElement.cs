@@ -160,8 +160,9 @@ public sealed record PageNumberElement : ReportTextElement
 /// and <see cref="Color"/>, when it begins where the earlier one ends or one unit (1/65,536 pt) below it, and lines that go on from one another
 /// are drawn as one line, so that a rule that runs through several sections has no pale row of pixels where two of them meet. Only that line is
 /// moved: it is drawn at one place in the order of drawing, and what lies over or under each of its pieces in its own section stays over or under
-/// it, including the letters of a text that has no background. The line is drawn before or after what only reaches its sides, as the cells of a
-/// table do, and where no place keeps all of that the rule is cut into more than one line. A line that is not opaque is drawn as it is.
+/// it, including the letters of a text that has no background. The line is drawn right after what only reaches its sides, as the cells of a
+/// table do, so it is the same in every row, and where no place keeps all of that the rule is cut into more than one line. A line that is not
+/// opaque is drawn as it is.
 /// </remarks>
 public sealed record LineElement : ReportElement
 {

@@ -92,7 +92,7 @@ public sealed class TextLettersTests
         };
 
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)));
+        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)), RunRig.Extents);
 
         var document = new Document(new DocumentOptions { Fonts = fonts });
         document.AddPage(new PageSize(Length.Pt(595), Length.Pt(842)), Length.Zero).AddText(layout, Length.Pt(Left), Length.Pt(Top), Color.Black);
@@ -140,7 +140,7 @@ public sealed class TextLettersTests
         };
 
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)));
+        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)), RunRig.Extents);
 
         var document = new Document(new DocumentOptions { Fonts = fonts });
         document.AddPage(new PageSize(Length.Pt(250), Length.Pt(150)), Length.Zero).AddText(layout, Length.Pt(Left), Length.Pt(Top), Color.Black);
@@ -171,41 +171,77 @@ public sealed class TextLettersTests
         Assert.True(scale > 0);
     }
 
-    [Fact]
-    public void The_area_of_a_line_is_where_the_ink_goes_up_and_down_from_the_baseline_and_not_less_than_the_line_whatever_its_height()
+    [Theory]
+    [InlineData(0.6)]
+    [InlineData(1.0)]
+    [InlineData(1.2)]
+    [InlineData(3.0)]
+    public void The_area_of_a_line_that_has_a_line_height_is_where_the_font_goes_up_and_down_from_the_baseline_and_not_the_box_of_the_line(
+        double lineHeight)
     {
         using var fonts = TestFonts.Collection();
-        var style = BookshopOrder.Style() with { Size = 10, LineHeight = 0.6 };
+        var style = BookshopOrder.Style() with { Size = 10, LineHeight = lineHeight };
         var layout = TextLayout.Create("Shelf", style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(150) });
-        var element = new StaticTextElement
-        {
-            Text = "Shelf",
-            X = Length.Pt(Left),
-            Y = Length.Pt(Top),
-            Width = Length.Pt(150),
-            Height = Length.Pt(60),
-            Style = style,
-        };
+        var element = Element(style);
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
 
-        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)));
+        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)), RunRig.Extents);
 
-        // The baseline is measured from the top of the text; the ink goes 1.1 sizes above it and 0.35 below.
+        // The font is asked what it goes above the baseline and under it, with no line height, and the area is that from the baseline of the line.
+        var (above, below) = RunRig.Extents.Of(style);
         var baseline = ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(layout.Lines[0].Baseline);
-        var size = ReportUnits.Of(Length.Pt(10));
         Assert.Single(areas);
-        Assert.InRange(areas[0].Top, baseline - (size * 11 / 10) - Step, baseline - (size * 11 / 10) + Step);
-        Assert.InRange(areas[0].Bottom, baseline + (size * 35 / 100) - Step, baseline + (size * 35 / 100) + Step);
+        Assert.InRange(areas[0].Top, baseline - above - Step, baseline - above + Step);
+        Assert.InRange(areas[0].Bottom, baseline + below - Step, baseline + below + Step);
 
-        // A line that is higher than that is the box of the line.
-        var tall = BookshopOrder.Style() with { Size = 10, LineHeight = 3.0 };
-        var tallLayout = TextLayout.Create("Shelf", tall, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(150) });
-        areas.Clear();
-        TextLetters.Add(areas, element with { Style = tall }, tallLayout, ReportUnits.Of(Length.Pt(Top)));
+        // The font of 10 pt goes about its size above the baseline, and a fifth of it under, whatever the line height: it is not 1.1 and 0.35.
+        Assert.InRange(above, 9 * ReportUnits.PerPoint, 13 * ReportUnits.PerPoint);
+        Assert.InRange(below, 2 * ReportUnits.PerPoint, 5 * ReportUnits.PerPoint);
+    }
+
+    [Fact]
+    public void The_area_of_a_line_that_has_no_line_height_is_the_box_of_the_line()
+    {
+        using var fonts = TestFonts.Collection();
+        var style = BookshopOrder.Style() with { Size = 10, LineHeight = null };
+        var layout = TextLayout.Create("Shelf\nShelf", style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(150) });
+        var areas = new List<(long Left, long Right, long Top, long Bottom)>();
+
+        TextLetters.Add(areas, Element(style), layout, ReportUnits.Of(Length.Pt(Top)), RunRig.Extents);
+
+        // The first line begins at the top of the text, and each line ends where the next begins: the lines are touching and not overlapping.
+        Assert.Equal(2, areas.Count);
         Assert.Equal(ReportUnits.Of(Length.Pt(Top)), areas[0].Top);
         Assert.InRange(
             areas[0].Bottom,
-            ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(tallLayout.Lines[0].Height) - Step,
-            ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(tallLayout.Lines[0].Height) + Step);
+            ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(layout.Lines[0].Height) - Step,
+            ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(layout.Lines[0].Height) + Step);
+        Assert.Equal(areas[0].Bottom, areas[1].Top);
     }
+
+    [Fact]
+    public void The_extents_of_a_font_are_the_same_for_a_style_whatever_its_line_height_and_are_not_made_again()
+    {
+        using var fonts = TestFonts.Collection();
+        var extents = new FontExtents(fonts);
+        var style = BookshopOrder.Style() with { Size = 10 };
+
+        var a = extents.Of(style with { LineHeight = 0.6 });
+        var b = extents.Of(style with { LineHeight = 3.0 });
+        var bigger = extents.Of(style with { Size = 20 });
+
+        Assert.Equal(a, b);
+        Assert.True(a.Above > 0 && a.Below > 0);
+        Assert.InRange(bigger.Above, (2 * a.Above) - Step, (2 * a.Above) + Step);
+    }
+
+    private static StaticTextElement Element(TextStyle style) => new()
+    {
+        Text = "Shelf",
+        X = Length.Pt(Left),
+        Y = Length.Pt(Top),
+        Width = Length.Pt(150),
+        Height = Length.Pt(60),
+        Style = style,
+    };
 }

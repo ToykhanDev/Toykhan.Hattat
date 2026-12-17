@@ -18,28 +18,28 @@ internal readonly record struct RunLine(long Left, long Thickness, Color Color, 
 /// <remarks>
 /// <para>
 /// The pieces that go on from one another (see <see cref="LineChains"/>) are drawn as one line, from the top of the first to the end of the last,
-/// at one place in the order of drawing, and nothing is drawn where the pieces were. Only this line changes its place: every other element is
-/// drawn where the template puts it. The elements of the section of each piece decide the place (see <see cref="SectionPaint"/>). The line is
-/// after everything that is under a piece, at the last piece that has something under it or at the first if none has; before everything that is
-/// across a piece and comes after it; and, for what is beside a piece and comes after it, before all of it, or, where that is not possible,
-/// right after the last of it, so that no row has the line half under and half over.
+/// at one place in the order of drawing, and nothing is drawn where the pieces were. A piece that goes on from none is a run of its own. Only the
+/// line changes its place: every other element is drawn where the template puts it. The elements of the section of each piece decide the place
+/// (see <see cref="SectionPaint"/>). The line is after everything that is under a piece, at the last piece that has something under it or at the
+/// first if none has; after everything that is beside a piece and comes after it, right after the last of it, so that the line has its whole
+/// thickness in every row and no row has it half under and half over; and before everything that is across a piece and comes after it.
 /// </para>
 /// <para>
-/// A chain is cut from the top down: a piece joins the run as long as such a place is left, and else a new run begins with it. A run of one piece
-/// is drawn where it is. Two rules that cross keep the order of the template: where they meet, the later is across the earlier, so the line of
-/// the earlier is before it, and the earlier is under the later, so the line of the later is after it; if both lines are between the same two
-/// elements, the one whose last piece with something under it comes first is drawn first.
+/// A chain is cut from the top down: a piece joins the run as long as such a place is left, and else a new run begins with it. A run that has
+/// no such place, which can only be one piece, is drawn where its piece is. Two rules that cross keep the order of the template: where they meet,
+/// the later is across the earlier, so the line of the earlier is before it, and the earlier is under the later, so the line of the later is
+/// after it; if both lines are at the same place, the one whose last piece with something under it comes first is drawn first.
 /// </para>
 /// <para>
-/// A page with no vertical line costs a look at its elements. Otherwise the cost is that of its pieces and, for those in a chain, of the
-/// elements of their own sections for each piece.
+/// A page with no vertical line costs a look at its elements. Otherwise the cost is that of its pieces and of the elements of their own
+/// sections for each piece.
 /// </para>
 /// </remarks>
 internal sealed class VerticalRuns
 {
     private static readonly VerticalRuns None = new([], []);
 
-    // The pieces that are in a run of two or more draw nothing where they are: their section and their place in it.
+    // The pieces whose line is drawn at another place than their own draw nothing where they are: their section and their place in it.
     private readonly HashSet<long> _absorbed;
 
     // The lines of the runs, by the element that they are drawn before: the place in the page of the element, and for the end of a section, of the
@@ -52,10 +52,10 @@ internal sealed class VerticalRuns
         _lines = lines;
     }
 
-    /// <summary>Whether a vertical line is a piece of a run of two or more, and so draws nothing where it is.</summary>
+    /// <summary>Whether a vertical line is a piece whose line is drawn at another place, and so draws nothing where it is.</summary>
     /// <param name="section">The place of the section in the sections of the page.</param>
     /// <param name="element">The place of the line in its section.</param>
-    /// <returns><see langword="true"/> for a piece of a run of two pieces or more.</returns>
+    /// <returns><see langword="true"/> for a piece of a run of two pieces or more, or a piece alone that is drawn at another place.</returns>
     internal bool Absorbs(int section, int element) => _absorbed.Count > 0 && _absorbed.Contains(Key(section, element));
 
     /// <summary>The lines of the runs that are drawn before an element of a page.</summary>
@@ -69,11 +69,12 @@ internal sealed class VerticalRuns
 
     /// <summary>Works out the runs of the vertical lines of a page.</summary>
     /// <param name="sections">The sections of the page, in the order in which they are drawn.</param>
+    /// <param name="extents">The extents of the fonts, for the letters of the texts that have a line height.</param>
     /// <returns>The runs.</returns>
-    internal static VerticalRuns Of(IReadOnlyList<PageSection> sections)
+    internal static VerticalRuns Of(IReadOnlyList<PageSection> sections, FontExtents extents)
     {
         var pieces = PiecesOf(sections);
-        if (pieces.Count < 2)
+        if (pieces.Count < 1)
         {
             return None;
         }
@@ -84,9 +85,9 @@ internal sealed class VerticalRuns
         var paints = new SectionPaint?[sections.Count];
         for (var head = 0; head < pieces.Count; head++)
         {
-            if (chains.Previous[head] < 0 && chains.Next[head] >= 0)
+            if (chains.Previous[head] < 0)
             {
-                Cut(head, pieces, chains, sections, paints, absorbed, lines);
+                Cut(head, pieces, chains, sections, extents, paints, absorbed, lines);
             }
         }
 
@@ -130,32 +131,28 @@ internal sealed class VerticalRuns
         public int Count;
         public long Anchor; // the place of the last piece that has something under it, or of the first piece if none has
         public long Across = long.MaxValue; // the first element that is across a piece and after it
-        public long BesideFirst = long.MaxValue; // the first element that is beside a piece and after it
-        public long BesideLast = -1; // the last element that is beside a piece and after it
+        public long Beside = -1; // the last element that is beside a piece and after it
 
         public Run()
         {
         }
 
-        // The place of the line, or -1 if the pieces have none: before all that is beside, if that is before what is across, and else after it.
+        // The place of the line: after what is under the pieces and after what is beside them, if that is before what is across them. If it is not,
+        // the pieces have no place, but for a piece alone, which is drawn where it is: -1.
         public readonly long Place()
         {
-            if (Anchor <= Across && Anchor <= BesideFirst)
-            {
-                return Anchor;
-            }
-
-            var after = Math.Max(Anchor, BesideLast + 1);
-            return BesideLast >= 0 && after <= Across ? after : -1;
+            var after = Math.Max(Anchor, Beside + 1);
+            return after <= Across ? after : Count == 1 ? Anchor : -1;
         }
     }
 
-    // Cuts one chain, from its first piece down, into runs, and puts the runs of two pieces or more in the lines.
+    // Cuts one chain, from its first piece down, into runs, and puts the runs that are not drawn where their piece is in the lines.
     private static void Cut(
         int head,
         List<LinePiece> pieces,
         LineChains chains,
         IReadOnlyList<PageSection> sections,
+        FontExtents extents,
         SectionPaint?[] paints,
         HashSet<long> absorbed,
         Dictionary<long, List<RunLine>> lines)
@@ -164,7 +161,7 @@ internal sealed class VerticalRuns
         for (var at = head; at >= 0; at = chains.Next[at])
         {
             var piece = pieces[at];
-            paints[piece.Section] ??= new SectionPaint(sections[piece.Section]);
+            paints[piece.Section] ??= new SectionPaint(sections[piece.Section], extents);
             var facts = paints[piece.Section]!.Of(piece.Element, piece.Left, piece.Thickness, piece.Color, piece.Top, piece.Bottom);
             if (run.Count == 0)
             {
@@ -194,8 +191,7 @@ internal sealed class VerticalRuns
         run.Across = Math.Min(run.Across, facts.FirstAcross == int.MaxValue ? long.MaxValue : Key(piece.Section, facts.FirstAcross));
         if (facts.LastBeside >= 0)
         {
-            run.BesideFirst = Math.Min(run.BesideFirst, Key(piece.Section, facts.FirstBeside));
-            run.BesideLast = Math.Max(run.BesideLast, Key(piece.Section, facts.LastBeside));
+            run.Beside = Math.Max(run.Beside, Key(piece.Section, facts.LastBeside));
         }
 
         run.Last = at;
@@ -203,7 +199,7 @@ internal sealed class VerticalRuns
         return run;
     }
 
-    // Puts a run in the lines, and its pieces in the absorbed. A run of one piece is drawn where it is.
+    // Puts a run in the lines, and its pieces in the absorbed. A piece alone that has its line where it is draws it there.
     private static void Close(
         Run run,
         List<LinePiece> pieces,
@@ -211,14 +207,14 @@ internal sealed class VerticalRuns
         HashSet<long> absorbed,
         Dictionary<long, List<RunLine>> lines)
     {
-        if (run.Count < 2)
+        var place = run.Place();
+        if (run.Count < 2 && place == run.Anchor)
         {
             return;
         }
 
         var first = pieces[run.First];
         var line = new RunLine(first.Left, first.Thickness, first.Color, first.Top, pieces[run.Last].Bottom, run.Anchor);
-        var place = run.Place();
         if (!lines.TryGetValue(place, out var here))
         {
             lines[place] = here = [];

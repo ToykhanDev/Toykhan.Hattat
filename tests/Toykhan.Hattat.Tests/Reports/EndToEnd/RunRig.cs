@@ -16,6 +16,9 @@ internal static class RunRig
     internal static readonly Color Red = Color.FromHex("#FF0000");
     internal static readonly Color Yellow = Color.FromHex("#FFFF00");
 
+    /// <summary>The extents of the fonts of the tests, for the letters of texts that have a line height; the fonts live as long as they do.</summary>
+    internal static readonly FontExtents Extents = new(TestFonts.Collection());
+
     /// <summary>A piece of a rule at 10 pt from the left and 4 pt wide, in the first section, as the first element of it.</summary>
     internal static LinePiece Piece(long top, long bottom, long left = 10 * Point, long thickness = 4 * Point, Color? color = null) =>
         new(0, 0, left, thickness, color ?? Grey, top, bottom);
@@ -79,9 +82,10 @@ internal static class RunRig
         Color? background = null,
         TextDirection direction = TextDirection.Auto,
         long top = 0,
-        long height = 100 * Point)
+        long height = 100 * Point,
+        TextStyle? textStyle = null)
     {
-        var style = BookshopOrder.Style();
+        var style = textStyle ?? BookshopOrder.Style();
         var element = new StaticTextElement
         {
             Text = text,

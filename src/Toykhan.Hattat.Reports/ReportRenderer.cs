@@ -159,6 +159,7 @@ internal sealed class ReportRenderer
         var pages = _pages!;
         var document = new Document(new DocumentOptions { Fonts = _options.Fonts, MissingGlyphs = _options.MissingGlyphs });
         var fitter = new TextFitter(_options.Fonts, _options.MissingGlyphs, _warnings);
+        var extents = new FontExtents(_options.Fonts);
         var lastRow = _rows!.Count - 1;
         for (var number = 1; number <= pages.Count; number++)
         {
@@ -171,7 +172,7 @@ internal sealed class ReportRenderer
                 _template.MarginRight,
                 _template.MarginBottom);
             var sections = Arrange(plan, fitter, new PageNumbers(number, pages.Count), lastRow);
-            var runs = VerticalRuns.Of(sections);
+            var runs = VerticalRuns.Of(sections, extents);
             for (var i = 0; i < sections.Count; i++)
             {
                 Draw(page, sections[i], i, runs);
