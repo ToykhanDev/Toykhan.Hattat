@@ -156,15 +156,13 @@ public sealed record PageNumberElement : ReportTextElement
 /// A straight line, horizontal or vertical.
 /// </summary>
 /// <remarks>
-/// A vertical line that begins where an opaque vertical line of the same <see cref="ReportElement.X"/>, <see cref="Thickness"/> and
-/// <see cref="Color"/> that was drawn before it on the same page ends, or one unit (1/65,536 pt) below it, is drawn from 1 pt higher (from
-/// the top of the earlier line if that is shorter than 1 pt), so that a rule that runs through several sections has no pale row of pixels
-/// where two of them meet. It ends where it did, and nothing else about it, the layout or the order of drawing changes. A line that is not
-/// opaque is drawn as it is.
-/// A line whose end is painted over is not joined to: if an element that comes after the line in its section paints over any part of its last 1 pt (a
-/// line, a fill or an outline, the background of a text, or the box of a picture that is drawn, all of the box also where the picture does not fill
-/// it; not the letters of a text, and not paint that is opaque and of the same <see cref="Color"/>), a line that begins where it ends is drawn from
-/// its own top, so that it does not cut what was painted there.
+/// An opaque vertical line goes on from an earlier one of the same page that has the same <see cref="ReportElement.X"/>, <see cref="Thickness"/>
+/// and <see cref="Color"/>, when it begins where the earlier one ends or one unit (1/65,536 pt) below it. Lines that go on from one another are
+/// drawn as one line, so that a rule that runs through several sections has no pale row of pixels where two of them meet. The one line is drawn
+/// where one of the lines was in the order of drawing, and what lies over or under each line stays over or under it (in its own section: a line,
+/// a fill or an outline, the background of a text, or the box of a picture that is drawn; not the letters of a text, and not paint that is opaque
+/// and of the same <see cref="Color"/>); where no place keeps that, the rule is cut into more than one line. A line that is not opaque is drawn as
+/// it is.
 /// </remarks>
 public sealed record LineElement : ReportElement
 {

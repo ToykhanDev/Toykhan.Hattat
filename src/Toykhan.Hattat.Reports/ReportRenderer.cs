@@ -127,11 +127,16 @@ internal sealed class ReportRenderer
     private LaidOutSection LayOutBlock(FlowBlock block)
     {
         var laid = _layouter!.LayOut(block.Section, block.SectionIndex, block.ValueRow, block.FirstRow, block.LastRow, _bodyHeight);
-        ResolveImages(laid, block.ValueRow);
+        if (ResolveImages(laid, block.ValueRow) is { } found)
+        {
+            _images.Add(laid, found);
+        }
+
         return laid;
     }
 
-    private void ResolveImages(LaidOutSection laid, int valueRow)
+    // The pictures of the elements of a section, by their place in it, or null if it has none. A place that is null draws nothing.
+    private DocumentImage?[]? ResolveImages(LaidOutSection laid, int valueRow)
     {
         DocumentImage?[]? found = null;
         for (var i = 0; i < laid.Elements.Count; i++)
@@ -144,10 +149,7 @@ internal sealed class ReportRenderer
             }
         }
 
-        if (found is not null)
-        {
-            _images.Add(laid, found);
-        }
+        return found;
     }
 
     // ---- the drawing ----------------------------------------------------------------------------------------------------------------
@@ -168,35 +170,11 @@ internal sealed class ReportRenderer
                 _template.MarginTop,
                 _template.MarginRight,
                 _template.MarginBottom);
-            var numbers = new PageNumbers(number, pages.Count);
-            var joins = new VerticalLineJoins();
-
-            // The order of drawing within a page: the report header (the first page), the page header, the body from the top down (what is printed
-            // again first), and the page footer.
-            if (plan.ReportHeader is { } reportHeader)
+            var sections = Arrange(plan, fitter, new PageNumbers(number, pages.Count), lastRow);
+            var runs = VerticalRuns.Of(sections);
+            for (var i = 0; i < sections.Count; i++)
             {
-                Draw(page, fitter, reportHeader.Layout, reportHeader.Top, numbers, joins);
-            }
-
-            if (_pageHeader >= 0)
-            {
-                var laid = _layouter!.LayOut(_template.Sections[_pageHeader], _pageHeader, plan.HeaderRow, 0, lastRow, _bodyHeight);
-                ResolveImages(laid, plan.HeaderRow);
-                Draw(page, fitter, laid, plan.PageHeaderTop, numbers, joins);
-                _images.Remove(laid); // laid out for this page only: a long report does not keep one for each page
-            }
-
-            foreach (var placed in plan.Body)
-            {
-                Draw(page, fitter, placed.Layout, placed.Top, numbers, joins);
-            }
-
-            if (_pageFooter >= 0)
-            {
-                var laid = _layouter!.LayOut(_template.Sections[_pageFooter], _pageFooter, plan.FooterRow, 0, lastRow, _bodyHeight);
-                ResolveImages(laid, plan.FooterRow);
-                Draw(page, fitter, laid, _contentHeight - laid.Height, numbers, joins);
-                _images.Remove(laid);
+                Draw(page, sections[i], i, runs);
             }
         }
 
@@ -205,12 +183,61 @@ internal sealed class ReportRenderer
 
     private readonly record struct PageNumbers(int Page, int Pages);
 
-    // Draws the elements of a section in the order of the template. The top of the section is in units from the top of the content area. The joins
-    // are those of the page: what a vertical line was drawn there, whatever the section it is in.
-    private void Draw(Page page, TextFitter fitter, LaidOutSection laid, long top, PageNumbers numbers, VerticalLineJoins joins)
+    // The sections of a page in the order in which they are drawn: the report header (the first page), the page header, the body from the top down
+    // (what is printed again first), and the page footer. Everything that can say a warning is done here, in that order, so that the drawing of the
+    // page, which needs to know the whole page first (see VerticalRuns), says none: the page header and the page footer are laid out for this page,
+    // and the page numbers are fitted in their boxes.
+    private List<PageSection> Arrange(ReportPage plan, TextFitter fitter, PageNumbers numbers, int lastRow)
     {
-        _images.TryGetValue(laid, out var images);
-        SectionPaint? paint = null; // made when the section has a vertical line that can be joined, and not for the others
+        var sections = new List<PageSection>(plan.Body.Count + 3);
+        if (plan.ReportHeader is { } reportHeader)
+        {
+            sections.Add(Arrange(fitter, reportHeader.Layout, reportHeader.Top, numbers, _images.GetValueOrDefault(reportHeader.Layout)));
+        }
+
+        if (_pageHeader >= 0)
+        {
+            // Laid out for this page only: a long report does not keep one for each page.
+            var laid = _layouter!.LayOut(_template.Sections[_pageHeader], _pageHeader, plan.HeaderRow, 0, lastRow, _bodyHeight);
+            sections.Add(Arrange(fitter, laid, plan.PageHeaderTop, numbers, ResolveImages(laid, plan.HeaderRow)));
+        }
+
+        foreach (var placed in plan.Body)
+        {
+            sections.Add(Arrange(fitter, placed.Layout, placed.Top, numbers, _images.GetValueOrDefault(placed.Layout)));
+        }
+
+        if (_pageFooter >= 0)
+        {
+            var laid = _layouter!.LayOut(_template.Sections[_pageFooter], _pageFooter, plan.FooterRow, 0, lastRow, _bodyHeight);
+            sections.Add(Arrange(fitter, laid, _contentHeight - laid.Height, numbers, ResolveImages(laid, plan.FooterRow)));
+        }
+
+        return sections;
+    }
+
+    private static PageSection Arrange(TextFitter fitter, LaidOutSection laid, long top, PageNumbers numbers, DocumentImage?[]? images)
+    {
+        PlacedText[]? placed = null;
+        for (var i = 0; i < laid.Elements.Count; i++)
+        {
+            if (laid.Elements[i].Element is PageNumberElement number)
+            {
+                placed ??= new PlacedText[laid.Elements.Count];
+                placed[i] = fitter.PlaceFixed(number, laid.Elements[i].Path, Pattern(number.Pattern, numbers));
+            }
+        }
+
+        return new PageSection(laid, top, images, placed);
+    }
+
+    // Draws the elements of a section in the order of the template. The top of the section is in units from the top of the content area. A vertical
+    // line is drawn as its run says (see VerticalRuns): the runs are those of the page, whatever the sections that their pieces are in.
+    private static void Draw(Page page, PageSection section, int index, VerticalRuns runs)
+    {
+        var laid = section.Layout;
+        var top = section.Top;
+        var images = section.Images;
         for (var i = 0; i < laid.Elements.Count; i++)
         {
             var element = laid.Elements[i];
@@ -218,27 +245,14 @@ internal sealed class ReportRenderer
             switch (element.Element)
             {
                 case PageNumberElement number:
-                    var placed = fitter.PlaceFixed(number, element.Path, Pattern(number.Pattern, numbers));
+                    var placed = section.Numbers![i];
                     DrawText(page, number, element, placed.Layout, y, y + placed.Offset);
                     break;
                 case ReportTextElement text:
                     DrawText(page, text, element, element.Text, y, top + element.TextTop);
                     break;
                 case LineElement line:
-                    var paintedOver = false;
-                    if (line.Orientation == LineOrientation.Vertical && line.Color.Alpha == byte.MaxValue && element.Height > 0)
-                    {
-                        paint ??= new SectionPaint(laid, top, images);
-                        paintedOver = paint.IsPaintedOver(
-                            i,
-                            ReportUnits.Of(line.X),
-                            ReportUnits.Of(line.Thickness),
-                            line.Color,
-                            y,
-                            element.Height);
-                    }
-
-                    DrawLine(page, line, element, y, joins, paintedOver);
+                    DrawLine(page, line, element, y, line.Orientation == LineOrientation.Vertical ? runs.Of(index, i) : default);
                     break;
                 case RectangleElement rectangle:
                     page.AddRectangle(new Rectangle
@@ -303,19 +317,21 @@ internal sealed class ReportRenderer
     }
 
     // A line is given to the page by its centre line: a horizontal one is as far from the top of its place as half its thickness, a vertical one from
-    // the left. A vertical line that goes on from another one (a column rule of two sections that lie one under the other) is drawn from a little
-    // higher, so that the edges of the two, which are not on a pixel of the page, cover the row of pixels that they share (see VerticalLineJoins). A
-    // line whose end is painted over by an element that comes after it is not kept for the lines that go on from it (see SectionPaint).
-    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top, VerticalLineJoins joins, bool paintedOver)
+    // the left. A vertical line that is a piece of a run of two or more (see VerticalRuns) is not drawn, or is drawn as the whole of the run.
+    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top, RunSlot run)
     {
         var left = ReportUnits.Of(line.X);
         var thickness = ReportUnits.Of(line.Thickness);
         if (line.Orientation == LineOrientation.Vertical)
         {
+            if (run.Role == RunRole.Absorbed)
+            {
+                return;
+            }
+
             var centre = ReportUnits.ToLength(left + (thickness / 2));
-            var end = ReportUnits.ToLength(top + element.Height);
-            var start = joins.Start(left, thickness, line.Color, top, element.Height, paintedOver);
-            page.AddLine(centre, ReportUnits.ToLength(start), centre, end, ReportUnits.ToLength(thickness), line.Color);
+            var (start, end) = run.Role == RunRole.Carrier ? (run.Top, run.Bottom) : (top, top + element.Height);
+            page.AddLine(centre, ReportUnits.ToLength(start), centre, ReportUnits.ToLength(end), ReportUnits.ToLength(thickness), line.Color);
             return;
         }
 
