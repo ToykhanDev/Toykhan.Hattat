@@ -279,6 +279,14 @@ public sealed partial class DocumentationSamplesTests
             compiledWith,
             types);
 
+        // The table has the namespaces of internal types too, with no name: only the count of names tells that such a namespace has no public type.
+        var internalOnly = UsingProblems(
+            "internal.md",
+            "The examples need `using Toykhan.Hattat.Skia;`.\n\n<!-- sample: plain -->\n```csharp\nx\n```\n",
+            regions,
+            compiledWith,
+            types);
+
         var allNamed = UsingProblems(
             "third.md",
             "The examples need `using Toykhan.Hattat;`, `using Toykhan.Hattat.Reports;` and `using System.Globalization;`.\n\n<!-- sample: formats -->\n```csharp\nx\n```\n",
@@ -291,6 +299,7 @@ public sealed partial class DocumentationSamplesTests
         Assert.Contains("CultureInfo", problem, StringComparison.Ordinal);
         Assert.Contains("System.Globalization", problem, StringComparison.Ordinal);
         Assert.Contains(nonsense, text => text.Contains("Toykhan.Nonsense", StringComparison.Ordinal));
+        Assert.Contains(internalOnly, text => text.Contains("'Toykhan.Hattat.Skia', which has no public type", StringComparison.Ordinal));
         Assert.Empty(allNamed);
     }
 }
