@@ -171,8 +171,9 @@ it was designed with. It does not push other elements, and it may stand over the
 is `Horizontal` (the default) or `Vertical`. A horizontal line is `Length` wide and `Thickness` high, a vertical line is `Length` high and
 `Thickness` wide, and `X` and `Y` are the top left corner of the rectangle that the line covers. `Color` is black by default. A `RectangleElement`
 needs a `Width` and a `Height`, both above 0. Its `Fill` (the inside) and its `Stroke` (the outline) are fully transparent by default, so a
-rectangle that is given only its size prints nothing, and no warning says so: give it a `Fill`, a `Stroke` or both. `StrokeWidth` is the width of
-the outline, which is drawn inside the rectangle; it is 0 by default. The example [below](#a-report-of-orders) has a grey rectangle behind the head of an
+rectangle that is given only its size prints nothing, and no warning says so. `StrokeWidth` is the width of the outline, which is drawn inside
+the rectangle, and it is 0 by default, so a `Stroke` alone prints nothing either (and no warning says so): give the rectangle a `Fill`, or a `Stroke`
+with a `StrokeWidth` above 0, or both. The example [below](#a-report-of-orders) has a grey rectangle behind the head of an
 order, and a vertical line between its labels and its values, and both stretch with the head.
 
 ## Data
