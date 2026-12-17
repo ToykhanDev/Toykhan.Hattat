@@ -22,16 +22,18 @@ namespace Toykhan.Hattat.Reports;
 internal sealed class WarningCollector
 {
     // A warning is told apart by its kind, its path and its name; a column or a parameter that is missing has no path to tell it apart by.
-    private readonly Dictionary<(ReportWarningKind Kind, string Path, string? Name), int> _places = [];
+    private readonly Dictionary<(ReportWarningKind Kind, string Path, string? Name, bool IsColumn), int> _places = [];
     private readonly List<Entry> _entries = [];
 
-    private sealed class Entry(ReportWarningKind kind, string path, string? name)
+    private sealed class Entry(ReportWarningKind kind, string path, string? name, bool nameIsColumn)
     {
         internal ReportWarningKind Kind { get; } = kind;
 
         internal string Path { get; } = path;
 
         internal string? Name { get; } = name;
+
+        internal bool NameIsColumn { get; } = nameIsColumn;
 
         internal int Count { get; set; }
     }
@@ -42,9 +44,11 @@ internal sealed class WarningCollector
     /// the sorting. For a missing column and a missing parameter, the place that met it; only the first place that does is kept.</param>
     /// <param name="name">The column, the parameter or the key that it is about. It has to be given for <see cref="ReportWarningKind.MissingColumn"/>
     /// and <see cref="ReportWarningKind.MissingParameter"/>; it may be null for the others.</param>
+    /// <param name="nameIsColumn">Whether the name is the column that a key is read from, and not a key; only the message of
+    /// <see cref="ReportWarningKind.MissingImage"/> tells the two apart.</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null, or the name is null for a kind that needs it.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not one of the kinds.</exception>
-    internal void Add(ReportWarningKind kind, string path, string? name)
+    internal void Add(ReportWarningKind kind, string path, string? name, bool nameIsColumn = false)
     {
         if (!Enum.IsDefined(kind))
         {
@@ -58,12 +62,12 @@ internal sealed class WarningCollector
             throw new ArgumentNullException(nameof(name), "A missing column and a missing parameter have a name.");
         }
 
-        var key = (kind, byName ? string.Empty : path, name);
+        var key = (kind, byName ? string.Empty : path, name, nameIsColumn);
         if (!_places.TryGetValue(key, out var place))
         {
             place = _entries.Count;
             _places.Add(key, place);
-            _entries.Add(new Entry(kind, path, name));
+            _entries.Add(new Entry(kind, path, name, nameIsColumn));
         }
 
         var entry = _entries[place];
@@ -79,19 +83,22 @@ internal sealed class WarningCollector
     /// </summary>
     /// <returns>The warnings.</returns>
     internal IReadOnlyList<ReportWarning> ToList() => Array.AsReadOnly(
-        _entries.Select(entry => new ReportWarning(entry.Kind, entry.Path, entry.Name, entry.Count, MessageOf(entry.Kind, entry.Name))).ToArray());
+        _entries.Select(entry => new ReportWarning(
+            entry.Kind, entry.Path, entry.Name, entry.Count, MessageOf(entry.Kind, entry.Name, entry.NameIsColumn))).ToArray());
 
     // The text of a warning: from the kind and the name only, so that no value of a row is in it.
-    private static string MessageOf(ReportWarningKind kind, string? name) => kind switch
+    private static string MessageOf(ReportWarningKind kind, string? name, bool nameIsColumn) => kind switch
     {
         ReportWarningKind.MissingColumn => $"The data has no column \"{name}\"; its value is empty.",
         ReportWarningKind.MissingParameter => $"The parameters have no parameter \"{name}\"; its value is empty.",
         ReportWarningKind.NotANumber when name is null => "A value that is summed is not a number; it is left out of the sum.",
         ReportWarningKind.NotANumber => $"A value of the column \"{name}\" is not a number; it is left out of the sum.",
         ReportWarningKind.MissingImage when name is null => "No image was found; nothing is drawn.",
+        ReportWarningKind.MissingImage when nameIsColumn => $"No image was found for a key of the column \"{name}\"; nothing is drawn.",
         ReportWarningKind.MissingImage => $"No image was found for \"{name}\"; nothing is drawn.",
         ReportWarningKind.TextCut => "A text is cut with an ellipsis, because it is wider than its box or has more lines than may be printed.",
-        ReportWarningKind.SectionTooTall => "A section is higher than the body of a page; it is cut or goes beyond the page.",
+        ReportWarningKind.SectionTooTall =>
+            "A section is higher than the body of a page; it is printed anyway and may go beyond the body of the page.",
         _ => "A header that is to be repeated does not fit on a page with what follows it; it is left out of the page.",
     };
 }

@@ -159,6 +159,7 @@ public class ImageResolverTests
 
         var warning = Assert.Single(warnings.ToList());
         OrdinalAssert.Equal([Path, "cover-01"], [warning.Path, warning.Name]);
+        Assert.Equal("No image was found for \"cover-01\"; nothing is drawn.", warning.Message);
     }
 
     [Fact]
@@ -174,6 +175,7 @@ public class ImageResolverTests
         Assert.Equal(2, warning.Count);
         Assert.DoesNotContain("secret", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("77", warning.Message, StringComparison.Ordinal);
+        Assert.Equal("No image was found for a key of the column \"cover\"; nothing is drawn.", warning.Message);
     }
 
     [Fact]

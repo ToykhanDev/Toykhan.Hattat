@@ -62,8 +62,9 @@ internal sealed class ImageResolver
 
         if (image is null)
         {
-            // The name is the key only when the element has it; a key that a row gave is not written anywhere.
-            _warnings.Add(ReportWarningKind.MissingImage, path, string.IsNullOrEmpty(element.Key) ? element.Column : key);
+            // The name is the key only when the element has it; a key that a row gave is not written anywhere, and the column is named instead.
+            var fromColumn = string.IsNullOrEmpty(element.Key);
+            _warnings.Add(ReportWarningKind.MissingImage, path, fromColumn ? element.Column : key, nameIsColumn: fromColumn);
         }
 
         return image;

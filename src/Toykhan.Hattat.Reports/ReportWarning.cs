@@ -18,7 +18,7 @@ public enum ReportWarningKind
     /// <summary>A text is cut with an ellipsis, because it is wider than its box, or has more lines than may be printed.</summary>
     TextCut,
 
-    /// <summary>A section is higher than the body of a page, and is cut or goes beyond it.</summary>
+    /// <summary>A section is higher than the body of a page; it is printed anyway, and may go beyond the body of the page.</summary>
     SectionTooTall,
 
     /// <summary>A header that is to be repeated on every page is not repeated on a page, because it does not fit.</summary>

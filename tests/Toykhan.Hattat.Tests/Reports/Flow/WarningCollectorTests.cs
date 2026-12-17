@@ -216,7 +216,7 @@ public class WarningCollectorTests
     [InlineData(
         ReportWarningKind.SectionTooTall,
         null,
-        "A section is higher than the body of a page; it is cut or goes beyond the page.")]
+        "A section is higher than the body of a page; it is printed anyway and may go beyond the body of the page.")]
     [InlineData(
         ReportWarningKind.RepeatedHeaderDropped,
         null,
