@@ -13,11 +13,15 @@ namespace Toykhan.Hattat.Reports;
 /// <para>
 /// A line is joined to an earlier one that was drawn on the same page, is opaque, has the same left edge, the same thickness and the same color,
 /// and ends where this one begins, or one unit before it (a gap of one unit is a join; an overlap of one unit, and a gap of two units or more,
-/// are not). It goes up by <see cref="Overlap"/>, or by the
-/// length of the earlier line if that is less. A line that is not opaque is drawn as it is, and is not kept: two layers of it would show as a
-/// darker band. The overlap is worked out from the true ends and the true lengths of the lines, not from where they were drawn, so a row of
-/// three sections, each with a line, is joined at both places by the same amount. Of several earlier lines that end at the place or one unit
-/// before it, the longest decides.
+/// are not). It goes up by <see cref="Overlap"/>, or by the length of the earlier line if that is less. A line that is not opaque is drawn as it
+/// is, and is not kept: two layers of it would show as a darker band. The overlap is worked out from the true ends and the true lengths of the
+/// lines, not from where they were drawn, so a row of three sections, each with a line, is joined at both places by the same amount. Of several
+/// earlier lines that end at the place or one unit before it, the longest decides.
+/// </para>
+/// <para>
+/// A line whose end is painted over is not kept either (see <see cref="SectionPaint"/>): a line that went up over it would cut what an element
+/// that comes after it in its section painted there, such as a black line along the bottom of a row under grey column lines. The line itself is
+/// drawn as any other is, and is joined to the line above it; only the lines that would go on from it begin at their own tops.
 /// </para>
 /// <para>
 /// The state is one object for a page: the report header, the page header, the body and the page footer are all drawn with it, in the order in
@@ -42,8 +46,11 @@ internal sealed class VerticalLineJoins
     /// <param name="color">The color of the line.</param>
     /// <param name="top">Where the line begins in the layout, in units from the top of the content area.</param>
     /// <param name="length">The length of the line in the layout, in units.</param>
+    /// <param name="paintedOver">Whether an element that comes after the line paints over its end (see <see cref="SectionPaint"/>): the line is then
+    /// not kept, so that a line that begins where it ends is drawn from its own top. The line itself is joined to an earlier one all the
+    /// same.</param>
     /// <returns>Where to draw the line from, in the same units: <paramref name="top"/>, or a little above it.</returns>
-    internal long Start(long left, long thickness, Color color, long top, long length)
+    internal long Start(long left, long thickness, Color color, long top, long length, bool paintedOver = false)
     {
         if (color.Alpha != byte.MaxValue)
         {
@@ -60,7 +67,7 @@ internal sealed class VerticalLineJoins
             start = top - Math.Min(Overlap, earlier);
         }
 
-        if (length > 0)
+        if (length > 0 && !paintedOver)
         {
             ref var longest = ref CollectionsMarshal.GetValueRefOrAddDefault(_lengths, (left, thickness, color, top + length), out _);
             longest = Math.Max(longest, length);

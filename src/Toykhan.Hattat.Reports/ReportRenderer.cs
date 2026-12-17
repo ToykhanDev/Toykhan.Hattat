@@ -210,6 +210,7 @@ internal sealed class ReportRenderer
     private void Draw(Page page, TextFitter fitter, LaidOutSection laid, long top, PageNumbers numbers, VerticalLineJoins joins)
     {
         _images.TryGetValue(laid, out var images);
+        SectionPaint? paint = null; // made when the section has a vertical line that can be joined, and not for the others
         for (var i = 0; i < laid.Elements.Count; i++)
         {
             var element = laid.Elements[i];
@@ -224,7 +225,20 @@ internal sealed class ReportRenderer
                     DrawText(page, text, element, element.Text, y, top + element.TextTop);
                     break;
                 case LineElement line:
-                    DrawLine(page, line, element, y, joins);
+                    var paintedOver = false;
+                    if (line.Orientation == LineOrientation.Vertical && line.Color.Alpha == byte.MaxValue && element.Height > 0)
+                    {
+                        paint ??= new SectionPaint(laid, top, images);
+                        paintedOver = paint.IsPaintedOver(
+                            i,
+                            ReportUnits.Of(line.X),
+                            ReportUnits.Of(line.Thickness),
+                            line.Color,
+                            y,
+                            element.Height);
+                    }
+
+                    DrawLine(page, line, element, y, joins, paintedOver);
                     break;
                 case RectangleElement rectangle:
                     page.AddRectangle(new Rectangle
@@ -290,8 +304,9 @@ internal sealed class ReportRenderer
 
     // A line is given to the page by its centre line: a horizontal one is as far from the top of its place as half its thickness, a vertical one from
     // the left. A vertical line that goes on from another one (a column rule of two sections that lie one under the other) is drawn from a little
-    // higher, so that the edges of the two, which are not on a pixel of the page, cover the row of pixels that they share (see VerticalLineJoins).
-    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top, VerticalLineJoins joins)
+    // higher, so that the edges of the two, which are not on a pixel of the page, cover the row of pixels that they share (see VerticalLineJoins). A
+    // line whose end is painted over by an element that comes after it is not kept for the lines that go on from it (see SectionPaint).
+    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top, VerticalLineJoins joins, bool paintedOver)
     {
         var left = ReportUnits.Of(line.X);
         var thickness = ReportUnits.Of(line.Thickness);
@@ -299,7 +314,7 @@ internal sealed class ReportRenderer
         {
             var centre = ReportUnits.ToLength(left + (thickness / 2));
             var end = ReportUnits.ToLength(top + element.Height);
-            var start = joins.Start(left, thickness, line.Color, top, element.Height);
+            var start = joins.Start(left, thickness, line.Color, top, element.Height, paintedOver);
             page.AddLine(centre, ReportUnits.ToLength(start), centre, end, ReportUnits.ToLength(thickness), line.Color);
             return;
         }

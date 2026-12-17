@@ -161,6 +161,9 @@ public sealed record PageNumberElement : ReportTextElement
 /// the top of the earlier line if that is shorter than 1 pt), so that a rule that runs through several sections has no pale row of pixels
 /// where two of them meet. It ends where it did, and nothing else about it, the layout or the order of drawing changes. A line that is not
 /// opaque is drawn as it is.
+/// A line whose end is painted over is not joined to: if an element that comes after the line in its section paints over any part of its last 1 pt
+/// (a line, a fill or an outline, the background of a text, or a picture that is drawn; not the letters of a text, and not paint that is opaque and
+/// of the same <see cref="Color"/>), a line that begins where it ends is drawn from its own top, so that it does not cut what was painted there.
 /// </remarks>
 public sealed record LineElement : ReportElement
 {
