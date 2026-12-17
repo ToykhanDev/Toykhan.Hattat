@@ -286,8 +286,9 @@ public sealed partial class ReportDrawingTests
     [Fact]
     public void A_rectangle_prints_with_a_fill_or_with_a_stroke_that_has_a_width_and_a_stroke_without_a_width_prints_nothing_and_says_nothing()
     {
-        // The page of the reader's guide says it: a rectangle that is given only its size prints nothing, and so does one that has a Stroke and a StrokeWidth
-        // of 0 (the default). Each report has one rectangle on a page of A4 at 72 dpi (595 x 842 pixels); the ink is counted on the whole page.
+        // The page of the reader's guide says it: a rectangle that is given only its size prints nothing, and so does one that has a Stroke and a
+        // StrokeWidth of 0 (the default). Each report has one rectangle on a page of A4 at 72 dpi (595 x 842 pixels); the ink is counted on the whole
+        // page.
         using var fonts = TestFonts.Collection();
         var size = new RectangleElement { Width = Length.Pt(100), Height = Length.Pt(40) };
 

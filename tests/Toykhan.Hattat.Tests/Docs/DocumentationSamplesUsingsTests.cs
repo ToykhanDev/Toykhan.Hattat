@@ -5,10 +5,10 @@ using UglyToad.PdfPig;
 
 namespace Toykhan.Hattat.Tests.Docs;
 
-// What a page says its examples need. The samples are compiled in this project, which has more `using` lines than a reader's project has, so a page that
-// names too few of them is a page whose code does not compile for whoever follows it. The lock reads the page and the samples of it: the namespaces that a
-// page names must exist, and no sample may use a type of a namespace that the page does not name (a project that has the implicit usings of the SDK is
-// taken as the reader's, so the namespaces of those need no line).
+// What a page says its examples need. The samples are compiled in this project, which has more `using` lines than a reader's project has, so a page
+// that names too few of them is a page whose code does not compile for whoever follows it. The lock reads the page and the samples of it: the
+// namespaces that a page names must exist, and no sample may use a type of a namespace that the page does not name (a project that has the implicit
+// usings of the SDK is taken as the reader's, so the namespaces of those need no line).
 public sealed partial class DocumentationSamplesTests
 {
     // The namespaces that the implicit usings of a console project of the SDK bring in.
@@ -27,7 +27,9 @@ public sealed partial class DocumentationSamplesTests
 
     private static readonly Regex NamedSample = new("<!-- sample: (?<name>[A-Za-z0-9_-]+) -->", RegexOptions.CultureInvariant);
 
-    private static readonly Regex Fence = new("^(?<fence>`{3,}|~{3,}).*?^\\k<fence>[ \\t]*$", RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Singleline);
+    private static readonly Regex Fence = new(
+        "^(?<fence>`{3,}|~{3,}).*?^\\k<fence>[ \\t]*$",
+        RegexOptions.CultureInvariant | RegexOptions.Multiline | RegexOptions.Singleline);
 
     private static readonly Regex Word = new("[A-Za-z_][A-Za-z0-9_]*", RegexOptions.CultureInvariant);
 
@@ -35,10 +37,10 @@ public sealed partial class DocumentationSamplesTests
     // escapes, and a verbatim string).
     private static readonly Regex NotCode = new("//[^\\n]*|@\"(?:[^\"]|\"\")*\"|\"(?:[^\"\\\\\\n]|\\\\.)*\"", RegexOptions.CultureInvariant);
 
-    // The types of the assemblies that the samples use, by namespace: the names of the public types without the arity of a generic one. A namespace that has
-    // only types that a reader cannot see (the namespaces of the drawing and of the Unicode data are such) is there with no name, so that "not in the table"
-    // means that no assembly of the table has the namespace. The assemblies are those of the types that the lines of using of the samples name; a namespace
-    // of another assembly is reported by NamespacesWithoutTypes, never skipped.
+    // The types of the assemblies that the samples use, by namespace: the names of the public types without the arity of a generic one. A namespace
+    // that has only types that a reader cannot see (the namespaces of the drawing and of the Unicode data are such) is there with no name, so that
+    // "not in the table" means that no assembly of the table has the namespace. The assemblies are those of the types that the lines of using of the
+    // samples name; a namespace of another assembly is reported by NamespacesWithoutTypes, never skipped.
     private static Dictionary<string, HashSet<string>> TypesByNamespace()
     {
         var assemblies = new[]
@@ -77,17 +79,20 @@ public sealed partial class DocumentationSamplesTests
         return found;
     }
 
-    // The namespaces of the samples that the table of types does not know: the lock cannot see what a sample takes from them, so it says so and does not
-    // skip them (a namespace of an assembly that the table does not load is the case).
-    private static List<string> NamespacesWithoutTypes(IReadOnlyList<string> compiledWith, IReadOnlyDictionary<string, HashSet<string>> types) => compiledWith
+    // The namespaces of the samples that the table of types does not know: the lock cannot see what a sample takes from them, so it says so and does
+    // not skip them (a namespace of an assembly that the table does not load is the case).
+    private static List<string> NamespacesWithoutTypes(
+        IReadOnlyList<string> compiledWith,
+        IReadOnlyDictionary<string, HashSet<string>> types) => compiledWith
         .Except(ImplicitNamespaces, StringComparer.Ordinal)
         .Where(name => !types.ContainsKey(name))
-        .Select(name => $"The samples are compiled with the namespace '{name}', which no assembly of the table of types has: a page that leaves it out cannot be seen.")
+        .Select(name => $"The samples are compiled with the namespace '{name}', which no assembly of the table of types has: "
+            + "a page that leaves it out cannot be seen.")
         .ToList();
 
-    // The problems of a page: a namespace that it names and that has no public type, and a sample of the page that uses a type of a namespace that the
-    // samples are compiled with (the lines of this file and the namespaces that enclose it) and that the page does not name. A page that has a sample
-    // must name a namespace: it is the reader's only way to know what the code needs.
+    // The problems of a page: a namespace that it names and that has no public type, and a sample of the page that uses a type of a namespace that
+    // the samples are compiled with (the lines of this file and the namespaces that enclose it) and that the page does not name. A page that has a
+    // sample must name a namespace: it is the reader's only way to know what the code needs.
     private static List<string> UsingProblems(
         string page,
         string text,
@@ -135,9 +140,9 @@ public sealed partial class DocumentationSamplesTests
         return problems;
     }
 
-    // The namespaces that the samples see: the lines of using, and the namespace of the file with the namespaces that enclose it (a file-scoped namespace brings
-    // in the types of each of them, which is why the main namespace has no line of its own). The namespaces of the tests are no namespace of a reader, and a
-    // name of one segment has no type.
+    // The namespaces that the samples see: the lines of using, and the namespace of the file with the namespaces that enclose it (a file-scoped
+    // namespace brings in the types of each of them, which is why the main namespace has no line of its own). The namespaces of the tests are no
+    // namespace of a reader, and a name of one segment has no type.
     private static List<string> NamespacesTheSamplesAreCompiledWith(string source)
     {
         var found = Regex
@@ -145,7 +150,10 @@ public sealed partial class DocumentationSamplesTests
             .Select(match => match.Groups["namespace"].Value)
             .ToList();
 
-        var own = Regex.Match(source, "^namespace (?<namespace>[A-Za-z_][A-Za-z0-9_.]*);\\r?$", RegexOptions.CultureInvariant | RegexOptions.Multiline);
+        var own = Regex.Match(
+            source,
+            "^namespace (?<namespace>[A-Za-z_][A-Za-z0-9_.]*);\\r?$",
+            RegexOptions.CultureInvariant | RegexOptions.Multiline);
         if (own.Success)
         {
             var parts = own.Groups["namespace"].Value.Split('.');
@@ -262,12 +270,16 @@ public sealed partial class DocumentationSamplesTests
             ["formats"] = "var culture = CultureInfo.GetCultureInfo(\"de-DE\");\n// Stopwatch is not code here\nvar text = \"Encoding\";",
             ["plain"] = "var report = Report.Render(template, data, options);",
         };
-        var compiledWith = new[] { "System", "System.Globalization", "System.Diagnostics", "System.Text", "Toykhan.Hattat", "Toykhan.Hattat.Reports" };
+        var compiledWith = new[]
+        {
+            "System", "System.Globalization", "System.Diagnostics", "System.Text", "Toykhan.Hattat", "Toykhan.Hattat.Reports",
+        };
         var types = TypesByNamespace();
 
         var few = UsingProblems(
             "page.md",
-            "The examples need `using Toykhan.Hattat;` and `using Toykhan.Hattat.Reports;`.\n\n<!-- sample: formats -->\n```csharp\nx\n```\n\n<!-- sample: plain -->\n```csharp\nx\n```\n",
+            "The examples need `using Toykhan.Hattat;` and `using Toykhan.Hattat.Reports;`.\n\n"
+            + "<!-- sample: formats -->\n```csharp\nx\n```\n\n<!-- sample: plain -->\n```csharp\nx\n```\n",
             regions,
             compiledWith,
             types);
@@ -289,7 +301,8 @@ public sealed partial class DocumentationSamplesTests
 
         var allNamed = UsingProblems(
             "third.md",
-            "The examples need `using Toykhan.Hattat;`, `using Toykhan.Hattat.Reports;` and `using System.Globalization;`.\n\n<!-- sample: formats -->\n```csharp\nx\n```\n",
+            "The examples need `using Toykhan.Hattat;`, `using Toykhan.Hattat.Reports;` and `using System.Globalization;`.\n\n"
+            + "<!-- sample: formats -->\n```csharp\nx\n```\n",
             regions,
             compiledWith,
             types);

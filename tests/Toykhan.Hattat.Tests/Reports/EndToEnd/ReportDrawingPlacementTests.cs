@@ -224,7 +224,7 @@ public sealed partial class ReportDrawingTests
 
         var result = Render(fonts, template, Rows(1));
 
-        // The two numbers have the same box (40 pt high, 20 pt from the foot of the page's content), and a line of 10 pt is 15 pt lower in the one
+        // The two numbers have the same box (40 pt high, 20 pt from the foot of the page), and a line of 10 pt is 15 pt lower in the one
         // that is in the middle. A background is the box that is printed, and not the place of the line.
         var list = Drawn.Lists(result)[0];
         var top = Margin + At(U(PageSize.A4.Height.Points) - (2 * U(20)) - U(40));
