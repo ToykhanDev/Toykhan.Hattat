@@ -63,7 +63,7 @@ public sealed partial class ReportDrawingTests
 
         for (var i = 0; i < count; i++)
         {
-            switch (random.Next(11))
+            switch (random.Next(14))
             {
                 case 0 or 1 or 2 or 3:
                     var offset = Pick(random, new[] { 0.0, 0, 0, 0, 0, -Unit, Unit, -2 * Unit });
@@ -105,6 +105,14 @@ public sealed partial class ReportDrawingTests
                         Background = random.Next(4) == 0 ? Color.Transparent : Pick(random, RandomPaints),
                     });
                     break;
+                case 11 or 12 or 13:
+                    // Letters only: a text with no background that crosses the rules of the section.
+                    elements.Add(Label(
+                        "A",
+                        x: Pick(random, new[] { 0.0, 5, 9, 13 }),
+                        y: Math.Min(Pick(random, new[] { 0.0, 10, 20 }), height - 12),
+                        width: 40));
+                    break;
                 default:
                     elements.Add(Picture(
                         Pick(random, new[] { 0.0, 9 }),
@@ -114,6 +122,14 @@ public sealed partial class ReportDrawingTests
                         random.Next(3) == 0 ? "q" : "p"));
                     break;
             }
+        }
+
+        if (designed && random.Next(4) == 0)
+        {
+            // Letters before the rules, which the rule lies over in the template (the rules of a designed section are first, otherwise).
+            elements.Insert(
+                0,
+                Label("A", x: Pick(random, new[] { 0.0, 5, 9, 13 }), y: Math.Min(Pick(random, new[] { 0.0, 10, 20 }), height - 12), width: 40));
         }
 
         if (growing)
@@ -154,7 +170,8 @@ public sealed partial class ReportDrawingTests
         long Right,
         long Top,
         long Bottom,
-        List<RefArea> Areas);
+        List<RefArea> Areas,
+        RefArea? Letters);
 
     private readonly record struct RefArea(long Left, long Right, long Top, long Bottom, Color Color);
 
@@ -194,7 +211,11 @@ public sealed partial class ReportDrawingTests
         var shift = growing && y >= U(RandomGrowth) ? growth : 0;
         var top = sectionTop + y + shift;
         var bottom = sectionTop + y + height + (stretch ? growth : shift);
-        return new Printed(at, section, index, element, left, left + width, top, bottom, AreasOf(element, left, left + width, top, bottom));
+        // The box of a text, as high as it has become if it grows, is where its letters are (a text that has a background paints too).
+        RefArea? letters = element is ReportTextElement text2 && width > 0 && height > 0
+            ? new RefArea(left, left + width, top, bottom + (text2.CanGrow ? growth : 0), Color.Transparent)
+            : null;
+        return new Printed(at, section, index, element, left, left + width, top, bottom, AreasOf(element, left, left + width, top, bottom), letters);
     }
 
     // What an element paints, as areas: the box of a line of either direction, a fill, an outline as its four bands inside the edge (which is the
@@ -267,7 +288,13 @@ public sealed partial class ReportDrawingTests
         return false;
     }
 
-    // What an element draws, if it draws anything that a display list has (the letters of a text are not looked at).
+    // Whether the letters of an element are under or over a piece: the box of a text and the piece have a common area above 0.
+    private static bool LettersOn(Printed piece, Printed other) =>
+        other.Letters is { } box
+        && Math.Min(piece.Right, box.Right) > Math.Max(piece.Left, box.Left)
+        && Math.Min(piece.Bottom, box.Bottom) > Math.Max(piece.Top, box.Top);
+
+    // What an element draws, if it draws anything that a display list has (the glyphs of a text are one op, put after its background, by the caller).
     private static Op? DrawnKind(ReportElement element) => element switch
     {
         LineElement { Color.Alpha: 0 } => null,
@@ -387,6 +414,10 @@ public sealed partial class ReportDrawingTests
         public int Meetings { get; set; }
 
         public int FooterRuns { get; set; }
+
+        public int LettersKept { get; set; }
+
+        public int LettersNotKept { get; set; }
     }
 
     // What the page draws, by the rule alone: the chains of pieces are found by looking at every pair, the runs are cut by trying every piece of them
@@ -436,12 +467,21 @@ public sealed partial class ReportDrawingTests
             var over = chain.Select(i => page.Any(o => o.Section == page[i].Section && o.Index > page[i].Index && PaintsOn(page[i], o))).ToList();
             var under = chain.Select(i => page.Any(o => o.Section == page[i].Section && o.Index < page[i].Index && PaintsOn(page[i], o))).ToList();
 
-            // The first piece of a stretch of the chain that nothing over is before and nothing under is after, or -1.
-            int Carrier(int first, int last)
+            var lettersOver = chain
+                .Select(i => page.Any(o => o.Section == page[i].Section && o.Index > page[i].Index && LettersOn(page[i], o)))
+                .ToList();
+            var lettersUnder = chain
+                .Select(i => page.Any(o => o.Section == page[i].Section && o.Index < page[i].Index && LettersOn(page[i], o)))
+                .ToList();
+
+            // The first piece of a stretch of the chain that nothing over is before and nothing under is after, or -1. With letters, the first
+            // of those that also has no letters over before it and no letters under after it, if there is one.
+            int Carrier(int first, int last, bool letters)
             {
                 for (var c = first; c <= last; c++)
                 {
-                    if (!Enumerable.Range(first, c - first).Any(j => over[j]) && !Enumerable.Range(c + 1, last - c).Any(j => under[j]))
+                    if (!Enumerable.Range(first, c - first).Any(j => over[j] || (letters && lettersOver[j]))
+                        && !Enumerable.Range(c + 1, last - c).Any(j => under[j] || (letters && lettersUnder[j])))
                     {
                         return c;
                     }
@@ -454,14 +494,24 @@ public sealed partial class ReportDrawingTests
             while (start < chain.Count)
             {
                 var end = start;
-                while (end + 1 < chain.Count && Carrier(start, end + 1) >= 0)
+                while (end + 1 < chain.Count && Carrier(start, end + 1, false) >= 0)
                 {
                     end++;
                 }
 
                 if (end > start)
                 {
-                    var carrier = Carrier(start, end);
+                    var carrier = Carrier(start, end, true);
+                    if (carrier < 0)
+                    {
+                        carrier = Carrier(start, end, false);
+                        counts.LettersNotKept++;
+                    }
+                    else if (carrier != Carrier(start, end, false))
+                    {
+                        counts.LettersKept++;
+                    }
+
                     for (var i = start; i <= end; i++)
                     {
                         carrierOf[chain[i]] = chain[carrier];
@@ -483,6 +533,19 @@ public sealed partial class ReportDrawingTests
         var opOf = Enumerable.Repeat(-1, page.Count).ToArray();
         for (var i = 0; i < page.Count; i++)
         {
+            if (page[i].Element is ReportTextElement)
+            {
+                // The background, if it has one, and then the glyphs: the whole text is one op to the page, whatever its lines are.
+                opOf[i] = drew.Count;
+                if (DrawnKind(page[i].Element) is { } background)
+                {
+                    drew.Add(background);
+                }
+
+                drew.Add(Op.Text);
+                continue;
+            }
+
             if (DrawnKind(page[i].Element) is not { } kind || (carrierOf.TryGetValue(i, out var carrierPiece) && carrierPiece != i))
             {
                 continue; // nothing is drawn, or the line is drawn by the carrier of its run
@@ -522,6 +585,21 @@ public sealed partial class ReportDrawingTests
         return new Reference(drew, verticals, opOf, meetings);
     }
 
+    // The ops of a page with the glyphs of texts that follow one another as one: how many runs a text is drawn in is not what is looked at.
+    private static List<Op> Collapsed(IEnumerable<Op> ops)
+    {
+        var collapsed = new List<Op>();
+        foreach (var op in ops)
+        {
+            if (op != Op.Text || collapsed.Count == 0 || collapsed[^1] != Op.Text)
+            {
+                collapsed.Add(op);
+            }
+        }
+
+        return collapsed;
+    }
+
     [Fact]
     public void Random_pages_draw_the_pieces_of_a_rule_as_the_rule_says_and_keep_what_each_piece_is_over_and_under()
     {
@@ -530,7 +608,7 @@ public sealed partial class ReportDrawingTests
         var random = new Random(17122026);
         var counts = new RandomCounts();
         var mismatches = new List<string>();
-        while (counts.Pages < 2_500)
+        while (counts.Pages < 3_000)
         {
             var (plan, rows) = RandomPage(random);
             var template = WholePage(plan.Select(p => Section(p.Kind, p.Height, p.Elements.ToArray())).ToArray());
@@ -538,8 +616,9 @@ public sealed partial class ReportDrawingTests
             counts.Pages++;
             var (elements, footer) = PrintedPage(plan, rows);
             var reference = Reason(elements, footer, counts);
+            reference = reference with { Drew = Collapsed(reference.Drew) };
 
-            var kinds = Ops(result).Where(op => op != Op.Text).ToList();
+            var kinds = Collapsed(Ops(result));
             var verticals = Drawn.Lines(Drawn.Lists(result)[0])
                 .Where(line => line.X1Fixed == line.X2Fixed)
                 .Select(line => (line.X1Fixed, line.Y1Fixed, line.X2Fixed, line.Y2Fixed, line.ThicknessFixed, line.Color))
@@ -589,6 +668,8 @@ public sealed partial class ReportDrawingTests
         Need(counts.MiddleCarriers, 50, "runs whose carrier is in the middle");
         Need(counts.Meetings, 5_000, "pieces and paint that meet");
         Need(counts.FooterRuns, 100, "runs that end in the page footer");
+        Need(counts.LettersKept, 100, "runs whose carrier is where the letters of the texts are kept");
+        Need(counts.LettersNotKept, 100, "runs where no place keeps the letters of the texts");
         Assert.Empty(thin);
     }
 }

@@ -183,4 +183,48 @@ public sealed partial class ReportDrawingTests
                 $"row {row - first}: {string.Join(' ', Middle(row))} and the first row has {string.Join(' ', Middle(first))}");
         }
     }
+    // A row of 36 pt, and a top margin of 36 pt: at 96 and at 150 dpi they are whole pixels, so that the rows of a table are equal blocks of pixels.
+    private const double TallRow = 36;
+
+    private static List<SKColor> BlockOfRows(SKBitmap bitmap, int top, int height, int width) =>
+        Enumerable.Range(top, height).SelectMany(row => Enumerable.Range(0, width).Select(column => bitmap.GetPixel(column, row))).ToList();
+
+    // Rows with the same text over the rule (before the rule in the template, or after it), and the rule, which is not on a pixel and is not black.
+    // The page may have the rule in its header too. Each row must look as the first one does: the letters that cross the rule are over it in all of
+    // the rows, or under it in all of them.
+    [Theory]
+    [InlineData(150, true, false)]
+    [InlineData(96, true, false)]
+    [InlineData(150, true, true)]
+    [InlineData(96, true, true)]
+    [InlineData(150, false, false)]
+    [InlineData(96, false, false)]
+    [InlineData(150, false, true)]
+    [InlineData(96, false, true)]
+    public void A_text_that_crosses_a_rule_is_over_it_in_every_row_or_under_it_in_every_row_as_in_the_first_row(int dpi, bool before, bool header)
+    {
+        using var fonts = TestFonts.Collection();
+        var rule = Rule(TallRow, 12.37, 0.75, Grey, stretch: true);
+        var text = Label("Books and shelves", 0, 6, 120, 24);
+        var detail = Section(ReportSectionKind.Detail, TallRow, before ? [text, rule] : [rule, text]);
+        var template = (header ? Template(Section(ReportSectionKind.PageHeader, TallRow, rule), detail) : Template(detail)) with
+        {
+            MarginTop = Length.Pt(TallRow),
+        };
+
+        var result = Render(fonts, template, Rows(8));
+        using var shown = Image(result, dpi);
+        var height = (int)(TallRow * dpi / 72.0);
+        var top = height;
+        var width = (int)((MarginPt + 130) * dpi / 72.0);
+        var firstRow = header ? 1 : 0;
+        var first = BlockOfRows(shown, top + (firstRow * height), height, width);
+
+        for (var row = firstRow + 1; row < firstRow + 8; row++)
+        {
+            var block = BlockOfRows(shown, top + (row * height), height, width);
+            var different = Enumerable.Range(0, block.Count).Count(i => !block[i].Equals(first[i]));
+            Assert.True(different == 0, $"row {row - firstRow} has {different} pixels that the first row does not have");
+        }
+    }
 }

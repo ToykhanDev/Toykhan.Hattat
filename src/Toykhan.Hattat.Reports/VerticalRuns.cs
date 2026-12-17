@@ -43,6 +43,13 @@ internal readonly record struct RunSlot(RunRole Role, long Top, long Bottom);
 /// that is over something and the last that is under something: the places are those from the last to the first.
 /// </para>
 /// <para>
+/// Of the places that can be the carrier, the first is used, so a line goes where its first piece is as long as no later piece has paint under it.
+/// The letters of the texts choose among them (they are not paint, and never cut a run): the letters of a text that is drawn before a piece, over
+/// it, are under it, and the line must still be over them, so it is not drawn before that piece; the letters of a text that is drawn after a piece
+/// are over it, and the line must still be under them, so it is not drawn after that piece. If a place is left that keeps the letters of all of the
+/// pieces, the first such place is the carrier; if none is, the letters are not kept, and the carrier is the first place that keeps what paints.
+/// </para>
+/// <para>
 /// A page with no vertical line costs a look at its elements. Otherwise the cost is that of the pieces of the page, and, for the pieces that are in
 /// a chain, that of the elements of their own sections for each piece. The sections that are looked at are those with a piece in a chain.
 /// </para>
@@ -149,7 +156,7 @@ internal sealed class VerticalRuns
 
             if (count > 0 && newLastUnder > newFirstOver)
             {
-                Close(first, last, count, lastUnder, pieces, chains, slots);
+                Close(first, last, count, lastUnder, firstOver, pieces, chains, paints, slots);
 
                 // This piece begins the next run.
                 first = at;
@@ -167,18 +174,20 @@ internal sealed class VerticalRuns
             count++;
         }
 
-        Close(first, last, count, lastUnder, pieces, chains, slots);
+        Close(first, last, count, lastUnder, firstOver, pieces, chains, paints, slots);
     }
 
-    // Puts a run in the slots: the carrier is the first place that can be one, which is the last piece that is under something, or the first piece if
-    // none is.
+    // Puts a run in the slots. The carrier is a place that keeps what paints, from the last piece that is under something to the first that is over
+    // something. Of those, the first that also keeps the letters of the texts is used, and if none does, the first (see ChooseCarrier).
     private static void Close(
         int first,
         int last,
         int count,
         int lastUnder,
+        int firstOver,
         List<LinePiece> pieces,
         LineChains chains,
+        SectionPaint?[] paints,
         Dictionary<long, RunSlot> slots)
     {
         if (count < 2)
@@ -186,7 +195,7 @@ internal sealed class VerticalRuns
             return;
         }
 
-        var carrier = Math.Max(0, lastUnder);
+        var carrier = ChooseCarrier(first, last, count, lastUnder, firstOver, pieces, chains, paints);
         var line = new RunSlot(RunRole.Carrier, pieces[first].Top, pieces[last].Bottom);
         var place = 0;
         for (var at = first; place < count; at = chains.Next[at])
@@ -195,5 +204,56 @@ internal sealed class VerticalRuns
             slots.Add(Key(piece.Section, piece.Element), place == carrier ? line : new RunSlot(RunRole.Absorbed, 0, 0));
             place++;
         }
+    }
+
+    // Where the one line of a run is drawn, as a place in the run. A piece whose letters are under it must not be drawn before the texts that they
+    // are the letters of, which the line is if it is drawn where an earlier piece is, and a piece whose letters are over it must not be drawn after
+    // them, so, among the places that keep what paints, the carrier is the first that is not before the last piece with letters under it, and not
+    // after the first piece with letters over it. The letters of a text are not paint: if no such place is left, the letters are not kept, and the
+    // carrier is the first place that keeps what paints. The pieces are only looked at for letters where there is a choice.
+    private static int ChooseCarrier(
+        int first,
+        int last,
+        int count,
+        int lastUnder,
+        int firstOver,
+        List<LinePiece> pieces,
+        LineChains chains,
+        SectionPaint?[] paints)
+    {
+        var low = Math.Max(0, lastUnder);
+        var high = Math.Min(count - 1, firstOver);
+        if (high <= low)
+        {
+            return low;
+        }
+
+        // The last place from the end with letters under the piece, and the first place from the start with letters over it.
+        var lettersUnder = -1;
+        var place = count - 1;
+        for (var at = last; at >= 0 && place >= low; at = chains.Previous[at], place--)
+        {
+            var piece = pieces[at];
+            if (paints[piece.Section]!.LettersUnder(piece.Element, piece.Left, piece.Thickness, piece.Top, piece.Bottom))
+            {
+                lettersUnder = place;
+                break;
+            }
+        }
+
+        var lettersOver = int.MaxValue;
+        place = 0;
+        for (var at = first; place <= high; at = chains.Next[at], place++)
+        {
+            var piece = pieces[at];
+            if (paints[piece.Section]!.LettersOver(piece.Element, piece.Left, piece.Thickness, piece.Top, piece.Bottom))
+            {
+                lettersOver = place;
+                break;
+            }
+        }
+
+        var from = Math.Max(low, lettersUnder);
+        return from <= Math.Min(high, lettersOver) ? from : low;
     }
 }

@@ -295,4 +295,78 @@ public class SectionPaintTests
         Assert.False(Over(paint, 5, 0, 100 * Point));
         Assert.False(Under(paint, 5, 0, 100 * Point));
     }
+
+    private static bool LettersOver(SectionPaint paint, int index, long top, long bottom, long left = 10 * Point, long thickness = 4 * Point) =>
+        paint.LettersOver(index, left, thickness, top, bottom);
+
+    private static bool LettersUnder(SectionPaint paint, int index, long top, long bottom, long left = 10 * Point, long thickness = 4 * Point) =>
+        paint.LettersUnder(index, left, thickness, top, bottom);
+
+    [Fact]
+    public void The_box_of_a_text_is_where_its_letters_are_over_the_piece_if_it_comes_after_it_and_under_it_if_it_comes_before_it()
+    {
+        var text = Placed(Label(0, 100), 20 * Point, 40 * Point);
+        var before = Paint(text, Piece());
+        var after = Paint(Piece(), text);
+
+        Assert.True(LettersUnder(before, 1, 0, 100 * Point));
+        Assert.False(LettersOver(before, 1, 0, 100 * Point));
+        Assert.True(LettersOver(after, 0, 0, 100 * Point));
+        Assert.False(LettersUnder(after, 0, 0, 100 * Point));
+
+        // The text is no paint, with a background or without: that is asked of the paint.
+        Assert.False(Under(before, 1, 0, 100 * Point));
+        Assert.False(Over(after, 0, 0, 100 * Point));
+    }
+
+    [Theory]
+    [InlineData(0, 10, false)]
+    [InlineData(0, 10.00001525879, true)]
+    [InlineData(14, 20, false)]
+    [InlineData(13.99998474121, 20, true)]
+    [InlineData(50, 20, false)]
+    public void The_letters_of_a_text_are_over_the_piece_only_where_the_box_has_a_common_area_above_0_with_it_and_touching_is_not_enough(
+        double left,
+        double width,
+        bool over)
+    {
+        var paint = Paint(Piece(), Placed(Label(left, width), 20 * Point, 40 * Point));
+
+        Assert.Equal(over, LettersOver(paint, 0, 0, 100 * Point));
+    }
+
+    [Theory]
+    [InlineData(0, 20 * Point, false)]
+    [InlineData(0, (20 * Point) + Unit, true)]
+    [InlineData(60 * Point, 100 * Point, false)]
+    [InlineData((60 * Point) - Unit, 100 * Point, true)]
+    public void The_letters_of_a_text_are_over_the_piece_only_where_the_piece_reaches_the_box_along_it(long top, long bottom, bool over)
+    {
+        var paint = Paint(Piece(), Placed(Label(0, 100), 20 * Point, 40 * Point));
+
+        Assert.Equal(over, LettersOver(paint, 0, top, bottom));
+    }
+
+    [Fact]
+    public void The_letters_of_a_text_are_in_a_section_at_the_place_in_it_of_the_text_and_not_before_or_after()
+    {
+        var one = Placed(Label(0, 100), 0, 100 * Point);
+        var paint = Paint(one, Piece(), one, Piece(), one);
+
+        Assert.True(LettersUnder(paint, 1, 0, 100 * Point));
+        Assert.True(LettersOver(paint, 1, 0, 100 * Point));
+        Assert.True(LettersUnder(paint, 3, 0, 100 * Point));
+        Assert.True(LettersOver(paint, 3, 0, 100 * Point));
+        Assert.False(LettersUnder(paint, 0, 0, 100 * Point));
+        Assert.False(LettersOver(paint, 4, 0, 100 * Point));
+    }
+
+    [Fact]
+    public void A_section_with_no_text_has_no_letters_and_a_text_with_no_width_or_height_has_none_either()
+    {
+        Assert.False(LettersOver(Paint(Piece(), Fill(Black)), 0, 0, 100 * Point));
+        Assert.False(LettersUnder(Paint(Fill(Black), Piece()), 1, 0, 100 * Point));
+        Assert.False(LettersOver(Paint(Piece(), Placed(Label(0, 0), 0, 100 * Point)), 0, 0, 100 * Point));
+        Assert.False(LettersOver(Paint(Piece(), Placed(Label(0, 100), 0, 0)), 0, 0, 100 * Point));
+    }
 }

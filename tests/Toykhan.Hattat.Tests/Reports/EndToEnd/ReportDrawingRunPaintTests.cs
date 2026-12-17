@@ -242,6 +242,27 @@ public sealed partial class ReportDrawingTests
         Assert.Equal([Op.Line, Op.Line, Op.Bar, Op.Bar, Op.Bar], Ops(result));
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void A_text_that_crosses_the_rule_is_over_it_in_every_row_or_under_it_in_every_row_as_in_the_template(bool before, bool header)
+    {
+        using var fonts = TestFonts.Collection();
+        var text = Label("Shelf", x: 0, y: 40);
+        var detail = Rows100(before ? [text, Column()] : [Column(), text]);
+        var template = header ? Template(Section(ReportSectionKind.PageHeader, 40, Column(40)), detail) : Template(detail);
+
+        var result = Render(fonts, template, Rows(3));
+
+        // The letters of a text do not cut the rule, and they are not paint: it is one line, which is drawn after all of the texts if they are before
+        // the rule in the template, and before all of them if they are after it. This holds when the first piece of the rule is in a section that
+        // has no text, and when it is in one that has.
+        Assert.Equal([Span(0, header ? 340 : 300)], TheColumn(result));
+        Assert.Equal(before ? [Op.Text, Op.Line] : [Op.Line, Op.Text], Collapsed(Ops(result)));
+    }
+
     [Fact]
     public void A_rule_with_a_background_before_it_in_every_row_is_one_line_per_column_over_every_background()
     {
