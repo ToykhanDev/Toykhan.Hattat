@@ -229,6 +229,81 @@ public sealed partial class ReportDrawingTests
         Assert.Equal([Span(0, 1.5), Span(0.5, 3), Span(2, 4.5)], Verticals(result));
     }
 
+    // Two column lines in a section that is 100 pt high: one that is 0 to 50 pt, and one from 50 pt to the end. Both are in 10 to 14 pt from the
+    // left. The outline is the paint that comes after the first line (the second line comes after it too, and is not looked at), and the second line
+    // of the first row is drawn from where the test says: from 50 pt if the first was painted over at its end, or from 49 pt if it was not.
+    private static Dictionary<string, (ReportElement[] Elements, double Start)> OutlineCases => new()
+    {
+        ["the top band of an outline over the end"] = ([Column(50), Frame(0, 49, 100, 40, Black, 1), Column(50, 50)], 50),
+        ["the left band of an outline over the end"] = ([Column(50), Frame(12, 20, 60, 60, Black, 2), Column(50, 50)], 50),
+        ["the right band of an outline over the end"] = ([Column(50), Frame(0, 20, 12, 60, Black, 1), Column(50, 50)], 50),
+        ["side bands that only touch the line"] = ([Column(50), Frame(8, 20, 8, 60, Black, 2), Column(50, 50)], 49),
+        ["a bottom band that only touches the end"] = ([Column(50), Frame(0, 20, 100, 29, Black, 2), Column(50, 50)], 49),
+        ["an outline that is wider than the box it has"] = ([Column(50), Frame(0, 46, 100, 3, Black, 8), Column(50, 50)], 49),
+        ["a translucent outline over the end"] = ([Column(50), Frame(0, 20, 100, 30, Color.FromHex("#B0B0B080"), 2), Column(50, 50)], 50),
+    };
+
+    public static TheoryData<string> OutlineCaseNames => new(OutlineCases.Keys);
+
+    [Theory]
+    [MemberData(nameof(OutlineCaseNames))]
+    public void An_outline_that_has_a_band_over_the_end_of_a_line_stops_the_join_and_one_that_only_touches_it_does_not(string name)
+    {
+        using var fonts = TestFonts.Collection();
+        var (elements, start) = OutlineCases[name];
+
+        // The first row only: the line from 50 pt is the second of the section, and the one that is looked at is the first.
+        Assert.Equal(Span(start, 100), Verticals(Render(fonts, Template(Rows100(elements)), Rows(1)))[1]);
+    }
+
+    [Fact]
+    public void A_rectangle_that_stretches_with_a_section_that_has_grown_is_as_high_as_it_has_become_and_not_as_it_was_designed()
+    {
+        using var fonts = TestFonts.Collection();
+        var growing = Label("A\nB\nC\nD", height: 20) with { CanGrow = true, Width = Length.Pt(100), X = Length.Pt(30) };
+        var template = Template(Rows100(growing, Column(stretch: true), Frame(0, 0, 100, 100, null, 0, Black) with { StretchToSection = true }));
+
+        // The rectangle is 100 pt from the top of the section as it is designed and 120 pt as it is printed, and it is over the end of the line
+        // (119 to 120 pt), which is not so in 100 pt.
+        Assert.Equal([Span(0, 120), Span(120, 240)], Verticals(Render(fonts, template, Rows(2))));
+    }
+
+    [Fact]
+    public void A_text_that_has_grown_and_has_a_background_is_as_high_as_it_has_become_and_not_as_it_was_designed()
+    {
+        using var fonts = TestFonts.Collection();
+        var growing = Label("A\nB\nC\nD", y: 80, height: 20) with { CanGrow = true, Width = Length.Pt(100), Background = Black };
+        var template = Template(Rows100(Column(stretch: true), growing));
+
+        // The text is 80 to 100 pt as it is designed and 80 to 120 pt as it is printed, and the end of the line is 119 to 120 pt.
+        Assert.Equal([Span(0, 120), Span(120, 240)], Verticals(Render(fonts, template, Rows(2))));
+    }
+
+    [Fact]
+    public void A_line_that_is_shorter_than_a_point_has_for_its_end_only_itself_and_paint_that_is_above_it_does_not_count()
+    {
+        using var fonts = TestFonts.Collection();
+        var template = Template(Rows100(Column(0.5, 49.5), Bar(49, 0.25), Column(50, 50)));
+
+        // The bar is from 49 to 49.25 pt, within the last point before the end of the line (which is 49.5 to 50 pt) but not over the line.
+        Assert.Equal(Span(49.5, 100), Verticals(Render(fonts, template, Rows(1)))[1]);
+    }
+
+    [Fact]
+    public void A_picture_whose_box_is_over_the_end_of_a_line_stops_the_join_also_where_the_picture_does_not_fill_the_box()
+    {
+        using var fonts = TestFonts.Collection();
+        var image = Wide();
+
+        // The picture is twice as wide as it is high, and the box is 100 pt wide and 20 pt high: the picture is 40 pt wide, at the right edge of
+        // the box (60 to 100 pt), and the line is 10 to 14 pt from the left, where the box is empty.
+        var template = Template(Rows100(Column(), Picture(0, 80, 100, 20, "wide") with { Align = ImageAlign.TopRight }));
+
+        var drawn = Render(fonts, template, Rows(3), options => options with { Images = key => key == "wide" ? image : null });
+
+        Assert.Equal(ApartRows, Verticals(drawn));
+    }
+
     [Fact]
     public void A_line_is_looked_at_where_the_layout_has_put_the_elements_after_a_text_has_grown()
     {
