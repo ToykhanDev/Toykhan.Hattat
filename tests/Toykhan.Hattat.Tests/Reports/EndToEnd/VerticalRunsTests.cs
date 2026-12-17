@@ -124,8 +124,8 @@ public class VerticalRunsTests
             Rows(3, Rule(), Bar(0, 9, 2, Black)),
         ]);
 
-        // The bar of row 0 is the color of the rule, and the bars of rows 2 and 3 are a point from the right and the left edge of it: the only piece that is
-        // under something is that of row 1, which is where the one line is.
+        // The bar of row 0 is the color of the rule, and the bars of rows 2 and 3 are a point from the right and the left edge of it: the only piece
+        // that is under something is that of row 1, which is where the one line is.
         Assert.Equal(RunRole.Absorbed, Slot(runs, 0, 0).Role);
         Assert.Equal(new RunSlot(RunRole.Carrier, 0, 4 * Row), Slot(runs, 1, 1));
         Assert.Equal(RunRole.Absorbed, Slot(runs, 2, 0).Role);

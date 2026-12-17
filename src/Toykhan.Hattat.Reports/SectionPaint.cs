@@ -18,9 +18,9 @@ namespace Toykhan.Hattat.Reports;
 /// Paint that is opaque and of the color of the line is not counted: it cannot be told from the line, whichever comes first. The whole of the piece
 /// is looked at, and not only an end of it. Along the piece, areas that only touch it do not meet it: the common length must be above 0 units. Across
 /// it, an area that reaches to within a point of a side edge of the piece does meet it, because a side edge of a line is hardly ever on a pixel:
-/// the pixel that it shares with the area beside it is the colors of both, and the one that is drawn last is the one that shows. A cell that is filled
-/// up to the rule is so drawn on each side of it, and if the rule is drawn before the fill in one row and after it in the next, the rule is thin in
-/// one and not in the other.
+/// the pixel that it shares with the area beside it is the colors of both, and the one that is drawn last is the one that shows. A cell that is
+/// filled up to the rule is so drawn on each side of it, and if the rule is drawn before the fill in one row and after it in the next, the rule is
+/// thin in one and not in the other.
 /// </para>
 /// <para>
 /// A section is looked at on its own: the sections of a page do not overlap, so an element of one does not paint over a piece of another. A section

@@ -113,7 +113,8 @@ public sealed partial class ReportDrawingTests
     private static Color Pale => Color.FromHex("#E8E8E8");
 
     // The pixels of the page along one row of the image, at the given columns: what the rule and the cells beside it look like in that row.
-    private static List<SKColor> PixelsOfRow(SKBitmap bitmap, int row, IEnumerable<int> columns) => columns.Select(column => bitmap.GetPixel(column, row)).ToList();
+    private static List<SKColor> PixelsOfRow(SKBitmap bitmap, int row, IEnumerable<int> columns) =>
+        columns.Select(column => bitmap.GetPixel(column, row)).ToList();
 
     // The columns of pixels that the rule, and the cell on each side of it, reach into.
     private static List<int> ColumnsAround(double x, double thickness, int dpi) =>
@@ -144,7 +145,8 @@ public sealed partial class ReportDrawingTests
             var data = new TheoryData<int, double, double, bool, double, bool>();
             foreach (var (dpi, x, thickness) in RuleGeometries.Select(row => ((int)row[0], (double)row[1], (double)row[2])))
             {
-                foreach (var (left, gap, header) in new[] { (true, 0.0, false), (true, 0.0, true), (false, 0.0, false), (false, 0.0, true), (true, 0.2, false) })
+                (bool, double, bool)[] designs = [(true, 0.0, false), (true, 0.0, true), (false, 0.0, false), (false, 0.0, true), (true, 0.2, false)];
+                foreach (var (left, gap, header) in designs)
                 {
                     data.Add(dpi, x, thickness, left, gap, header);
                 }
