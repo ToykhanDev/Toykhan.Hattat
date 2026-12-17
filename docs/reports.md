@@ -391,8 +391,11 @@ Leading spaces and spaces in a row are kept.
   its designed height. Each cut gives a `TextCut` warning, as above.
 - With `VerticalAlign.Middle`, the lines that fit the designed height are centred together in the box, and any further
   lines follow below them. With `Top`, the first line starts at the top edge of the box.
-- Blank lines at the end of a text are not a cut. When the lines that are not printed are all blank (empty, or white space
-  only), nothing that can be seen is lost, so there is no ellipsis and no `TextCut` warning. This holds for a box that does
+- Blank lines at the end of a text are not a cut. When the lines that are not printed are all blank (empty, white space, or
+  only characters that print nothing), nothing that can be seen is lost, so there is no ellipsis and no `TextCut` warning.
+  The characters that print nothing are U+00AD, U+061C, U+180E, U+200B to U+200F (the zero width characters and the direction
+  marks), U+202A to U+202E, U+2060 to U+2064, U+2066 to U+206F and U+FEFF. Other format characters that are drawn, such as
+  the Arabic number signs (U+0600 to U+0605 and U+06DD), are visible. This holds for a box that does
   not grow, for `MaxLines` and for the room of the page alike, whatever the line end is and whatever the direction of the
   text. Blank lines that fit are printed: they take their height in a box that grows and they count when `Middle` centres
   the lines. A line that is lost and has a visible character cuts the text as before, also when blank lines come before or

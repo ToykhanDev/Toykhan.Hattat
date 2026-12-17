@@ -101,6 +101,83 @@ public sealed class TextFitterBlankLinesTests
         AssertCutOnce(rig, Assert.IsType<TextLayout>(placed.Layout), 1);
     }
 
+    // The characters that print nothing: the soft hyphen, the Arabic letter mark, the Mongolian vowel separator, the zero width and the direction
+    // marks, the embeddings and the isolates of the bidirectional algorithm, the word joiner and the invisible operators, and the byte order mark.
+    // A line that has only these and white space has no ink on the page, so it is as blank as an empty line.
+    public static TheoryData<string> Invisible()
+    {
+        var data = new TheoryData<string>();
+        foreach (var (first, last) in new[]
+        {
+            (0x00AD, 0x00AD), (0x061C, 0x061C), (0x180E, 0x180E), (0x200B, 0x200F),
+            (0x202A, 0x202E), (0x2060, 0x2064), (0x2066, 0x206F), (0xFEFF, 0xFEFF),
+        })
+        {
+            for (var code = first; code <= last; code++)
+            {
+                data.Add(char.ConvertFromUtf32(code));
+            }
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Invisible))]
+    public void A_lost_line_of_characters_that_print_nothing_is_a_blank_line_and_not_a_cut_in_a_box_that_cannot_grow(string invisible)
+    {
+        using var rig = new LayoutRig();
+        var text = "Raf 12\n" + invisible + " " + invisible;
+
+        var placed = Fit(rig, Label(text, 0, OneLine, grows: false), text, canGrow: false);
+
+        AssertNotCut(rig, Assert.IsType<TextLayout>(placed.Layout), 1);
+    }
+
+    [Theory]
+    [MemberData(nameof(Invisible))]
+    public void A_line_of_characters_that_print_nothing_is_not_a_cut_for_the_most_lines_and_for_the_room_of_the_body(string invisible)
+    {
+        using var rig = new LayoutRig();
+        var byMost = "A\nB\n" + invisible;
+        var byRoom = "A\n" + invisible;
+
+        var most = rig.Fitter.Place(
+            rig.Fitter.Measure(Label(byMost, 0, OneLine, maxLines: 2), byMost, canGrow: true), Where, shift: 0, share: 100 * Line);
+        AssertNotCut(rig, Assert.IsType<TextLayout>(most.Layout), 2);
+
+        var room = rig.Fitter.Place(rig.Fitter.Measure(Label(byRoom, 0, OneLine), byRoom, canGrow: true), Where, shift: 0, share: 0);
+        AssertNotCut(rig, Assert.IsType<TextLayout>(room.Layout), 1);
+    }
+
+    [Theory]
+    [MemberData(nameof(Invisible))]
+    public void A_visible_character_after_characters_that_print_nothing_is_a_cut(string invisible)
+    {
+        using var rig = new LayoutRig();
+        var text = "Raf 12\n" + invisible + "\n" + invisible + ".";
+
+        var placed = Fit(rig, Label(text, 0, OneLine, grows: false), text, canGrow: false);
+
+        AssertCutOnce(rig, Assert.IsType<TextLayout>(placed.Layout), 1);
+    }
+
+    [Theory]
+    [InlineData("\U00000600")]
+    [InlineData("\U000006DD")]
+    [InlineData("\U00002065")]
+    [InlineData("\U0000FFFE")]
+    public void A_character_that_is_not_in_the_list_of_those_that_print_nothing_is_a_visible_one(string character)
+    {
+        // The Arabic number signs are drawn; the others are not assigned or are not text: the list is not widened by a guess.
+        using var rig = new LayoutRig();
+        var text = "Raf 12\n" + character;
+
+        var placed = Fit(rig, Label(text, 0, OneLine, grows: false), text, canGrow: false);
+
+        AssertCutOnce(rig, Assert.IsType<TextLayout>(placed.Layout), 1);
+    }
+
     [Fact]
     public void The_last_line_that_is_lost_cuts_the_text_when_the_line_before_it_is_blank_and_printed()
     {

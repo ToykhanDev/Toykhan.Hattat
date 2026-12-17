@@ -100,9 +100,10 @@ internal sealed class TextFitter
     /// prints all its lines but for those that would take its slide and its growth together past the room of the section by more than 0.1 mm; the
     /// lines that the box holds are printed whatever the room. A text that is printed with fewer lines than it has is laid out again, once, with
     /// that many as its most, so that the last line ends with an ellipsis. A cut text, whether it has lines that are not printed or a line that is
-    /// wider than the box, is told as one <see cref="ReportWarningKind.TextCut"/>. Lines that are not printed and are all blank (empty, or white
-    /// space only) are no cut, for the box that cannot grow, for the most lines of the element and for the room that is left alike: nothing that can
-    /// be seen is lost, so the text is laid out without them, with no ellipsis, and nothing is told.
+    /// wider than the box, is told as one <see cref="ReportWarningKind.TextCut"/>. Lines that are not printed and are all blank (empty, white
+    /// space, or only characters that print nothing, such as a zero width space) are no cut, for the box that cannot grow, for the most lines of
+    /// the element and for the room that is left alike: nothing that can be seen is lost, so the text is laid out without them, with no ellipsis,
+    /// and nothing is told.
     /// </summary>
     /// <param name="natural">The text and its lines, from <see cref="Measure"/>.</param>
     /// <param name="path">The path of the element, for the warning.</param>
@@ -175,14 +176,15 @@ internal sealed class TextFitter
         return LayOutLines(natural.Element, natural.Text[..start], natural.CanGrow, natural.Element.MaxLines);
     }
 
-    // Whether the text from an index to its end has a character that is not white space. White space is what char.IsWhiteSpace says: the spaces and
-    // every line end that the text engine knows (line feed, carriage return, line tabulation, form feed, next line, the line and the paragraph
-    // separator), and it does not depend on a culture.
+    // Whether the text from an index to its end has a character that can be seen. A character cannot be seen if it is white space (what
+    // char.IsWhiteSpace says: the spaces and every line end that the text engine knows: line feed, carriage return, line tabulation, form feed, next
+    // line, the line and the paragraph separator) or if it is one of the characters that print nothing (see PrintsNothing). It does not depend on a
+    // culture.
     private static bool HasVisibleCharacter(string text, int start)
     {
         for (var i = start; i < text.Length; i++)
         {
-            if (!char.IsWhiteSpace(text[i]))
+            if (!char.IsWhiteSpace(text[i]) && !PrintsNothing(text[i]))
             {
                 return true;
             }
@@ -190,6 +192,19 @@ internal sealed class TextFitter
 
         return false;
     }
+
+    // The characters that have no ink: the soft hyphen, the Arabic letter mark, the Mongolian vowel separator, the zero width characters and the
+    // direction marks (U+200B to U+200F), the embeddings and overrides of the bidirectional algorithm (U+202A to U+202E), the word joiner and the
+    // invisible operators (U+2060 to U+2064), the isolates and the deprecated format characters (U+2066 to U+206F) and the byte order mark. A text
+    // that is copied from the web or written in Arabic has them often. They are a list and not the whole of the Unicode format class, which has
+    // characters that are drawn (the Arabic number signs, U+0600 to U+0605 and U+06DD, for one).
+    private static bool PrintsNothing(char character) => character is
+        '\u00AD' or '\u061C' or '\u180E'
+        or (>= '\u200B' and <= '\u200F')
+        or (>= '\u202A' and <= '\u202E')
+        or (>= '\u2060' and <= '\u2064')
+        or (>= '\u2066' and <= '\u206F')
+        or '\uFEFF';
 
     // Where the text that the most lines of the element leaves out begins, or null if it leaves out nothing. The layout of the lines that are
     // allowed cannot say: its last line ends with an ellipsis, which may have taken some of its text, and where its text ends is not where the
