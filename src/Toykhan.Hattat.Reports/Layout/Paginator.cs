@@ -35,9 +35,14 @@ internal sealed record ReportPage(PlacedSection? ReportHeader, long PageHeaderTo
 /// the room that is left by at most 0.1 mm (<see cref="ReportUnits.Fits"/>); the heights are added as they are, without a rounding of their own.
 /// </para>
 /// <para>
-/// <b>Chains.</b> The sections that are kept together are a chain: the headers that follow each other and the first section after them, and a
-/// detail with the footers of the groups and the report footer that follow it at once, whether or not it has headers before it. A section that starts
-/// a page cuts a chain before it and starts the next. For each chain, in turn: (1) if its first section starts a page and the page is not empty, a
+/// <b>Chains.</b> The sections that are kept together are a chain. A chain is, in this order and each part possibly empty: headers of groups whose
+/// level grows (each group inside the one before), one detail, and footers that go outward (the level of a group footer falls, and the report
+/// footer is the outermost). A section that breaks the order starts a new chain: a header of the same level or a level above, a header after a
+/// detail or a footer, a second detail, a detail after a footer, a footer of the same level or a level below the footer before it. So when the
+/// detail is not printed, the headers of groups that follow each other are not one chain, but a header is kept with the footer that follows it,
+/// and a footer with the footers outside it and the report footer. A report whose detail is printed has the chains that the headers, the first
+/// detail and the footers after it make. A section that starts a page cuts a chain before it and starts the next. For each chain, in turn: (1) if
+/// its first section starts a page and the page is not empty, a
 /// new page is opened; (2) if the chain fits what is left of the page it is put there; (3) otherwise, if the page is not empty and the chain fits a
 /// new page together with the headers that are printed again on it (those that the page leaves out for the first section of the chain are
 /// not on it), a new page is opened and the chain is put there; (4) otherwise the sections are
@@ -196,38 +201,52 @@ internal static class Paginator
             return _layOut(block) ?? throw new InvalidOperationException("The layout of a block is null.");
         }
 
-        // The end of the chain that starts at a block: the headers that follow each other and the first section after them, and the footers that
-        // follow a detail. A section that starts a page is not in the chain that is before it.
+        // The end of the chain that starts at a block. A chain is, in this order and each part possibly empty: headers of groups whose level grows,
+        // one detail, and footers that go outward (the level of a group footer falls, and the report footer is the outermost). A section that breaks
+        // the order is the start of the next chain, and so is a section that starts a page.
         private int ChainEnd(int start)
         {
             var blocks = _flow.Body;
             var count = blocks.Count;
             var end = start + 1;
-            if (KindOf(blocks[start]) == ReportSectionKind.GroupHeader)
+            var part = PartOf(blocks[start]);
+            var level = LevelOf(blocks[start]);
+            while (end < count && !StartsPage(blocks[end]))
             {
-                while (end < count && KindOf(blocks[end]) == ReportSectionKind.GroupHeader && !StartsPage(blocks[end]))
+                var nextPart = PartOf(blocks[end]);
+                var nextLevel = LevelOf(blocks[end]);
+                var goesOn = nextPart > part
+                    || (nextPart == part && ((part == ChainPart.Headers && nextLevel > level) || (part == ChainPart.Footers && nextLevel < level)));
+                if (!goesOn)
                 {
-                    end++;
+                    break;
                 }
 
-                if (end < count && KindOf(blocks[end]) != ReportSectionKind.GroupHeader && !StartsPage(blocks[end]))
-                {
-                    end++;
-                }
-            }
-
-            if (KindOf(blocks[end - 1]) == ReportSectionKind.Detail)
-            {
-                while (end < count && KindOf(blocks[end]) is ReportSectionKind.GroupFooter or ReportSectionKind.ReportFooter)
-                {
-                    end++;
-                }
+                part = nextPart;
+                level = nextLevel;
+                end++;
             }
 
             return end;
         }
 
-        private static ReportSectionKind KindOf(FlowBlock block) => block.Section.Kind;
+        // The parts of a chain, in order.
+        private enum ChainPart
+        {
+            Headers,
+            Detail,
+            Footers,
+        }
+
+        private static ChainPart PartOf(FlowBlock block) => block.Section.Kind switch
+        {
+            ReportSectionKind.GroupHeader => ChainPart.Headers,
+            ReportSectionKind.Detail => ChainPart.Detail,
+            _ => ChainPart.Footers,
+        };
+
+        // The level that orders the headers and the footers of a chain: the report footer, which is outside every group, has the level 0.
+        private static int LevelOf(FlowBlock block) => block.Section.Kind == ReportSectionKind.ReportFooter ? 0 : block.Section.GroupLevel;
 
         // Only a header and a detail start a page: the flag is void on the other sections (the check of the template does not let it through).
         private static bool StartsPage(FlowBlock block) =>
