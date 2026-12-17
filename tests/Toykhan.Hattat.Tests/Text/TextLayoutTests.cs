@@ -1435,7 +1435,7 @@ public class TextLayoutTests
         Assert.Equal(HattatWarningKind.FontWeightSubstituted, warning.Kind);
     }
 
-    // The ruling: a font that is a substitute is reported once for each font that draws some of the text, and says which font it is; the
+    // A font that is a substitute is reported once for each font that draws some of the text, and says which font it is; the
     // font that the style asks for is not reported when it draws none of the text. Neither font here has a bold face.
     [Fact]
     public void Each_substituted_font_that_draws_some_of_the_text_is_reported_once_for_the_whole_text()
