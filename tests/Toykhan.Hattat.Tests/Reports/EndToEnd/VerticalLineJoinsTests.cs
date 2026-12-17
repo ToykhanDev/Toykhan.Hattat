@@ -160,4 +160,45 @@ public class VerticalLineJoinsTests
             Assert.Equal(line == 0 ? 0 : top - Point, joins.Start(0, Point, Red, top, length));
         }
     }
+
+    [Fact]
+    public void A_line_that_is_painted_over_is_not_kept_for_the_lines_that_go_on_from_it()
+    {
+        var joins = new VerticalLineJoins();
+
+        Assert.Equal(0, joins.Start(10 * Point, 4 * Point, Red, 0, 100 * Point, paintedOver: true));
+        Assert.Equal(100 * Point, joins.Start(10 * Point, 4 * Point, Red, 100 * Point, 100 * Point));
+    }
+
+    [Fact]
+    public void A_line_that_is_painted_over_still_goes_on_from_a_line_that_was_kept()
+    {
+        var joins = new VerticalLineJoins();
+        joins.Start(10 * Point, 4 * Point, Red, 0, 100 * Point);
+
+        Assert.Equal((100 * Point) - Point, joins.Start(10 * Point, 4 * Point, Red, 100 * Point, 100 * Point, paintedOver: true));
+        Assert.Equal(200 * Point, joins.Start(10 * Point, 4 * Point, Red, 200 * Point, 10 * Point));
+    }
+
+    [Fact]
+    public void A_line_that_is_painted_over_does_not_take_the_place_of_an_equal_line_that_was_kept()
+    {
+        var joins = new VerticalLineJoins();
+        joins.Start(0, Point, Red, Point / 4, Point / 4);
+        joins.Start(0, Point, Red, 0, Point / 2, paintedOver: true);
+
+        // Both lines end at half a point. The one that was kept is a quarter of a point long and the one that was painted over is longer: the next
+        // line goes up by the quarter of a point, and not by the half.
+        Assert.Equal(Point / 4, joins.Start(0, Point, Red, Point / 2, 10 * Point));
+    }
+
+    [Fact]
+    public void A_line_that_is_not_opaque_is_drawn_where_it_is_whether_or_not_it_is_painted_over()
+    {
+        var joins = new VerticalLineJoins();
+        joins.Start(0, Point, Red, 0, 100 * Point);
+        var translucent = Color.FromHex("#FF000080");
+
+        Assert.Equal(100 * Point, joins.Start(0, Point, translucent, 100 * Point, 10 * Point, paintedOver: true));
+    }
 }

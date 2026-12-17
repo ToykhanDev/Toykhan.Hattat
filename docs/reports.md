@@ -179,11 +179,22 @@ order, and a vertical line between its labels and its values, and both stretch w
 **A rule that runs through several sections.** A vertical line in each of several sections that lie one under the other is one rule to the
 reader, such as the line between the columns of a table. Where one line ends and the next begins is rarely on a pixel of the page, and a row of
 pixels that is half the end of one line and half the beginning of the other is paler than the rest. So a vertical line that begins exactly where
-an opaque vertical line that was drawn before it on the same page ends (or one unit, 1/65,536 pt, below where it ends: the rounding of a
-design in millimetres can leave that gap), with the same `X`, `Thickness` and `Color`, is drawn from 1 pt higher (or from the top of the earlier line, if that is shorter than 1 pt). It ends where it did, and the layout and the order of drawing do not change. The
-report header, the page header, the body and the page footer are all one page, and a line of one page is never joined to a line of another. A
-line that is not opaque is drawn as it is, because two layers of it would show as a darker band. An overlap of one unit, and a gap of two
-units or more, between two lines are not a join.
+an opaque vertical line that was drawn before it on the same page ends (or one unit, 1/65,536 pt, below where it ends: the rounding of a design
+in millimetres can leave that gap), with the same `X`, `Thickness` and `Color`, is drawn from 1 pt higher (or from the top of the earlier line,
+if that is shorter than 1 pt). It ends where it did, and the layout and the order of drawing do not change. The report header, the page header,
+the body and the page footer are all one page, and a line of one page is never joined to a line of another. A line that is not opaque is drawn as
+it is, because two layers of it would show as a darker band. An overlap of one unit, and a gap of two units or more, between two lines are not a
+join.
+
+There is one exception, for a line whose end is painted over. The end of a line is its last 1 pt (all of it, if it is shorter). If an element that
+comes after the line in its own section paints over any part of the end, the line is not kept for the lines that go on from it, and the line below it
+is drawn from its own top: a line that went up over the end would cut what was painted there, such as a black line along the bottom of the row under
+grey column lines. What paints is a line whose color is not fully transparent, a rectangle's fill, the edges of a rectangle's outline (the inside of a
+rectangle that has only an outline paints nothing), the box of a text that has a background, and the box of a picture that is drawn (all of the box,
+also where the picture does not fill it). The letters of a text do not paint, whatever their box covers, and neither does paint that is opaque and of
+the same color as the line (a table whose lines are all of one color keeps its joins). Elements that come before the line, and elements of other
+sections, do not count, and boxes that only touch the end do not paint over it. The positions are those of the printed elements, after they have slid
+and stretched.
 
 ## Data
 
