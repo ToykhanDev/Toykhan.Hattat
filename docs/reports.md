@@ -177,24 +177,25 @@ with a `StrokeWidth` above 0, or both. The example [below](#a-report-of-orders) 
 order, and a vertical line between its labels and its values, and both stretch with the head.
 
 **A rule that runs through several sections.** A vertical line in each of several sections that lie one under the other is one rule to the
-reader, such as the line between the columns of a table. Where one line ends and the next begins is rarely on a pixel of the page, and a row of
-pixels that is half the end of one line and half the beginning of the other is paler than the rest. So a vertical line that begins exactly where
-an opaque vertical line that was drawn before it on the same page ends (or one unit, 1/65,536 pt, below where it ends: the rounding of a design
-in millimetres can leave that gap), with the same `X`, `Thickness` and `Color`, is drawn from 1 pt higher (or from the top of the earlier line,
-if that is shorter than 1 pt). It ends where it did, and the layout and the order of drawing do not change. The report header, the page header,
-the body and the page footer are all one page, and a line of one page is never joined to a line of another. A line that is not opaque is drawn as
-it is, because two layers of it would show as a darker band. An overlap of one unit, and a gap of two units or more, between two lines are not a
-join.
+reader, such as the line between the columns of a table. Drawn as separate lines, the place where one ends and the next begins is rarely on a
+pixel of the page, and the row of pixels there is paler than the rest. So the lines of such a rule are drawn as one line. An opaque vertical line
+goes on from an earlier one of the same page that has the same `X`, `Thickness` and `Color`, when it begins where the earlier one ends or one
+unit (1/65,536 pt) below it: the rounding of a design in millimetres can leave that gap. A gap of two units or more, and an overlap of any size,
+are not a join. Lines that go on from one another are drawn as one line, from the top of the first to the end of the last. Each line goes on from
+one line at most, and where there is a choice, the line that comes first in the order of drawing is the one that is gone on from. The report
+header, the page header, the body and the page footer are all one page, and a line of one page never goes on from a line of another. A line that
+is not opaque is drawn as it is. The layout, the warnings and everything else on the page are as they were.
 
-There is one exception, for a line whose end is painted over. The end of a line is its last 1 pt (all of it, if it is shorter). If an element that
-comes after the line in its own section paints over any part of the end, the line is not kept for the lines that go on from it, and the line below it
-is drawn from its own top: a line that went up over the end would cut what was painted there, such as a black line along the bottom of the row under
-grey column lines. What paints is a line whose color is not fully transparent, a rectangle's fill, the edges of a rectangle's outline (the inside of a
-rectangle that has only an outline paints nothing), the box of a text that has a background, and the box of a picture that is drawn (all of the box,
-also where the picture does not fill it). The letters of a text do not paint, whatever their box covers, and neither does paint that is opaque and of
-the same color as the line (a table whose lines are all of one color keeps its joins). Elements that come before the line, and elements of other
-sections, do not count, and boxes that only touch the end do not paint over it. The positions are those of the printed elements, after they have slid
-and stretched.
+The one line is drawn where one of its lines was in the order of drawing, and what lies over or under each line stays over or under it. In its own
+section, an element that comes after a line and paints some of it lies over it, and one that comes before it and paints some of it lies under it.
+So grey column lines with a black line along the bottom of each row are one line drawn under the black lines, and column lines in front of a grey
+background are one line drawn over the backgrounds. Where no place keeps all of that, such as a fill before the column in one section and a black
+line after it in the next, the rule is cut from the top down into the fewest lines that can be drawn. What paints is a line whose color is not
+fully transparent, a rectangle's fill, the edges of a rectangle's outline (the inside of a rectangle that has only an outline paints nothing),
+the box of a text that has a background, and the box of a picture that is drawn (all of the box, also where the picture does not fill it). The
+letters of a text do not paint, whatever their box covers, and neither does paint that is opaque and of the same color as the line. Boxes that
+only touch a line do not paint over it. The positions are those of the printed elements, after they have slid and stretched, and only the section
+of a line is looked at: the sections of a page do not overlap, except where a section is higher than the body of the page, which is not handled.
 
 ## Data
 

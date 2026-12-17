@@ -1,9 +1,10 @@
 namespace Toykhan.Hattat.Reports;
 
 /// <summary>
-/// What the elements of one section paint, as areas on the page, so that the end of a vertical line can be asked whether an element that comes
-/// after the line paints over it. The areas are those of the section as it is printed (the elements slide and stretch), and nothing outside the
-/// section is looked at, so the cost of a page is that of its sections.
+/// What the elements of one section paint, as areas on the page, so that a piece of a vertical line can be asked whether an element that comes after
+/// it in its section paints some of it (and so lies over it), and whether one that comes before it does (and so lies under it). The areas are those
+/// of the section as it is printed (the elements slide and stretch), and nothing outside the section is looked at, so the cost of a page is that of
+/// its sections.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -11,11 +12,15 @@ namespace Toykhan.Hattat.Reports;
 /// box, and its outline as the four bands along its edges, inside the rectangle (the inside of a rectangle that has only an outline paints nothing);
 /// the box of a text that has a background that is not fully transparent, as it is printed; and the box of a picture that is drawn (all of the
 /// box, also where the picture does not fill it). The letters of a text paint nothing here: the boxes of texts often lie over column lines, and the
-/// join must stay there.
+/// line must stay one there.
 /// </para>
 /// <para>
-/// Paint that is opaque and of the color of the line is not counted: the line cannot cut it. Areas that only touch do not meet; the common area must
-/// be above 0 units.
+/// Paint that is opaque and of the color of the line is not counted: it cannot be told from the line, whichever comes first. Areas that only touch do
+/// not meet; the common area must be above 0 units. The whole of the piece is looked at, and not only an end of it.
+/// </para>
+/// <para>
+/// A section is looked at on its own: the sections of a page do not overlap, so an element of one does not paint over a piece of another. A section
+/// that is higher than the body of a page is printed anyway and may run into the next one; that is not handled.
 /// </para>
 /// </remarks>
 internal sealed class SectionPaint
@@ -58,24 +63,31 @@ internal sealed class SectionPaint
         }
     }
 
-    /// <summary>
-    /// Says whether an element that comes after a vertical line, in its section, paints over the end of the line: its last point, or all of it if it
-    /// is shorter.
-    /// </summary>
+    /// <summary>Says whether an element that comes after a piece of a vertical line, in its section, paints some of the area of the piece.</summary>
     /// <param name="index">The place of the line in the section.</param>
     /// <param name="left">The left edge of the line, in units.</param>
     /// <param name="thickness">The thickness of the line, in units.</param>
     /// <param name="color">The color of the line.</param>
-    /// <param name="top">Where the line begins on the page, in units from the top of the content area.</param>
-    /// <param name="length">The length of the line as it is printed, in units.</param>
-    /// <returns>True if the end of the line is painted over.</returns>
-    internal bool IsPaintedOver(int index, long left, long thickness, Color color, long top, long length)
+    /// <param name="top">Where the piece begins on the page, in units from the top of the content area.</param>
+    /// <param name="bottom">Where the piece ends, in the same units.</param>
+    /// <returns>True if something that comes after the line paints some of it.</returns>
+    internal bool PaintsOver(int index, long left, long thickness, Color color, long top, long bottom) =>
+        Paints(FirstAfter(index), _areas.Count, left, left + thickness, color, top, bottom);
+
+    /// <summary>Says whether an element that comes before a piece of a vertical line, in its section, paints some of the area of the piece.</summary>
+    /// <param name="index">The place of the line in the section.</param>
+    /// <param name="left">The left edge of the line, in units.</param>
+    /// <param name="thickness">The thickness of the line, in units.</param>
+    /// <param name="color">The color of the line.</param>
+    /// <param name="top">Where the piece begins on the page, in units from the top of the content area.</param>
+    /// <param name="bottom">Where the piece ends, in the same units.</param>
+    /// <returns>True if something that comes before the line paints some of it.</returns>
+    internal bool PaintsUnder(int index, long left, long thickness, Color color, long top, long bottom) =>
+        Paints(0, FirstAfter(index - 1), left, left + thickness, color, top, bottom);
+
+    private bool Paints(int from, int to, long left, long right, Color color, long top, long bottom)
     {
-        var bottom = top + length;
-        var endTop = bottom - Math.Min(VerticalLineJoins.Overlap, length);
-        var right = left + thickness;
-        var from = FirstAfter(index);
-        for (var i = from; i < _areas.Count; i++)
+        for (var i = from; i < to; i++)
         {
             var area = _areas[i];
             if (area.Color.Alpha == byte.MaxValue && area.Color.Equals(color))
@@ -83,7 +95,7 @@ internal sealed class SectionPaint
                 continue;
             }
 
-            if (Math.Min(right, area.Right) > Math.Max(left, area.Left) && Math.Min(bottom, area.Bottom) > Math.Max(endTop, area.Top))
+            if (Math.Min(right, area.Right) > Math.Max(left, area.Left) && Math.Min(bottom, area.Bottom) > Math.Max(top, area.Top))
             {
                 return true;
             }
@@ -92,7 +104,8 @@ internal sealed class SectionPaint
         return false;
     }
 
-    // The first area of an element that comes after the one at a place: a binary search, as the areas are in the order of the elements.
+    // The first area of an element that comes after the one at a place (the areas before it are those of the elements up to it): a binary search, as
+    // the areas are in the order of the elements.
     private int FirstAfter(int index)
     {
         int low = 0, high = _areas.Count;
