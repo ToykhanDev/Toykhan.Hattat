@@ -5,9 +5,9 @@ as each part is built.
 
 ## Status
 
-The four layers below are built: text layout, the document model (text, lines, rectangles and PNG and JPEG pictures), the
-Skia backend with its PDF and PNG output, and the report engine, which is a package of its own (`Toykhan.Hattat.Reports`).
-An SVG subset, links and document metadata are not built yet, and the parts of this page that tell of them (and of WebP images) say what is planned. What a version contains is described in the
+The four layers below are built: text layout, the document model (text, lines, rectangles and PNG and JPEG pictures), the Skia backend with its PDF
+and PNG output, and the report engine, which is a package of its own (`Toykhan.Hattat.Reports`). An SVG subset, links and document metadata are not
+built yet, and the parts of this page that tell of them (and of WebP images) say what is planned. What a version contains is described in the
 [README](../../README.md) and in the [changelog](../../CHANGELOG.md).
 
 ## Goals
@@ -112,9 +112,9 @@ machine; the same layout everywhere is possible only when the fonts travel with 
 
 ## Output
 
-PDF and page images (PNG, at a chosen resolution), both written to a stream. Text in the PDF can be selected
-and searched. Metadata and links are written. The creation time can be supplied, and then the same input gives
-the same page content.
+A document is written as a PDF to a stream, and one of its pages is drawn as a PNG image at a chosen resolution, as bytes or to a stream. Text in the
+PDF is real text and can be selected and searched. Metadata, links and a creation time are not written yet, so the same document gives the same
+bytes every time it is saved.
 
 ## Images and SVG
 

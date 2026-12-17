@@ -39,10 +39,10 @@ calls the stream from native code, where the exception of a stream that fails, o
 failing stream is an ordinary `IOException` that reaches the caller, and the application can go on. It also means that a document that cannot be made
 leaves nothing in the stream.
 
-`SavePdfAsync` makes the file in memory too, but it copies the bytes of each page to the stream as soon as the page is made and then lets them go. What
-it holds is the bytes of one page, not the file, so a file of 100 MB of pages does not need 100 MB. At the end the fonts and the table of the file are
-written, and those are held until they are copied (the fonts are most of a file of a few pages). The stream is not given to the drawing library by
-this method either.
+`SavePdfAsync` makes the file in memory too, but it copies the bytes of each page to the stream as soon as the page is made and then lets them go.
+What it holds is the bytes of one page, not the file, so a file of 100 MB of pages does not need 100 MB. At the end the fonts and the table of the
+file are written, and those are held until they are copied (the fonts are most of a file of a few pages). The stream is not given to the drawing
+library by this method either.
 
 ### Saving page by page
 
@@ -52,8 +52,8 @@ this method either.
   synchronization context of the caller, as after any `await`. So **do not wait for the task with `.Wait()` or `.Result`** where that context does
   one thing at a time (the thread of a user interface, or ASP.NET before Core): the work cannot go on while the context waits for it, and the two
   wait for each other for good. `await` the task, or call `SavePdf` in code that is not asynchronous.
-- `progress` is told the number of pages that are done (1, 2, and on to the number of pages) after each page has been written to the stream. It is called
-  synchronously, in that context; `Progress<T>` passes the value on to the context that it was made in.
+- `progress` is told the number of pages that are done (1, 2, and on to the number of pages) after each page has been written to the stream. It is
+  called synchronously, in that context; `Progress<T>` passes the value on to the context that it was made in.
 - The token is looked at before each page. After a cancellation, or after a write that failed, **the stream holds the part of the file that was
   written: a PDF that is not complete and cannot be opened.** The library does not clean the stream up; that is for the caller (a temporary file, for
   one). `SavePdf` writes nothing unless the whole file is made.
@@ -64,9 +64,10 @@ this method either.
 
 The text records of the file are in the order of the text (the order in which it is read), also for text that goes from right to left, and the tests
 read them back from the file itself, without a reader, to be sure of it. A reader does not have to use them as they are, and some put a run that goes
-from right to left, with a number in it, in the order of sight: an Arabic paragraph with "4821" in the middle may be copied with the parts in the other
-order. The reference reader of the tests, poppler (`pdftotext` 26.01), gives either order for the same file; its letters are all there and the number is
-in one piece in both. What a reader does with the file is its own: see [pdf-text-extraction.md](pdf-text-extraction.md) for what is known of it.
+from right to left, with a number in it, in the order of sight: an Arabic paragraph with "4821" in the middle may be copied with the parts in the
+other order. The reference reader of the tests, poppler (`pdftotext` 26.01), gives either order for the same file; its letters are all there and the
+number is in one piece in both. What a reader does with the file is its own: see [pdf-text-extraction.md](pdf-text-extraction.md) for what is known of
+it.
 
 ## Page images
 
@@ -75,19 +76,19 @@ stream.
 
 - The image is a PNG with 8 bits for each of red, green, blue and alpha, on a white page.
 - `pageIndex` counts from 0. `dpi` is from 1 to 2400 and is 96 when it is not given.
-- The image is `ceil(width in points x dpi / 72)` pixels wide and as high by the same rule: A4 portrait is 596 x 842 pixels at 72 dpi. The size of
-  the page is the one that was given (210 x 297 mm for A4), and a page that is a whole number of pixels is not given one more: A4 is 2100 x 2970 pixels
-  at 254 dpi, which is 10 pixels to the millimetre.
+- The image is `ceil(width in points x dpi / 72)` pixels wide and as high by the same rule: A4 portrait is 596 x 842 pixels at 72 dpi. The size of the
+  page is the one that was given (210 x 297 mm for A4), and a page that is a whole number of pixels is not given one more: A4 is 2100 x 2970 pixels at
+  254 dpi, which is 10 pixels to the millimetre.
 - An image has at most 100 megapixels (400 MB of memory for the pixels, and the encoded file besides). A page and a dpi that would give more is an
   `ArgumentOutOfRangeException`, and its message says the highest dpi that the page can have.
 - `RenderPage(pageIndex, stream, dpi)` writes to the stream with synchronous writes, as `SavePdf` does. For a web response take the bytes
   (`RenderPage(pageIndex, dpi)`) and write them with `await stream.WriteAsync(png)`.
 - Fonts are drawn whole in an image, not as subsets.
-- On every supported system the image is the same to within the small differences that the font engine of the system makes in the edges of letters; the
-  tests compare the pages of a sample document with golden images made on Linux x64. The limits are tight on Linux x64 (a lost dot of an i is seen);
-  each other kind of system (Linux arm64, Windows, macOS) has limits of its own for each part of the pages, set from what that part gives on it. The loss of
-  a mark of a letter is seen on Linux arm64 as well, and on Windows and macOS only a gross fault is; the code that draws is the same on every system, so a
-  drawing fault that loses a mark is seen on Linux x64.
+- On every supported system the image is the same to within the small differences that the font engine of the system makes in the edges of letters;
+  the tests compare the pages of a sample document with golden images made on Linux x64. The limits are tight on Linux x64 (a lost dot of an i is
+  seen); each other kind of system (Linux arm64, Windows, macOS) has limits of its own for each part of the pages, set from what that part gives on
+  it. The loss of a mark of a letter is seen on Linux arm64 as well, and on Windows and macOS only a gross fault is; the code that draws is the same
+  on every system, so a drawing fault that loses a mark is seen on Linux x64.
 
 ## Pictures
 
@@ -98,14 +99,15 @@ stream.
 - `Page.AddImage` puts a picture in an `ImageBox`. The picture keeps its proportions and is made as large as the box allows,
   so a small picture is enlarged. Where it stands when the box has room over is given by `ImageAlign`; the middle is the default.
 - `ImageBox.Grayscale` draws the picture in grey tones. The transparency of the picture is kept, so what is under it shows.
-- The colours of a picture are those that its colour profile (or the gamma of a PNG) gives, in the page image as in the PDF file, and so is the
-  grey of `Grayscale`. A picture that is thinner than a pixel of the page image is still seen, in a lighter tone. One kind of picture is not
-  shown alike: a JPEG of one channel of grey that is not marked as turned (its EXIF block has no orientation, or the orientation says that it is upright) and whose colour profile is one of RGB (and not one of grey). The PDF file has the
-  bytes of the file, but it writes the picture as a device grey and leaves the profile out, so its tone is the tone of the file, and the page
-  image applies the profile. The two are the same for the profiles of sRGB and Display P3, and differ for the profiles that are far from sRGB
-  (Adobe RGB in dark tones, and ProPhoto, gamma 1.8, Rec. 2020 or linear profiles, for example).
-- The PDF file and the page image draw a picture in the same place. A JPEG that is drawn in colour and is not marked as turned is written
-  into the file byte for byte (so is a JPEG of one channel of grey that is not marked as turned, but the profile that it holds is not applied by the PDF, as
+- The colours of a picture are those that its colour profile (or the gamma of a PNG) gives, in the page image as in the PDF file, and so is the grey
+  of `Grayscale`. A picture that is thinner than a pixel of the page image is still seen, in a lighter tone. One kind of picture is not shown alike: a
+  JPEG of one channel of grey that is not marked as turned (its EXIF block has no orientation, or the orientation says that it is upright) and whose
+  colour profile is one of RGB (and not one of grey). The PDF file has the bytes of the file, but it writes the picture as a device grey and leaves
+  the profile out, so its tone is the tone of the file, and the page image applies the profile. The two are the same for the profiles of sRGB and
+  Display P3, and differ for the profiles that are far from sRGB (Adobe RGB in dark tones, and ProPhoto, gamma 1.8, Rec. 2020 or linear profiles, for
+  example).
+- The PDF file and the page image draw a picture in the same place. A JPEG that is drawn in colour and is not marked as turned is written into the
+  file byte for byte (so is a JPEG of one channel of grey that is not marked as turned, but the profile that it holds is not applied by the PDF, as
   said above), and a picture that is used on many pages is in the file once.
 - The pictures that are drawn in grey (`Grayscale`) are made into pixels when the output starts, one for each different picture, and they are held
   until the output ends: also with `SavePdfAsync`, whose memory is otherwise that of one page. A document with many different large pictures in
@@ -113,11 +115,11 @@ stream.
 
 ## Long lines
 
-A line of text can be as long as the box is wide, which is not limited by the page. The drawing library takes time in proportion to the square of
-the number of glyphs that it is given at once for a PDF, so a long run of glyphs is given to it in parts of at most 256 glyphs. The image is the same
-as with one part, to the pixel: the parts of an image are drawn in the order of the glyphs, as a run that is drawn whole is, also for text that goes from
+A line of text can be as long as the box is wide, which is not limited by the page. The drawing library takes time in proportion to the square of the
+number of glyphs that it is given at once for a PDF, so a long run of glyphs is given to it in parts of at most 256 glyphs. The image is the same as
+with one part, to the pixel: the parts of an image are drawn in the order of the glyphs, as a run that is drawn whole is, also for text that goes from
 right to left (where the edges of two glyphs overlap, one glyph over the other is not the other over the one to the last grey level, so the order is
-part of the picture). The text that is read back from the file is the same too: the drawing library leaves out the glyphs that are not on the page one by
-one, whether it is given a run whole or in parts, so what lies past the edge of the page is in the file in neither way; the parts of a run that goes from
-right to left are drawn from the last to the first for a file, so that its glyphs read in the order of the text. The bytes of the file are not the same,
-though (each part is a piece of text of its own), and neither is the time.
+part of the picture). The text that is read back from the file is the same too: the drawing library leaves out the glyphs that are not on the page one
+by one, whether it is given a run whole or in parts, so what lies past the edge of the page is in the file in neither way; the parts of a run that
+goes from right to left are drawn from the last to the first for a file, so that its glyphs read in the order of the text. The bytes of the file are
+not the same, though (each part is a piece of text of its own), and neither is the time.

@@ -412,10 +412,9 @@ A section that does not fit on an empty page is printed on it anyway, and a `Sec
 does not move from an empty page to a new one. A report therefore has at most as many pages as it has printed sections,
 and at least one page.
 
-**Repeated headers.** When a new page starts, the headers of the groups that the next section is in are printed again at the
-top of the page, if they are marked to repeat and were printed before. They are printed starting with the outermost group. If they do not fit together with the next
-section, the headers are left out of that page, starting with the outermost, and a `RepeatedHeaderDropped` warning is
-given.
+**Repeated headers.** When a new page starts, the headers of the groups that the next section is in are printed again at the top of the page, if they
+are marked to repeat and were printed before. They are printed starting with the outermost group. If they do not fit together with the next section,
+the headers are left out of that page, starting with the outermost, and a `RepeatedHeaderDropped` warning is given.
 
 **Page numbers.** `{page}` and `{pages}` are filled in after the pages are laid out, so `{pages}` is the true number of pages.
 
@@ -425,8 +424,8 @@ column values and its sums are empty, and its count is 0.
 ### A report of orders
 
 The example below prints orders. The rows are grouped by order. The head of an order (a group header of level 1) starts a page and is marked to be
-printed again on every page that the order goes on to. Its address is a box that grows with its lines. Each order ends with a foot, the number of its books and
-their total, and each page has a header and a footer with its number.
+printed again on every page that the order goes on to. Its address is a box that grows with its lines. Each order ends with a foot, the number of its
+books and their total, and each page has a header and a footer with its number.
 
 <!-- sample: report-orders -->
 ```csharp
@@ -616,9 +615,9 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "orders.pdf")))
 Console.WriteLine($"{result.Document.Pages.Count} pages");
 ```
 
-The first order has 30 books, which take two pages, and the second has a page of its own, so the report has three pages. The head of the first order, with the whole
-of its address, is at the top of both of its pages; its foot is after its last book and nowhere else. `{pages}` is the number of pages of the whole report, so the
-last footer says `Page 3 of 3`.
+The first order has 30 books, which take two pages, and the second has a page of its own, so the report has three pages. The head of the first order,
+with the whole of its address, is at the top of both of its pages; its foot is after its last book and nowhere else. `{pages}` is the number of pages
+of the whole report, so the last footer says `Page 3 of 3`.
 
 ### Example: an order form and its list
 
@@ -656,10 +655,10 @@ is given by `Align`. The default is the middle.
   the picture is written to the file once.
 - An empty value draws nothing and gives no warning. A key that has no image draws nothing and gives a `MissingImage` warning.
 - `Grayscale` draws the picture in grey tones. Its transparency is kept.
-- A picture that is cut, or has a damaged header, or that is not a PNG or a JPEG, is refused when it is loaded with
-  `DocumentImage.Load`, which throws a `HattatImageException`. So is a PNG with a block of its pixels or of its palette that fails its check sum (a block
-  of another kind, a comment for example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found;
-  the picture is then wrong where the damage is.
+- A picture that is cut, or has a damaged header, or that is not a PNG or a JPEG, is refused when it is loaded with `DocumentImage.Load`, which throws
+  a `HattatImageException`. So is a PNG with a block of its pixels or of its palette that fails its check sum (a block of another kind, a comment for
+  example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found; the picture is then wrong
+  where the damage is.
 
 <!-- sample: report-pictures -->
 ```csharp
@@ -764,8 +763,9 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "covers.pdf")))
 }
 ```
 
-In the example the logo is drawn in grey tones, and each book has the cover that its key gives. The first and the third book have the same cover, which is in
-the file once. The key of the fourth book has no picture, which is a `MissingImage` warning, and the fifth book has no key, which draws nothing and says nothing.
+In the example the logo is drawn in grey tones, and each book has the cover that its key gives. The first and the third book have the same cover,
+which is in the file once. The key of the fourth book has no picture, which is a `MissingImage` warning, and the fifth book has no key, which draws
+nothing and says nothing.
 
 ## Warnings and errors
 
@@ -841,8 +841,8 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "warnings.pdf")))
 }
 ```
 
-The example gives three warnings: `MissingColumn` for the column `rating` and `MissingParameter` for the parameter `shelf`, each once for its name, and `TextCut` for
-the title that is wider than its box, which is cut in both rows.
+The example gives three warnings: `MissingColumn` for the column `rating` and `MissingParameter` for the parameter `shelf`, each once for its name,
+and `TextCut` for the title that is wider than its box, which is cut in both rows.
 
 The errors that stop a report are these:
 
@@ -922,8 +922,8 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "fixed.pdf")))
 }
 ```
 
-The two errors of the template above are in one exception: the font family `Garamond` is not registered in the fonts, and the element, which is placed 10 mm
-down in a section 7 mm high, is not inside its section. Each error has the path `Sections[0].Elements[0]`.
+The two errors of the template above are in one exception: the font family `Garamond` is not registered in the fonts, and the element, which is placed
+10 mm down in a section 7 mm high, is not inside its section. Each error has the path `Sections[0].Elements[0]`.
 
 ## Not in this version
 

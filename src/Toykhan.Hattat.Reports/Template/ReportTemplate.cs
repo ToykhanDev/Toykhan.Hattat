@@ -68,7 +68,10 @@ public sealed record ReportTemplate
         init => _sorting = ReportLists.Copy(value, nameof(Sorting));
     }
 
-    /// <summary>The sections. A section is made for each pair of kind and group level at most. Copied when it is set.</summary>
+    /// <summary>
+    /// The sections. There is at most one section for each pair of kind and group level; a second one of the same pair is an error of the
+    /// template. Copied when it is set.
+    /// </summary>
     public required IReadOnlyList<ReportSection> Sections
     {
         get => _sections;
