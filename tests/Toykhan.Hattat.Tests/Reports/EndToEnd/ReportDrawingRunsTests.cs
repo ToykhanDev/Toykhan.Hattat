@@ -491,4 +491,50 @@ public sealed partial class ReportDrawingTests
             [ReportPaths.Element(0, 1), ReportPaths.Element(1, 1), ReportPaths.Element(2, 1), ReportPaths.Element(2, 2)],
             result.Warnings.Select(warning => warning.Path));
     }
+
+    [Fact]
+    public void In_a_band_the_pictures_that_are_missing_are_said_before_the_page_numbers_that_are_cut_in_the_page_header_and_in_the_page_footer()
+    {
+        using var fonts = TestFonts.Collection();
+
+        // The page number is before the picture in the template, so that the order of the elements is not what the warnings follow.
+        var numberAndPicture = new ReportElement[] { Number("{page} of {pages}", 5) with { X = Length.Pt(30) }, Picture(60, 0, 20, 20, "none") };
+        var template = Template(
+            Section(ReportSectionKind.PageHeader, 30, numberAndPicture),
+            Section(ReportSectionKind.Detail, 400, Column(400)),
+            Section(ReportSectionKind.PageFooter, 30, numberAndPicture));
+
+        var result = Render(fonts, template, Rows(2), options => options with { Images = _ => null });
+
+        // In each band the pictures are looked for first, and the page numbers are fitted in their boxes after them; both pages say all of it.
+        Assert.Equal(2, Drawn.Lists(result).Count);
+        Assert.Equal(
+            [
+                (ReportWarningKind.MissingImage, 2),
+                (ReportWarningKind.TextCut, 2),
+                (ReportWarningKind.MissingImage, 2),
+                (ReportWarningKind.TextCut, 2),
+            ],
+            result.Warnings.Select(warning => (warning.Kind, warning.Count)));
+        OrdinalAssert.Equal(
+            [ReportPaths.Element(0, 1), ReportPaths.Element(0, 0), ReportPaths.Element(2, 1), ReportPaths.Element(2, 0)],
+            result.Warnings.Select(warning => warning.Path));
+    }
+
+    [Fact]
+    public void The_warnings_of_the_page_numbers_of_the_report_header_come_before_those_of_the_page_header_that_is_laid_out_for_the_page()
+    {
+        using var fonts = TestFonts.Collection();
+        var narrow = Label("A text that does not fit the box", x: 30, y: 0, width: 20, height: 12);
+        var template = Template(
+            Section(ReportSectionKind.ReportHeader, 30, Number("{page} of {pages}", 5) with { X = Length.Pt(30) }),
+            Section(ReportSectionKind.PageHeader, 30, narrow),
+            Section(ReportSectionKind.Detail, 100, Column(100)));
+
+        var result = Render(fonts, template, Rows(2));
+
+        // The report header is put on the page before the page header is laid out: the number of the report header is said first.
+        Assert.Equal([ReportWarningKind.TextCut, ReportWarningKind.TextCut], result.Warnings.Select(warning => warning.Kind));
+        OrdinalAssert.Equal([ReportPaths.Element(0, 0), ReportPaths.Element(1, 0)], result.Warnings.Select(warning => warning.Path));
+    }
 }
