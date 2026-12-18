@@ -4,11 +4,12 @@ using Toykhan.Hattat.Fonts;
 namespace Toykhan.Hattat.Text.Layout;
 
 /// <summary>
-/// Measures how far the ink of a line goes above its baseline and below it. The ink of a glyph is its outline: the bounds that HarfBuzz gives for
-/// it at the size of the run, moved by the offset that the shaper gave the glyph from the baseline (so a mark that stands above a letter is
-/// counted where it stands). Every glyph of every fragment of the line counts, whatever its font, and so does the ellipsis of a line that is
-/// cut. A glyph that has no outline (a space) has no ink. The bounds of a glyph are asked of the font once and kept with the face, so a layout
-/// does not call into HarfBuzz for the glyphs that an earlier one has used.
+/// Measures how far the ink of a line goes above its baseline and below it. The ink of a glyph is the box that the font gives for it, which
+/// is what HarfBuzz reads at the size of the run (the box stored with the glyph in a TrueType font, the box of the points of the outline in a CFF
+/// font): not the outline itself, which can be a little outside it or inside it. The box is moved by the offset that the shaper gave the glyph
+/// from the baseline (so a mark that stands above a letter is counted where it stands). Every glyph of every fragment of the line counts, whatever
+/// its font, and so does the ellipsis of a line that is cut. A glyph that has no box (a space) has no ink. The bounds of a glyph are asked of the
+/// font once and kept with the face, so a layout does not call into HarfBuzz for the glyphs that an earlier one has used.
 /// </summary>
 internal static class InkMeter
 {
@@ -61,7 +62,7 @@ internal static class InkMeter
     private static long Outward(double steps) => (long)Math.Ceiling(Math.Clamp(steps, -Limit, Limit) - Noise);
 
     /// <summary>
-    /// The bounds of the outlines of the glyphs of a face, in font units with up positive (the highest point of a glyph and its lowest), in pages
+    /// The boxes of the glyphs of a face, in font units with up positive (the highest point of a glyph and its lowest), in pages
     /// of 256 glyphs that are made when a glyph of the page is first asked for. An entry is one number that a thread writes and reads whole, so a
     /// layout on another thread sees a glyph as unknown or as known, and two threads that ask for the same glyph at once get the same answer.
     /// </summary>
@@ -70,7 +71,7 @@ internal static class InkMeter
         private const int PageBits = 8;
         private const int PageSize = 1 << PageBits;
 
-        // A glyph that has not been asked for, and one that has no outline. A real glyph has its top and bottom in the two halves of its number.
+        // A glyph that has not been asked for, and one that has no box. A real glyph has its top and bottom in the two halves of its number.
         private const long Unknown = 0;
         private const long NoInk = 1;
 
