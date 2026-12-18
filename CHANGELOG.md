@@ -13,6 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - PNG and JPEG pictures on a page: `DocumentImage.Load` reads and checks a picture, `ImageBox` and `Page.AddImage` place it in a box
   at the largest size that keeps its proportions, and a grey tone is available. The PDF file and the page image draw it in the same place.
+- `Page.AddText(TextLayout, ...)` puts a text on a page that is already laid out, as it is: the layout is made once and may be put on any number of
+  pages and in any number of documents that have its collection of fonts.
+- `TextLine.InkTop` and `TextLine.InkBottom` give the highest and the lowest ink of a printed line, measured from the top of its layout, so that
+  what lies over or under a line of text can be told from the room that its font keeps around it.
 - `Toykhan.Hattat.Reports`, a banded report engine in a package of its own. `Report.Render` makes a paginated `Document` from a template and rows of
   data. The template is written as C# objects (`ReportTemplate`, its sections and its elements); reading one from a file is not in this version.
   - The rows are grouped by up to three columns and put in order. A report has a report header and footer, a page header and footer, a header and a
