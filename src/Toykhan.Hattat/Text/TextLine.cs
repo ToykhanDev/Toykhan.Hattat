@@ -49,8 +49,9 @@ public sealed class TextLine
     /// The distance from the top edge of the <see cref="TextLayout"/> to the top of the highest ink of the line. The ink of a glyph is the box
     /// that the font gives for it (the box that a TrueType font stores with the glyph; for a CFF font, the box of the points of its outline), at
     /// the size of the text and where the line puts the glyph: a mark above a letter is counted where it stands, every font that the line uses
-    /// is counted, and so is the ellipsis of a line that is cut. The value is taken outward to a whole 1/64 of a point, so no box of a glyph
-    /// is above it. The box is mostly within a step of the outline, but it can be somewhat larger; and where the box that a font gives is
+    /// is counted, and so is the ellipsis of a line that is cut. The value is taken outward to a whole 1/64 of a point (a box that is past a whole
+    /// step by less than 1/1024 of a step is taken to that step, as the sums that give it are not exact), so a box of a glyph is above it by no
+    /// more than that. The box is mostly within a step of the outline, but it can be somewhat larger; and where the box that a font gives is
     /// smaller than its outline, the part of the outline that is out of the box is above the value. It is not tied to the box of the line: with
     /// a <see cref="TextStyle.LineHeight"/> that is less than the font needs it can be above the top of the layout. A line that has no ink (it
     /// is empty, or has only spaces) has it at <see cref="Baseline"/>.
@@ -59,8 +60,9 @@ public sealed class TextLine
 
     /// <summary>
     /// The distance from the top edge of the <see cref="TextLayout"/> to the bottom of the lowest ink of the line, counted as <see
-    /// cref="InkTop"/> is: from the box that the font gives for each glyph, taken outward to a whole 1/64 of a point, so no box of a glyph
-    /// is below it. As with <see cref="InkTop"/>, the box is mostly within a step of the outline but can be somewhat larger, and the part of
+    /// cref="InkTop"/> is: from the box that the font gives for each glyph, taken outward to a whole 1/64 of a point (a box that is past a whole
+    /// step by less than 1/1024 of a step is taken to that step), so a box of a glyph is below it by no more than that. As with <see
+    /// cref="InkTop"/>, the box is mostly within a step of the outline but can be somewhat larger, and the part of
     /// an outline that is out of a font's box is under the value. Letters that hang (g, p, y), marks under a letter, the overshoot of round
     /// capitals and the ellipsis put it below <see cref="Baseline"/>, and it can be below the box of the line. A line that has no ink has it
     /// at <see cref="Baseline"/>.

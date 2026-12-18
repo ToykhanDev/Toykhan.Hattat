@@ -13,8 +13,9 @@ namespace Toykhan.Hattat.Text.Layout;
 /// </summary>
 internal static class InkMeter
 {
-    // A bound is taken outward to a whole 1/64 of a point. The shaper keeps the offsets of the glyphs in a float, which can add a little noise
-    // to a value that is a whole number of steps, so a thousandth of a step is taken off before the rounding: noise does not widen the bound.
+    // A bound is taken outward to a whole 1/64 of a point. A value that is a whole number of steps can come out a little above it: the scale
+    // (size * 64 / units per em) is a double product, and the offsets of the glyphs that the shaper gives are floats. A thousandth of a step is
+    // taken off before the rounding, so that this noise does not widen the bound; a box that is further past a step than that is taken to the next.
     private const double Noise = 1.0 / 1024;
 
     private const double Limit = 1e15;

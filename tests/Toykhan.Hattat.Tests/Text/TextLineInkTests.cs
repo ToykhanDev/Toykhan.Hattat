@@ -7,9 +7,10 @@ namespace Toykhan.Hattat.Tests.Text;
 
 /// <summary>
 /// How far the ink of a line goes above and below it (<see cref="TextLine.InkTop"/> and <see cref="TextLine.InkBottom"/>). What the ink of a
-/// glyph is comes from HarfBuzz itself (the bounds of its outline, read here with HarfBuzzSharp and the shaping of RawShaping, in font units)
-/// and from the picture that the page draws; never from the code under test. A bound is the nearest 1/64 of a point outward from the ink, so
-/// it holds the ink and is not a step away from it.
+/// glyph is comes from HarfBuzz itself (the box that it gives for the glyph, read here with HarfBuzzSharp and the shaping of RawShaping, in
+/// font units) and from the picture that the page draws; never from the code under test. A bound is the nearest 1/64 of a point outward from
+/// that box (less a thousandth of a step of noise), so it holds the box and is not a step away from it. Where the box that a font gives is not
+/// the outline, the tests of the outline say so.
 /// </summary>
 public partial class TextLineInkTests
 {
@@ -25,7 +26,7 @@ public partial class TextLineInkTests
             one is null ? other : other is null ? one : new Reach(Math.Max(one.Value.Up, other.Value.Up), Math.Max(one.Value.Down, other.Value.Down));
     }
 
-    // The ink of one glyph at a size, moved up by an offset in font units. A glyph that has no outline (a space) has none.
+    // The ink of one glyph at a size, moved up by an offset in font units. A glyph that has no box (a space) has none.
     private static Reach? InkOf(FontFace face, uint glyph, double offsetUnits, double size)
     {
         using var lease = face.Acquire();
