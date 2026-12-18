@@ -58,11 +58,14 @@ jobs:
         run: dotnet build -c Release
       # The blame options make a test host that ends without a result leave the name of the test that it was running (in
       # Sequence_*.xml, and in the log) and a dump. A test that does not end for 10 minutes is dumped and stopped the same way.
+      # A call that does not end is turned into a failure by the tests (HangGuard) and leaves a dump of the process in
+      # test-results/hang-dumps, which the upload of a failed run takes.
       - name: Test
         env:
           HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
           HATTAT_LINEAR_TIME_LOG: ${{ runner.temp }}/linear-time.log
           HATTAT_IMAGE_DIFF_LOG: ${{ runner.temp }}/image-diff.log
+          HATTAT_HANG_DUMPS: ${{ runner.temp }}/test-results/hang-dumps
         run: >
           dotnet test -c Release --no-build
           --blame-crash --blame-hang-timeout 10m
@@ -148,6 +151,7 @@ jobs:
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
           -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
           -e HATTAT_IMAGE_DIFF_LOG=/tmp/image-diff.log
+          -e HATTAT_HANG_DUMPS=/work/test-results/hang-dumps/net10.0
           hattat-musl
           sh -c "dotnet test -c Release -f net10.0 --no-build --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results/net10.0; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
       - name: Test on Alpine (musl), net8.0
@@ -158,6 +162,7 @@ jobs:
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
           -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
           -e HATTAT_IMAGE_DIFF_LOG=/tmp/image-diff.log
+          -e HATTAT_HANG_DUMPS=/work/test-results/hang-dumps/net8.0
           hattat-musl
           sh -c "dotnet test -c Release -f net8.0 --no-build --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results/net8.0; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net8.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
       # The container runs as root, so what it leaves in the checkout belongs to root: the runner takes it over, to read it.
