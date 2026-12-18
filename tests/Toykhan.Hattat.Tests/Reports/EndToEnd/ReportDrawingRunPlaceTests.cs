@@ -226,6 +226,120 @@ public sealed partial class ReportDrawingTests
         Assert.Equal(Drawn.Fixed(lineHeight), lines[0].Top);
     }
 
+    // The room that a font asks for is more than its ink, and a rule that begins under a heading is not cut by room where no letter is. The
+    // heading is as above (two printed lines, the first as wide as the place of the rule, the second short) and the rule begins at the foot of the
+    // first row, in the header and in the rows. The lowest ink of the first line is at about 9 pt (capitals, with a line height of 1.2) or at about
+    // 11.8 pt (a line that has letters that go under the baseline, with no line height): above the rule, though the ascent and descent of the
+    // font put the letters of the line well below it. The text, the line height (0 for the one that the font asks for), and the row.
+    public static TheoryData<string, double, double> HeadingsAboveARule => new()
+    {
+        { "COPIES AND PRICES", 1.2, 11 },
+        { "COPIES AND PRICES", 1.0, 11 },
+        { "Copies and prices of the books", 0, 12 },
+        { "Copies and prices of the books", 0, 12.2 },
+    };
+
+    private static ReportTemplate HeadingOverARule(string text, double lineHeight, double row)
+    {
+        var style = BookshopOrder.Style(9) with { LineHeight = lineHeight > 0 ? lineHeight : null };
+        var heading = Label(text + "\nx", 0, 0, 200, 40) with { Align = TextAlign.Center, Style = style };
+        return Template(
+            Section(ReportSectionKind.PageHeader, 40, Frame(0, 0, 200, 40, null, 0, Yellow), Rule(40 - row, 60, 2, PaleGrey, y: row), heading),
+            Rows100(Frame(0, 0, 200, 100, null, 0, Yellow), Rule(100, 60, 2, PaleGrey)));
+    }
+
+    [Theory]
+    [MemberData(nameof(HeadingsAboveARule))]
+    public void A_heading_whose_ink_ends_above_the_rule_does_not_cut_it_though_the_room_of_its_font_reaches_it(
+        string text,
+        double lineHeight,
+        double row)
+    {
+        using var fonts = TestFonts.Collection();
+
+        var result = Render(fonts, HeadingOverARule(text, lineHeight, row), Rows(3));
+
+        // The rule is one line from where it begins in the header to the end of the last row.
+        Assert.Equal([Span(row, 340)], Verticals(result, color: PaleGrey));
+    }
+
+    // The same headings with a line height or a row that leaves the lowest letters over the rule: the ink of the first line goes to about 11.05 pt
+    // with 1.2, to about 11.5 pt with 1.3 and to about 11.8 pt with none, and the rule begins at 11 pt. The rule is cut under the header.
+    public static TheoryData<string, double, double> HeadingsOverARule => new()
+    {
+        { "Copies and prices of the books", 1.2, 11 },
+        { "Copies and prices of the books", 1.3, 11 },
+        { "Copies and prices of the books", 0, 11 },
+    };
+
+    [Theory]
+    [MemberData(nameof(HeadingsOverARule))]
+    public void A_heading_whose_ink_reaches_the_rule_cuts_it_under_the_header(string text, double lineHeight, double row)
+    {
+        using var fonts = TestFonts.Collection();
+
+        var result = Render(fonts, HeadingOverARule(text, lineHeight, row), Rows(3));
+
+        // The letters are over the rule of the header, so that rule is a piece of its own, and the rule of the rows is the other line.
+        Assert.Equal([Span(row, 40), Span(40, 340)], Verticals(result, color: PaleGrey));
+    }
+
+    // A heading of 6 pt in a box as wide as a rule of 2 pt, with the rule beginning where its line box ends: the line boxes are as high as the
+    // size of the text (6 pt) up to 8.1 pt, and the font asks for 8.2 pt, so its room goes below the foot of the box, and its letters do not.
+    // The letters are wholly inside the rule, so they are across it, and the rule is cut where they reach it, which they do not.
+    public static TheoryData<string, double> NarrowHeadings
+    {
+        get
+        {
+            var data = new TheoryData<string, double>();
+            foreach (var letter in new[] { "l", "-", "." })
+            {
+                foreach (var box in new[] { 6.0, 7, 8, 8.1 })
+                {
+                    data.Add(letter, box);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    private static ReportTemplate NarrowHeadingOverARule(string letter, double box)
+    {
+        var heading = Label(letter, 10, 0, 2, box) with { Align = TextAlign.Center, Style = BookshopOrder.Style(6) with { LineHeight = box / 6 } };
+        return Template(
+            Section(ReportSectionKind.PageHeader, box + 20, Rule(20, 10, 2, PaleGrey, y: box), heading),
+            Rows100(Frame(0, 0, 100, 100, null, 0, Yellow), Rule(100, 10, 2, PaleGrey)));
+    }
+
+    [Theory]
+    [MemberData(nameof(NarrowHeadings))]
+    public void A_narrow_letter_over_the_beginning_of_a_rule_does_not_cut_it_where_its_line_box_ends_above_the_rule(string letter, double box)
+    {
+        using var fonts = TestFonts.Collection();
+
+        var result = Render(fonts, NarrowHeadingOverARule(letter, box), Rows(3));
+
+        Assert.Equal([Span(box, box + 320)], Verticals(result, color: PaleGrey));
+    }
+
+    // A letter that goes under the baseline far enough to reach the rule does cut it, with the same boxes: the comma (about a seventh of its size
+    // under the baseline) and the j (about a quarter of it).
+    [Theory]
+    [InlineData(",", 6)]
+    [InlineData("j", 6)]
+    [InlineData("j", 7)]
+    public void A_narrow_letter_that_goes_under_its_baseline_into_the_rule_cuts_it(string letter, double box)
+    {
+        using var fonts = TestFonts.Collection();
+
+        var result = Render(fonts, NarrowHeadingOverARule(letter, box), Rows(3));
+
+        Assert.Equal([Span(box, box + 20), Span(box + 20, box + 320)], Verticals(result, color: PaleGrey));
+    }
+
+    // Cells that are filled up to the edges of the rule are beside it: the rule is one line, drawn after all of them, whatever they touch.
+
     // ---- a line across the rule, cell by cell ------------------------------------------------------------------------------------------
 
     public static TheoryData<double> BorderThicknesses => new() { 0.5, 0.75, 1.5 };

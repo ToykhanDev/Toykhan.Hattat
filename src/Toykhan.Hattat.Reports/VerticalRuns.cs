@@ -69,9 +69,8 @@ internal sealed class VerticalRuns
 
     /// <summary>Works out the runs of the vertical lines of a page.</summary>
     /// <param name="sections">The sections of the page, in the order in which they are drawn.</param>
-    /// <param name="extents">The extents of the fonts, for the letters of the texts that have a line height.</param>
     /// <returns>The runs.</returns>
-    internal static VerticalRuns Of(IReadOnlyList<PageSection> sections, FontExtents extents)
+    internal static VerticalRuns Of(IReadOnlyList<PageSection> sections)
     {
         var pieces = PiecesOf(sections);
         if (pieces.Count < 1)
@@ -87,7 +86,7 @@ internal sealed class VerticalRuns
         {
             if (chains.Previous[head] < 0)
             {
-                Cut(head, pieces, chains, sections, extents, paints, absorbed, lines);
+                Cut(head, pieces, chains, sections, paints, absorbed, lines);
             }
         }
 
@@ -152,7 +151,6 @@ internal sealed class VerticalRuns
         List<LinePiece> pieces,
         LineChains chains,
         IReadOnlyList<PageSection> sections,
-        FontExtents extents,
         SectionPaint?[] paints,
         HashSet<long> absorbed,
         Dictionary<long, List<RunLine>> lines)
@@ -161,7 +159,7 @@ internal sealed class VerticalRuns
         for (var at = head; at >= 0; at = chains.Next[at])
         {
             var piece = pieces[at];
-            paints[piece.Section] ??= new SectionPaint(sections[piece.Section], extents);
+            paints[piece.Section] ??= new SectionPaint(sections[piece.Section]);
             var facts = paints[piece.Section]!.Of(piece.Element, piece.Left, piece.Thickness, piece.Color, piece.Top, piece.Bottom);
             if (run.Count == 0)
             {

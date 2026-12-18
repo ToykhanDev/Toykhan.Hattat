@@ -32,10 +32,10 @@ internal readonly record struct PieceFacts(int LastUnder, int FirstAcross, int L
 /// </para>
 /// <para>
 /// The letters of a text that has no background are the lines that it prints, from their first letter to their last, taken half a point in from
-/// each end, and from the top of the letters to the bottom of them (see <see cref="TextLetters"/>). They are looked at where they overlap the piece
-/// by more than the page can tell from none (two steps of 1/64 pt), and are across it when they overlap it by more than paint beside it does or lie
-/// wholly inside it (a narrow letter on a thick rule), and beside it when they do not. A text that has a background paints it, and its letters are
-/// not looked at. The sections of a page do not overlap, so only the section of a piece is looked at (a section that is higher than the body of a
+/// each end, and from the top of the ink of the line to the bottom of it (see <see cref="TextLetters"/>). They are looked at where they overlap the
+/// piece by more than the page can tell from none (two steps of 1/64 pt), and are across it when they overlap it by more than paint beside it does
+/// or lie wholly inside it (a narrow letter on a thick rule), and beside it when they do not. A text that has a background paints it, and its letters
+/// are not looked at. The sections of a page do not overlap, so only the section of a piece is looked at (a section that is higher than the body of a
 /// page may run into the next one, which is not handled), and the cost is that of the elements of the section for each piece.
 /// </para>
 /// </remarks>
@@ -61,8 +61,7 @@ internal sealed class SectionPaint
 
     /// <summary>Collects what the elements of a section paint and where their letters are.</summary>
     /// <param name="section">The section as it is put on its page.</param>
-    /// <param name="extents">The extents of the fonts, for the height of the letters of the texts that have a line height.</param>
-    internal SectionPaint(PageSection section, FontExtents extents)
+    internal SectionPaint(PageSection section)
     {
         var laid = section.Layout;
         for (var i = 0; i < laid.Elements.Count; i++)
@@ -75,7 +74,7 @@ internal sealed class SectionPaint
                     Add(_areas, i, ReportUnits.Of(text.X), ReportUnits.Of(text.Width), y, element.Height, text.Background);
                     break;
                 case ReportTextElement text:
-                    AddLetters(i, text, element, section, extents);
+                    AddLetters(i, text, element, section);
                     break;
                 case LineElement { Color.Alpha: > 0 } line when line.Orientation == LineOrientation.Vertical:
                     Add(_areas, i, ReportUnits.Of(line.X), ReportUnits.Of(line.Thickness), y, element.Height, line.Color, true);
@@ -181,7 +180,7 @@ internal sealed class SectionPaint
     }
 
     // The letters of a text that has no background: the lines that it prints, each taken in from its ends.
-    private void AddLetters(int index, ReportTextElement text, LaidOutElement element, PageSection section, FontExtents extents)
+    private void AddLetters(int index, ReportTextElement text, LaidOutElement element, PageSection section)
     {
         var layout = element.Text;
         var top = section.Top + element.TextTop;
@@ -199,7 +198,7 @@ internal sealed class SectionPaint
         }
 
         var lines = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(lines, text, layout, top, extents);
+        TextLetters.Add(lines, text, layout, top);
         foreach (var (left, right, lineTop, lineBottom) in lines)
         {
             if (right - left > 2 * Margin)

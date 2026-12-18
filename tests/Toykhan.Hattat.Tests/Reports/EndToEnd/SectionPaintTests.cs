@@ -17,7 +17,7 @@ public class SectionPaintTests
     private const double One = 1.0 / ReportUnits.PerPoint; // a unit, in points (a power of two, so that sums with it are exact)
 
     private static SectionPaint Paint(long top, DocumentImage?[]? images, PlacedText[]? numbers, params LaidOutElement[] elements) =>
-        new(new PageSection(Laid(200 * Point, elements), top, images, numbers), Extents);
+        new(new PageSection(Laid(200 * Point, elements), top, images, numbers));
 
     private static SectionPaint Paint(params LaidOutElement[] elements) => Paint(0, null, null, elements);
 
@@ -413,11 +413,9 @@ public class SectionPaintTests
         var text = Printed(fonts, "Shelf Shelf Shelf", 0, 100, top: 20 * Point);
         var paint = Paint(Piece(), text);
 
-        // The line is as far from its baseline as the font goes up and down from it, as the engine measures it.
-        var (above, below) = Extents.Of(BookshopOrder.Style());
-        var baseline = (20 * Point) + ReportUnits.Of(text.Text!.Lines[0].Baseline);
-        var top = baseline - above;
-        var bottom = baseline + below;
+        // The line is from the top of its highest ink to the bottom of its lowest, as the engine measures it.
+        var top = (20 * Point) + ReportUnits.Of(text.Text!.Lines[0].InkTop);
+        var bottom = (20 * Point) + ReportUnits.Of(text.Text!.Lines[0].InkBottom);
 
         Assert.Equal(None, Facts(paint, 0, 0, top - (Point / 2)));
         Assert.Equal(Across(1), Facts(paint, 0, 0, top + (Point / 2)));
@@ -429,7 +427,7 @@ public class SectionPaintTests
     private static long LettersEnd(LaidOutElement text)
     {
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(areas, (ReportTextElement)text.Element, text.Text!, 0, Extents);
+        TextLetters.Add(areas, (ReportTextElement)text.Element, text.Text!, 0);
         return areas[0].Right - (Point / 2);
     }
 
@@ -479,7 +477,7 @@ public class SectionPaintTests
         using var fonts = TestFonts.Collection();
         var text = Printed(fonts, "Shelf Shelf Shelf", 0, 100);
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(areas, (ReportTextElement)text.Element, text.Text!, 0, Extents);
+        TextLetters.Add(areas, (ReportTextElement)text.Element, text.Text!, 0);
 
         // The piece begins reach points before the end of the letters of the line: the margin is half a point, and what is above it is over the
         // piece by more than the two steps that the page rounds by if it is 0.54 and is not over it at all if it is 0.49.
@@ -496,7 +494,7 @@ public class SectionPaintTests
         using var fonts = TestFonts.Collection();
         var text = Printed(fonts, "Shelf Shelf Shelf", 40, 100);
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(areas, (ReportTextElement)text.Element, text.Text!, 0, Extents);
+        TextLetters.Add(areas, (ReportTextElement)text.Element, text.Text!, 0);
 
         // The piece ends reach points after the left end of the letters of the line.
         var facts = Facts(Paint(Piece(), text), 0, left: areas[0].Left + ReportUnits.Of(Length.Pt(reach)) - (4 * Point), thickness: 4 * Point);
@@ -591,7 +589,7 @@ public class SectionPaintTests
         using var fonts = TestFonts.Collection();
         var text = Printed(fonts, letter, 10, thickness, TextAlign.Center, textStyle: BookshopOrder.Style(size));
         var area = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(area, (ReportTextElement)text.Element, text.Text!, 0, Extents);
+        TextLetters.Add(area, (ReportTextElement)text.Element, text.Text!, 0);
 
         // The letters, in from the ends by half a point, are in the piece: they are in the middle of the box, and the box is the piece.
         Assert.Single(area);

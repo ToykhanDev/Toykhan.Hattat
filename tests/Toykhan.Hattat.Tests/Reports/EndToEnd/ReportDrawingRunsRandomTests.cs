@@ -2,6 +2,7 @@ using Toykhan.Hattat.Documents;
 using Toykhan.Hattat.Reports;
 using Toykhan.Hattat.Tests.Reports.Support;
 using Toykhan.Hattat.Tests.Support;
+using Toykhan.Hattat.Text.Shaping;
 
 namespace Toykhan.Hattat.Tests.Reports.EndToEnd;
 
@@ -304,25 +305,16 @@ public sealed partial class ReportDrawingTests
 
     // The letters of the texts that have no background, from the glyphs of the page as it is drawn when no vertical line joins (the texts are in the
     // order of the page, a line of a text is a run of glyphs, and a run begins at its first letter and goes as far as the sum of its advances): the
-    // letters of a line go from half a point in from where the first letter is to half a point in from where the last ends, and up from the
-    // baseline by what the font of the text goes up from it, and down by what it goes down, as a line of the text with no line height says (the
-    // baseline of that line, and the rest of its height).
-    private static void ReadLetters(List<Printed> page, DisplayList list, FontCollection fonts)
+    // letters of a line go from half a point in from where the first letter is to half a point in from where the last ends, and from the highest
+    // ink of its glyphs to the lowest, as the font gives the bounds of each glyph and the run puts the glyph (the baseline of the line is where
+    // the run is drawn). A line whose glyphs have no ink has no letters.
+    private static void ReadLetters(List<Printed> page, DisplayList list)
     {
         var runs = list.Items.OfType<GlyphRunItem>().ToList();
         var at = 0;
-        var known = new Dictionary<TextStyle, (long Above, long Below)>();
         foreach (var element in page.Where(e => e.Element is ReportTextElement))
         {
             var text = (StaticTextElement)element.Element;
-            if (!known.TryGetValue(text.Style, out var extents))
-            {
-                var probe = TextLayout.Create("A", text.Style with { LineHeight = null }, fonts).Lines[0];
-                extents = (U(probe.Baseline.Points), Math.Max(0, U(probe.Height.Points) - U(probe.Baseline.Points)));
-                known[text.Style] = extents;
-            }
-
-            var (above, below) = extents;
             for (var line = text.Text.Count(c => c == '\n') + 1; line > 0; line--, at++)
             {
                 var run = runs[at];
@@ -340,19 +332,42 @@ public sealed partial class ReportDrawingTests
                 var step = ReportUnits.PerPoint / 64;
                 var (first, end) = ((run.XFixed - Margin) * step, (run.XFixed + advance - Margin) * step);
                 var baseline = (run.BaselineYFixed - Margin) * step;
-                if (end - first > ReportUnits.PerPoint)
+                if (end - first > ReportUnits.PerPoint && InkOf(run.Run) is { } ink)
                 {
                     element.Letters.Add(new RefArea(
                         first + (ReportUnits.PerPoint / 2),
                         end - (ReportUnits.PerPoint / 2),
-                        baseline - above,
-                        baseline + below,
+                        baseline - (ink.Up * step),
+                        baseline + (ink.Down * step),
                         Color.Transparent));
                 }
             }
         }
 
         Assert.Equal(runs.Count, at);
+    }
+
+    // How far the ink of a run goes above its baseline and below it, each as a whole number of 1/64 pt taken outward (the page counts in them): the
+    // bounds of each glyph, as HarfBuzz gives them in the units of the font, are scaled to the size of the run and moved up by the offset that the
+    // run gives the glyph. A glyph that has no outline (a space) has no ink; a run of such glyphs has none.
+    private static (long Up, long Down)? InkOf(GlyphRun run)
+    {
+        using var lease = run.Face.Acquire();
+        var (up, down) = (double.NegativeInfinity, double.NegativeInfinity);
+        for (var glyph = 0; glyph < run.GlyphIds.Length; glyph++)
+        {
+            if (!lease.HbFont.TryGetGlyphExtents(run.GlyphIds[glyph], out var extents) || (extents.Width == 0 && extents.Height == 0))
+            {
+                continue;
+            }
+
+            var perUnit = run.SizePt / (double)run.Face.UnitsPerEm;
+            up = Math.Max(up, run.Y[glyph] + (extents.YBearing * perUnit));
+            down = Math.Max(down, -run.Y[glyph] - ((extents.YBearing + extents.Height) * perUnit));
+        }
+
+        // A thousandth of a step is taken off before the rounding, so that the noise of a float that holds a whole number of steps does not widen it.
+        return double.IsNegativeInfinity(up) ? null : ((long)Math.Ceiling((up * 64) - (1.0 / 1024)), (long)Math.Ceiling((down * 64) - (1.0 / 1024)));
     }
 
     private static bool IsPiece(Printed element) =>
@@ -823,7 +838,7 @@ public sealed partial class ReportDrawingTests
             var unjoined = Render(fonts, apart, Rows(rows), options => options with { Images = key => key == "p" ? image : null });
             counts.Pages++;
             var (elements, footer) = PrintedPage(plan, rows);
-            ReadLetters(elements, Drawn.Lists(unjoined)[0], fonts);
+            ReadLetters(elements, Drawn.Lists(unjoined)[0]);
             var reference = Reason(elements, footer, counts);
             reference = reference with { Drew = Collapsed(reference.Drew) };
 

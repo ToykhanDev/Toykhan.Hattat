@@ -92,7 +92,7 @@ public sealed class TextLettersTests
         };
 
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)), RunRig.Extents);
+        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)));
 
         var document = new Document(new DocumentOptions { Fonts = fonts });
         document.AddPage(new PageSize(Length.Pt(595), Length.Pt(842)), Length.Zero).AddText(layout, Length.Pt(Left), Length.Pt(Top), Color.Black);
@@ -140,7 +140,7 @@ public sealed class TextLettersTests
         };
 
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
-        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)), RunRig.Extents);
+        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)));
 
         var document = new Document(new DocumentOptions { Fonts = fonts });
         document.AddPage(new PageSize(Length.Pt(250), Length.Pt(150)), Length.Zero).AddText(layout, Length.Pt(Left), Length.Pt(Top), Color.Black);
@@ -171,68 +171,107 @@ public sealed class TextLettersTests
         Assert.True(scale > 0);
     }
 
+    // A text of lines whose letters are tall, and one whose letters go under the baseline: the area of a line is from the top of its ink to the
+    // bottom of it, which is not the box of the line and not the room of the font, whatever the line height. The ink of "Shelf" goes up about three
+    // quarters of its size from the baseline and not under it (the S and the e are round, and go under it by a hair), and that of "gyp" goes up
+    // about half of its size and down about a quarter of it. The text, the highest and the lowest that its ink may go above the baseline and below
+    // it, in points at 10 pt.
     [Theory]
-    [InlineData(0.6)]
-    [InlineData(1.0)]
-    [InlineData(1.2)]
-    [InlineData(3.0)]
-    public void The_area_of_a_line_that_has_a_line_height_is_where_the_font_goes_up_and_down_from_the_baseline_and_not_the_box_of_the_line(
-        double lineHeight)
+    [InlineData("Shelf", null, 7.4, 8.0, 0.0, 0.2)]
+    [InlineData("Shelf", 0.6, 7.4, 8.0, 0.0, 0.2)]
+    [InlineData("Shelf", 1.0, 7.4, 8.0, 0.0, 0.2)]
+    [InlineData("Shelf", 1.2, 7.4, 8.0, 0.0, 0.2)]
+    [InlineData("Shelf", 3.0, 7.4, 8.0, 0.0, 0.2)]
+    [InlineData("gyp", null, 5.2, 5.8, 2.0, 2.6)]
+    [InlineData("gyp", 0.6, 5.2, 5.8, 2.0, 2.6)]
+    [InlineData("gyp", 1.0, 5.2, 5.8, 2.0, 2.6)]
+    [InlineData("gyp", 3.0, 5.2, 5.8, 2.0, 2.6)]
+    public void The_area_of_a_line_is_from_the_top_of_its_ink_to_the_bottom_of_it_whatever_the_line_height(
+        string text,
+        double? lineHeight,
+        double mostUp,
+        double leastUp,
+        double leastDown,
+        double mostDown)
     {
         using var fonts = TestFonts.Collection();
         var style = BookshopOrder.Style() with { Size = 10, LineHeight = lineHeight };
-        var layout = TextLayout.Create("Shelf", style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(150) });
-        var element = Element(style);
+        var layout = TextLayout.Create(text, style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(150) });
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
 
-        TextLetters.Add(areas, element, layout, ReportUnits.Of(Length.Pt(Top)), RunRig.Extents);
+        TextLetters.Add(areas, Element(style), layout, ReportUnits.Of(Length.Pt(Top)));
 
-        // The font is asked what it goes above the baseline and under it, with no line height, and the area is that from the baseline of the line.
-        var (above, below) = RunRig.Extents.Of(style);
         var baseline = ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(layout.Lines[0].Baseline);
         Assert.Single(areas);
-        Assert.InRange(areas[0].Top, baseline - above - Step, baseline - above + Step);
-        Assert.InRange(areas[0].Bottom, baseline + below - Step, baseline + below + Step);
-
-        // The font of 10 pt goes about its size above the baseline, and a fifth of it under, whatever the line height: it is not 1.1 and 0.35.
-        Assert.InRange(above, 9 * ReportUnits.PerPoint, 13 * ReportUnits.PerPoint);
-        Assert.InRange(below, 2 * ReportUnits.PerPoint, 5 * ReportUnits.PerPoint);
+        Assert.InRange(baseline - areas[0].Top, mostUp * ReportUnits.PerPoint, leastUp * ReportUnits.PerPoint);
+        Assert.InRange(areas[0].Bottom - baseline, leastDown * ReportUnits.PerPoint, mostDown * ReportUnits.PerPoint);
     }
 
     [Fact]
-    public void The_area_of_a_line_that_has_no_line_height_is_the_box_of_the_line()
+    public void The_area_of_each_of_several_lines_is_from_the_top_of_its_ink_to_the_bottom_of_it_from_the_top_of_the_text()
     {
         using var fonts = TestFonts.Collection();
-        var style = BookshopOrder.Style() with { Size = 10, LineHeight = null };
-        var layout = TextLayout.Create("Shelf\nShelf", style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(150) });
+        var style = BookshopOrder.Style() with { Size = 10, LineHeight = 1.4 };
+        var layout = TextLayout.Create("Shelf\ngyp\nShelf", style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(150) });
         var areas = new List<(long Left, long Right, long Top, long Bottom)>();
 
-        TextLetters.Add(areas, Element(style), layout, ReportUnits.Of(Length.Pt(Top)), RunRig.Extents);
+        TextLetters.Add(areas, Element(style), layout, ReportUnits.Of(Length.Pt(Top)));
 
-        // The first line begins at the top of the text, and each line ends where the next begins: the lines are touching and not overlapping.
-        Assert.Equal(2, areas.Count);
-        Assert.Equal(ReportUnits.Of(Length.Pt(Top)), areas[0].Top);
-        Assert.InRange(
-            areas[0].Bottom,
-            ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(layout.Lines[0].Height) - Step,
-            ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(layout.Lines[0].Height) + Step);
-        Assert.Equal(areas[0].Bottom, areas[1].Top);
+        // The ink of a line is measured from the top of the text, so the lines are where their baselines are, and the line that has letters
+        // that go under the baseline goes lower than the one that has not.
+        Assert.Equal(3, areas.Count);
+        for (var i = 0; i < 3; i++)
+        {
+            var baseline = ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(layout.Lines[i].Baseline);
+            Assert.Equal(ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(layout.Lines[i].InkTop), areas[i].Top);
+            Assert.Equal(ReportUnits.Of(Length.Pt(Top)) + ReportUnits.Of(layout.Lines[i].InkBottom), areas[i].Bottom);
+            Assert.True(areas[i].Top < baseline && areas[i].Bottom >= baseline);
+        }
+
+        Assert.True(areas[1].Bottom - ReportUnits.Of(layout.Lines[1].Baseline) > areas[0].Bottom - ReportUnits.Of(layout.Lines[0].Baseline));
     }
 
     [Fact]
-    public void The_extents_of_a_font_are_the_same_for_a_style_whatever_its_line_height_and_are_not_made_again()
+    public void A_line_that_has_a_width_and_no_ink_has_no_area()
     {
         using var fonts = TestFonts.Collection();
-        var extents = new FontExtents(fonts);
         var style = BookshopOrder.Style() with { Size = 10 };
+        var layout = TextLayout.Create("\u00A0\u00A0\u00A0", style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(150) });
+        var areas = new List<(long Left, long Right, long Top, long Bottom)>();
 
-        var a = extents.Of(style with { LineHeight = 0.6 });
-        var b = extents.Of(style with { LineHeight = 3.0 });
-        var bigger = extents.Of(style with { Size = 20 });
+        TextLetters.Add(areas, Element(style), layout, ReportUnits.Of(Length.Pt(Top)));
 
-        Assert.Equal(a, b);
-        Assert.True(a.Above > 0 && a.Below > 0);
-        Assert.InRange(bigger.Above, (2 * a.Above) - Step, (2 * a.Above) + Step);
+        // Spaces that do not hang give the line a width, and no letter has any ink.
+        Assert.True(layout.Lines[0].Width.Points > 0);
+        Assert.Empty(areas);
+    }
+
+    // The ink is where the area says it is, to a pixel: the rows of the page that have ink in them are the rows of the area, give or take one.
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0.6)]
+    [InlineData(1.2)]
+    public void The_area_of_a_line_is_no_more_than_a_pixel_beyond_the_ink_whatever_the_height_of_the_line(double? lineHeight)
+    {
+        using var fonts = TestFonts.Collection();
+        const int dpi = 288;
+        var style = BookshopOrder.Style() with { Size = 10, LineHeight = lineHeight };
+        const string text = "Shelf gyp";
+        var layout = TextLayout.Create(text, style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(150) });
+        var areas = new List<(long Left, long Right, long Top, long Bottom)>();
+        TextLetters.Add(areas, Element(style), layout, ReportUnits.Of(Length.Pt(Top)));
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        document.AddPage(new PageSize(Length.Pt(250), Length.Pt(150)), Length.Zero).AddText(layout, Length.Pt(Left), Length.Pt(Top), Color.Black);
+        using var bitmap = SKBitmap.Decode(document.RenderPage(0, dpi)) ?? throw new InvalidOperationException("The PNG could not be decoded.");
+        var rows = Enumerable.Range(0, bitmap.Height)
+            .Where(y => Enumerable.Range(0, bitmap.Width).Any(x => bitmap.GetPixel(x, y).Red < 250))
+            .ToList();
+
+        var pixel = ReportUnits.PerPoint * 72L / dpi;
+        Assert.Single(areas);
+        Assert.InRange(areas[0].Top, (rows[0] - 1) * pixel, (rows[0] + 1) * pixel);
+        Assert.InRange(areas[0].Bottom, rows[^1] * pixel, (rows[^1] + 2) * pixel);
     }
 
     private static StaticTextElement Element(TextStyle style) => new()
