@@ -2,7 +2,9 @@ using System.Diagnostics;
 
 namespace Toykhan.Hattat.Tests.Support;
 
-/// <summary>Whether a call did not come to an end: what the calls that follow it look at. The process has one (see <see cref="HangGuard"/>).</summary>
+/// <summary>
+/// Whether a call did not come to an end: what the calls that follow it look at. The process has one (see <see cref="HangGuard"/>).
+/// </summary>
 internal sealed class HangState
 {
     /// <summary>True once a call has not come to an end within its limit.</summary>
@@ -13,7 +15,8 @@ internal sealed class HangState
 /// Makes work that does not come to an end fail a test instead of holding up the whole run: the work is done on a thread of the
 /// pool, and the test waits for it up to <see cref="Limit"/>. A thread that does not end cannot be stopped, so it goes on running
 /// until the process ends, and the calls after it fail at once and do not start another. The failure says how the call stood (whether
-/// it began, and on which thread), how the pool and the garbage collector stood, and where a dump of the process is (see <see cref="HangDumps"/>).
+/// it began, and on which thread), how the pool and the garbage collector stood, and where a dump of the process is
+/// (see <see cref="HangDumps"/>).
 /// </summary>
 internal static class HangGuard
 {
@@ -28,10 +31,19 @@ internal static class HangGuard
     /// </summary>
     /// <param name="what">Names the work in the message.</param>
     /// <param name="work">The work.</param>
-    public static T Run<T>(string what, Func<T> work) => Run(what, work, Limit, ProcessState, TaskScheduler.Default, HangDumps.OfProcess.Take);
+    public static T Run<T>(string what, Func<T> work) =>
+        Run(what, work, Limit, ProcessState, TaskScheduler.Default, HangDumps.OfProcess.Take);
 
-    /// <summary>The form that the tests of this class drive: the limit, the state, the scheduler that the work is queued on, and the dump are given.</summary>
-    internal static T Run<T>(string what, Func<T> work, TimeSpan limit, HangState state, TaskScheduler scheduler, Func<string, string> dump)
+    /// <summary>
+    /// The form that the tests of this class drive: the limit, the state, the scheduler that the work is queued on, and the dump are given.
+    /// </summary>
+    internal static T Run<T>(
+        string what,
+        Func<T> work,
+        TimeSpan limit,
+        HangState state,
+        TaskScheduler scheduler,
+        Func<string, string> dump)
     {
         Assert.False(state.Hung, $"An earlier call did not come to an end and is still running; {what} was not tried.");
         var queued = Stopwatch.GetTimestamp();
@@ -55,8 +67,10 @@ internal static class HangGuard
             var start = Volatile.Read(ref begun);
             var began = start == 0
                 ? "It never began: no thread took it up."
-                : $"It began {Stopwatch.GetElapsedTime(queued, start).TotalSeconds:F1} s after it was queued, on managed thread {Volatile.Read(ref thread)}, and was still running.";
-            Assert.Fail($"{what} did not come to an end within {limit.TotalSeconds:F0} s. {began} {HangDumps.PoolAndCollector()} {dump(what)}");
+                : $"It began {Stopwatch.GetElapsedTime(queued, start).TotalSeconds:F1} s after it was queued, " +
+                  $"on managed thread {Volatile.Read(ref thread)}, and was still running.";
+            Assert.Fail(
+                $"{what} did not come to an end within {limit.TotalSeconds:F0} s. {began} {HangDumps.PoolAndCollector()} {dump(what)}");
         }
 
         return task.GetAwaiter().GetResult();

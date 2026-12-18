@@ -27,8 +27,8 @@ internal enum DumpKind
 /// </summary>
 /// <remarks>
 /// <para>
-/// The protocol is that of https://github.com/dotnet/diagnostics/blob/main/documentation/design-docs/ipc-protocol.md. On Windows the endpoint is the named
-/// pipe <c>dotnet-diagnostic-{pid}</c>, elsewhere a Unix domain socket file <c>dotnet-diagnostic-{pid}-{key}-socket</c> in the temporary folder (the
+/// The protocol is that of https://github.com/dotnet/diagnostics/blob/main/documentation/design-docs/ipc-protocol.md.
+/// On Windows the endpoint is the named pipe <c>dotnet-diagnostic-{pid}</c>, elsewhere a Unix domain socket file <c>dotnet-diagnostic-{pid}-{key}-socket</c> in the temporary folder (the
 /// one that TMPDIR names, as the runtime reads it). A request is a header of 20 bytes (the magic <c>DOTNET_IPC_V1</c> and a 0 byte, the size of the
 /// whole message, the command set, the command id and two reserved bytes) and a payload; all numbers are little-endian.
 /// </para>
@@ -48,8 +48,8 @@ internal static class ProcessDump
     private static readonly byte[] Magic = [.. "DOTNET_IPC_V1"u8, (byte)0];
 
     /// <summary>
-    /// Asks the runtime of this process to write a dump to <paramref name="path"/> (a folder that is not there is made). Returns true when the runtime
-    /// answered that it was done and the file is there and not empty. It throws for none of: an I/O, socket, pipe, protocol or timeout failure, a
+    /// Asks the runtime of this process to write a dump to <paramref name="path"/> (a folder that is not there is made).
+    /// Returns true when the runtime answered that it was done and the file is there and not empty. It throws for none of: an I/O, socket, pipe, protocol or timeout failure, a
     /// runtime that has no diagnostic endpoint; it returns false and says why in <paramref name="failure"/>.
     /// </summary>
     /// <param name="path">Where the dump is written.</param>
@@ -158,7 +158,8 @@ internal static class ProcessDump
             var pipe = new NamedPipeClientStream(".", $"dotnet-diagnostic-{pid}", PipeDirection.InOut);
             try
             {
-                pipe.Connect((int)Math.Min(limit.TotalMilliseconds, int.MaxValue));
+                // With no pipe, Connect keeps retrying until its timeout, so it is not given the whole limit of the dump.
+                pipe.Connect((int)Math.Min(limit.TotalMilliseconds, TimeSpan.FromSeconds(10).TotalMilliseconds));
             }
             catch (Exception ex) when (ex is TimeoutException or IOException)
             {
@@ -183,7 +184,9 @@ internal static class ProcessDump
         try
         {
             socket.Connect(new UnixDomainSocketEndPoint(latest.FullName));
-            socket.ReceiveTimeout = (int)Math.Min(limit.TotalMilliseconds, int.MaxValue);
+            var timeout = (int)Math.Min(limit.TotalMilliseconds, int.MaxValue);
+            socket.ReceiveTimeout = timeout;
+            socket.SendTimeout = timeout;
         }
         catch
         {
@@ -196,19 +199,20 @@ internal static class ProcessDump
 
     private static byte[] Request(string path, DumpKind kind)
     {
-        var payload = new List<byte>();
-        payload.AddRange(BitConverter.GetBytes((uint)(path.Length + 1)));
-        payload.AddRange(Encoding.Unicode.GetBytes(path));
-        payload.AddRange(new byte[2]);
-        payload.AddRange(BitConverter.GetBytes((uint)kind));
-        payload.AddRange(BitConverter.GetBytes(0u));
-
-        var message = new byte[HeaderSize + payload.Count];
+        var text = Encoding.Unicode.GetBytes(path);
+        var message = new byte[HeaderSize + 4 + text.Length + 2 + 4 + 4];
         Magic.CopyTo(message, 0);
         BinaryPrimitives.WriteUInt16LittleEndian(message.AsSpan(14, 2), (ushort)message.Length);
         message[16] = DumpCommandSet;
         message[17] = GenerateCoreDump;
-        payload.CopyTo(message, HeaderSize);
+        var at = HeaderSize;
+        BinaryPrimitives.WriteUInt32LittleEndian(message.AsSpan(at, 4), (uint)(path.Length + 1));
+        at += 4;
+        text.CopyTo(message, at);
+        at += text.Length + 2;
+        BinaryPrimitives.WriteUInt32LittleEndian(message.AsSpan(at, 4), (uint)kind);
+        at += 4;
+        BinaryPrimitives.WriteUInt32LittleEndian(message.AsSpan(at, 4), 0u);
         return message;
     }
 
@@ -265,7 +269,7 @@ internal sealed class HangDumps
 
     /// <summary>
     /// Takes the dump if none was taken yet, and returns one sentence for a failure message. Safe to call from several threads: one takes the dump
-    /// and the others wait for it and say where it is.
+    /// and the others do not wait; they say at once that the dump is being taken, or was taken, there.
     /// </summary>
     /// <param name="what">Names the call that did not end; the file is named by the runtime and the process, so it is not used there.</param>
     public string Take(string what)
@@ -294,7 +298,7 @@ internal sealed class HangDumps
                 _done = true;
             }
 
-            return written ? $"A dump of the process is at {path}." : $"No dump could be taken: {failure}.";
+            return written ? $"A dump of the process is at {path}." : $"No dump could be taken: {failure.TrimEnd('.')}.";
         }
 
         lock (_gate)
@@ -306,7 +310,7 @@ internal sealed class HangDumps
 
             return _failure is null
                 ? $"A dump was taken at the first call that did not end ({path})."
-                : $"No dump could be taken at the first call that did not end: {_failure}.";
+                : $"No dump could be taken at the first call that did not end: {_failure.TrimEnd('.')}.";
         }
     }
 }

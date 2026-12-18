@@ -24,9 +24,17 @@ public class HangGuardTests
     }
 
     // A scheduler that runs each task at once on a thread of its own: the start does not depend on the pool, which is busy in a full run.
-    private sealed class ThreadPerTaskScheduler : TaskScheduler
+    // QueueTask returns once the work has begun (it sets started), so that the limit of the call only counts from then on.
+    private sealed class ThreadPerTaskScheduler(ManualResetEventSlim started) : TaskScheduler
     {
-        protected override void QueueTask(Task task) => new Thread(() => TryExecuteTask(task)) { IsBackground = true }.Start();
+        protected override void QueueTask(Task task)
+        {
+            new Thread(() => TryExecuteTask(task)) { IsBackground = true }.Start();
+            if (!started.Wait(TimeSpan.FromSeconds(30)))
+            {
+                throw new InvalidOperationException("The thread of the work did not start within 30 s.");
+            }
+        }
 
         protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
 
@@ -47,7 +55,7 @@ public class HangGuardTests
         using var release = new ManualResetEventSlim();
         var thread = -1;
         using var started = new ManualResetEventSlim();
-        var scheduler = new ThreadPerTaskScheduler();
+        var scheduler = new ThreadPerTaskScheduler(started);
         try
         {
             var failure = Assert.ThrowsAny<XunitException>(() => HangGuard.Run(
@@ -91,7 +99,8 @@ public class HangGuardTests
     public void A_call_that_no_thread_takes_up_fails_with_never_began()
     {
         var scheduler = new KeepingScheduler();
-        var failure = Assert.ThrowsAny<XunitException>(() => HangGuard.Run("The Lost Call", () => 1, Short, new HangState(), scheduler, _ => "No dump."));
+        var failure = Assert.ThrowsAny<XunitException>(
+            () => HangGuard.Run("The Lost Call", () => 1, Short, new HangState(), scheduler, _ => "No dump."));
 
         Assert.Contains("The Lost Call did not come to an end within", failure.Message, StringComparison.Ordinal);
         Assert.Contains("never began", failure.Message, StringComparison.Ordinal);
@@ -101,12 +110,26 @@ public class HangGuardTests
     [Fact]
     public void A_call_that_ends_in_time_returns_its_value()
     {
-        Assert.Equal(42, HangGuard.Run("Quick", () => 42, TimeSpan.FromSeconds(30), new HangState(), TaskScheduler.Default, _ => throw new InvalidOperationException("no dump")));
+        Assert.Equal(
+            42,
+            HangGuard.Run(
+                "Quick",
+                () => 42,
+                TimeSpan.FromSeconds(30),
+                new HangState(),
+                TaskScheduler.Default,
+                _ => throw new InvalidOperationException("no dump")));
     }
 
     [Fact]
     public void A_call_that_throws_reaches_the_test_with_its_own_exception()
     {
-        Assert.Throws<FormatException>(() => HangGuard.Run<int>("Throwing", () => throw new FormatException("own"), TimeSpan.FromSeconds(30), new HangState(), TaskScheduler.Default, _ => ""));
+        Assert.Throws<FormatException>(() => HangGuard.Run<int>(
+            "Throwing",
+            () => throw new FormatException("own"),
+            TimeSpan.FromSeconds(30),
+            new HangState(),
+            TaskScheduler.Default,
+            _ => ""));
     }
 }

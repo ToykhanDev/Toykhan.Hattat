@@ -1661,7 +1661,9 @@ public class TextLayoutTests
         var task = Task.Run(work);
         if (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit))
         {
-            Assert.Fail($"The work was not finished after {limit.TotalSeconds:F0} s. {HangDumps.PoolAndCollector()} {HangDumps.OfProcess.Take("TextLayoutTests.Within")}");
+            Assert.Fail(
+                $"The work was not finished after {limit.TotalSeconds:F0} s. " +
+                $"{HangDumps.PoolAndCollector()} {HangDumps.OfProcess.Take("TextLayoutTests.Within")}");
         }
         return task.GetAwaiter().GetResult();
     }

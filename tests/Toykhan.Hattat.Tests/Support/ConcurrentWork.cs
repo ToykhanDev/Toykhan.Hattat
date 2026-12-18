@@ -34,8 +34,9 @@ internal static class ConcurrentWork
                     Volatile.Write(ref started[worker], true);
                     if (!barrier.SignalAndWait(TimeSpan.FromSeconds(30)))
                     {
+                        var missing = Enumerable.Range(0, workers).Where(n => !Volatile.Read(ref started[n]));
                         Assert.Fail(
-                            $"The other workers did not start (workers that reached the barrier: {string.Join(", ", Enumerable.Range(0, workers).Where(n => Volatile.Read(ref started[n])))}). " +
+                            $"The other workers did not start (workers that did not reach the barrier: {string.Join(", ", missing)}). " +
                             $"{HangDumps.PoolAndCollector()} {dumps.Take("ConcurrentWork")}");
                     }
 
@@ -58,8 +59,13 @@ internal static class ConcurrentWork
             {
                 var unfinished = Enumerable.Range(w, workers - w).Where(n => threads[n].IsAlive).ToArray();
                 Assert.Fail(
-                    $"A worker did not finish (workers that did not: {string.Join(", ", unfinished)}). " +
-                    $"{HangDumps.PoolAndCollector()} {dumps.Take("ConcurrentWork")}");
+                    string.Join(
+                        " ",
+                        [
+                            .. failures.Select(failure => failure.Message),
+                            $"A worker did not finish (workers that did not: {string.Join(", ", unfinished)}). " +
+                            $"{HangDumps.PoolAndCollector()} {dumps.Take("ConcurrentWork")}",
+                        ]));
             }
         }
 

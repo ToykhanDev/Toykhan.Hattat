@@ -22,7 +22,9 @@ public class ProcessDumpTests
         var sentence = dumps.Take("Some call");
 
         Assert.Equal("No dump was taken: HATTAT_HANG_DUMPS is not set.", sentence);
-        Assert.Equal("No dump was taken: HATTAT_HANG_DUMPS is not set.", new HangDumps("", DumpKind.Normal, TimeSpan.FromMinutes(3)).Take("Some call"));
+        Assert.Equal(
+            "No dump was taken: HATTAT_HANG_DUMPS is not set.",
+            new HangDumps("", DumpKind.Normal, TimeSpan.FromMinutes(3)).Take("Some call"));
     }
 
     [Fact]
@@ -34,10 +36,10 @@ public class ProcessDumpTests
             var dumps = new HangDumps(folder, DumpKind.Normal, TimeSpan.FromMinutes(3));
 
             var first = dumps.Take("A call");
+            Assert.StartsWith("A dump of the process is at ", first, StringComparison.Ordinal);
             var files = Directory.GetFiles(folder);
             var file = Assert.Single(files);
             Assert.True(new FileInfo(file).Length > 0, "The dump is empty.");
-            Assert.StartsWith("A dump of the process is at ", first, StringComparison.Ordinal);
             Assert.Contains(file, first, StringComparison.Ordinal);
 
             var second = dumps.Take("Another call");

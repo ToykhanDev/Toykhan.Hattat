@@ -119,19 +119,34 @@ internal static class LinearTime
     /// <see cref="MaxRatio"/>). Fails if a single run is not finished within <paramref name="hangLimit"/>
     /// (default <see cref="HangLimit"/>). <paramref name="totalPause"/> tells how long the garbage collector has paused the process so far
     /// (default <see cref="GC.GetTotalPauseDuration"/>); what it grows by during a run is taken off the time of that run.
-    /// <paramref name="dumps"/> are the dumps that a run that does not end takes (default <see cref="HangDumps.OfProcess"/>); a test that makes a run fail on purpose passes its own.
+    /// <paramref name="dumps"/> are the dumps that a run that does not end takes (default <see cref="HangDumps.OfProcess"/>);
+    /// a test that makes a run fail on purpose passes its own.
     /// </summary>
     public static LinearTimeResult<TResult> Measure<TInput, TResult>(
-        int size, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null, HangDumps? dumps = null) =>
+        int size,
+        Func<int, TInput> create,
+        Func<TInput, TResult> work,
+        TimeSpan? hangLimit = null,
+        Func<TimeSpan>? totalPause = null,
+        HangDumps? dumps = null) =>
         Measure(size / Factor, size, MaxRatio, create, work, hangLimit, totalPause, dumps);
 
     /// <summary>
-    /// Like <see cref="Measure{TInput, TResult}(int, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?, HangDumps?)"/> for two sizes that are given: the work is run on inputs of the sizes
+    /// Like
+    /// <see cref="Measure{TInput, TResult}(int, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?, HangDumps?)"/>
+    /// for two sizes that are given: the work is run on inputs of the sizes
     /// <paramref name="smallSize"/> and <paramref name="largeSize"/>, and the measurement is repeated once if the ratio is above <paramref name="maxRatio"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="smallSize"/> is not above 0 or <paramref name="largeSize"/> is not above it.</exception>
     public static LinearTimeResult<TResult> Measure<TInput, TResult>(
-        int smallSize, int largeSize, double maxRatio, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null, HangDumps? dumps = null)
+        int smallSize,
+        int largeSize,
+        double maxRatio,
+        Func<int, TInput> create,
+        Func<TInput, TResult> work,
+        TimeSpan? hangLimit = null,
+        Func<TimeSpan>? totalPause = null,
+        HangDumps? dumps = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(smallSize);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(largeSize, smallSize);
@@ -187,7 +202,13 @@ internal static class LinearTime
     /// time for the small one. <paramref name="what"/> names the work in the message.
     /// </summary>
     public static LinearTimeResult<TResult> AssertLinear<TInput, TResult>(
-        string what, int size, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null, HangDumps? dumps = null)
+        string what,
+        int size,
+        Func<int, TInput> create,
+        Func<TInput, TResult> work,
+        TimeSpan? hangLimit = null,
+        Func<TimeSpan>? totalPause = null,
+        HangDumps? dumps = null)
     {
         var result = Measure(size, create, work, hangLimit, totalPause, dumps);
         Log(what, size, result);
@@ -202,12 +223,20 @@ internal static class LinearTime
     }
 
     /// <summary>
-    /// Runs <paramref name="work"/> on inputs of the sizes <paramref name="smallSize"/> and <paramref name="largeSize"/> as <see cref="Measure{TInput, TResult}(int, int, double, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?, HangDumps?)"/>
+    /// Runs <paramref name="work"/> on inputs of the sizes <paramref name="smallSize"/> and <paramref name="largeSize"/> as
+    /// <see cref="Measure{TInput, TResult}(int, int, double, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?, HangDumps?)"/>
     /// does, and fails if the time for the large input is more than <see cref="MaxConstantRatio"/> times the time for the small one: work that does not depend on the size of its input (the large size is for
     /// the log, and for the message). <paramref name="what"/> names the work in the message.
     /// </summary>
     public static LinearTimeResult<TResult> AssertConstant<TInput, TResult>(
-        string what, int smallSize, int largeSize, Func<int, TInput> create, Func<TInput, TResult> work, TimeSpan? hangLimit = null, Func<TimeSpan>? totalPause = null, HangDumps? dumps = null)
+        string what,
+        int smallSize,
+        int largeSize,
+        Func<int, TInput> create,
+        Func<TInput, TResult> work,
+        TimeSpan? hangLimit = null,
+        Func<TimeSpan>? totalPause = null,
+        HangDumps? dumps = null)
     {
         var result = Measure(smallSize, largeSize, MaxConstantRatio, create, work, hangLimit, totalPause, dumps);
         Log(what, largeSize, result);
@@ -284,7 +313,9 @@ internal static class LinearTime
         // The wait handle, not Task.Wait: an exception of the work reaches the test as it is, not inside an AggregateException.
         if (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit))
         {
-            Assert.Fail($"The work on an input of size {size} was not finished after {limit.TotalSeconds:F1} s. {HangDumps.PoolAndCollector()} {dumps.Take("LinearTime")}");
+            Assert.Fail(
+                $"The work on an input of size {size} was not finished after {limit.TotalSeconds:F1} s. " +
+                $"{HangDumps.PoolAndCollector()} {dumps.Take("LinearTime")}");
         }
 
         var finished = task.GetAwaiter().GetResult();
