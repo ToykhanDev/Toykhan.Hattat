@@ -34,7 +34,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The two packages, `Toykhan.Hattat` and `Toykhan.Hattat.Reports`, are of one version, and the package of the reports depends on the library of
   exactly that version.
 
-## [0.1.0]
+## [0.1.0] - 2026-12-18
 
 ### Added
 
