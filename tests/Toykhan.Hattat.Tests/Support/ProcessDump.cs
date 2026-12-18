@@ -250,7 +250,10 @@ internal sealed class HangDumps
     /// <summary>Makes the dumps of one process: <paramref name="folder"/> is where the file is written (null or empty: none is taken).</summary>
     public HangDumps(string? folder, DumpKind kind, TimeSpan limit) => (_folder, _kind, _limit) = (folder, kind, limit);
 
-    /// <summary>The dumps of the process: the folder is that of <see cref="FolderVariable"/>.</summary>
+    /// <summary>
+    /// The dumps of the process: the folder is that of <see cref="FolderVariable"/>. Only a call that really does not end may take them, the one dump
+    /// of the process being kept for it: a test that makes a call fail on purpose passes dumps of its own (a null folder, or a temporary one).
+    /// </summary>
     public static HangDumps OfProcess { get; } = new(Environment.GetEnvironmentVariable(FolderVariable), DumpKind.WithHeap, TimeSpan.FromMinutes(3));
 
     /// <summary>
