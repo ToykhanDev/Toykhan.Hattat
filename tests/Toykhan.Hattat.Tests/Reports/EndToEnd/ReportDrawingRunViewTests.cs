@@ -30,9 +30,9 @@ public sealed partial class ReportDrawingTests
     private static SKBitmap PageImage(ReportResult result, int page, int dpi) =>
         SKBitmap.Decode(result.Document.RenderPage(page, dpi)) ?? throw new InvalidOperationException("The PNG could not be decoded.");
 
-    // The edge of a shape that is drawn in two parts is a level or two off where two ways of drawing the same edge round differently: that is not
-    // what the reader sees, and a rule that is cut or covered is off by tens of levels.
-    private const int Tolerance = 3;
+    // Where an edge of one row meets the next row, the same pixel is composed in another order and comes a few levels off (3 on one system, 4 on
+    // another): that is not what the reader sees, and a rule that is cut or covered is off by tens of levels.
+    private const int Tolerance = 5;
 
     private static bool Alike(SKColor one, SKColor other) =>
         Math.Abs(one.Red - other.Red) <= Tolerance && Math.Abs(one.Green - other.Green) <= Tolerance && Math.Abs(one.Blue - other.Blue) <= Tolerance;
