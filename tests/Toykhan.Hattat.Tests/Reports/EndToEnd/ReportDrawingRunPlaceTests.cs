@@ -284,6 +284,34 @@ public sealed partial class ReportDrawingTests
         Assert.Equal([Span(row, 40), Span(40, 340)], Verticals(result, color: PaleGrey));
     }
 
+    // The letters of a text are taken a printed line at a time: from its first letter to its last, and from its highest ink to its lowest. A
+    // letter that goes under the baseline anywhere on the line cuts a rule that begins between the baseline and that lowest ink, though only
+    // capitals are over the rule itself. A line of capitals alone does not cut it.
+    [Theory]
+    [InlineData("HHHH pppp", true)]
+    [InlineData("HHHH HHHH", false)]
+    public void A_letter_that_goes_under_the_baseline_elsewhere_on_the_line_cuts_a_rule_that_passes_under_the_other_letters_of_it(
+        string text,
+        bool cut)
+    {
+        using var fonts = TestFonts.Collection();
+        var style = BookshopOrder.Style(9);
+
+        // The rule begins half way between the baseline and the lowest ink of the line that has the letters that hang, which is the same for the
+        // line of capitals, whose lowest ink is the baseline. The rule is under the first capitals, 10 to 12 pt from the left.
+        var hanging = TextLayout.Create("HHHH pppp", style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(200) }).Lines[0];
+        Assert.True(hanging.InkBottom > hanging.Baseline);
+        var row = hanging.Baseline.Points + ((hanging.InkBottom.Points - hanging.Baseline.Points) / 2);
+        var heading = Label(text, 0, 0, 200, 40) with { Style = style };
+        var template = Template(
+            Section(ReportSectionKind.PageHeader, 40, Frame(0, 0, 200, 40, null, 0, Yellow), Rule(40 - row, 10, 2, PaleGrey, y: row), heading),
+            Rows100(Frame(0, 0, 200, 100, null, 0, Yellow), Rule(100, 10, 2, PaleGrey)));
+
+        var result = Render(fonts, template, Rows(3));
+
+        Assert.Equal(cut ? [Span(row, 40), Span(40, 340)] : [Span(row, 340)], Verticals(result, color: PaleGrey));
+    }
+
     // A heading of 6 pt in a box as wide as a rule of 2 pt, with the rule beginning where its line box ends: the line boxes are as high as the
     // size of the text (6 pt) up to 8.1 pt, and the font asks for 8.2 pt, so its room goes below the foot of the box, and its letters do not.
     // The letters are wholly inside the rule, so they are across it, and the rule is cut where they reach it, which they do not.
