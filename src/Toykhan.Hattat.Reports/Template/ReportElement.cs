@@ -161,8 +161,10 @@ public sealed record PageNumberElement : ReportTextElement
 /// are drawn as one line, so that a rule that runs through several sections has no pale row of pixels where two of them meet. Only that line is
 /// moved: it is drawn at one place in the order of drawing, and what lies over or under each of its pieces in its own section stays over or under
 /// it, including the letters of a text that has no background. The line is drawn right after what only reaches its sides, as the cells of a
-/// table do, so it is the same in every row, and where no place keeps all of that the rule is cut into more than one line. A line that is not
-/// opaque is drawn as it is.
+/// table do (up to a point away, or over it by no more than half its thickness or a point, whichever is less), so it is the same in every row.
+/// Where no place keeps all of that the rule is cut into more than one line, and only where something really crosses it: the ink of a letter,
+/// not the room that its font keeps around it, and a line or an outline that touches its side, are what cross it. A line that is not opaque is
+/// drawn as it is.
 /// </remarks>
 public sealed record LineElement : ReportElement
 {

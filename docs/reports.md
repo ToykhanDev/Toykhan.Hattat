@@ -183,13 +183,13 @@ earlier one of the same page that has the same `X`, `Thickness` and `Color`, whe
 below it: the rounding of a design in millimetres can leave that gap. A larger gap, or any overlap, is not a join, and lines of different pages
 never join. A line that is not opaque is drawn as it is.
 
-Only the line is moved: the one line is drawn at one place in the order of drawing, and every other element is drawn where the template puts it.
-In its own section, what lies under each line stays under it and what lies over it stays over it: a line of either direction that overlaps it by
-more than a unit, a fill or an outline that crosses it or lies wholly inside it, the background of a text, the box of a picture that is drawn, and
-the letters of a text that has no background, where they cross it. A box that only reaches the side of the line, as the cells of a table do (up to
-a point away, or over it by no more than half its thickness and a point), is drawn before it: the line is right after the last of such boxes in
-the rows, and so is the same in every row. Where no place keeps all of that, such as a black line after the column in one section and a fill
-before it in the next, the rule is cut from the top down into the fewest lines that can be drawn.
+Only the line is moved: every other element is drawn where the template puts it. In its own section, what lies under each line stays under it and
+what lies over it stays over it: a line of either direction or an outline that overlaps it or touches its side, a fill that crosses it or lies wholly
+inside it, the background of a text, the box of a picture that is drawn, and the letters of a text that has no background, where they cross it or lie
+wholly inside it. A box that only reaches the side of the line, as the cells of a table do (up to a point away, or over it by no more than half its
+thickness or a point, whichever is less), is drawn before it: the line is right after the last of such boxes, and so is the same in every row. Where
+no place keeps all of that, such as a black line after the column in one section and a fill before it in the next, the rule is cut into the fewest
+lines that can be drawn. It is cut only where something really crosses it: a letter whose box reaches it, but whose ink does not, leaves it whole.
 
 ## Data
 
