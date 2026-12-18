@@ -25,12 +25,15 @@ public class NativeLibrariesTests
 
     [Theory]
     [InlineData("hb_subset_input_create_or_fail")]
+    [InlineData("hb_subset_input_destroy")]
     [InlineData("hb_subset_input_glyph_set")]
     [InlineData("hb_subset_input_set_flags")]
     [InlineData("hb_subset_or_fail")]
     [InlineData("hb_set_add")]
     [InlineData("hb_face_reference_blob")]
+    [InlineData("hb_face_destroy")]
     [InlineData("hb_blob_get_data")]
+    [InlineData("hb_blob_destroy")]
     public void HarfBuzz_native_library_exports_subset_function(string symbol)
     {
         Assert.True(
