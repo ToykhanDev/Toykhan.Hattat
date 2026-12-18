@@ -145,15 +145,17 @@ public sealed partial class ReportDrawingTests
     }
 
     // What a row has when its top is at the given place in its section: in the order of the template of the layout.
-    private static List<ReportElement> EdgeRow(string layout, double thickness, double top, ReportElement? number)
+    private static List<ReportElement> EdgeRow(string layout, double thickness, double top, ReportElement? number, double gap = 0)
     {
         var right = EdgeX + thickness;
         var rule = Rule(TallRow, EdgeX, thickness, Grey, y: top);
         var cells = layout.StartsWith("cells", StringComparison.Ordinal);
-        ReportElement before = cells ? Frame(0, top, EdgeX, TallRow, Black, thickness) : Bar(top + TallRow - thickness, thickness, 0, EdgeX);
+        ReportElement before = cells
+            ? Frame(0, top, EdgeX - gap, TallRow, Black, thickness)
+            : Bar(top + TallRow - thickness, thickness, 0, EdgeX - gap);
         ReportElement after = cells
-            ? Frame(right, top, EdgeWidth - right, TallRow, Black, thickness)
-            : Bar(top + TallRow - thickness, thickness, right, EdgeWidth - right);
+            ? Frame(right + gap, top, EdgeWidth - right - gap, TallRow, Black, thickness)
+            : Bar(top + TallRow - thickness, thickness, right + gap, EdgeWidth - right - gap);
         List<ReportElement> row = layout.EndsWith("between", StringComparison.Ordinal) ? [before, rule, after] : [rule, before, after];
         if (number is not null)
         {
@@ -169,20 +171,61 @@ public sealed partial class ReportDrawingTests
     // end, in every row.
     [Theory]
     [MemberData(nameof(EdgeLayouts))]
-    public void A_black_part_or_a_border_that_ends_at_the_edge_of_a_rule_is_not_cut_by_it_in_any_row(string layout, double thickness, int dpi)
+    public void A_black_part_or_a_border_that_ends_at_the_edge_of_a_rule_is_not_cut_by_it_in_any_row(string layout, double thickness, int dpi) =>
+        AssertEdgeLayout(layout, thickness, dpi, 0);
+
+    // The layouts again where the parts stop short of the rule by a hair, and by up to half a point: a design in millimetres on a grid of a tenth of
+    // one comes to a few hundredths of a point short, and the page shows no gap that small. Parts that are within a point of the rule are as much
+    // across it as parts that touch it, and the rule is under them in every row.
+    public static TheoryData<string, double, int, double> GapLayouts
+    {
+        get
+        {
+            var data = new TheoryData<string, double, int, double>();
+            // The black halves (VHH and HVH) at every gap, and the bordered cells at a gap that is a few steps and one that is a fifth of a point.
+            foreach (var layout in new[] { "halves, rule first", "halves, rule between", "cells, rule first", "cells, rule between" })
+            {
+                foreach (var thickness in new[] { 0.5, 0.75, 1.5 })
+                {
+                    foreach (var dpi in new[] { 96, 150 })
+                    {
+                        foreach (var gap in new[] { 0.0005, 0.003, 0.01, 0.02, 0.2, 0.5 })
+                        {
+                            if (layout.StartsWith("halves", StringComparison.Ordinal) || gap is 0.003 or 0.2)
+                            {
+                                data.Add(layout, thickness, dpi, gap);
+                            }
+                        }
+                    }
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(GapLayouts))]
+    public void A_black_part_or_a_border_that_stops_short_of_the_edge_of_a_rule_by_less_than_a_point_does_not_cut_it_in_any_row_either(
+        string layout,
+        double thickness,
+        int dpi,
+        double gap) => AssertEdgeLayout(layout, thickness, dpi, gap);
+
+    private static void AssertEdgeLayout(string layout, double thickness, int dpi, double gap)
     {
         using var fonts = TestFonts.Collection();
         var numbers = layout.StartsWith("number", StringComparison.Ordinal);
         var data = numbers ? new ReportData(["title"], Numbers.Select(n => (IReadOnlyList<object?>)[n]).ToList()) : Rows(8);
         var column = Cell("title", x: 0, y: 8, width: EdgeX) with { Align = TextAlign.Right };
-        var row = EdgeRow(layout, thickness, 0, numbers ? column : null);
+        var row = EdgeRow(layout, thickness, 0, numbers ? column : null, gap);
         var table = Render(fonts, Tall(Section(ReportSectionKind.Detail, TallRow, [.. row])), data);
 
         var elements = new List<ReportElement>();
         for (var index = 0; index < 8; index++)
         {
             var number = Label(Numbers[index], x: 0, y: (index * TallRow) + 8, width: EdgeX) with { Align = TextAlign.Right };
-            elements.AddRange(EdgeRow(layout, thickness, index * TallRow, numbers ? number : null));
+            elements.AddRange(EdgeRow(layout, thickness, index * TallRow, numbers ? number : null, gap));
         }
 
         var single = Render(fonts, Tall(Section(ReportSectionKind.Detail, 8 * TallRow, [.. elements.Select(Unjoined)])), Rows(1));

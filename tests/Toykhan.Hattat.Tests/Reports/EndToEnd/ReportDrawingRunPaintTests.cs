@@ -77,18 +77,22 @@ public sealed partial class ReportDrawingTests
         ["a bar that ends two units short of the line on the left"] = (new LineElement
         {
             Y = Length.Pt(48), Length = Length.Pt(10 - (2 * Unit)), Thickness = Length.Pt(2), Color = Black,
-        }, Near.Beside),
+        }, Near.Across),
         ["a bar that ends a point from the line on the left"] = (Bar(48, 2, x: 0, length: 9), Near.None),
-        ["a bar that ends within a point of the line on the left"] = (Bar(48, 2, x: 0, length: 9.5), Near.Beside),
+        ["a bar that ends within a point of the line on the left"] = (Bar(48, 2, x: 0, length: 9.5), Near.Across),
+        ["a bar that ends a hair short of the line on the left"] = (Bar(48, 2, x: 0, length: 10 - 0.0005), Near.Across),
+        ["a bar that ends just under a point from the line on the left"] = (Bar(48, 2, x: 0, length: 9 + (3 * Unit)), Near.Across),
         ["a bar that goes one unit into the line from the left"] = (new LineElement
         {
             Y = Length.Pt(48), Length = Length.Pt(10 + Unit), Thickness = Length.Pt(2), Color = Black,
         }, Near.Across),
         ["a bar that only touches the line from the right"] = (Bar(48, 2, x: 14, length: 50), Near.Across),
         ["a bar that begins a unit after the line on the right"] = (Bar(48, 2, x: 14 + Unit, length: 50), Near.Across),
-        ["a bar that begins two units after the line on the right"] = (Bar(48, 2, x: 14 + (2 * Unit), length: 50), Near.Beside),
+        ["a bar that begins two units after the line on the right"] = (Bar(48, 2, x: 14 + (2 * Unit), length: 50), Near.Across),
         ["a bar that begins a point from the line on the right"] = (Bar(48, 2, x: 15, length: 50), Near.None),
-        ["a bar that begins within a point of the line on the right"] = (Bar(48, 2, x: 14.5, length: 50), Near.Beside),
+        ["a bar that begins within a point of the line on the right"] = (Bar(48, 2, x: 14.5, length: 50), Near.Across),
+        ["a bar that begins a hair after the line on the right"] = (Bar(48, 2, x: 14 + 0.0005, length: 50), Near.Across),
+        ["a bar that begins just under a point from the line on the right"] = (Bar(48, 2, x: 15 - (3 * Unit), length: 50), Near.Across),
         ["a bar that goes one unit into the line from the right"] = (new LineElement
         {
             X = Length.Pt(14 - Unit), Y = Length.Pt(48), Length = Length.Pt(50), Thickness = Length.Pt(2), Color = Black,
@@ -107,6 +111,9 @@ public sealed partial class ReportDrawingTests
         }, Near.Beside),
         ["a fill that only touches the line from the right"] = (Frame(14, 40, 50, 20, null, 0, Black), Near.Beside),
         ["a fill that only touches the line from the left"] = (Frame(0, 40, 10, 20, null, 0, Black), Near.Beside),
+        ["a fill that is within a point of the line on the right"] = (Frame(14.5, 40, 50, 20, null, 0, Black), Near.Beside),
+        ["a fill that is within a point of the line on the left"] = (Frame(0, 40, 9.5, 20, null, 0, Black), Near.Beside),
+        ["a fill that is a hair from the line on the right"] = (Frame(14.0005, 40, 50, 20, null, 0, Black), Near.Beside),
         ["a fill that is a point from the line on the right"] = (Frame(15, 40, 50, 20, null, 0, Black), Near.None),
         ["a fill that is a point from the line on the left"] = (Frame(0, 40, 9, 20, null, 0, Black), Near.None),
         ["a fill of the color of the line that only touches the line"] = (Frame(14, 40, 50, 20, null, 0, PaleGrey), Near.None),
@@ -124,9 +131,11 @@ public sealed partial class ReportDrawingTests
         ["an outline whose bands only touch the line from the right"] = (Frame(14, 20, 60, 60, Black, 2), Near.Across),
         ["an outline whose bands only touch the line from the left"] = (Frame(0, 20, 10, 60, Black, 2), Near.Across),
         ["an outline whose bands end a unit from the line on the left"] = (Frame(0, 20, 10 - Unit, 60, Black, 2), Near.Across),
-        ["an outline whose bands end two units from the line on the left"] = (Frame(0, 20, 10 - (2 * Unit), 60, Black, 2), Near.Beside),
+        ["an outline whose bands end two units from the line on the left"] = (Frame(0, 20, 10 - (2 * Unit), 60, Black, 2), Near.Across),
         ["an outline whose bands begin a unit from the line on the right"] = (Frame(14 + Unit, 20, 60, 60, Black, 2), Near.Across),
-        ["an outline whose bands begin two units from the line on the right"] = (Frame(14 + (2 * Unit), 20, 60, 60, Black, 2), Near.Beside),
+        ["an outline whose bands begin two units from the line on the right"] = (Frame(14 + (2 * Unit), 20, 60, 60, Black, 2), Near.Across),
+        ["an outline whose bands are a hair from the line on the left"] = (Frame(0, 20, 10 - 0.01, 60, Black, 2), Near.Across),
+        ["an outline whose bands are a hair from the line on the right"] = (Frame(14.01, 20, 60, 60, Black, 2), Near.Across),
         ["an outline whose bands are a point from the line on the right"] = (Frame(15, 20, 60, 60, Black, 2), Near.None),
         ["an outline whose bands are a point from the line on the left"] = (Frame(0, 20, 9, 60, Black, 2), Near.None),
         ["a narrow box on the left of the line with a wide outline"] = (Frame(5, 20, 3, 60, Black, 8), Near.None),
@@ -151,8 +160,10 @@ public sealed partial class ReportDrawingTests
         ["a translucent vertical line across the line"] = (Rule(100, 12, 4, Color.FromHex("#00000080")), Near.Across),
         ["a black vertical line that only touches the line"] = (Rule(100, 14, 4, Black), Near.Across),
         ["a black vertical line that is a unit from the line"] = (Rule(100, 14 + Unit, 4, Black), Near.Across),
-        ["a black vertical line that is two units from the line"] = (Rule(100, 14 + (2 * Unit), 4, Black), Near.Beside),
+        ["a black vertical line that is two units from the line"] = (Rule(100, 14 + (2 * Unit), 4, Black), Near.Across),
         ["a black vertical line that only touches the line on the left"] = (Rule(100, 6, 4, Black), Near.Across),
+        ["a black vertical line that is within a point of the line"] = (Rule(100, 14.5, 4, Black), Near.Across),
+        ["a black vertical line that is within a point of the line on the left"] = (Rule(100, 5.5, 4, Black), Near.Across),
         ["a black vertical line that is a point from the line"] = (Rule(100, 15, 4, Black), Near.None),
     };
 

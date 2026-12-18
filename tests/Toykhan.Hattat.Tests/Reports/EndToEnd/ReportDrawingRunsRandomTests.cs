@@ -381,8 +381,8 @@ public sealed partial class ReportDrawingTests
 
     // How near an area is to a piece: 0 if it is not (no common height above 0, or no common width once the piece is a point wider on each side), 1
     // if it is beside the piece (it overlaps it by no more than half of its width and a point, a unit more for rounding), 2 if it is across it. A
-    // stroke (a line of either direction, or a band of an outline) is across a piece when it overlaps it or touches a side of it, to within a
-    // unit, and so is anything that lies wholly inside it.
+    // stroke (a line of either direction, or a band of an outline) is across a piece when it overlaps it or is within a point of a side of it, and
+    // so is anything that lies wholly inside it.
     private static int NearTo(Printed piece, RefArea area, RandomCounts counts)
     {
         var along = Math.Min(piece.Bottom, area.Bottom) > Math.Max(piece.Top, area.Top);
@@ -395,12 +395,13 @@ public sealed partial class ReportDrawingTests
         var overlap = Math.Min(piece.Right, area.Right) - Math.Max(piece.Left, area.Left);
         var limit = Math.Min((piece.Right - piece.Left) / 2, RandomReach) + 1;
         var inside = overlap > 1 && area.Left >= piece.Left && area.Right <= piece.Right;
-        var stroke = area.Stroke && overlap > -2;
+        var stroke = area.Stroke;
         if (overlap <= limit)
         {
             counts.Inside += inside ? 1 : 0;
             counts.ThinLines += stroke && overlap > 1 && !inside ? 1 : 0;
-            counts.Touching += stroke && overlap <= 1 ? 1 : 0;
+            counts.Touching += stroke && overlap is >= -1 and <= 1 ? 1 : 0;
+            counts.Apart += stroke && overlap < -1 ? 1 : 0;
         }
 
         return stroke || inside || overlap > limit ? 2 : 1;
@@ -579,6 +580,8 @@ public sealed partial class ReportDrawingTests
         public int ThinLines { get; set; }
 
         public int Touching { get; set; }
+
+        public int Apart { get; set; }
 
         public int LettersBeside { get; set; }
 
@@ -775,9 +778,8 @@ public sealed partial class ReportDrawingTests
             foreach (var (other, meeting) in others[piece])
             {
                 var before = other.At < piece;
-                var touching = other.Element is LineElement { Orientation: LineOrientation.Vertical, Color.Alpha: 255 } && !meeting.Across;
                 var lettersBeside = meeting.LettersOver && !meeting.LettersAcross;
-                if (before && !touching && (meeting.Beside || meeting.Across || meeting.LettersOver))
+                if (before && (meeting.Beside || meeting.Across || meeting.LettersOver))
                 {
                     meetings.Add((page[piece], other, Side.Under));
                 }
@@ -787,7 +789,7 @@ public sealed partial class ReportDrawingTests
                     counts.LettersAcross += meeting.LettersAcross ? 1 : 0;
                     counts.Crossing += other.Element is LineElement { Orientation: LineOrientation.Vertical, Color.Alpha: 255 } ? 1 : 0;
                 }
-                else if (!before && !touching && (meeting.Beside || lettersBeside) && runOf.TryGetValue(piece, out var run) && !run.Fallback)
+                else if (!before && (meeting.Beside || lettersBeside) && runOf.TryGetValue(piece, out var run) && !run.Fallback)
                 {
                     meetings.Add((page[piece], other, Side.Beside));
                     counts.LettersBeside += lettersBeside ? 1 : 0;
@@ -916,6 +918,7 @@ public sealed partial class ReportDrawingTests
         Need(counts.Inside, 100, "things that are wholly inside a rule and across it");
         Need(counts.ThinLines, 100, "lines of a point or less that cross a rule");
         Need(counts.Touching, 100, "lines and bands of outlines that touch a side of a rule, or are a unit from it");
+        Need(counts.Apart, 100, "lines and bands of outlines that are more than a unit from a rule and within a point of it, and are across it");
         Need(counts.LettersBeside, 100, "letters that overlap a piece without crossing it");
         Need(counts.Meetings, 5_000, "pieces and paint that meet");
         Need(counts.FooterRuns, 100, "runs that end in the page footer");

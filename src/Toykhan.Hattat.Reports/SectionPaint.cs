@@ -25,11 +25,11 @@ internal readonly record struct PieceFacts(int LastUnder, int FirstAcross, int L
 /// </para>
 /// <para>
 /// Sideways, paint that meets a piece is beside it or across it. A stroke (a line of either direction, or one of the four bands of an outline) that
-/// overlaps the piece, or touches a side of it, to within a unit, is across it: it is a stroke that the piece must not cut, and the page shows
-/// where one ends on the piece. Any other paint is across it when it lies wholly inside the piece, however thin, or overlaps it by more than half
-/// of its thickness or more than a point, whichever is less (a unit more is allowed, for rounding). Else it is beside it, as the cells of a table
-/// are where the piece is centred on the border of two cells: they reach to within a point of a side edge of the piece, or overlap it by no more
-/// than that. An element is across a piece if any of its areas is, and beside it if not.
+/// overlaps the piece, or lies anywhere within a point of a side of it, is across it: it is a stroke that the piece must not cut, and the page shows
+/// where one ends on the piece, even where it stops a hair short. Any other paint is across it when it lies wholly inside the piece, however thin,
+/// or overlaps it by more than half of its thickness or more than a point, whichever is less (a unit more is allowed, for rounding). Else it is
+/// beside it, as the cells of a table are where the piece is centred on the border of two cells: they reach to within a point of a side edge of
+/// the piece, or overlap it by no more than that. An element is across a piece if any of its areas is, and beside it if not.
 /// </para>
 /// <para>
 /// The letters of a text that has no background are the lines that it prints, from their first letter to their last, taken half a point in from
@@ -129,7 +129,7 @@ internal sealed class SectionPaint
 
             var overlap = Math.Min(right, area.Right) - Math.Max(left, area.Left);
             var inside = overlap > 1 && area.Left >= left && area.Right <= right;
-            var over = (area.Stroke && overlap > -2) || inside || IsAcross(overlap, thickness);
+            var over = area.Stroke || inside || IsAcross(overlap, thickness);
             (across, beside) = (across || over, beside || !over);
         }
 

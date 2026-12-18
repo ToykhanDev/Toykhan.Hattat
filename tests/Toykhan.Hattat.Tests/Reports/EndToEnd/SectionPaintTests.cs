@@ -160,11 +160,11 @@ public class SectionPaintTests
         _ => None,
     };
 
-    // A line of either direction and the band of an outline are strokes. A stroke that reaches a side edge of the piece, or is within a unit of it
-    // (two lines that end at the same edge are on the same pixel, whichever pixel that is), is across the piece and not beside it, so that it is
-    // drawn over the piece and not under it. A fill, the box of a text and a picture are only beside the piece there. The piece is 10 to 14 pt from
-    // the left. The gap is how far the paint is from the edge, in units: 0 touches it, 1 is a unit short of it, 2 is two units short of it, and
-    // -1 goes a unit into the piece.
+    // A line of either direction and the band of an outline are strokes. A stroke that overlaps the piece, or is anywhere within a point of a side
+    // edge of it, is across the piece and not beside it, so that it is drawn over the piece and not under it: a rule that stops a hair short of
+    // it is not drawn on another pixel for that. A fill, the box of a text and a picture are only beside the piece there. The piece is 10 to 14 pt
+    // from the left. The gap is how far the paint is from the edge, in units: 0 touches it, 1 is a unit short of it, and -1 goes a unit into the
+    // piece. A gap of a point is not near.
     public static TheoryData<string, string, int> PaintNextToThePiece
     {
         get
@@ -174,7 +174,7 @@ public class SectionPaintTests
             {
                 foreach (var side in new[] { "left", "right" })
                 {
-                    foreach (var gap in new[] { -1, 0, 1, 2 })
+                    foreach (var gap in new[] { -1, 0, 1, 2, 33, 197, 655, 1_311, 32_768, (int)Point - 1, (int)Point })
                     {
                         data.Add(kind, side, gap);
                     }
@@ -187,7 +187,10 @@ public class SectionPaintTests
 
     [Theory]
     [MemberData(nameof(PaintNextToThePiece))]
-    public void A_stroke_that_touches_a_side_of_the_piece_or_is_a_unit_from_it_is_across_it_and_a_fill_is_beside_it(string kind, string side, int gap)
+    public void A_stroke_within_a_point_of_the_piece_is_across_it_and_a_fill_is_beside_it_and_a_point_away_is_not_near(
+        string kind,
+        string side,
+        int gap)
     {
         // What is on the left ends at the left edge of the piece, less the gap, and what is on the right begins at the right edge, plus the gap.
         var edge = side == "left" ? 10 - (gap * One) : 14 + (gap * One);
@@ -206,7 +209,7 @@ public class SectionPaintTests
         var facts = Facts(Paint(0, images, null, Piece(), paint), 0);
 
         var stroke = kind is "bar" or "vertical line" or "outline";
-        Assert.Equal(stroke && gap <= 1 ? Across(1) : Beside(1), facts);
+        Assert.Equal(gap >= Point ? None : stroke ? Across(1) : Beside(1), facts);
     }
 
     [Theory]
