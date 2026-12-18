@@ -45,6 +45,10 @@ where the layout stops. How to use it is in [getting-started.md](getting-started
 - **Height of a line.** The ascent, the descent and the line gap that the font file gives, the largest of each of the fonts that the
   paragraph uses; or the font size times `TextStyle.LineHeight` if the style sets one. The baseline is at the distance of the ascent below
   the top of the line.
+- **Ink of a line.** `TextLine.InkTop` and `InkBottom` are the top of the highest ink of the line and the bottom of the lowest, measured
+  from the top of the layout: the outlines of the glyphs as the font gives them, at the size of the text and where the line puts them (a mark
+  above a letter, every font of the line, the ellipsis of a cut line), taken outward to 1/64 of a point. They are not tied to the box of the
+  line: a line height below what the font needs puts the ink out of it. A line with no ink has both at its baseline.
 - **Shaping and cuts.** A line is cut only at a cluster boundary, and where HarfBuzz says that a cut changes the glyphs (a kerned pair, the
   form of an Arabic letter at the end of a word) the part of the line is shaped again, so the letters are right on both sides of the cut.
 

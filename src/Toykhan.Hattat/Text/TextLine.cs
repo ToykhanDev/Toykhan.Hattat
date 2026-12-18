@@ -3,13 +3,23 @@ namespace Toykhan.Hattat;
 /// <summary>One line of a <see cref="TextLayout"/>: where its text is, and its measures. A line does not change.</summary>
 public sealed class TextLine
 {
-    internal TextLine(int textStart, int textLength, Length width, Length baseline, Length height, bool isRightToLeft)
+    internal TextLine(
+        int textStart,
+        int textLength,
+        Length width,
+        Length baseline,
+        Length height,
+        Length inkTop,
+        Length inkBottom,
+        bool isRightToLeft)
     {
         TextStart = textStart;
         TextLength = textLength;
         Width = width;
         Baseline = baseline;
         Height = height;
+        InkTop = inkTop;
+        InkBottom = inkBottom;
         IsRightToLeft = isRightToLeft;
     }
 
@@ -34,6 +44,24 @@ public sealed class TextLine
     /// of each), or the size of the text times <see cref="TextStyle.LineHeight"/> if the style has one.
     /// </summary>
     public Length Height { get; }
+
+    /// <summary>
+    /// The distance from the top edge of the <see cref="TextLayout"/> to the top of the highest ink of the line. The ink of a glyph is
+    /// the bounds of its outline as the font gives them, at the size of the text and where the line puts the glyph: a mark above a letter
+    /// is counted where it stands, every font that the line uses is counted, and so is the ellipsis of a line that is cut. The value is
+    /// taken outward to a whole 1/64 of a point, so no ink is above it and it is less than a step from the highest. It is not tied to the
+    /// box of the line: with a <see cref="TextStyle.LineHeight"/> that is less than the font needs it can be above the top of the layout.
+    /// A line that has no ink (it is empty, or has only spaces) has it at <see cref="Baseline"/>.
+    /// </summary>
+    public Length InkTop { get; }
+
+    /// <summary>
+    /// The distance from the top edge of the <see cref="TextLayout"/> to the bottom of the lowest ink of the line, counted as <see
+    /// cref="InkTop"/> is: no ink is below it and it is less than a step (1/64 of a point) from the lowest. Letters that hang (g, p, y),
+    /// marks under a letter, the overshoot of round capitals and the ellipsis put it below <see cref="Baseline"/>, and it can be below
+    /// the box of the line. A line that has no ink has it at <see cref="Baseline"/>.
+    /// </summary>
+    public Length InkBottom { get; }
 
     /// <summary>Whether the paragraph of the line runs from right to left.</summary>
     public bool IsRightToLeft { get; }

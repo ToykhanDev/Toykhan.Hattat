@@ -33,3 +33,5 @@ Toykhan.Hattat.ImageBox.Y.get -> Toykhan.Hattat.Length
 Toykhan.Hattat.ImageBox.Y.init -> void
 Toykhan.Hattat.Page.AddImage(Toykhan.Hattat.ImageBox! box) -> void
 Toykhan.Hattat.Page.AddText(Toykhan.Hattat.TextLayout! layout, Toykhan.Hattat.Length x, Toykhan.Hattat.Length y, Toykhan.Hattat.Color color) -> void
+Toykhan.Hattat.TextLine.InkBottom.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.TextLine.InkTop.get -> Toykhan.Hattat.Length
