@@ -5,10 +5,10 @@ as each part is built.
 
 ## Status
 
-Layers 1 to 3 below are built in version 0.1: text layout, the document model for text, lines and rectangles, and the
-Skia backend with its PDF and PNG output. Layer 4, the report engine, is not. Version 0.2 adds images, an SVG subset, links
-and document metadata to the document model and the backend; version 0.3 adds the report engine and the template format.
-What a version contains is described in the [README](../../README.md) and in the [changelog](../../CHANGELOG.md).
+The four layers below are built: text layout, the document model (text, lines, rectangles and PNG and JPEG pictures), the Skia backend with its PDF
+and PNG output, and the report engine, which is a package of its own (`Toykhan.Hattat.Reports`). An SVG subset, links and document metadata are not
+built yet, and the parts of this page that tell of them (and of WebP images) say what is planned. What a version contains is described in the
+[README](../../README.md) and in the [changelog](../../CHANGELOG.md).
 
 ## Goals
 
@@ -55,15 +55,15 @@ generates the tables again on every change and fails if the committed ones diffe
 
 ### Document model
 
-A document is a list of pages; a page holds positioned elements: text box, line, rectangle, image, SVG and link
-area. Lengths are carried by a length type with millimetre and point helpers; the internal unit is the point
+A document is a list of pages; a page holds positioned elements: text box, line, rectangle and image (PNG or JPEG; SVG and
+link areas are planned). Lengths are carried by a length type with millimetre and point helpers; the internal unit is the point
 (1/72 inch). Page size, orientation and margins are per page. Colours are sRGB. Elements overlap in drawing
 order.
 
 ### Display list and backend
 
 The document model produces a display list for every page: positioned glyph runs (font, size, glyph ids,
-positions and the text they stand for), lines, rectangles, images, paths and links. A backend consumes only this
+positions and the text they stand for), lines, rectangles and images (paths and links are planned). A backend consumes only this
 list, so every layout decision is made before drawing and the PDF and the image show the same result.
 
 The first backend is SkiaSharp. Glyph runs are handed over together with their source text and the mapping
@@ -74,8 +74,8 @@ outlines are embedded as subsets.
 
 Bands: report header, page header, a group header and footer for each grouping level (up to three), detail,
 report footer, page footer. Elements are placed freely inside a band. The engine groups, sorts, computes
-aggregates (sum, count, average, minimum, maximum), grows rows with their content and paginates. The template
-is a versioned JSON document. Data arrives as column definitions and a stream of rows; the library does not
+aggregates (sum and count), grows rows with their content and paginates. The template is a C# object
+(`ReportTemplate`); reading one from a file is planned. Data arrives as column names and rows; the library does not
 connect to a database.
 
 ## Dependency rule
@@ -90,8 +90,8 @@ This rule is why text layout and the SVG reader are written here instead of take
 ## Fonts come from the application
 
 Fonts are registered with the library as files or streams, and the application defines the fallback chain.
-Fonts installed on the operating system are used only when asked for explicitly. System fonts differ from
-machine to machine; the same layout everywhere is possible only when the fonts travel with the input.
+The library never reads the fonts installed on the operating system. System fonts differ from machine to
+machine; the same layout everywhere is possible only when the fonts travel with the input.
 
 - If the requested family and weight are registered, that file is used. If the weight is not registered, the
   nearest one is used and a warning is recorded.
@@ -112,9 +112,9 @@ machine to machine; the same layout everywhere is possible only when the fonts t
 
 ## Output
 
-PDF and page images (PNG, at a chosen resolution), both written to a stream. Text in the PDF can be selected
-and searched. Metadata and links are written. The creation time can be supplied, and then the same input gives
-the same page content.
+A document is written as a PDF to a stream, and one of its pages is drawn as a PNG image at a chosen resolution, as bytes or to a stream. Text in the
+PDF is real text and can be selected and searched. Metadata, links and a creation time are not written yet, so the same document gives the same
+bytes every time it is saved.
 
 ## Images and SVG
 

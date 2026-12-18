@@ -115,7 +115,7 @@ public class LinearTimeTests
     [Fact]
     public void Work_that_does_not_end_fails_after_the_hang_limit()
     {
-        var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear(
+        var failure = Assert.Throws<FailException>(() => LinearTime.AssertLinear(
             "endless",
             1_000,
             Items,
@@ -124,9 +124,12 @@ public class LinearTimeTests
                 Thread.Sleep(TimeSpan.FromSeconds(5));
                 return items.Length;
             },
-            hangLimit: TimeSpan.FromMilliseconds(200)));
+            hangLimit: TimeSpan.FromMilliseconds(200),
+            dumps: new HangDumps(null, DumpKind.Normal, TimeSpan.FromSeconds(1))));
 
         Assert.Contains("was not finished after 0.2 s", failure.Message, StringComparison.Ordinal);
+        // A test that fails a call on purpose must not take the dump of the process, which is the one of a real hang.
+        Assert.Contains("No dump was taken", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]

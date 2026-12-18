@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Toykhan.Hattat\Toykhan.Hattat.csproj" />
+    <ProjectReference Include="..\..\src\Toykhan.Hattat.Reports\Toykhan.Hattat.Reports.csproj" />
   </ItemGroup>
 
   <ItemGroup>

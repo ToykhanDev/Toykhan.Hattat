@@ -76,17 +76,32 @@ bash tools/tests/unicode.test.sh     # tests of the two scripts; needs the data 
 
 ## Packages and releases
 
-`dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages` makes the NuGet package and a symbols package. Two scripts look at
-the result:
+Two NuGet packages come from this repository: `Toykhan.Hattat` (the library) and `Toykhan.Hattat.Reports` (the report engine, which depends on
+the library). Both are of one version, and the reports are bound to the library by that exact version (`[<version>]`, not a lower bound), so a
+newer library is never taken in for them.
 
 ```bash
-bash tools/check-package.sh artifacts/packages/Toykhan.Hattat.<version>.nupkg      # what is in the package, its license and dependencies
-bash tools/smoke-test-package.sh artifacts/packages net10.0                        # installs it in a project of its own and makes a PDF
+dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages            # the library: a package and a symbols package
+dotnet pack src/Toykhan.Hattat.Reports -c Release -o artifacts/packages    # the reports: a package and a symbols package
 ```
 
-The version comes from `version.json`; a build of a tag `vX.Y.Z` has exactly that version, and any other build has a suffix with the
-commit. A release is made by a maintainer who pushes such a tag on a commit of `main`: `.github/workflows/release.yml` builds, tests and
-packs it, and publishes the package to nuget.org only after a maintainer has approved the job. Nothing is published from a pull request.
+Three scripts look at the result:
+
+```bash
+bash tools/check-package.sh artifacts/packages                              # both packages: what is in each, its license and dependencies, one version
+bash tools/smoke-test-package.sh artifacts/packages net10.0                 # installs them in a project of their own and makes a PDF
+bash tools/check-licenses.sh                                                # after "dotnet restore": the licenses of the direct dependencies of both projects
+```
+
+`check-package.sh` knows a package by its id. The library has the Unicode license text and the notices of third parties; the reports have neither
+(no third-party code and no table is in them) and depend on `Toykhan.Hattat` alone. A single package can be given as well, or the two as two
+arguments. The smoke test takes the packages from the folder, and nothing named `Toykhan.Hattat*` from anywhere else.
+
+The version comes from `version.json`; a build of a tag `vX.Y.Z` (or `vX.Y.Z-alpha.1`) has exactly that version, and any other build has a suffix
+with the commit (`0.3.0-alpha.1.g<commit>`). A release is made by a maintainer who pushes such a tag on a commit of `main`:
+`.github/workflows/release.yml` builds, tests and packs both packages, and publishes them to nuget.org (the library first, then the reports) only
+after a maintainer has approved the job. A version with a hyphen is a prerelease, and its GitHub release is marked as one. Nothing is published from
+a pull request.
 
 ## Dependencies
 

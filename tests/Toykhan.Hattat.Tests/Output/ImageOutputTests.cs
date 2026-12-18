@@ -403,7 +403,7 @@ public class ImageOutputTests
 
         // The golden images are made on Linux x64, which gives their pixels exactly (every part measured nothing that differs): its limits are strict
         // (GoldenImages.Strict) and see the loss of one mark of a letter, such as the dot of an i. The other kinds of system rasterize otherwise, and
-        // each has limits of its own for each part, set from what that part measured on it in CI with a margin (decision K26; the table of
+        // each has limits of its own for each part, set from what that part measured on it in CI with a margin (the table of
         // GoldenImages has the numbers). Linux arm64 differs only a little: a box of text by 12 in all at most, but the title by 321, the line by
         // 1,047 and the rectangle by 299. Every box of text but the title has the total difference limit of Linux x64, and that of the title (500) is
         // under the dot of its i (1,725), so a lost mark is seen there too. Windows and macOS have font engines of their own, which put the edge of
@@ -507,5 +507,77 @@ public class ImageOutputTests
             var (width, height, bitDepth, colorType) = Header(File.ReadAllBytes(Golden.OutputPath(name)));
             Assert.Equal(((int)Math.Ceiling(widthPt * 96 / 72), (int)Math.Ceiling(heightPt * 96 / 72), 8, 6), (width, height, bitDepth, colorType));
         }
+    }
+
+    // ---- the golden image of the pictures ---------------------------------------------------------------------------------------
+
+    [Fact]
+    public void A_page_of_pictures_matches_its_golden_image()
+    {
+        const double Dpi = 96;
+        const string name = "page-pictures-1.png";
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = PictureSample.Build(fonts);
+        var image = document.RenderPage(0, Dpi);
+        if (Golden.UpdateRequested)
+        {
+            File.WriteAllBytes(Golden.SourcePath(name), image);
+            Golden.FailAfterUpdate(name);
+        }
+
+        var system = GoldenImages.Current;
+        Assert.True(
+            system is not null,
+            $"No limits are set for golden images on this system ({RuntimeInformation.OSDescription}, "
+            + $"{RuntimeInformation.ProcessArchitecture}): add it to GoldenImages.Classify.");
+
+        // Every part of the picture is a region on its own, so that a fault in one cannot hide in the others; each is judged by the limits that the
+        // table of GoldenImages has for it on this system, and a part with no limits is a failure that says so.
+        var golden = File.ReadAllBytes(Golden.OutputPath(name));
+        var measurements = new List<ImageMeasurement>();
+        foreach (var region in regions)
+        {
+            var (x, y, width, height) = region.Pixels(Dpi);
+            measurements.Add(GoldenImages.Measure(region.Name, image, golden, x, y, width, height));
+        }
+
+        measurements.Add(GoldenImages.MeasurePage("page 1 of pictures", image, golden));
+
+        var failure = GoldenImages.Judge(system.Value, measurements);
+        Assert.True(failure is null, failure);
+    }
+
+    [Fact]
+    public void The_golden_image_of_the_pictures_has_the_size_of_the_page_at_96_dpi()
+    {
+        var (width, height, bitDepth, colorType) = Header(File.ReadAllBytes(Golden.OutputPath("page-pictures-1.png")));
+
+        var expectedWidth = (int)Math.Ceiling(PageSize.A5.Width.Points * 96 / 72);
+        var expectedHeight = (int)Math.Ceiling(PageSize.A5.Height.Points * 96 / 72);
+        Assert.Equal((expectedWidth, expectedHeight, 8, 6), (width, height, bitDepth, colorType));
+    }
+
+    [Fact]
+    public void The_pictures_of_the_golden_page_are_where_the_display_list_puts_them_and_the_backdrop_is_under_the_faded_grey_one()
+    {
+        // What the golden image holds, said in a few pixels that can be read in the code: the colours at the middle of the picture of four colours,
+        // and the backdrop where the faded grey picture has nothing (its first column is fully transparent).
+        const double Dpi = 96;
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = PictureSample.Build(fonts);
+        using var bitmap = Decode(document.RenderPage(0, Dpi));
+        var colours = regions.Single(region => region.Name == "colours");
+        var fadedGrey = regions.Single(region => region.Name == "faded-grey");
+        int Px(double points) => (int)(points * Dpi / 72);
+
+        // The picture of four colours is 8 x 4 pixels in a box of 60 x 30 mm: 60 x 30 mm, and its columns are 15 mm wide.
+        var y = Px(colours.Y + (colours.Height / 2));
+        Assert.Equal((255, 0, 0, 255), Pixel(bitmap, Px(colours.X + Length.Mm(7).Points), y));
+        Assert.Equal((0, 255, 0, 255), Pixel(bitmap, Px(colours.X + Length.Mm(22).Points), y));
+        Assert.Equal((0, 0, 255, 255), Pixel(bitmap, Px(colours.X + Length.Mm(37).Points), y));
+
+        // The faded grey one is 22 x 22 mm in the middle of a box of 40 x 22 mm; its first column of 5.5 mm shows the backdrop.
+        var left = fadedGrey.X + Length.Mm(9).Points;
+        Assert.Equal((0xCF, 0xE2, 0xF3, 255), Pixel(bitmap, Px(left + Length.Mm(2).Points), Px(fadedGrey.Y + (fadedGrey.Height / 2))));
     }
 }

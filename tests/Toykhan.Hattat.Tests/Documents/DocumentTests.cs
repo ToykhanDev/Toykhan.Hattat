@@ -646,6 +646,263 @@ public class DocumentTests
         Assert.Throws<ObjectDisposedException>(() => page.AddText(Box("a")));
     }
 
+    // ---- a layout that is made already -----------------------------------------------------------------------------
+
+    [Fact]
+    public void A_disposed_collection_stops_a_layout_that_is_made_already_as_it_stops_a_box()
+    {
+        var fonts = TestFonts.LatinOnlyCollection();
+        // The layout has a warning of its own (a character that no font has), which the page would add to the document if it did not stop.
+        var layout = TextLayout.Create("a\u4E2D", Style, fonts);
+        Assert.NotEmpty(layout.Warnings);
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        fonts.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => page.AddText(layout, Length.Pt(1), Length.Pt(2), Color.Black));
+
+        // Nothing of it is added: not to the page and no warning to the document.
+        Assert.Empty(document.Warnings);
+        Assert.Empty(document.BuildDisplayLists()[0].Items);
+    }
+
+    // The boxes of the text that a layout that is placed has to draw as the box draws it: lines that are aligned in the width, text of both
+    // directions, a text that is cut, a place far outside the page and a place that is not a whole number of 1/64 of a point.
+    public static TheoryData<string> PlacedBoxes() =>
+    [
+        "plain",
+        "right",
+        "centre",
+        "right to left",
+        "wrapped",
+        "cut by lines",
+        "far away",
+        "between sixty-fourths",
+    ];
+
+    private static TextBox PlacedBox(string name) => name switch
+    {
+        "plain" => new TextBox { X = Length.Pt(30.5), Y = Length.Mm(12), Width = Length.Pt(200), Text = "Book Corner", Style = Style },
+        "right" => new TextBox
+        {
+            X = Length.Pt(10), Y = Length.Pt(20), Width = Length.Pt(200), Text = "Right", Style = Style, Align = TextAlign.Right,
+        },
+        "centre" => new TextBox
+        {
+            X = Length.Pt(10), Y = Length.Pt(20), Width = Length.Pt(200), Text = "Centre\nTwo", Style = Style, Align = TextAlign.Center,
+        },
+        "right to left" => new TextBox
+        {
+            X = Length.Pt(40), Y = Length.Pt(5), Width = Length.Pt(150), Text = "ab cd", Style = Style, Direction = TextDirection.RightToLeft,
+        },
+        "wrapped" => new TextBox { X = Length.Pt(7), Y = Length.Pt(9), Width = Length.Pt(90), Text = SampleDocument.LongEnglish, Style = Style },
+        "cut by lines" => new TextBox
+        {
+            X = Length.Pt(7), Y = Length.Pt(9), Width = Length.Pt(90), Text = SampleDocument.LongEnglish, Style = Style, MaxLines = 2,
+        },
+        "far away" => new TextBox { X = Length.Pt(1e6), Y = Length.Pt(-1e6), Width = Length.Pt(100), Text = "Away", Style = Style },
+        "between sixty-fourths" => new TextBox
+        {
+            X = Length.Pt(1.0 / 3), Y = Length.Pt(2.0 / 3), Width = Length.Pt(100), Text = "Between", Style = Style,
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(name)),
+    };
+
+    private static string[] ListOf(Document document) => DisplayListWriter.Write(document.BuildDisplayLists()).Split('\n');
+
+    [Theory]
+    [MemberData(nameof(PlacedBoxes))]
+    public void A_layout_that_is_placed_draws_what_the_box_draws(string name)
+    {
+        using var fonts = TestFonts.Collection();
+        var box = PlacedBox(name);
+        var byBox = NewDocument(fonts);
+        var layout = byBox.AddPage(PageSize.A4, Length.Mm(10), Length.Mm(7), Length.Mm(10), Length.Mm(7)).AddText(box);
+
+        var byLayout = NewDocument(fonts);
+        byLayout.AddPage(PageSize.A4, Length.Mm(10), Length.Mm(7), Length.Mm(10), Length.Mm(7)).AddText(layout, box.X, box.Y, box.Style.Color);
+
+        Assert.NotEmpty(byBox.BuildDisplayLists()[0].Items);
+        OrdinalAssert.Equal(ListOf(byBox), ListOf(byLayout));
+    }
+
+    [Fact]
+    public void A_layout_is_drawn_in_the_colour_that_is_given_and_not_in_that_of_its_style()
+    {
+        using var fonts = TestFonts.Collection();
+        var red = Color.FromRgb(200, 20, 10);
+        var byBox = NewDocument(fonts);
+        byBox.AddPage(PageSize.A4, Length.Mm(10)).AddText(PlacedBox("wrapped") with { Style = Style with { Color = red } });
+        var black = NewDocument(fonts);
+        var layout = black.AddPage(PageSize.A4, Length.Mm(10)).AddText(PlacedBox("wrapped"));
+        var byLayout = NewDocument(fonts);
+
+        byLayout.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, Length.Pt(7), Length.Pt(9), red);
+
+        OrdinalAssert.Equal(ListOf(byBox), ListOf(byLayout));
+        Assert.All(byLayout.BuildDisplayLists()[0].Items.OfType<GlyphRunItem>(), item => Assert.Equal(red, item.Color));
+        Assert.All(black.BuildDisplayLists()[0].Items.OfType<GlyphRunItem>(), item => Assert.Equal(Color.Black, item.Color));
+    }
+
+    [Fact]
+    public void A_layout_may_be_put_on_any_number_of_pages_and_documents_that_have_its_fonts()
+    {
+        using var fonts = TestFonts.Collection();
+        var made = NewDocument(fonts);
+        var layout = made.AddPage(PageSize.A4, Length.Mm(10)).AddText(PlacedBox("wrapped"));
+        var lines = layout.LineCount;
+        var width = layout.Width;
+        var expected = ListOf(made);
+
+        var first = NewDocument(fonts);
+        var second = NewDocument(fonts);
+        var box = PlacedBox("wrapped");
+        first.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, box.X, box.Y, box.Style.Color);
+        first.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, box.X, box.Y, box.Style.Color);
+        first.Pages[1].AddText(layout, box.X, box.Y, box.Style.Color);
+        second.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, box.X, box.Y, box.Style.Color);
+
+        OrdinalAssert.Equal(expected, ListOf(second));
+        Assert.Equal(2, first.BuildDisplayLists()[1].Items.Count / made.BuildDisplayLists()[0].Items.Count);
+        OrdinalAssert.Equal(expected, DisplayListWriter.Write([first.BuildDisplayLists()[0]]).Split('\n'));
+        Assert.Equal(lines, layout.LineCount); // a layout does not change when it is put somewhere
+        Assert.Equal(width, layout.Width);
+    }
+
+    [Fact]
+    public void A_layout_that_is_placed_is_where_the_position_says_and_not_where_it_was_made()
+    {
+        using var fonts = TestFonts.Collection();
+        var layout = NewDocument(fonts).AddPage(PageSize.A4, Length.Mm(10)).AddText(PlacedBox("plain"));
+        var here = NewDocument(fonts);
+        var there = NewDocument(fonts);
+
+        here.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, Length.Pt(100), Length.Pt(200), Color.Black);
+        there.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, Length.Pt(110), Length.Pt(230), Color.Black);
+
+        var moved = Assert.Single(here.BuildDisplayLists()[0].Items.OfType<GlyphRunItem>());
+        var other = Assert.Single(there.BuildDisplayLists()[0].Items.OfType<GlyphRunItem>());
+        Assert.Equal(10 * Fixed.One, other.XFixed - moved.XFixed);
+        Assert.Equal(30 * Fixed.One, other.BaselineYFixed - moved.BaselineYFixed);
+    }
+
+    [Fact]
+    public void A_layout_of_another_collection_is_refused()
+    {
+        using var fonts = TestFonts.Collection();
+        using var others = TestFonts.LatinOnlyCollection();
+        var layout = TextLayout.Create("a \u4E2D b", Style, others); // it has a warning too: nothing of it may reach the document
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+
+        var refused = Assert.Throws<ArgumentException>(() => page.AddText(layout, Length.Pt(1), Length.Pt(2), Color.Black));
+
+        OrdinalAssert.Equal(["layout"], [refused.ParamName]);
+        Assert.NotEmpty(layout.Warnings);
+        Assert.Empty(document.Warnings);
+        Assert.Empty(document.BuildDisplayLists()[0].Items);
+    }
+
+    [Fact]
+    public void A_layout_of_the_same_collection_is_taken_by_a_document_of_other_options()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var layout = TextLayout.Create("a \u4E2D b", Style, fonts);
+        var strict = NewDocument(fonts, MissingGlyphBehavior.ThrowException);
+
+        // The layout says what it has to say; what the document does about a missing character is for the boxes that it lays out itself.
+        strict.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, Length.Pt(1), Length.Pt(2), Color.Black);
+
+        Assert.Contains("U+4E2D", Assert.Single(strict.Warnings).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_layout_that_is_null_is_refused()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+
+        var refused = Assert.Throws<ArgumentNullException>(() => page.AddText(null!, Length.Pt(1), Length.Pt(2), Color.Black));
+
+        OrdinalAssert.Equal(["layout"], [refused.ParamName]);
+        Assert.Empty(document.BuildDisplayLists()[0].Items);
+    }
+
+    [Fact]
+    public void The_warnings_of_a_placed_layout_reach_the_document()
+    {
+        using var fonts = TestFonts.LatinOnlyCollection();
+        var layout = TextLayout.Create("a \u4E2D b", Style, fonts);
+        var document = NewDocument(fonts);
+        var first = document.AddPage(PageSize.A4, Length.Mm(10));
+        var second = document.AddPage(PageSize.A4, Length.Mm(10));
+        Assert.Empty(document.Warnings);
+
+        first.AddText(layout, Length.Pt(1), Length.Pt(2), Color.Black);
+        second.AddText(layout, Length.Pt(1), Length.Pt(2), Color.Black);
+        first.AddText(Box("c \u4E2D d")); // the same warning of a box of the document
+
+        var warning = Assert.Single(document.Warnings); // once, however many layouts and boxes have it
+        Assert.Equal(HattatWarningKind.MissingGlyph, warning.Kind);
+        Assert.Contains("U+4E2D", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(layout.Warnings[0], warning);
+
+        second.AddText(TextLayout.Create("\u6587", Style, fonts), Length.Pt(1), Length.Pt(2), Color.Black);
+
+        Assert.Equal(2, document.Warnings.Count); // another character is another warning, in the order in which they came
+        Assert.Contains("U+6587", document.Warnings[1].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_layout_that_cannot_be_seen_is_kept_like_a_box_that_cannot_be_seen()
+    {
+        using var fonts = TestFonts.Collection();
+        var byBox = NewDocument(fonts);
+        var layout = byBox.AddPage(PageSize.A4, Length.Mm(10)).AddText(PlacedBox("plain") with { Style = Style with { Color = Color.Transparent } });
+        var byLayout = NewDocument(fonts);
+
+        byLayout.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, Length.Pt(30.5), Length.Mm(12), Color.Transparent);
+
+        Assert.NotEmpty(byLayout.BuildDisplayLists()[0].Items);
+        OrdinalAssert.Equal(ListOf(byBox), ListOf(byLayout));
+    }
+
+    // ---- the types of the images -----------------------------------------------------------------------------------
+
+    [Fact]
+    public void An_image_box_is_in_the_middle_of_its_box_and_in_colour_until_it_is_told_otherwise()
+    {
+        var box = new ImageBox { Width = Length.Mm(10), Height = Length.Mm(5), Image = null! };
+
+        Assert.Equal(ImageAlign.Center, box.Align);
+        Assert.False(box.Grayscale);
+        Assert.Equal(Length.Zero, box.X);
+        Assert.Equal(Length.Zero, box.Y);
+        Assert.Equal(ImageAlign.BottomRight, (box with { Align = ImageAlign.BottomRight }).Align);
+    }
+
+    [Fact]
+    public void The_nine_places_of_an_image_are_numbered_row_by_row()
+    {
+        string[] names = ["TopLeft", "Top", "TopRight", "Left", "Center", "Right", "BottomLeft", "Bottom", "BottomRight"];
+
+        OrdinalAssert.Equal(names, Enum.GetValues<ImageAlign>().Select(place => place.ToString()));
+        Assert.Equal(Enumerable.Range(0, 9), Enum.GetValues<ImageAlign>().Select(place => (int)place));
+    }
+
+    [Fact]
+    public void The_exception_of_an_image_keeps_its_message_and_its_cause()
+    {
+        var inner = new InvalidOperationException("inner");
+
+        OrdinalAssert.Equal(["one"], [new HattatImageException("one").Message]);
+        var withCause = new HattatImageException("two", inner);
+        OrdinalAssert.Equal(["two"], [withCause.Message]);
+        Assert.Same(inner, withCause.InnerException);
+        Assert.IsAssignableFrom<Exception>(withCause);
+    }
+
     // ---- threads ---------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -676,5 +933,72 @@ public class DocumentTests
 
         Assert.All(warnings, list => Assert.Equal(warnings[0], list));
         Assert.Equal(2, warnings[0].Count);
+    }
+
+    // ---- a layout that has no width -----------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Latin", TextAlign.Start)]
+    [InlineData("Latin", TextAlign.End)]
+    [InlineData("Latin", TextAlign.Left)]
+    [InlineData("Latin", TextAlign.Right)]
+    [InlineData("Latin", TextAlign.Center)]
+    [InlineData("Arabic", TextAlign.Start)]
+    [InlineData("Arabic", TextAlign.End)]
+    [InlineData("Arabic", TextAlign.Left)]
+    [InlineData("Arabic", TextAlign.Right)]
+    [InlineData("Arabic", TextAlign.Center)]
+    public void The_lines_of_a_layout_that_has_no_width_start_at_x_whatever_its_alignment_is(string script, TextAlign align)
+    {
+        // There is no width to align the lines in, so the alignment moves nothing (the documentation of AddText says so): each of the lines, which
+        // are not of one width, starts at the x that was given, for a text that goes from left to right and for one that goes from right to left.
+        using var fonts = TestFonts.Collection();
+        var style = new TextStyle { FontFamily = script == "Latin" ? TestCollections.LatinFamily : TestCollections.ArabicFamily, Size = 12 };
+        const string latin = "Short\nA second line that is much longer than the first\nMid line";
+        var beh = "\u0628\u0627"; // beh, alef: a word of two letters that goes from right to left
+        var arabic = beh + "\n" + string.Join(' ', Enumerable.Repeat(beh, 10)) + "\n" + string.Join(' ', Enumerable.Repeat(beh, 3));
+        var text = script == "Latin" ? latin : arabic;
+        var layout = TextLayout.Create(text, style, fonts, new TextLayoutOptions { Align = align });
+        var document = NewDocument(fonts);
+        var margin = Length.Mm(13);
+        document.AddPage(PageSize.A4, margin).AddText(layout, Length.Pt(20), Length.Pt(30), Color.Black);
+
+        var runs = document.BuildDisplayLists()[0].Items.OfType<GlyphRunItem>().ToList();
+
+        var lines = runs.GroupBy(run => run.BaselineYFixed).ToList();
+        Assert.Equal(3, lines.Count);
+        var expected = (int)Math.Round((margin.Points + 20) * 64, MidpointRounding.AwayFromZero);
+        Assert.All(lines, line => Assert.Equal(expected, line.Min(run => run.XFixed)));
+    }
+
+    [Fact]
+    public void A_layout_that_has_no_width_is_drawn_the_same_whatever_its_alignment_is()
+    {
+        using var fonts = TestFonts.Collection();
+        var lists = new List<string[]>();
+        foreach (var align in Enum.GetValues<TextAlign>())
+        {
+            var layout = TextLayout.Create(
+                "Short\nA second line that is much longer than the first", Style, fonts, new TextLayoutOptions { Align = align });
+            var document = NewDocument(fonts);
+            document.AddPage(PageSize.A4, Length.Mm(10)).AddText(layout, Length.Pt(20), Length.Pt(30), Color.Black);
+            lists.Add(ListOf(document));
+        }
+
+        Assert.All(lists, list => OrdinalAssert.Equal(lists[0], list));
+    }
+
+    [Fact]
+    public void A_layout_that_has_a_width_is_aligned_in_it_so_that_the_lines_of_a_layout_without_one_are_the_exception()
+    {
+        // The other side of the same rule: with a width the alignment does move the line (the first line starts at x + the width that is over).
+        using var fonts = TestFonts.Collection();
+        var layout = TextLayout.Create("Short", Style, fonts, new TextLayoutOptions { MaxWidth = Length.Pt(200), Align = TextAlign.Right });
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A4, Length.Zero).AddText(layout, Length.Pt(20), Length.Pt(30), Color.Black);
+
+        var run = Assert.Single(document.BuildDisplayLists()[0].Items.OfType<GlyphRunItem>());
+
+        Assert.True(run.XFixed > 20 * 64 + (100 * 64), $"a line aligned to the right of 200 pt starts well to the right of x: {run.XFixed / 64.0}");
     }
 }

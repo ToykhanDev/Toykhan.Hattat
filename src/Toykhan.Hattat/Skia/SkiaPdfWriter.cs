@@ -31,6 +31,7 @@ internal static class SkiaPdfWriter
         ArgumentNullException.ThrowIfNull(newBuffer);
 
         using var typefaces = new SkiaTypefaceCache(pages, subset: true);
+        using var images = new SkiaImageCache(pages);
         using var buffer = newBuffer();
         using (var document = CreateDocument(buffer))
         {
@@ -38,7 +39,7 @@ internal static class SkiaPdfWriter
             {
                 foreach (var page in pages)
                 {
-                    DrawPage(document, page, typefaces);
+                    DrawPage(document, page, typefaces, images);
                 }
 
                 document.Close();
@@ -78,6 +79,7 @@ internal static class SkiaPdfWriter
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var typefaces = new SkiaTypefaceCache(pages, subset: true);
+        using var images = new SkiaImageCache(pages);
         using var buffer = newBuffer();
         using var document = CreateDocument(buffer);
         try
@@ -85,7 +87,7 @@ internal static class SkiaPdfWriter
             for (var i = 0; i < pages.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                DrawPage(document, pages[i], typefaces);
+                DrawPage(document, pages[i], typefaces, images);
                 buffer.ThrowIfFailed();
                 await CopyPending(buffer, stream, cancellationToken);
                 progress?.Report(i + 1);
@@ -117,11 +119,11 @@ internal static class SkiaPdfWriter
     private static SKDocument CreateDocument(SkiaPdfBuffer buffer) =>
         SKDocument.CreatePdf(buffer, SKDocumentPdfMetadata.Default) ?? throw new InvalidOperationException("The drawing backend could not start a PDF document.");
 
-    private static void DrawPage(SKDocument document, DisplayList page, SkiaTypefaceCache typefaces)
+    private static void DrawPage(SKDocument document, DisplayList page, SkiaTypefaceCache typefaces, SkiaImageCache images)
     {
         var canvas = document.BeginPage(page.WidthFixed / 64f, page.HeightFixed / 64f)
             ?? throw new InvalidOperationException("The drawing backend could not start a page.");
-        SkiaDisplayListRenderer.Draw(canvas, page, typefaces, PartOrder.Text);
+        SkiaDisplayListRenderer.Draw(canvas, page, typefaces, PartOrder.Text, images);
         document.EndPage();
     }
 }

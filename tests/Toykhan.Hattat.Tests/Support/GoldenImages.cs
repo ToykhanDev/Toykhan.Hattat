@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
-/// The kinds of system that the golden images of the sample document are judged on apart from one another (decision K26): the golden images are made on
+/// The kinds of system that the golden images of the sample document are judged on apart from one another: the golden images are made on
 /// Linux x64, and the font engine of each other kind of system puts the edges of the letters a little differently.
 /// </summary>
 internal enum ImageSystem
@@ -65,8 +65,8 @@ internal static class GoldenImages
     /// <summary>
     /// What a part of a page may differ from its golden image by on Linux x64, as the total of the grey differences of its pixels (see
     /// <see cref="InkDiff.Difference"/>). The golden images are made there, and Linux x64 gives their pixels exactly (CI: every part measured an ink
-    /// ratio of 1, a mean difference of 0 and a total difference of 0). A box of text on the sample pages has from 560 to 3,900 pixels of ink, and in
-    /// Plan 1 the Linux systems were measured to give the pixels of the gate page to within 0.01 of a grey level on average over the ink, so that
+    /// ratio of 1, a mean difference of 0 and a total difference of 0). A box of text on the sample pages has from 560 to 3,900 pixels of ink, and the
+    /// first measurements of the Linux systems gave the pixels of the gate page to within 0.01 of a grey level on average over the ink, so that
     /// noise would be up to about 20 in all, which the limit has to let through (it is not "a few ones"); 100 is five times that. It is far under
     /// what the smallest mark of a letter makes (the dot of an Arabic letter is 315 to 335, a dot of an i about 420, the dot of a capital I with a
     /// dot about 410, the umlaut of a capital O about 650, the dots of an o with an umlaut about 630; see <see cref="SmallestMarkLoss"/>). The ink
@@ -84,8 +84,11 @@ internal static class GoldenImages
     /// </summary>
     public const long SmallestMarkLoss = 315;
 
-    /// <summary>The GitHub Actions run whose measurements the limits of the other kinds of system are set from (the commit f1dfcd1).</summary>
+    /// <summary>The GitHub Actions run whose measurements the limits of the other kinds of system are set from for the parts of the sample pages (the commit f1dfcd1).</summary>
     public const string CalibrationRun = "49761430836";
+
+    /// <summary>The GitHub Actions run whose measurements the limits of the other kinds of system are set from for the page of pictures and the pages of the orders (the commit 2664fcb).</summary>
+    public const string PageCalibrationRun = "49947866559";
 
     /// <summary>The limits of Linux x64, for every part: the ink ratio at least 0.995, the mean difference at most 1 and the total difference at most <see cref="StrictMaxDifference"/>.</summary>
     public static ImageLimits Strict => new(0.995, 1.0, StrictMaxDifference);
@@ -96,6 +99,16 @@ internal static class GoldenImages
     /// <summary>The parts of the sample pages that are compared with their golden images: the boxes of text, the line and the rectangle, and the whole of each page.</summary>
     public static IReadOnlyList<string> Parts { get; } =
         ["title", "rule", "rectangle", "english", "turkish", "arabic", "chinese", "mixed", "rtl", "ellipsis", "page-two", "page 1", "page 2"];
+
+    /// <summary>The parts of the page of pictures: the backdrop, each picture, and the whole page.</summary>
+    public static IReadOnlyList<string> PictureParts { get; } =
+        ["backdrop", "small-code", "large-code", "colours", "colours-grey", "faded", "faded-grey", "page 1 of pictures"];
+
+    /// <summary>The parts of the pages of the orders: each of the five pages, as a whole.</summary>
+    public static IReadOnlyList<string> OrderParts { get; } = Enumerable.Range(1, 5).Select(page => $"page {page} of the orders").ToArray();
+
+    /// <summary>Every part that is compared with a golden image: those of the sample pages, of the page of pictures and of the pages of the orders.</summary>
+    public static IReadOnlyList<string> AllParts { get; } = [.. Parts, .. PictureParts, .. OrderParts];
 
     /// <summary>
     /// The kind of system for an operating system and a processor, or null where none of the kinds is it. Only Linux is told by the processor: the golden
@@ -146,7 +159,7 @@ internal static class GoldenImages
         Calibrations(system).TryGetValue(part, out var row) ? row.Limits : null;
 
     /// <summary>
-    /// The limits that are set for a part from the worst that it measured on the systems of a kind (decision K26). The ink ratio may be 0.01 lower than that, or a
+    /// The limits that are set for a part from the worst that it measured on the systems of a kind. The ink ratio may be 0.01 lower than that, or a
     /// quarter of what was lost lower if that is more, and is taken down to 4 decimals. The mean difference may be a quarter more, taken up to a multiple of 0.5.
     /// The total difference may be a half more, taken up to a multiple of 50. No limit is stricter than that of Linux x64 (<see cref="Strict"/>): the ink ratio
     /// is at most 0.99 whatever was measured (it is under the 0.995 of Linux x64 by the margin of 0.01), and the mean difference and the total difference are not
@@ -169,9 +182,10 @@ internal static class GoldenImages
 
     // ---- the limits of the other kinds of system ------------------------------------------------------------------------------
 
-    // Decision K26: one set of golden images (made on Linux x64), and for each other kind of system limits for each part of the pages, set from what
-    // the part measured on it in CI with a margin (see LimitsFor). The numbers are those of GitHub Actions run 49761430836 (commit f1dfcd1), from the
-    // lines of the log of the golden images (the step "Gate measurements" of each job prints it under "image diff"). A row reads
+    // One set of golden images (made on Linux x64), and for each other kind of system limits for each part of the pages, set from what
+    // the part measured on it in CI with a margin (see LimitsFor). The numbers of the parts of the sample pages are those of GitHub Actions run 49761430836
+    // (commit f1dfcd1), and those of the page of pictures and the pages of the orders (the rows at the top of each table) those of run 49947866559
+    // (commit 2664fcb), from the lines of the log of the golden images (the step "Gate measurements" of each job prints it under "image diff"). A row reads
     //
     //     ["part"] = new(new(ink ratio, mean difference, total difference), new(least ink ratio, greatest mean difference, greatest total difference)),
     //
@@ -187,6 +201,22 @@ internal static class GoldenImages
     // text are within 12 of its pixels in all.
     private static readonly Dictionary<string, ImageCalibration> LinuxArm64 = new()
     {
+        // The page of pictures: the backdrop, each picture and the whole page.
+        ["backdrop"] = new(new(1.00000, 0.012, 658), new(0.99, 1.0, 1000)),
+        ["small-code"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["large-code"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["colours"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["colours-grey"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["faded"] = new(new(1.00000, 0.006, 57), new(0.99, 1.0, 100)),
+        ["faded-grey"] = new(new(1.00000, 0.005, 62), new(0.99, 1.0, 100)),
+        ["page 1 of pictures"] = new(new(1.00000, 0.006, 715), new(0.99, 1.0, 1100)),
+        // The five pages of the two orders.
+        ["page 1 of the orders"] = new(new(1.00000, 0.031, 961), new(0.99, 1.0, 1450)),
+        ["page 2 of the orders"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["page 3 of the orders"] = new(new(0.99935, 0.051, 2023), new(0.9893, 1.0, 3050)),
+        ["page 4 of the orders"] = new(new(1.00000, 0.032, 950), new(0.99, 1.0, 1450)),
+        ["page 5 of the orders"] = new(new(0.99950, 0.061, 3132), new(0.9895, 1.0, 4700)),
+        // The sample document: the title, the line, the rectangle, each box of text and each page.
         ["title"] = new(new(0.99601, 0.142, 321), new(0.986, 1.0, 500)),
         ["rule"] = new(new(1.00000, 0.333, 1047), new(0.99, 1.0, 1600)),
         ["rectangle"] = new(new(1.00000, 0.004, 299), new(0.99, 1.0, 450)),
@@ -205,6 +235,22 @@ internal static class GoldenImages
     // Windows: its own font engine, which puts the edge of every letter differently; the line and the rectangle differ as they do on Linux arm64.
     private static readonly Dictionary<string, ImageCalibration> Windows = new()
     {
+        // The page of pictures: the backdrop, each picture and the whole page.
+        ["backdrop"] = new(new(1.00000, 0.012, 658), new(0.99, 1.0, 1000)),
+        ["small-code"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["large-code"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["colours"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["colours-grey"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["faded"] = new(new(1.00000, 0.006, 57), new(0.99, 1.0, 100)),
+        ["faded-grey"] = new(new(1.00000, 0.005, 62), new(0.99, 1.0, 100)),
+        ["page 1 of pictures"] = new(new(1.00000, 0.006, 715), new(0.99, 1.0, 1100)),
+        // The five pages of the two orders.
+        ["page 1 of the orders"] = new(new(0.98766, 2.861, 88952), new(0.9776, 4.0, 133450)),
+        ["page 2 of the orders"] = new(new(0.99538, 1.551, 149159), new(0.9853, 2.0, 223750)),
+        ["page 3 of the orders"] = new(new(0.99175, 2.071, 82402), new(0.9817, 3.0, 123650)),
+        ["page 4 of the orders"] = new(new(0.99095, 2.647, 79131), new(0.9809, 3.5, 118700)),
+        ["page 5 of the orders"] = new(new(0.99412, 1.943, 100243), new(0.9841, 2.5, 150400)),
+        // The sample document: the title, the line, the rectangle, each box of text and each page.
         ["title"] = new(new(0.97871, 5.463, 12363), new(0.9687, 7.0, 18550)),
         ["rule"] = new(new(1.00000, 0.333, 1047), new(0.99, 1.0, 1600)),
         ["rectangle"] = new(new(1.00000, 0.004, 299), new(0.99, 1.0, 450)),
@@ -223,6 +269,22 @@ internal static class GoldenImages
     // macOS: its own font engine, which puts the edge of every letter differently; the line and the rectangle differ a little otherwise than on Windows.
     private static readonly Dictionary<string, ImageCalibration> MacOS = new()
     {
+        // The page of pictures: the backdrop, each picture and the whole page.
+        ["backdrop"] = new(new(1.00000, 0.012, 658), new(0.99, 1.0, 1000)),
+        ["small-code"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["large-code"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["colours"] = new(new(1.00000, 0.017, 341), new(0.99, 1.0, 550)),
+        ["colours-grey"] = new(new(1.00000, 0.000, 0), new(0.995, 1.0, 100)),
+        ["faded"] = new(new(1.00000, 0.020, 199), new(0.99, 1.0, 300)),
+        ["faded-grey"] = new(new(1.00000, 0.005, 62), new(0.99, 1.0, 100)),
+        ["page 1 of pictures"] = new(new(1.00000, 0.010, 1198), new(0.99, 1.0, 1800)),
+        // The five pages of the two orders.
+        ["page 1 of the orders"] = new(new(0.99952, 1.660, 51694), new(0.9895, 2.5, 77550)),
+        ["page 2 of the orders"] = new(new(0.99975, 0.922, 88791), new(0.9897, 1.5, 133200)),
+        ["page 3 of the orders"] = new(new(0.99952, 1.199, 47789), new(0.9895, 1.5, 71700)),
+        ["page 4 of the orders"] = new(new(0.99987, 1.425, 42621), new(0.9898, 2.0, 63950)),
+        ["page 5 of the orders"] = new(new(0.99926, 1.121, 57874), new(0.9892, 1.5, 86850)),
+        // The sample document: the title, the line, the rectangle, each box of text and each page.
         ["title"] = new(new(0.99424, 2.308, 5228), new(0.9842, 3.0, 7850)),
         ["rule"] = new(new(1.00000, 0.666, 2093), new(0.99, 1.0, 3150)),
         ["rectangle"] = new(new(1.00000, 0.002, 153), new(0.99, 1.0, 250)),
@@ -241,7 +303,7 @@ internal static class GoldenImages
     private static readonly IReadOnlyDictionary<ImageSystem, IReadOnlyDictionary<string, ImageCalibration>> Tables =
         new Dictionary<ImageSystem, IReadOnlyDictionary<string, ImageCalibration>>
         {
-            [ImageSystem.LinuxX64] = Parts.ToDictionary(part => part, _ => new ImageCalibration(Perfect, Strict)),
+            [ImageSystem.LinuxX64] = AllParts.ToDictionary(part => part, _ => new ImageCalibration(Perfect, Strict)),
             [ImageSystem.LinuxArm64] = LinuxArm64,
             [ImageSystem.Windows] = Windows,
             [ImageSystem.MacOS] = MacOS,
@@ -356,19 +418,6 @@ internal static class GoldenImages
 
         var text = string.Concat(parts.Select(part => LogLine(system, part, runtime)));
 
-        // The tests of the two target frameworks may run at the same time and write to the one file; on Windows a file that another process has open
-        // for writing cannot be opened, and the test is not to fail for that.
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                File.AppendAllText(path, text);
-                return;
-            }
-            catch (IOException) when (attempt < 20)
-            {
-                Thread.Sleep(50);
-            }
-        }
+        SharedLog.Append(path, text);
     }
 }

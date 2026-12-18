@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Toykhan.Hattat/Toykhan.Hattat.csproj" />
+    <Project Path="src/Toykhan.Hattat.Reports/Toykhan.Hattat.Reports.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/HelloHattat/HelloHattat.csproj" />

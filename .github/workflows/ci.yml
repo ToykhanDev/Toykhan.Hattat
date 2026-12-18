@@ -58,11 +58,14 @@ jobs:
         run: dotnet build -c Release
       # The blame options make a test host that ends without a result leave the name of the test that it was running (in
       # Sequence_*.xml, and in the log) and a dump. A test that does not end for 10 minutes is dumped and stopped the same way.
+      # A call that does not end is turned into a failure by the tests (HangGuard) and leaves a dump of the process in
+      # test-results/hang-dumps, which the upload of a failed run takes.
       - name: Test
         env:
           HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
           HATTAT_LINEAR_TIME_LOG: ${{ runner.temp }}/linear-time.log
           HATTAT_IMAGE_DIFF_LOG: ${{ runner.temp }}/image-diff.log
+          HATTAT_HANG_DUMPS: ${{ runner.temp }}/test-results/hang-dumps
         run: >
           dotnet test -c Release --no-build
           --blame-crash --blame-hang-timeout 10m
@@ -148,6 +151,7 @@ jobs:
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
           -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
           -e HATTAT_IMAGE_DIFF_LOG=/tmp/image-diff.log
+          -e HATTAT_HANG_DUMPS=/work/test-results/hang-dumps/net10.0
           hattat-musl
           sh -c "dotnet test -c Release -f net10.0 --no-build --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results/net10.0; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
       - name: Test on Alpine (musl), net8.0
@@ -158,6 +162,7 @@ jobs:
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
           -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
           -e HATTAT_IMAGE_DIFF_LOG=/tmp/image-diff.log
+          -e HATTAT_HANG_DUMPS=/work/test-results/hang-dumps/net8.0
           hattat-musl
           sh -c "dotnet test -c Release -f net8.0 --no-build --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results/net8.0; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net8.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
       # The container runs as root, so what it leaves in the checkout belongs to root: the runner takes it over, to read it.
@@ -174,10 +179,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The package: what "dotnet pack" makes of the library, looked through by tools/check-package.sh (the files that are in it, its license, its
-  # dependencies, nothing in it that must not be published). It is kept as an artifact (packages), which the smoke tests below take and try, so
-  # that what is tried is the package that was checked and not another that a job made for itself; and what a pull request would publish can be
-  # looked at. Nothing is published from here; that is done by release.yml, for a tag, after the approval of a person.
+  # The packages: what "dotnet pack" makes of the library (Toykhan.Hattat) and of the report engine (Toykhan.Hattat.Reports, which depends on the
+  # library by the exact version of its own), looked through by tools/check-package.sh in one call (the files that are in each, its license, its
+  # dependencies, nothing in it that must not be published, and that the two are of one version). They are kept as an artifact (packages), which
+  # the smoke tests below take and try, so that what is tried is what was checked and not another that a job made for itself; and what a pull
+  # request would publish can be looked at. Nothing is published from here; that is done by release.yml, for a tag, after the approval of a person.
   # The history is fetched in full because Nerdbank.GitVersioning counts commits, and no credentials are kept in the checkout.
   pack:
     name: pack
@@ -194,7 +200,9 @@ jobs:
         with:
           global-json-file: global.json
       - name: Pack
-        run: dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages
+        run: |
+          dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages
+          dotnet pack src/Toykhan.Hattat.Reports -c Release -o artifacts/packages
       # The pattern list is given to this step only, and not to a pull request from a fork, which cannot have it (as in the job policy).
       - name: Check the package
         env:
@@ -205,12 +213,14 @@ jobs:
             echo "A maintainer runs it before merging."
             exit 0
           fi
-          bash tools/check-package.sh artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
-      - name: What is in the package
+          bash tools/check-package.sh artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg
+      - name: What is in the packages
         run: |
           unzip -l artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
           unzip -p artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg Toykhan.Hattat.nuspec
-      - name: Upload the package
+          unzip -l artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg
+          unzip -p artifacts/packages/Toykhan.Hattat.Reports.[0-9]*.nupkg Toykhan.Hattat.Reports.nuspec
+      - name: Upload the packages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -218,12 +228,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # The smoke test of the package (tools/smoke-test-package.sh): what a person who installs it does. A console project outside the repository takes
-  # the package from a local source with a PackageReference, restores the dependencies from nuget.org, makes a one-page document and writes it as a
-  # PDF and as a PNG image. It runs on one system of each kind (Linux, Windows, macOS here, Alpine below), on both frameworks.
-  # The package is the artifact of the job pack, which made it and checked it: no job here packs the library for itself, so the package that is tried
-  # is the one that was checked (and the one that a release would publish is the one that its own checks made, see release.yml). The jobs wait for the
-  # job pack, and not for build-test and musl.
+  # The smoke test of the packages (tools/smoke-test-package.sh): what a person who installs them does. A console project outside the repository takes
+  # the two packages from a local source with a PackageReference, restores the dependencies from nuget.org, makes a one-page document and writes it as a
+  # PDF and as a PNG image, and makes a small report and reads its text back from the PDF. It runs on one system of each kind (Linux, Windows, macOS here,
+  # Alpine below), on both frameworks.
+  # The packages are the artifact of the job pack, which made them and checked them: no job here packs the libraries for itself, so the packages that are
+  # tried are the ones that were checked (and the ones that a release would publish are the ones that its own checks made, see release.yml). The jobs wait
+  # for the job pack, and not for build-test and musl.
   package-smoke:
     name: package-smoke (${{ matrix.name }})
     needs: pack

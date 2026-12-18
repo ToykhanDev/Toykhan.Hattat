@@ -25,7 +25,7 @@ internal static partial class UnicodeDataBuilder
         "ScriptExtensions.txt", AliasesFile, "DerivedGeneralCategory.txt", "emoji-data.txt", "DerivedCoreProperties.txt",
     ];
 
-    // The members of the small enums, in the order of the brief. The classes of Bidi_Class and the widths of
+    // The members of the small enums, in the order in which they are declared. The classes of Bidi_Class and the widths of
     // East_Asian_Width are compared with PropertyValueAliases.txt, so that a value the file adds is noticed.
     private static readonly string[] BidiClasses =
     [

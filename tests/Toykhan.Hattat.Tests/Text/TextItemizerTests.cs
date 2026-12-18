@@ -69,7 +69,7 @@ public class TextItemizerTests
 
     private static string Family(FontFace face) => FontMetadataReader.Read(face).Family;
 
-    // ---- the cases of the brief ------------------------------------------------------------------------------------------
+    // ---- fixed cases -----------------------------------------------------------------------------------------------------
 
     // Latin, Arabic, Latin: 3 items. The Arabic item ends at 20 and not at 21: the space at index 20 has the level of the
     // paragraph (0), as it is between an Arabic and a Latin letter (rule N2), so the Arabic item (level 1) is [10,20). The
@@ -636,7 +636,7 @@ public class TextItemizerTests
 
     // ---- the warnings are made for the fonts that draw the text ----------------------------------------------------------
     //
-    // The ruling: a warning about the weight or about a variable font is made once for each font that draws some of the text, not once
+    // A warning about the weight or about a variable font is made once for each font that draws some of the text, not once
     // for each style; a font of the fallback chain that is a substitute too is reported on its own, and the message says which font it is;
     // the font that the style asks for is not reported when it draws none of the text. In the first tests the fonts have a face of weight
     // 400 only and the text is of weight 700, so that every font that draws is a substitute.

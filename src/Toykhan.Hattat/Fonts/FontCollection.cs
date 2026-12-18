@@ -335,7 +335,7 @@ public sealed class FontCollection : IDisposable
         && first.Italic == second.Italic
         && string.Equals(first.Family, second.Family, StringComparison.OrdinalIgnoreCase);
 
-    private void ThrowIfDisposed()
+    internal void ThrowIfDisposed()
     {
         if (_disposed)
         {
