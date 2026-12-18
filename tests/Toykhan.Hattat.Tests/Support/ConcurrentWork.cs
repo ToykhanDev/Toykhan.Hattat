@@ -20,6 +20,7 @@ internal static class ConcurrentWork
         using var barrier = new Barrier(workers);
         var failures = new ConcurrentQueue<Exception>();
         var threads = new Thread[workers];
+        var started = new bool[workers];
         for (var w = 0; w < workers; w++)
         {
             var worker = w;
@@ -27,7 +28,11 @@ internal static class ConcurrentWork
             {
                 try
                 {
-                    Assert.True(barrier.SignalAndWait(TimeSpan.FromSeconds(30)), "The other workers did not start.");
+                    Volatile.Write(ref started[worker], true);
+                    Assert.True(
+                        barrier.SignalAndWait(TimeSpan.FromSeconds(30)),
+                        $"The other workers did not start (workers that reached the barrier: {string.Join(", ", Enumerable.Range(0, workers).Where(n => Volatile.Read(ref started[n])))}). " +
+                        $"{HangDumps.PoolAndCollector()} {HangDumps.OfProcess.Take("ConcurrentWork")}");
                     work(worker);
                 }
                 catch (Exception ex)
@@ -41,9 +46,15 @@ internal static class ConcurrentWork
             threads[w].Start();
         }
 
-        foreach (var thread in threads)
+        for (var w = 0; w < workers; w++)
         {
-            Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "A worker did not finish.");
+            if (!threads[w].Join(TimeSpan.FromSeconds(60)))
+            {
+                var unfinished = Enumerable.Range(w, workers - w).Where(n => threads[n].IsAlive).ToArray();
+                Assert.Fail(
+                    $"A worker did not finish (workers that did not: {string.Join(", ", unfinished)}). " +
+                    $"{HangDumps.PoolAndCollector()} {HangDumps.OfProcess.Take("ConcurrentWork")}");
+            }
         }
 
         Assert.Empty(failures);

@@ -1659,7 +1659,7 @@ public class TextLayoutTests
     private static T Within<T>(TimeSpan limit, Func<T> work)
     {
         var task = Task.Run(work);
-        Assert.True(((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit), $"The work was not finished after {limit.TotalSeconds:F0} s.");
+        Assert.True(((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit), $"The work was not finished after {limit.TotalSeconds:F0} s. {HangDumps.PoolAndCollector()} {HangDumps.OfProcess.Take("TextLayoutTests.Within")}");
         return task.GetAwaiter().GetResult();
     }
 
