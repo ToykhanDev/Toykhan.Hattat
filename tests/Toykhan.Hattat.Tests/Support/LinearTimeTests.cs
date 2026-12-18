@@ -115,7 +115,7 @@ public class LinearTimeTests
     [Fact]
     public void Work_that_does_not_end_fails_after_the_hang_limit()
     {
-        var failure = Assert.Throws<TrueException>(() => LinearTime.AssertLinear(
+        var failure = Assert.Throws<FailException>(() => LinearTime.AssertLinear(
             "endless",
             1_000,
             Items,

@@ -280,7 +280,10 @@ internal static class LinearTime
         });
 
         // The wait handle, not Task.Wait: an exception of the work reaches the test as it is, not inside an AggregateException.
-        Assert.True(((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit), $"The work on an input of size {size} was not finished after {limit.TotalSeconds:F1} s. {HangDumps.PoolAndCollector()} {HangDumps.OfProcess.Take("LinearTime")}");
+        if (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit))
+        {
+            Assert.Fail($"The work on an input of size {size} was not finished after {limit.TotalSeconds:F1} s. {HangDumps.PoolAndCollector()} {HangDumps.OfProcess.Take("LinearTime")}");
+        }
 
         var finished = task.GetAwaiter().GetResult();
         run = finished.Outcome;

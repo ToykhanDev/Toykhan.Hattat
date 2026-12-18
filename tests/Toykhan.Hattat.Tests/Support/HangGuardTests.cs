@@ -23,6 +23,16 @@ public class HangGuardTests
         protected override IEnumerable<Task> GetScheduledTasks() => Kept.ToArray();
     }
 
+    // A scheduler that runs each task at once on a thread of its own: the start does not depend on the pool, which is busy in a full run.
+    private sealed class ThreadPerTaskScheduler : TaskScheduler
+    {
+        protected override void QueueTask(Task task) => new Thread(() => TryExecuteTask(task)) { IsBackground = true }.Start();
+
+        protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
+
+        protected override IEnumerable<Task> GetScheduledTasks() => [];
+    }
+
     [Fact]
     public void A_call_that_does_not_end_fails_with_how_it_stood_and_the_next_call_fails_at_once()
     {
@@ -36,31 +46,35 @@ public class HangGuardTests
 
         using var release = new ManualResetEventSlim();
         var thread = -1;
+        using var started = new ManualResetEventSlim();
+        var scheduler = new ThreadPerTaskScheduler();
         try
         {
             var failure = Assert.ThrowsAny<XunitException>(() => HangGuard.Run(
                 "The Long Call",
                 () =>
                 {
-                    thread = Environment.CurrentManagedThreadId;
+                    Volatile.Write(ref thread, Environment.CurrentManagedThreadId);
+                    started.Set();
                     release.Wait();
                     return 0;
                 },
                 Short,
                 state,
-                TaskScheduler.Default,
+                scheduler,
                 Dump));
+            Assert.True(started.Wait(TimeSpan.FromSeconds(30)), "The work did not begin.");
 
-            Assert.Contains("The Long Call did not come to an end within", failure.Message);
-            Assert.Contains("began", failure.Message);
-            Assert.Contains($"managed thread {thread}", failure.Message);
-            Assert.Contains("pool", failure.Message);
-            Assert.Contains("DUMP-MARKER.", failure.Message);
+            Assert.Contains("The Long Call did not come to an end within", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("It began ", failure.Message, StringComparison.Ordinal);
+            Assert.Contains($"managed thread {Volatile.Read(ref thread)}", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("pool", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("DUMP-MARKER.", failure.Message, StringComparison.Ordinal);
             Assert.Equal(1, dumps);
 
             var ran = false;
-            var second = Assert.ThrowsAny<XunitException>(() => HangGuard.Run("Second", () => ran = true, Short, state, TaskScheduler.Default, Dump));
-            Assert.Contains("An earlier call", second.Message);
+            var second = Assert.ThrowsAny<XunitException>(() => HangGuard.Run("Second", () => ran = true, Short, state, scheduler, Dump));
+            Assert.Contains("An earlier call", second.Message, StringComparison.Ordinal);
             Assert.False(ran);
             Assert.Equal(1, dumps);
         }
@@ -79,9 +93,9 @@ public class HangGuardTests
         var scheduler = new KeepingScheduler();
         var failure = Assert.ThrowsAny<XunitException>(() => HangGuard.Run("The Lost Call", () => 1, Short, new HangState(), scheduler, _ => "No dump."));
 
-        Assert.Contains("The Lost Call did not come to an end within", failure.Message);
-        Assert.Contains("never began", failure.Message);
-        Assert.DoesNotContain("managed thread", failure.Message);
+        Assert.Contains("The Lost Call did not come to an end within", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("never began", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("managed thread", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]

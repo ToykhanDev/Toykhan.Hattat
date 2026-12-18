@@ -55,6 +55,27 @@ public class ProcessDumpTests
     }
 
     [Fact]
+    public void Work_that_ends_in_time_takes_no_dump()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hattat-hang-dumps-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var dumps = new HangDumps(folder, DumpKind.Normal, TimeSpan.FromMinutes(3));
+
+            ConcurrentWork.Run(3, _ => { }, dumps);
+
+            Assert.True(!Directory.Exists(folder) || Directory.GetFiles(folder).Length == 0, "A dump was taken by work that ended in time.");
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void A_folder_that_cannot_be_made_is_a_failure_that_says_why_and_throws_nothing()
     {
         var file = Path.GetTempFileName();
