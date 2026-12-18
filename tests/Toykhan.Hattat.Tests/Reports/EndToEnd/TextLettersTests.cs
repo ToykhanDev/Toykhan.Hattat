@@ -146,10 +146,17 @@ public sealed class TextLettersTests
         document.AddPage(new PageSize(Length.Pt(250), Length.Pt(150)), Length.Zero).AddText(layout, Length.Pt(Left), Length.Pt(Top), Color.Black);
         using var bitmap = SKBitmap.Decode(document.RenderPage(0, dpi)) ?? throw new InvalidOperationException("The PNG could not be decoded.");
 
-        // The ink of the page is in the areas, with a pixel to spare for the edge of a glyph: each pixel that is dark is in the area of a line.
-        var scale = dpi / 72.0 * ReportUnits.PerPoint;
+        // The ink of the page is in the areas, with a pixel to spare for the edge of a glyph: each pixel that is dark is in the area of a line. Down
+        // and up the slack is 1.5 px, which is what this test is for (the top and the bottom of the ink). Across it is 1.5 px and half a point more:
+        // a letter at either end of a line may hang past its advance by a side bearing, and each system draws the fringe of a glyph a little
+        // differently. All the dark pixels are gone through, so a failure on one system shows the whole picture.
+        var pxPerUnit = dpi / 72.0 / ReportUnits.PerPoint;
         var slack = (long)(1.5 * ReportUnits.PerPoint / (dpi / 72.0));
+        var slackAcross = slack + ReportUnits.PerPoint / 2;
         var dark = 0;
+        var outside = 0;
+        (double Px, int X, int Y) worstAcross = (0, -1, -1);
+        (double Px, int X, int Y) worstDown = (0, -1, -1);
         for (var y = 0; y < bitmap.Height; y++)
         {
             for (var x = 0; x < bitmap.Width; x++)
@@ -161,14 +168,49 @@ public sealed class TextLettersTests
 
                 dark++;
                 var (px, py) = ((long)((x + 0.5) * ReportUnits.PerPoint * 72.0 / dpi), (long)((y + 0.5) * ReportUnits.PerPoint * 72.0 / dpi));
-                Assert.True(
-                    areas.Any(area => px >= area.Left - slack && px <= area.Right + slack && py >= area.Top - slack && py <= area.Bottom + slack),
-                    $"the dark pixel at ({x}, {y}) is in no area; line height {lineHeight}");
+                var inArea = false;
+                var bestAcross = double.MaxValue;
+                var bestDown = double.MaxValue;
+                foreach (var area in areas)
+                {
+                    var across = Math.Max(0, Math.Max(area.Left - px, px - area.Right));
+                    var down = Math.Max(0, Math.Max(area.Top - py, py - area.Bottom));
+                    if (across <= slackAcross && down <= slack)
+                    {
+                        inArea = true;
+                        break;
+                    }
+
+                    if (across + down < bestAcross + bestDown)
+                    {
+                        (bestAcross, bestDown) = (across, down);
+                    }
+                }
+
+                if (inArea)
+                {
+                    continue;
+                }
+
+                outside++;
+                var (acrossPx, downPx) = (bestAcross * pxPerUnit, bestDown * pxPerUnit);
+                if (acrossPx > worstAcross.Px)
+                {
+                    worstAcross = (acrossPx, x, y);
+                }
+
+                if (downPx > worstDown.Px)
+                {
+                    worstDown = (downPx, x, y);
+                }
             }
         }
 
+        Assert.True(
+            outside == 0,
+            $"{outside} dark pixels are in no area; line height {lineHeight}; the worst across is {worstAcross.Px:0.00} px outside at "
+            + $"({worstAcross.X}, {worstAcross.Y}), the worst down is {worstDown.Px:0.00} px outside at ({worstDown.X}, {worstDown.Y})");
         Assert.True(dark > 500, $"only {dark} dark pixels were found");
-        Assert.True(scale > 0);
     }
 
     // A text of lines whose letters are tall, and one whose letters go under the baseline: the area of a line is from the top of its ink to the
