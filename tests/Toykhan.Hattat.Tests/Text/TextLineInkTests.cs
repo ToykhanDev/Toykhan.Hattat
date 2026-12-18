@@ -11,7 +11,7 @@ namespace Toykhan.Hattat.Tests.Text;
 /// and from the picture that the page draws; never from the code under test. A bound is the nearest 1/64 of a point outward from the ink, so
 /// it holds the ink and is not a step away from it.
 /// </summary>
-public class TextLineInkTests
+public partial class TextLineInkTests
 {
     private const string Ellipsis = "\U00002026";
     private const string DejaVu = "DejaVu Sans";
@@ -389,6 +389,64 @@ public class TextLineInkTests
 
         AssertInk(layout.Lines[0], InkOf(face, text, false, 24));
         AssertInk(layout.Lines[0], InkOf(layout, 0));
+    }
+
+    // ---- the box that the font gives is not always the outline ---------------------------------------------------------------
+
+    // How far the outlines of the glyphs of a text go above the baseline and under it at a size, in points, as Skia draws them (the glyphs are
+    // those of the character map, one for each character, so the text has no marks that move).
+    private static (double Up, double Down) Outline(byte[] fontBytes, FontFace face, string text, double size)
+    {
+        using var typeface = SKTypeface.FromData(SKData.CreateCopy(fontBytes));
+        using var font = new SKFont(typeface, (float)size);
+        var up = double.NegativeInfinity;
+        var down = double.NegativeInfinity;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            Assert.True(face.TryGetGlyph(rune.Value, out var glyph));
+            using var path = font.GetGlyphPath((ushort)glyph);
+            if (path is { IsEmpty: false })
+            {
+                up = Math.Max(up, -path.TightBounds.Top);
+                down = Math.Max(down, path.TightBounds.Bottom);
+            }
+        }
+
+        return (up, down);
+    }
+
+    [Fact]
+    public void A_glyph_whose_box_in_the_font_is_smaller_than_its_outline_has_ink_under_the_bottom_of_its_line()
+    {
+        // U+212D in DejaVu Sans has a box that reaches 24 units under the baseline (of 2048) and an outline that reaches 43: the line has the box.
+        var bytes = TestFonts.Bytes("DejaVuSans.ttf");
+        using var fonts = TestCollections.Of("DejaVuSans.ttf");
+        using var dejaVu = FontFace.Load(bytes);
+        const string text = "\u212D";
+
+        var line = Create(fonts, text, StyleOf(DejaVu, 48)).Lines[0];
+
+        AssertInk(line, InkOf(dejaVu, text, false, 48));
+        var outline = Outline(bytes, dejaVu, text, 48);
+        var bound = line.InkBottom.Points - line.Baseline.Points;
+        Assert.True(outline.Down > bound + 0.4, $"the outline goes {outline.Down} pt under the baseline, the bound {bound} pt");
+    }
+
+    [Fact]
+    public void A_glyph_whose_box_in_the_font_is_larger_than_its_outline_has_a_top_that_is_more_than_a_step_from_its_ink()
+    {
+        // The box of the Hebrew tav in DejaVu Sans reaches higher than the letter, at 46.35 pt by more than half a point.
+        var bytes = TestFonts.Bytes("DejaVuSans.ttf");
+        using var fonts = TestCollections.Of("DejaVuSans.ttf");
+        using var dejaVu = FontFace.Load(bytes);
+        const string text = "\u05EA \u0131";
+
+        var line = Create(fonts, text, StyleOf(DejaVu, 46.35)).Lines[0];
+
+        AssertInk(line, InkOf(dejaVu, text, true, 46.35));
+        var outline = Outline(bytes, dejaVu, text, 46.35);
+        var bound = line.Baseline.Points - line.InkTop.Points;
+        Assert.True(bound > outline.Up + 0.5, $"the outline goes {outline.Up} pt above the baseline, the bound {bound} pt");
     }
 
     // ---- the picture ------------------------------------------------------------------------------------------------------------
