@@ -418,19 +418,6 @@ internal static class GoldenImages
 
         var text = string.Concat(parts.Select(part => LogLine(system, part, runtime)));
 
-        // The tests of the two target frameworks may run at the same time and write to the one file; on Windows a file that another process has open
-        // for writing cannot be opened, and the test is not to fail for that.
-        for (var attempt = 1; ; attempt++)
-        {
-            try
-            {
-                File.AppendAllText(path, text);
-                return;
-            }
-            catch (IOException) when (attempt < 20)
-            {
-                Thread.Sleep(50);
-            }
-        }
+        SharedLog.Append(path, text);
     }
 }

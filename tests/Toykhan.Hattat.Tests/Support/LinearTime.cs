@@ -267,7 +267,7 @@ internal static class LinearTime
             $"{System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\t" +
             $"{small.Pause.TotalMilliseconds:F2}\t{large.Pause.TotalMilliseconds:F2}\t{small.Collections}\t{large.Collections}\t" +
             $"{small.Allocated / Megabyte:F1}\t{large.Allocated / Megabyte:F1}\n");
-        File.AppendAllText(path, line);
+        SharedLog.Append(path, line);
     }
 
     private static TResult WarmUp<TInput, TResult>(Func<TInput, TResult> work, TInput input)
