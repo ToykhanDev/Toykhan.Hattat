@@ -1,4 +1,5 @@
 using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Fonts;
 using Toykhan.Hattat.Reports;
 using Toykhan.Hattat.Tests.Reports.Support;
 using Toykhan.Hattat.Tests.Support;
@@ -65,6 +66,39 @@ internal static class RunRig
         Key = "k",
     };
 
+    /// <summary>
+    /// A text as it is printed, with the lines that the text engine makes of it (a box of the given left edge and width, the whole height of the
+    /// section unless told otherwise), so that the places of its letters are real.
+    /// </summary>
+    internal static LaidOutElement Printed(
+        FontCollection fonts,
+        string text,
+        double x,
+        double width,
+        TextAlign align = TextAlign.Left,
+        Color? background = null,
+        TextDirection direction = TextDirection.Auto,
+        long top = 0,
+        long height = 100 * Point,
+        TextStyle? textStyle = null)
+    {
+        var style = textStyle ?? BookshopOrder.Style();
+        var element = new StaticTextElement
+        {
+            Text = text,
+            X = Length.Pt(x),
+            Width = Length.Pt(width),
+            Height = Length.Pt(1),
+            Align = align,
+            Direction = direction,
+            Style = style,
+            Background = background ?? Color.Transparent,
+        };
+        var options = new TextLayoutOptions { MaxWidth = Length.Pt(width), Align = align, Direction = direction };
+        var layout = TextLayout.Create(text, style, fonts, options);
+        return new LaidOutElement(element, "Sections[0].Elements[0]", top, height, layout, top);
+    }
+
     internal static DocumentImage Image() => TestImages.Load(TestImages.Png(4, 4, (x, y) => ((byte)(x * 60), (byte)(y * 60), 90, 255)));
 
     /// <summary>An element as it is printed: where it is in its section and how high.</summary>
@@ -75,4 +109,22 @@ internal static class RunRig
         new(new ReportSection { Kind = ReportSectionKind.Detail, Height = Length.Pt(1) }, 0, height, elements);
 
     internal static PageSection Section(long top, long height, params LaidOutElement[] elements) => new(Laid(height, elements), top, null, null);
+
+    /// <summary>The lines of the runs of a page, each as the section and place of the element that it is drawn before, and its span.</summary>
+    internal static List<(int Section, int Before, long Top, long Bottom)> Lines(VerticalRuns runs, IReadOnlyList<PageSection> sections)
+    {
+        var lines = new List<(int, int, long, long)>();
+        for (var s = 0; s < sections.Count; s++)
+        {
+            for (var i = 0; i <= sections[s].Layout.Elements.Count; i++)
+            {
+                foreach (var line in runs.Before(s, i) ?? [])
+                {
+                    lines.Add((s, i, line.Top, line.Bottom));
+                }
+            }
+        }
+
+        return lines;
+    }
 }

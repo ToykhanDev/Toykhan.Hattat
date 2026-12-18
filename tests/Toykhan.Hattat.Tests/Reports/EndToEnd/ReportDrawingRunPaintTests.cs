@@ -8,9 +8,8 @@ namespace Toykhan.Hattat.Tests.Reports.EndToEnd;
 /// <summary>
 /// What a rule that runs through several sections lies over and under. The column lines are a pale grey 4 pt wide at 10 pt from the left, 100 pt long
 /// in a section that is 100 pt high. The one line that the pieces of a chain are drawn as is put where the order of drawing of the page can keep what
-/// each piece was over and under: when something that comes after a piece paints some of its area, the piece lies under it and the one line is drawn
-/// before it; when something that comes before a piece paints some of its area, the piece lies over it and the one line is drawn after it; when both
-/// are so, in the same place, the pieces are drawn each on its own, as they are.
+/// each piece was over and under: after what is under a piece, before what is across a piece and comes after it, and before or after all of what is
+/// only beside a piece and comes after it. Where no such place is left, the pieces are drawn each on its own, as they are.
 /// </summary>
 public sealed partial class ReportDrawingTests
 {
@@ -29,6 +28,13 @@ public sealed partial class ReportDrawingTests
     private static RectangleElement UnderFill => Frame(0, 20, 100, 10, null, 0, Yellow);
 
     private static LineElement OverBar => Bar(70, 2);
+
+    private enum Near
+    {
+        None,
+        Beside,
+        Across,
+    }
 
     private enum Op
     {
@@ -50,87 +56,115 @@ public sealed partial class ReportDrawingTests
 
     // The paint that is tried against the column line: what it is, and whether it paints some of the area of the line. The name is the key of a
     // theory.
-    private static Dictionary<string, (ReportElement Paint, bool Paints)> PaintCases => new()
+    private static Dictionary<string, (ReportElement Paint, Near Near)> PaintCases => new()
     {
         // horizontal lines: what a line paints is its box, whatever its color is, unless it is opaque and of the color of the column line
-        ["a black bar across the middle"] = (Bar(48, 2), true),
-        ["a black bar across the end"] = (Bar(98, 2), true),
-        ["a black bar across the top"] = (Bar(0, 2), true),
-        ["a bar of the color of the line"] = (Bar(48, 2, color: PaleGrey), false),
-        ["a translucent bar of the color of the line"] = (Bar(48, 2, color: Color.FromHex("#B0B0B080")), true),
-        ["a bar that is not opaque by one level"] = (Bar(48, 2, color: Color.FromHex("#B0B0B0FE")), true),
-        ["a bar of the color of the line with alpha 0"] = (Bar(48, 2, color: Color.FromHex("#B0B0B000")), false),
-        ["a black bar with alpha 0"] = (Bar(48, 2, color: Color.FromHex("#00000000")), false),
-        ["a bar of another color by one level"] = (Bar(48, 2, color: Color.FromHex("#B0B0B1")), true),
-        ["a bar beside the line"] = (Bar(48, 2, x: 50), false),
-        ["a bar that only touches the line from the left"] = (Bar(48, 2, x: 0, length: 10), true),
-        ["a bar that ends a point from the line on the left"] = (Bar(48, 2, x: 0, length: 9), false),
-        ["a bar that ends within a point of the line on the left"] = (Bar(48, 2, x: 0, length: 9.5), true),
+        ["a black bar across the middle"] = (Bar(48, 2), Near.Across),
+        ["a black bar across the end"] = (Bar(98, 2), Near.Across),
+        ["a black bar across the top"] = (Bar(0, 2), Near.Across),
+        ["a bar of the color of the line"] = (Bar(48, 2, color: PaleGrey), Near.None),
+        ["a translucent bar of the color of the line"] = (Bar(48, 2, color: Color.FromHex("#B0B0B080")), Near.Across),
+        ["a bar that is not opaque by one level"] = (Bar(48, 2, color: Color.FromHex("#B0B0B0FE")), Near.Across),
+        ["a bar of the color of the line with alpha 0"] = (Bar(48, 2, color: Color.FromHex("#B0B0B000")), Near.None),
+        ["a black bar with alpha 0"] = (Bar(48, 2, color: Color.FromHex("#00000000")), Near.None),
+        ["a bar of another color by one level"] = (Bar(48, 2, color: Color.FromHex("#B0B0B1")), Near.Across),
+        ["a bar beside the line"] = (Bar(48, 2, x: 50), Near.None),
+        ["a bar that only touches the line from the left"] = (Bar(48, 2, x: 0, length: 10), Near.Across),
+        ["a bar that ends a unit short of the line on the left"] = (new LineElement
+        {
+            Y = Length.Pt(48), Length = Length.Pt(10 - Unit), Thickness = Length.Pt(2), Color = Black,
+        }, Near.Across),
+        ["a bar that ends two units short of the line on the left"] = (new LineElement
+        {
+            Y = Length.Pt(48), Length = Length.Pt(10 - (2 * Unit)), Thickness = Length.Pt(2), Color = Black,
+        }, Near.Across),
+        ["a bar that ends a point from the line on the left"] = (Bar(48, 2, x: 0, length: 9), Near.None),
+        ["a bar that ends within a point of the line on the left"] = (Bar(48, 2, x: 0, length: 9.5), Near.Across),
+        ["a bar that ends a hair short of the line on the left"] = (Bar(48, 2, x: 0, length: 10 - 0.0005), Near.Across),
+        ["a bar that ends just under a point from the line on the left"] = (Bar(48, 2, x: 0, length: 9 + (3 * Unit)), Near.Across),
         ["a bar that goes one unit into the line from the left"] = (new LineElement
         {
             Y = Length.Pt(48), Length = Length.Pt(10 + Unit), Thickness = Length.Pt(2), Color = Black,
-        }, true),
-        ["a bar that only touches the line from the right"] = (Bar(48, 2, x: 14, length: 50), true),
-        ["a bar that begins a point from the line on the right"] = (Bar(48, 2, x: 15, length: 50), false),
-        ["a bar that begins within a point of the line on the right"] = (Bar(48, 2, x: 14.5, length: 50), true),
+        }, Near.Across),
+        ["a bar that only touches the line from the right"] = (Bar(48, 2, x: 14, length: 50), Near.Across),
+        ["a bar that begins a unit after the line on the right"] = (Bar(48, 2, x: 14 + Unit, length: 50), Near.Across),
+        ["a bar that begins two units after the line on the right"] = (Bar(48, 2, x: 14 + (2 * Unit), length: 50), Near.Across),
+        ["a bar that begins a point from the line on the right"] = (Bar(48, 2, x: 15, length: 50), Near.None),
+        ["a bar that begins within a point of the line on the right"] = (Bar(48, 2, x: 14.5, length: 50), Near.Across),
+        ["a bar that begins a hair after the line on the right"] = (Bar(48, 2, x: 14 + 0.0005, length: 50), Near.Across),
+        ["a bar that begins just under a point from the line on the right"] = (Bar(48, 2, x: 15 - (3 * Unit), length: 50), Near.Across),
         ["a bar that goes one unit into the line from the right"] = (new LineElement
         {
             X = Length.Pt(14 - Unit), Y = Length.Pt(48), Length = Length.Pt(50), Thickness = Length.Pt(2), Color = Black,
-        }, true),
-        ["a bar that is as wide as the line is, across it"] = (Bar(48, 2, x: 0, length: 12), true),
+        }, Near.Across),
+        ["a bar that is as wide as the line is, across it"] = (Bar(48, 2, x: 0, length: 12), Near.Across),
 
         // rectangles: the fill is the box, the outline is the four bands inside the edge, and the inside of an outline paints nothing
-        ["a black fill across the middle"] = (Frame(0, 40, 100, 20, null, 0, Black), true),
-        ["a fill of the color of the line"] = (Frame(0, 40, 100, 20, null, 0, PaleGrey), false),
-        ["a translucent fill of the color of the line"] = (Frame(0, 40, 100, 20, null, 0, Color.FromHex("#B0B0B080")), true),
-        ["a fill with alpha 0"] = (Frame(0, 40, 100, 20, null, 0, Color.FromHex("#00000000")), false),
-        ["a rectangle that has neither"] = (Frame(0, 40, 100, 20, null, 0), false),
+        ["a black fill across the middle"] = (Frame(0, 40, 100, 20, null, 0, Black), Near.Across),
+        ["a fill of the color of the line"] = (Frame(0, 40, 100, 20, null, 0, PaleGrey), Near.None),
+        ["a translucent fill of the color of the line"] = (Frame(0, 40, 100, 20, null, 0, Color.FromHex("#B0B0B080")), Near.Across),
+        ["a fill with alpha 0"] = (Frame(0, 40, 100, 20, null, 0, Color.FromHex("#00000000")), Near.None),
+        ["a rectangle that has neither"] = (Frame(0, 40, 100, 20, null, 0), Near.None),
         ["a fill that goes one unit into the line from the right"] = (new RectangleElement
         {
             X = Length.Pt(14 - Unit), Y = Length.Pt(40), Width = Length.Pt(50), Height = Length.Pt(20), Fill = Black,
-        }, true),
-        ["a fill that only touches the line from the right"] = (Frame(14, 40, 50, 20, null, 0, Black), true),
-        ["a fill that only touches the line from the left"] = (Frame(0, 40, 10, 20, null, 0, Black), true),
-        ["a fill that is a point from the line on the right"] = (Frame(15, 40, 50, 20, null, 0, Black), false),
-        ["a fill that is a point from the line on the left"] = (Frame(0, 40, 9, 20, null, 0, Black), false),
-        ["a fill of the color of the line that only touches the line"] = (Frame(14, 40, 50, 20, null, 0, PaleGrey), false),
-        ["an outline whose top and bottom bands cross the line"] = (Frame(0, 40, 100, 20, Black, 2), true),
-        ["an outline of the color of the line"] = (Frame(0, 40, 100, 20, PaleGrey, 2), false),
-        ["an outline whose side band lies on the line"] = (Frame(12, 20, 30, 60, Black, 2), true),
-        ["an outline whose top band crosses the line"] = (Frame(0, 20, 100, 60, Black, 2), true),
-        ["an outline that has a width of 0"] = (Frame(0, 40, 100, 20, Black, 0), false),
-        ["an outline with alpha 0"] = (Frame(0, 40, 100, 20, Color.FromHex("#00000000"), 2), false),
-        ["an outline that is so wide that it is the whole rectangle"] = (Frame(0, 40, 100, 10, Black, 8), true),
-        ["a translucent outline across the line"] = (Frame(0, 40, 100, 20, Color.FromHex("#B0B0B080"), 2), true),
-        ["a fill of the color of the line with an outline across it"] = (Frame(0, 40, 100, 20, Black, 2, PaleGrey), true),
-        ["a black fill with an outline of the color of the line"] = (Frame(0, 40, 100, 20, PaleGrey, 2, Black), true),
-        ["a fill and an outline of the color of the line"] = (Frame(0, 40, 100, 20, PaleGrey, 2, PaleGrey), false),
-        ["an outline whose bands only touch the line from the right"] = (Frame(14, 20, 60, 60, Black, 2), true),
-        ["an outline whose bands only touch the line from the left"] = (Frame(0, 20, 10, 60, Black, 2), true),
-        ["an outline whose bands are a point from the line on the right"] = (Frame(15, 20, 60, 60, Black, 2), false),
-        ["an outline whose bands are a point from the line on the left"] = (Frame(0, 20, 9, 60, Black, 2), false),
-        ["a narrow box on the left of the line with a wide outline"] = (Frame(5, 20, 3, 60, Black, 8), false),
-        ["a narrow box on the right of the line with a wide outline"] = (Frame(16, 20, 3, 60, Black, 8), false),
+        }, Near.Beside),
+        ["a fill that only touches the line from the right"] = (Frame(14, 40, 50, 20, null, 0, Black), Near.Beside),
+        ["a fill that only touches the line from the left"] = (Frame(0, 40, 10, 20, null, 0, Black), Near.Beside),
+        ["a fill that is within a point of the line on the right"] = (Frame(14.5, 40, 50, 20, null, 0, Black), Near.Beside),
+        ["a fill that is within a point of the line on the left"] = (Frame(0, 40, 9.5, 20, null, 0, Black), Near.Beside),
+        ["a fill that is a hair from the line on the right"] = (Frame(14.0005, 40, 50, 20, null, 0, Black), Near.Beside),
+        ["a fill that is a point from the line on the right"] = (Frame(15, 40, 50, 20, null, 0, Black), Near.None),
+        ["a fill that is a point from the line on the left"] = (Frame(0, 40, 9, 20, null, 0, Black), Near.None),
+        ["a fill of the color of the line that only touches the line"] = (Frame(14, 40, 50, 20, null, 0, PaleGrey), Near.None),
+        ["an outline whose top and bottom bands cross the line"] = (Frame(0, 40, 100, 20, Black, 2), Near.Across),
+        ["an outline of the color of the line"] = (Frame(0, 40, 100, 20, PaleGrey, 2), Near.None),
+        ["an outline whose side band lies on the line"] = (Frame(12, 20, 30, 60, Black, 2), Near.Across),
+        ["an outline whose top band crosses the line"] = (Frame(0, 20, 100, 60, Black, 2), Near.Across),
+        ["an outline that has a width of 0"] = (Frame(0, 40, 100, 20, Black, 0), Near.None),
+        ["an outline with alpha 0"] = (Frame(0, 40, 100, 20, Color.FromHex("#00000000"), 2), Near.None),
+        ["an outline that is so wide that it is the whole rectangle"] = (Frame(0, 40, 100, 10, Black, 8), Near.Across),
+        ["a translucent outline across the line"] = (Frame(0, 40, 100, 20, Color.FromHex("#B0B0B080"), 2), Near.Across),
+        ["a fill of the color of the line with an outline across it"] = (Frame(0, 40, 100, 20, Black, 2, PaleGrey), Near.Across),
+        ["a black fill with an outline of the color of the line"] = (Frame(0, 40, 100, 20, PaleGrey, 2, Black), Near.Across),
+        ["a fill and an outline of the color of the line"] = (Frame(0, 40, 100, 20, PaleGrey, 2, PaleGrey), Near.None),
+        ["an outline whose bands only touch the line from the right"] = (Frame(14, 20, 60, 60, Black, 2), Near.Across),
+        ["an outline whose bands only touch the line from the left"] = (Frame(0, 20, 10, 60, Black, 2), Near.Across),
+        ["an outline whose bands end a unit from the line on the left"] = (Frame(0, 20, 10 - Unit, 60, Black, 2), Near.Across),
+        ["an outline whose bands end two units from the line on the left"] = (Frame(0, 20, 10 - (2 * Unit), 60, Black, 2), Near.Across),
+        ["an outline whose bands begin a unit from the line on the right"] = (Frame(14 + Unit, 20, 60, 60, Black, 2), Near.Across),
+        ["an outline whose bands begin two units from the line on the right"] = (Frame(14 + (2 * Unit), 20, 60, 60, Black, 2), Near.Across),
+        ["an outline whose bands are a hair from the line on the left"] = (Frame(0, 20, 10 - 0.01, 60, Black, 2), Near.Across),
+        ["an outline whose bands are a hair from the line on the right"] = (Frame(14.01, 20, 60, 60, Black, 2), Near.Across),
+        ["an outline whose bands are a point from the line on the right"] = (Frame(15, 20, 60, 60, Black, 2), Near.None),
+        ["an outline whose bands are a point from the line on the left"] = (Frame(0, 20, 9, 60, Black, 2), Near.None),
+        ["a narrow box on the left of the line with a wide outline"] = (Frame(5, 20, 3, 60, Black, 8), Near.None),
+        ["a narrow box on the right of the line with a wide outline"] = (Frame(16, 20, 3, 60, Black, 8), Near.None),
 
-        // texts: the box of a text that has a background, as it is printed, and never the letters
-        ["a text with a background across the middle"] = (Label("Shelf", x: 0, y: 40) with { Background = Black }, true),
-        ["a text without a background"] = (Label("Shelf", x: 0, y: 40), false),
-        ["a text with a background of the color of the line"] = (Label("Shelf", x: 0, y: 40) with { Background = PaleGrey }, false),
-        ["a text with a translucent background"] = (Label("Shelf", x: 0, y: 40) with { Background = Color.FromHex("#00000080") }, true),
-        ["a text with a background with alpha 0"] = (Label("Shelf", x: 0, y: 40) with { Background = Color.FromHex("#00000000") }, false),
-        ["a column text with a background"] = (Cell("title", x: 0, y: 40) with { Background = Black }, true),
-        ["an empty text with a background"] = (Label(string.Empty, x: 0, y: 40) with { Background = Black }, true),
-        ["a text with a background that is beside the line"] = (Label("Shelf", x: 15, y: 40, width: 100) with { Background = Black }, false),
-        ["a text with a background that only touches the line"] = (Label("Shelf", x: 14, y: 40, width: 100) with { Background = Black }, true),
-        ["a page number with a background"] = (Number("{page}", 100) with { Y = Length.Pt(40), Background = Black }, true),
-        ["a page number without a background"] = (Number("{page}", 100) with { Y = Length.Pt(40) }, false),
+        // texts: the box of a text that has a background, as it is printed; the letters of one that has none, as far as they go
+        ["a text with a background across the middle"] = (Label("Shelf", x: 0, y: 40) with { Background = Black }, Near.Across),
+        ["a text without a background"] = (Label("Shelf", x: 0, y: 40), Near.Across),
+        ["a text with a background of the color of the line"] = (Label("Shelf", x: 0, y: 40) with { Background = PaleGrey }, Near.None),
+        ["a text with a translucent background"] = (Label("Shelf", x: 0, y: 40) with { Background = Color.FromHex("#00000080") }, Near.Across),
+        ["a text with a background with alpha 0"] = (Label("Shelf", x: 0, y: 40) with { Background = Color.FromHex("#00000000") }, Near.Across),
+        ["a column text with a background"] = (Cell("title", x: 0, y: 40) with { Background = Black }, Near.Across),
+        ["an empty text with a background"] = (Label(string.Empty, x: 0, y: 40) with { Background = Black }, Near.Across),
+        ["a text with a background that is beside the line"] = (Label("Shelf", x: 15, y: 40, width: 100) with { Background = Black }, Near.None),
+        ["a text with a background that only touches the line"] = (Label("Shelf", x: 14, y: 40, width: 100) with { Background = Black }, Near.Beside),
+        ["a page number with a background"] = (Number("{page}", 100) with { Y = Length.Pt(40), Background = Black }, Near.Across),
+        ["a page number without a background"] = (Number("{page}", 100) with { Y = Length.Pt(40) }, Near.None),
 
         // a line of the other direction takes part as a painter
-        ["a black vertical line across the line"] = (Rule(100, 12, 4, Black), true),
-        ["a vertical line of the color of the line"] = (Rule(100, 12, 4, PaleGrey), false),
-        ["a translucent vertical line across the line"] = (Rule(100, 12, 4, Color.FromHex("#00000080")), true),
-        ["a black vertical line that only touches the line"] = (Rule(100, 14, 4, Black), true),
-        ["a black vertical line that is a point from the line"] = (Rule(100, 15, 4, Black), false),
+        ["a black vertical line across the line"] = (Rule(100, 12, 4, Black), Near.Across),
+        ["a vertical line of the color of the line"] = (Rule(100, 12, 4, PaleGrey), Near.None),
+        ["a translucent vertical line across the line"] = (Rule(100, 12, 4, Color.FromHex("#00000080")), Near.Across),
+        ["a black vertical line that only touches the line"] = (Rule(100, 14, 4, Black), Near.Across),
+        ["a black vertical line that is a unit from the line"] = (Rule(100, 14 + Unit, 4, Black), Near.Across),
+        ["a black vertical line that is two units from the line"] = (Rule(100, 14 + (2 * Unit), 4, Black), Near.Across),
+        ["a black vertical line that only touches the line on the left"] = (Rule(100, 6, 4, Black), Near.Across),
+        ["a black vertical line that is within a point of the line"] = (Rule(100, 14.5, 4, Black), Near.Across),
+        ["a black vertical line that is within a point of the line on the left"] = (Rule(100, 5.5, 4, Black), Near.Across),
+        ["a black vertical line that is a point from the line"] = (Rule(100, 15, 4, Black), Near.None),
     };
 
     private static AggregateElement Count(Color background) => new()
@@ -147,30 +181,37 @@ public sealed partial class ReportDrawingTests
 
     [Theory]
     [MemberData(nameof(PaintCaseNames))]
-    public void Of_what_comes_after_the_line_only_what_paints_some_of_it_keeps_the_pieces_from_being_one_line(string name)
+    public void Of_what_comes_after_the_line_what_is_across_it_keeps_the_pieces_apart_and_what_is_beside_it_puts_the_line_after_all_of_it(string name)
     {
         using var fonts = TestFonts.Collection();
-        var (paint, paints) = PaintCases[name];
+        var (paint, near) = PaintCases[name];
 
-        // The line has a fill under it in every row, which it has to lie over, so that if the paint after it paints it too, each piece has
-        // something that it lies over and something that it lies under, and cannot be moved.
+        // The line has a fill under it in every row, which it has to lie over, so that if the paint after it is across it too, each piece has
+        // something that it lies over and something that it lies under, and cannot be moved. What is only beside it can be before the line, and
+        // the line is drawn after all of it, which is also after the fill.
         var template = Template(Rows100(UnderFill, Column(), paint));
 
-        Assert.Equal(paints ? ApartRows : OneLine, TheColumn(Render(fonts, template, Rows(3))));
+        var result = Render(fonts, template, Rows(3));
+
+        Assert.Equal(near == Near.Across ? ApartRows : OneLine, TheColumn(result));
+        if (near == Near.Beside)
+        {
+            Assert.True(Drawn.Lists(result)[0].Items[^1] is LineItem line && line.Color.Equals(PaleGrey), "the line is not drawn last");
+        }
     }
 
     [Theory]
     [MemberData(nameof(PaintCaseNames))]
-    public void Of_what_comes_before_the_line_only_what_paints_some_of_it_keeps_the_pieces_from_being_one_line(string name)
+    public void Of_what_comes_before_the_line_what_is_across_it_or_beside_it_keeps_the_pieces_apart_from_a_line_across_them(string name)
     {
         using var fonts = TestFonts.Collection();
-        var (paint, paints) = PaintCases[name];
+        var (paint, near) = PaintCases[name];
 
-        // The line has a black bar over it in every row, which it has to lie under, so that if the paint before it paints it too, each piece has
+        // The line has a black bar over it in every row, which it has to lie under, so that if the paint before it is near it too, each piece has
         // something that it lies over and something that it lies under.
         var template = Template(Rows100(paint, Column(), OverBar));
 
-        Assert.Equal(paints ? ApartRows : OneLine, TheColumn(Render(fonts, template, Rows(3))));
+        Assert.Equal(near == Near.None ? OneLine : ApartRows, TheColumn(Render(fonts, template, Rows(3))));
     }
 
     [Theory]
@@ -201,10 +242,10 @@ public sealed partial class ReportDrawingTests
     [InlineData(false, 14.5, true)]
     [InlineData(true, 15, false)]
     [InlineData(false, 15, false)]
-    public void A_picture_whose_box_is_within_a_point_of_the_line_paints_some_of_it_and_one_that_is_a_point_away_does_not(
+    public void A_picture_whose_box_is_within_a_point_of_the_line_is_beside_it_and_one_that_is_a_point_away_is_not_near_it(
         bool before,
         double x,
-        bool paints)
+        bool near)
     {
         using var fonts = TestFonts.Collection();
         var image = Wide();
@@ -213,7 +254,9 @@ public sealed partial class ReportDrawingTests
 
         var result = Render(fonts, template, Rows(3), options => options with { Images = key => key == "wide" ? image : null });
 
-        Assert.Equal(paints ? ApartRows : OneLine, TheColumn(result));
+        // A picture that is beside the line, and before it, is under it, and the black line is over it: each piece is on its own. After it, the
+        // line is drawn after all of the pictures.
+        Assert.Equal(near && before ? ApartRows : OneLine, TheColumn(result));
     }
 
     [Fact]
@@ -256,9 +299,9 @@ public sealed partial class ReportDrawingTests
 
         var result = Render(fonts, template, Rows(3));
 
-        // The letters of a text do not cut the rule, and they are not paint: it is one line, which is drawn after all of the texts if they are before
-        // the rule in the template, and before all of them if they are after it. This holds when the first piece of the rule is in a section that
-        // has no text, and when it is in one that has.
+        // The letters cross the rule in every row, and are under it or over it as the template says in all of them: it is one line, which is drawn
+        // after all of the texts if they are before the rule in the template, and before all of them if they are after it. This holds when the
+        // first piece of the rule is in a section that has no text, and when it is in one that has.
         Assert.Equal([Span(0, header ? 340 : 300)], TheColumn(result));
         Assert.Equal(before ? [Op.Text, Op.Line] : [Op.Line, Op.Text], Collapsed(Ops(result)));
     }

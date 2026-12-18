@@ -274,6 +274,7 @@ public sealed class TextLayout
             var item = placed[i];
             var line = Rebase(item.Line, item.Paragraph.Start);
             var baseline = top + item.Baseline;
+            var (inkUp, inkDown) = InkMeter.Measure(line);
             layoutLines[i] = line;
             baselines[i] = (int)Math.Clamp(baseline, int.MinValue, int.MaxValue);
             textLines[i] = new TextLine(
@@ -282,6 +283,8 @@ public sealed class TextLayout
                 Points(line.WidthFixed),
                 Points(baseline),
                 Points(item.Height),
+                Points(baseline - inkUp),
+                Points(baseline + inkDown),
                 (item.Paragraph.Bidi.ParagraphLevel & 1) != 0);
             widest = Math.Max(widest, line.WidthFixed);
             top += item.Height;

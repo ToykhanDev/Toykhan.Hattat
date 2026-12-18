@@ -107,6 +107,134 @@ public sealed partial class ReportDrawingTests
 
         Assert.Equal(reference.Bytes, shown.Bytes);
     }
+
+    // ---- a black line in two parts, or a border, that ends at the edge of a rule ------------------------------------------------------------
+
+    // The rule of these tables is this far from the left margin, in points, and the rows are 300 pt wide: the edges of the rule are in the middle of
+    // pixels at 96 and at 150 dpi, so the pixel that a black part ends in is the pixel that the rule begins in (or the other way round).
+    private const double EdgeX = 72.37;
+    private const double EdgeWidth = 300;
+
+    // The layouts of a row: the grey rule and the two black parts of the line along its foot (halves), or the two cells that have a border (cells),
+    // with the rule first or between them, and a number that ends at the rule before all of it. A part ends where the rule begins, and the other
+    // begins where it ends.
+    public static TheoryData<string, double, int> EdgeLayouts
+    {
+        get
+        {
+            var data = new TheoryData<string, double, int>();
+            string[] layouts =
+            [
+                "halves, rule first",
+                "halves, rule between",
+                "number and halves, rule first",
+                "cells, rule first",
+                "cells, rule between",
+            ];
+            foreach (var layout in layouts)
+            {
+                foreach (var thickness in new[] { 0.5, 0.75, 1.5 })
+                {
+                    data.Add(layout, thickness, 96);
+                    data.Add(layout, thickness, 150);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    // What a row has when its top is at the given place in its section: in the order of the template of the layout.
+    private static List<ReportElement> EdgeRow(string layout, double thickness, double top, ReportElement? number, double gap = 0)
+    {
+        var right = EdgeX + thickness;
+        var rule = Rule(TallRow, EdgeX, thickness, Grey, y: top);
+        var cells = layout.StartsWith("cells", StringComparison.Ordinal);
+        ReportElement before = cells
+            ? Frame(0, top, EdgeX - gap, TallRow, Black, thickness)
+            : Bar(top + TallRow - thickness, thickness, 0, EdgeX - gap);
+        ReportElement after = cells
+            ? Frame(right + gap, top, EdgeWidth - right - gap, TallRow, Black, thickness)
+            : Bar(top + TallRow - thickness, thickness, right + gap, EdgeWidth - right - gap);
+        List<ReportElement> row = layout.EndsWith("between", StringComparison.Ordinal) ? [before, rule, after] : [rule, before, after];
+        if (number is not null)
+        {
+            row.Insert(0, number);
+        }
+
+        return row;
+    }
+
+    // A table of rows whose cells end at the edges of the rule must look as a page in which every row is drawn by itself, in the order of its
+    // template (the rule of that page is one level short of opaque, so it does not join with the rule of the next row and is not moved after
+    // anything): where the rule is first, every black part is over it. A rule that is drawn after the black parts has a grey edge where they
+    // end, in every row.
+    [Theory]
+    [MemberData(nameof(EdgeLayouts))]
+    public void A_black_part_or_a_border_that_ends_at_the_edge_of_a_rule_is_not_cut_by_it_in_any_row(string layout, double thickness, int dpi) =>
+        AssertEdgeLayout(layout, thickness, dpi, 0);
+
+    // The layouts again where the parts stop short of the rule by a hair, and by up to half a point: a design in millimetres on a grid of a tenth of
+    // one comes to a few hundredths of a point short, and the page shows no gap that small. Parts that are within a point of the rule are as much
+    // across it as parts that touch it, and the rule is under them in every row.
+    public static TheoryData<string, double, int, double> GapLayouts
+    {
+        get
+        {
+            var data = new TheoryData<string, double, int, double>();
+            // The black halves (VHH and HVH) at every gap, and the bordered cells at a gap that is a few steps and one that is a fifth of a point.
+            foreach (var layout in new[] { "halves, rule first", "halves, rule between", "cells, rule first", "cells, rule between" })
+            {
+                foreach (var thickness in new[] { 0.5, 0.75, 1.5 })
+                {
+                    foreach (var dpi in new[] { 96, 150 })
+                    {
+                        foreach (var gap in new[] { 0.0005, 0.003, 0.01, 0.02, 0.2, 0.5 })
+                        {
+                            if (layout.StartsWith("halves", StringComparison.Ordinal) || gap is 0.003 or 0.2)
+                            {
+                                data.Add(layout, thickness, dpi, gap);
+                            }
+                        }
+                    }
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(GapLayouts))]
+    public void A_black_part_or_a_border_that_stops_short_of_the_edge_of_a_rule_by_less_than_a_point_does_not_cut_it_in_any_row_either(
+        string layout,
+        double thickness,
+        int dpi,
+        double gap) => AssertEdgeLayout(layout, thickness, dpi, gap);
+
+    private static void AssertEdgeLayout(string layout, double thickness, int dpi, double gap)
+    {
+        using var fonts = TestFonts.Collection();
+        var numbers = layout.StartsWith("number", StringComparison.Ordinal);
+        var data = numbers ? new ReportData(["title"], Numbers.Select(n => (IReadOnlyList<object?>)[n]).ToList()) : Rows(8);
+        var column = Cell("title", x: 0, y: 8, width: EdgeX) with { Align = TextAlign.Right };
+        var row = EdgeRow(layout, thickness, 0, numbers ? column : null, gap);
+        var table = Render(fonts, Tall(Section(ReportSectionKind.Detail, TallRow, [.. row])), data);
+
+        var elements = new List<ReportElement>();
+        for (var index = 0; index < 8; index++)
+        {
+            var number = Label(Numbers[index], x: 0, y: (index * TallRow) + 8, width: EdgeX) with { Align = TextAlign.Right };
+            elements.AddRange(EdgeRow(layout, thickness, index * TallRow, numbers ? number : null, gap));
+        }
+
+        var single = Render(fonts, Tall(Section(ReportSectionKind.Detail, 8 * TallRow, [.. elements.Select(Unjoined)])), Rows(1));
+        using var shown = PageImage(table, 0, dpi);
+        using var reference = PageImage(single, 0, dpi);
+
+        AssertSamePage(reference, shown);
+    }
+
     // The height of a row of a table, in points: 6.3 mm, so that the rows do not begin on whole pixels.
     private const double Row = 17.86;
 
@@ -241,6 +369,114 @@ public sealed partial class ReportDrawingTests
             var block = BlockOfRows(shown, top + (row * height), height, width);
             var different = Enumerable.Range(0, block.Count).Count(i => !block[i].Equals(first[i]));
             Assert.True(different == 0, $"row {row - firstRow} differs from the first row of the table without a page header in {different} pixels");
+        }
+    }
+
+    // The rules that a table of filled cells is tried with: wide enough to have pixels that they cover all of, with their side edges and the places
+    // where the rows meet in the middle of pixels.
+    public static TheoryData<int, double, double> WideRuleGeometries => new()
+    {
+        { 150, 10.3, 2.2 },
+        { 96, 10.3, 2.2 },
+        { 150, 12.37, 4.75 },
+        { 96, 12.37, 4.75 },
+        { 150, 10.9, 3.3 },
+        { 96, 10.9, 3.3 },
+    };
+
+    // A table of filled cells with the rule between them, as a table has it: the cell on the left, the rule, and the cell on the right. The cells
+    // are boxes, or texts with a background.
+    private static ReportTemplate TableWithRuleBetween(double x, double thickness, bool texts)
+    {
+        ReportElement left = texts
+            ? Label("A", 0, 0, x, Rung) with { Background = Pale }
+            : Box(Pale, 0, 0, x, Rung);
+        ReportElement right = texts
+            ? Label("B", x + thickness, 0, 60, Rung) with { Background = Pale }
+            : Box(Pale, x + thickness, 0, 60, Rung);
+        return Template(Section(ReportSectionKind.Detail, Rung, left, Rule(Rung, x, thickness, Black), right));
+    }
+
+    [Theory]
+    [MemberData(nameof(WideRuleGeometries))]
+    public void A_rule_between_filled_cells_has_no_pale_row_where_the_rows_meet(int dpi, double x, double thickness)
+    {
+        using var fonts = TestFonts.Collection();
+        const int rows = 4;
+        Assert.InRange(IntoPixel(MarginPt + x, dpi), 0.1, 0.9);
+        Assert.InRange(IntoPixel(MarginPt + x + thickness, dpi), 0.1, 0.9);
+        foreach (var junction in Enumerable.Range(1, rows - 1))
+        {
+            Assert.InRange(IntoPixel(MarginPt + (junction * Rung), dpi), 0.1, 0.9);
+        }
+
+        // The pixels that the rule covers all of, from side to side, and the pixel rows that it covers all of, from the first row to the last.
+        var columns = Enumerable
+            .Range((int)Math.Ceiling((MarginPt + x) * dpi / 72.0), 12)
+            .Where(column => (column + 1) * 72.0 / dpi <= MarginPt + x + thickness)
+            .ToList();
+        Assert.NotEmpty(columns);
+        var first = (int)Math.Ceiling(MarginPt * dpi / 72.0);
+        var last = (int)Math.Floor((MarginPt + (rows * Rung)) * dpi / 72.0) - 1;
+
+        foreach (var texts in new[] { false, true })
+        {
+            using var shown = Image(Render(fonts, TableWithRuleBetween(x, thickness, texts), Rows(rows)), dpi);
+            foreach (var column in columns)
+            {
+                var along = PixelsOfColumn(shown, column).Skip(first).Take(last - first + 1).ToList();
+                Assert.True(along.Distinct().Count() == 1, $"column {column} (cells are texts: {texts}) is not one colour along the table");
+                Assert.True(along[0].Red < 0x10, $"column {column} (cells are texts: {texts}) is not the colour of the rule");
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(WideRuleGeometries))]
+    public void A_rule_between_filled_cells_and_the_cells_look_in_every_row_as_they_do_in_the_first(int dpi, double x, double thickness)
+    {
+        using var fonts = TestFonts.Collection();
+        var rule = Enumerable.Range((int)Math.Floor((MarginPt + x) * dpi / 72.0) - 1, (int)Math.Ceiling(thickness * dpi / 72.0) + 3).ToList();
+
+        foreach (var texts in new[] { false, true })
+        {
+            using var shown = Image(Render(fonts, TableWithRuleBetween(x, thickness, texts), Rows(4)), dpi);
+
+            // The middle of each row, as far from where rows meet as can be. Where the rule and a cell share a pixel, the colour of it is that of
+            // the one that is drawn last, which must be the same in every row.
+            int Middle(int row) => (int)Math.Floor((MarginPt + ((row + 0.5) * Rung)) * dpi / 72.0);
+            var expected = PixelsOfRow(shown, Middle(0), rule);
+            for (var row = 1; row < 4; row++)
+            {
+                Assert.True(PixelsOfRow(shown, Middle(row), rule).SequenceEqual(expected), $"row {row} (cells are texts: {texts}) differs");
+            }
+        }
+    }
+
+    // A text over a rule that is over a background: in every row the rule is over the background and under the letters (the letters are over the
+    // rule, which is itself over the cells of its row), so each row must look as the one row of a table that has only one.
+    [Theory]
+    [InlineData(150)]
+    [InlineData(96)]
+    public void A_text_that_crosses_a_rule_that_is_over_a_background_is_the_same_in_every_row_as_in_a_table_of_one_row(int dpi)
+    {
+        using var fonts = TestFonts.Collection();
+        var background = Box(Pale, 0, 0, 130, TallRow);
+        var rule = Rule(TallRow, 12.37, 0.75, Grey, stretch: true);
+        var text = Label("Books and shelves", 0, 6, 120, 24);
+        var template = Template(Section(ReportSectionKind.Detail, TallRow, background, rule, text)) with { MarginTop = Length.Pt(TallRow) };
+
+        using var shown = Image(Render(fonts, template, Rows(8)), dpi);
+        using var alone = Image(Render(fonts, template, Rows(1)), dpi);
+        var height = (int)(TallRow * dpi / 72.0);
+        var width = (int)((MarginPt + 130) * dpi / 72.0);
+        var one = BlockOfRows(alone, height, height, width);
+
+        for (var row = 0; row < 8; row++)
+        {
+            var block = BlockOfRows(shown, height + (row * height), height, width);
+            var different = Enumerable.Range(0, block.Count).Count(i => !block[i].Equals(one[i]));
+            Assert.True(different == 0, $"row {row} differs from the row of a table of one row in {different} pixels");
         }
     }
 }
