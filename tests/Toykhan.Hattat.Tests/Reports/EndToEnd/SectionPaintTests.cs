@@ -160,6 +160,55 @@ public class SectionPaintTests
         _ => None,
     };
 
+    // A line of either direction and the band of an outline are strokes. A stroke that reaches a side edge of the piece, or is within a unit of it
+    // (two lines that end at the same edge are on the same pixel, whichever pixel that is), is across the piece and not beside it, so that it is
+    // drawn over the piece and not under it. A fill, the box of a text and a picture are only beside the piece there. The piece is 10 to 14 pt from
+    // the left. The gap is how far the paint is from the edge, in units: 0 touches it, 1 is a unit short of it, 2 is two units short of it, and
+    // -1 goes a unit into the piece.
+    public static TheoryData<string, string, int> PaintNextToThePiece
+    {
+        get
+        {
+            var data = new TheoryData<string, string, int>();
+            foreach (var kind in new[] { "bar", "vertical line", "outline", "fill", "text background", "picture" })
+            {
+                foreach (var side in new[] { "left", "right" })
+                {
+                    foreach (var gap in new[] { -1, 0, 1, 2 })
+                    {
+                        data.Add(kind, side, gap);
+                    }
+                }
+            }
+
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(PaintNextToThePiece))]
+    public void A_stroke_that_touches_a_side_of_the_piece_or_is_a_unit_from_it_is_across_it_and_a_fill_is_beside_it(string kind, string side, int gap)
+    {
+        // What is on the left ends at the left edge of the piece, less the gap, and what is on the right begins at the right edge, plus the gap.
+        var edge = side == "left" ? 10 - (gap * One) : 14 + (gap * One);
+        var (x, width) = side == "left" ? (0.0, edge) : (edge, 50.0);
+        DocumentImage?[]? images = kind == "picture" ? [null, Image()] : null;
+        LaidOutElement paint = kind switch
+        {
+            "bar" => Placed(Bar(x, width, 2, Black), 40 * Point, 2 * Point),
+            "vertical line" => Placed(Rule(side == "left" ? edge - 1 : edge, 1, Black), 0, 100 * Point),
+            "outline" => Placed(Frame(x, width, null, Black, 2), 40 * Point, 20 * Point),
+            "fill" => Placed(Frame(x, width, Black), 40 * Point, 2 * Point),
+            "text background" => Placed(Label(x, width, Yellow), 40 * Point, 12 * Point),
+            _ => Placed(Picture(x, width), 40 * Point, 20 * Point),
+        };
+
+        var facts = Facts(Paint(0, images, null, Piece(), paint), 0);
+
+        var stroke = kind is "bar" or "vertical line" or "outline";
+        Assert.Equal(stroke && gap <= 1 ? Across(1) : Beside(1), facts);
+    }
+
     [Theory]
     [InlineData(0.5, true)]
     [InlineData(0.75, true)]
@@ -213,8 +262,8 @@ public class SectionPaintTests
         Assert.Equal(None, Facts(paint, 0, 20 * Point, 80 * Point)); // in the hollow
         Assert.Equal(Across(1), Facts(paint, 0, 0, 10 * Point)); // across the band at the top
         Assert.Equal(Across(1), Facts(paint, 0, 90 * Point, 100 * Point)); // across the band at the bottom
-        Assert.Equal(Beside(1), Facts(paint, 0, 20 * Point, 80 * Point, left: -3 * Point, thickness: 7 * Point / 2)); // the band at the left, 1 pt
-        Assert.Equal(Beside(1), Facts(paint, 0, 20 * Point, 80 * Point, left: (99 * Point) + (Point / 2), thickness: 4 * Point)); // the right band
+        Assert.Equal(Across(1), Facts(paint, 0, 20 * Point, 80 * Point, left: -3 * Point, thickness: 7 * Point / 2)); // the band at the left, 1 pt
+        Assert.Equal(Across(1), Facts(paint, 0, 20 * Point, 80 * Point, left: (99 * Point) + (Point / 2), thickness: 4 * Point)); // the right band
         Assert.Equal(Across(1), Facts(paint, 0, 20 * Point, 80 * Point, left: 0, thickness: 4 * Point)); // the band is wholly inside a rule of 4 pt
         Assert.Equal(None, Facts(paint, 0, 20 * Point, 80 * Point, left: 101 * Point, thickness: 4 * Point)); // a point from the box
     }
@@ -337,12 +386,12 @@ public class SectionPaintTests
     }
 
     [Fact]
-    public void A_vertical_rule_that_only_touches_the_piece_is_beside_it_and_one_that_is_not_opaque_is_across_it_as_any_other_line_is()
+    public void A_vertical_rule_that_only_touches_the_piece_is_across_it_as_any_other_line_is_and_so_is_one_that_is_not_opaque()
     {
         var touching = Placed(Rule(14, 1, Black), 0, 100 * Point);
         var pale = Placed(Rule(12, 1, Color.FromHex("#00000080")), 0, 100 * Point);
 
-        Assert.Equal(Beside(1), Facts(Paint(Piece(), touching), 0));
+        Assert.Equal(Across(1), Facts(Paint(Piece(), touching), 0));
         Assert.Equal(Across(1), Facts(Paint(Piece(), pale), 0, thickness: 6 * Point));
     }
 

@@ -339,6 +339,16 @@ public sealed partial class ReportDrawingTests
     }
 
     // Cells that are filled up to the edges of the rule are beside it: the rule is one line, drawn after all of them, whatever they touch.
+    [Fact]
+    public void Cells_that_are_filled_up_to_the_edges_of_the_rule_leave_it_one_line_drawn_after_all_of_them()
+    {
+        using var fonts = TestFonts.Collection();
+
+        var result = Render(fonts, Template(Rows100(CellLeft(), Column(), CellRight())), Rows(3));
+
+        Assert.Equal([Span(0, 300)], Verticals(result, color: PaleGrey));
+        Assert.Equal([..Repeat(6, Op.Fill), Op.Line], Ops(result));
+    }
 
     // ---- a line across the rule, cell by cell ------------------------------------------------------------------------------------------
 

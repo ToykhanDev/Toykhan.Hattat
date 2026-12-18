@@ -223,7 +223,8 @@ public sealed partial class ReportDrawingTests
         public List<RefArea> Letters { get; } = [];
     }
 
-    private readonly record struct RefArea(long Left, long Right, long Top, long Bottom, Color Color, bool Line = false);
+    // A stroke is a line of either direction or a band of an outline: the paint that a rule must not be drawn over, where it touches it.
+    private readonly record struct RefArea(long Left, long Right, long Top, long Bottom, Color Color, bool Stroke = false);
 
     private sealed record RandomSectionPlan(ReportSectionKind Kind, double Height, bool Growing, IReadOnlyList<ReportElement> Elements);
 
@@ -265,7 +266,7 @@ public sealed partial class ReportDrawingTests
     }
 
     // What an element paints, as areas: the box of a line of either direction, a fill, an outline as its four bands inside the edge, the box of
-    // a text that has a background, and the box of a picture that is drawn.
+    // a text that has a background, and the box of a picture that is drawn. The lines and the bands are strokes.
     private static List<RefArea> AreasOf(ReportElement element, long left, long right, long top, long bottom)
     {
         var areas = new List<RefArea>();
@@ -285,10 +286,10 @@ public sealed partial class ReportDrawingTests
                 {
                     // The outline is inside the box: four bands, each as wide as the outline and no wider than the box.
                     var (down, side) = (Math.Min(stroke, bottom - top), Math.Min(stroke, right - left));
-                    areas.Add(new RefArea(left, right, top, top + down, frame.Stroke));
-                    areas.Add(new RefArea(left, right, bottom - down, bottom, frame.Stroke));
-                    areas.Add(new RefArea(left, left + side, top, bottom, frame.Stroke));
-                    areas.Add(new RefArea(right - side, right, top, bottom, frame.Stroke));
+                    areas.Add(new RefArea(left, right, top, top + down, frame.Stroke, true));
+                    areas.Add(new RefArea(left, right, bottom - down, bottom, frame.Stroke, true));
+                    areas.Add(new RefArea(left, left + side, top, bottom, frame.Stroke, true));
+                    areas.Add(new RefArea(right - side, right, top, bottom, frame.Stroke, true));
                 }
 
                 break;
@@ -380,7 +381,8 @@ public sealed partial class ReportDrawingTests
 
     // How near an area is to a piece: 0 if it is not (no common height above 0, or no common width once the piece is a point wider on each side), 1
     // if it is beside the piece (it overlaps it by no more than half of its width and a point, a unit more for rounding), 2 if it is across it. A
-    // line of either direction is across a piece as soon as it overlaps it by more than a unit, and so is anything that lies wholly inside it.
+    // stroke (a line of either direction, or a band of an outline) is across a piece when it overlaps it or touches a side of it, to within a
+    // unit, and so is anything that lies wholly inside it.
     private static int NearTo(Printed piece, RefArea area, RandomCounts counts)
     {
         var along = Math.Min(piece.Bottom, area.Bottom) > Math.Max(piece.Top, area.Top);
@@ -393,14 +395,15 @@ public sealed partial class ReportDrawingTests
         var overlap = Math.Min(piece.Right, area.Right) - Math.Max(piece.Left, area.Left);
         var limit = Math.Min((piece.Right - piece.Left) / 2, RandomReach) + 1;
         var inside = overlap > 1 && area.Left >= piece.Left && area.Right <= piece.Right;
-        var line = area.Line && overlap > 1;
+        var stroke = area.Stroke && overlap > -2;
         if (overlap <= limit)
         {
             counts.Inside += inside ? 1 : 0;
-            counts.ThinLines += line && !inside ? 1 : 0;
+            counts.ThinLines += stroke && overlap > 1 && !inside ? 1 : 0;
+            counts.Touching += stroke && overlap <= 1 ? 1 : 0;
         }
 
-        return line || inside || overlap > limit ? 2 : 1;
+        return stroke || inside || overlap > limit ? 2 : 1;
     }
 
     // What an element is to a piece: whether it has paint beside or across it, and whether it has letters across it or over it at all.
@@ -574,6 +577,8 @@ public sealed partial class ReportDrawingTests
         public int Inside { get; set; }
 
         public int ThinLines { get; set; }
+
+        public int Touching { get; set; }
 
         public int LettersBeside { get; set; }
 
@@ -910,6 +915,7 @@ public sealed partial class ReportDrawingTests
         Need(counts.Alone, 100, "pieces alone that have their line at another place than their own");
         Need(counts.Inside, 100, "things that are wholly inside a rule and across it");
         Need(counts.ThinLines, 100, "lines of a point or less that cross a rule");
+        Need(counts.Touching, 100, "lines and bands of outlines that touch a side of a rule, or are a unit from it");
         Need(counts.LettersBeside, 100, "letters that overlap a piece without crossing it");
         Need(counts.Meetings, 5_000, "pieces and paint that meet");
         Need(counts.FooterRuns, 100, "runs that end in the page footer");

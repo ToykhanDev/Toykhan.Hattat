@@ -107,6 +107,91 @@ public sealed partial class ReportDrawingTests
 
         Assert.Equal(reference.Bytes, shown.Bytes);
     }
+
+    // ---- a black line in two parts, or a border, that ends at the edge of a rule ------------------------------------------------------------
+
+    // The rule of these tables is this far from the left margin, in points, and the rows are 300 pt wide: the edges of the rule are in the middle of
+    // pixels at 96 and at 150 dpi, so the pixel that a black part ends in is the pixel that the rule begins in (or the other way round).
+    private const double EdgeX = 72.37;
+    private const double EdgeWidth = 300;
+
+    // The layouts of a row: the grey rule and the two black parts of the line along its foot (halves), or the two cells that have a border (cells),
+    // with the rule first or between them, and a number that ends at the rule before all of it. A part ends where the rule begins, and the other
+    // begins where it ends.
+    public static TheoryData<string, double, int> EdgeLayouts
+    {
+        get
+        {
+            var data = new TheoryData<string, double, int>();
+            string[] layouts =
+            [
+                "halves, rule first",
+                "halves, rule between",
+                "number and halves, rule first",
+                "cells, rule first",
+                "cells, rule between",
+            ];
+            foreach (var layout in layouts)
+            {
+                foreach (var thickness in new[] { 0.5, 0.75, 1.5 })
+                {
+                    data.Add(layout, thickness, 96);
+                    data.Add(layout, thickness, 150);
+                }
+            }
+
+            return data;
+        }
+    }
+
+    // What a row has when its top is at the given place in its section: in the order of the template of the layout.
+    private static List<ReportElement> EdgeRow(string layout, double thickness, double top, ReportElement? number)
+    {
+        var right = EdgeX + thickness;
+        var rule = Rule(TallRow, EdgeX, thickness, Grey, y: top);
+        var cells = layout.StartsWith("cells", StringComparison.Ordinal);
+        ReportElement before = cells ? Frame(0, top, EdgeX, TallRow, Black, thickness) : Bar(top + TallRow - thickness, thickness, 0, EdgeX);
+        ReportElement after = cells
+            ? Frame(right, top, EdgeWidth - right, TallRow, Black, thickness)
+            : Bar(top + TallRow - thickness, thickness, right, EdgeWidth - right);
+        List<ReportElement> row = layout.EndsWith("between", StringComparison.Ordinal) ? [before, rule, after] : [rule, before, after];
+        if (number is not null)
+        {
+            row.Insert(0, number);
+        }
+
+        return row;
+    }
+
+    // A table of rows whose cells end at the edges of the rule must look as a page in which every row is drawn by itself, in the order of its
+    // template (the rule of that page is one level short of opaque, so it does not join with the rule of the next row and is not moved after
+    // anything): where the rule is first, every black part is over it. A rule that is drawn after the black parts has a grey edge where they
+    // end, in every row.
+    [Theory]
+    [MemberData(nameof(EdgeLayouts))]
+    public void A_black_part_or_a_border_that_ends_at_the_edge_of_a_rule_is_not_cut_by_it_in_any_row(string layout, double thickness, int dpi)
+    {
+        using var fonts = TestFonts.Collection();
+        var numbers = layout.StartsWith("number", StringComparison.Ordinal);
+        var data = numbers ? new ReportData(["title"], Numbers.Select(n => (IReadOnlyList<object?>)[n]).ToList()) : Rows(8);
+        var column = Cell("title", x: 0, y: 8, width: EdgeX) with { Align = TextAlign.Right };
+        var row = EdgeRow(layout, thickness, 0, numbers ? column : null);
+        var table = Render(fonts, Tall(Section(ReportSectionKind.Detail, TallRow, [.. row])), data);
+
+        var elements = new List<ReportElement>();
+        for (var index = 0; index < 8; index++)
+        {
+            var number = Label(Numbers[index], x: 0, y: (index * TallRow) + 8, width: EdgeX) with { Align = TextAlign.Right };
+            elements.AddRange(EdgeRow(layout, thickness, index * TallRow, numbers ? number : null));
+        }
+
+        var single = Render(fonts, Tall(Section(ReportSectionKind.Detail, 8 * TallRow, [.. elements.Select(Unjoined)])), Rows(1));
+        using var shown = PageImage(table, 0, dpi);
+        using var reference = PageImage(single, 0, dpi);
+
+        AssertSamePage(reference, shown);
+    }
+
     // The height of a row of a table, in points: 6.3 mm, so that the rows do not begin on whole pixels.
     private const double Row = 17.86;
 

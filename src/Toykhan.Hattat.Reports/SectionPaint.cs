@@ -24,11 +24,12 @@ internal readonly record struct PieceFacts(int LastUnder, int FirstAcross, int L
 /// whichever comes first. Along a piece, areas that only touch it do not meet it: the common length must be above 0 units.
 /// </para>
 /// <para>
-/// Sideways, paint that meets a piece is beside it or across it. A line of either direction that overlaps the piece by more than a unit is across
-/// it: it is a line that the piece must not cut. Any other paint is across it when it lies wholly inside the piece, however thin, or overlaps it by
-/// more than half of its thickness and more than a point (a unit more is allowed on each, for rounding). Else it is beside it, as the cells of a
-/// table are where the piece is centred on the border of two cells: they reach to within a point of a side edge of the piece, or overlap it by
-/// no more than half of the thickness and no more than a point. An element is across a piece if any of its areas is, and beside it if not.
+/// Sideways, paint that meets a piece is beside it or across it. A stroke (a line of either direction, or one of the four bands of an outline) that
+/// overlaps the piece, or touches a side of it, to within a unit, is across it: it is a stroke that the piece must not cut, and the page shows
+/// where one ends on the piece. Any other paint is across it when it lies wholly inside the piece, however thin, or overlaps it by more than half
+/// of its thickness or more than a point, whichever is less (a unit more is allowed, for rounding). Else it is beside it, as the cells of a table
+/// are where the piece is centred on the border of two cells: they reach to within a point of a side edge of the piece, or overlap it by no more
+/// than that. An element is across a piece if any of its areas is, and beside it if not.
 /// </para>
 /// <para>
 /// The letters of a text that has no background are the lines that it prints, from their first letter to their last, taken half a point in from
@@ -51,7 +52,8 @@ internal sealed class SectionPaint
     // How far letters must overlap a piece to be looked at: two steps of the page, 1/64 pt each, for the rounding that puts them where they are.
     private const long Slack = 2 * ReportUnits.PerPoint / 64;
 
-    private readonly record struct Area(int Element, long Left, long Right, long Top, long Bottom, Color Color, bool Line);
+    // A stroke is an area that a piece of a vertical line must not be drawn over: a line, or one of the bands of an outline.
+    private readonly record struct Area(int Element, long Left, long Right, long Top, long Bottom, Color Color, bool Stroke);
 
     // In the order of the template, and so in the order of the index of the element that they come from (an element has none, one or five).
     private readonly List<Area> _areas = [];
@@ -127,7 +129,7 @@ internal sealed class SectionPaint
 
             var overlap = Math.Min(right, area.Right) - Math.Max(left, area.Left);
             var inside = overlap > 1 && area.Left >= left && area.Right <= right;
-            var over = (area.Line && overlap > 1) || inside || IsAcross(overlap, thickness);
+            var over = (area.Stroke && overlap > -2) || inside || IsAcross(overlap, thickness);
             (across, beside) = (across || over, beside || !over);
         }
 
@@ -156,7 +158,7 @@ internal sealed class SectionPaint
         return Note(facts, index, element, across, beside);
     }
 
-    // Across a piece is more than half of its thickness and more than a point, with a unit for rounding on each.
+    // Across a piece is more than half of its thickness or more than a point, whichever is less, with a unit for rounding.
     private static bool IsAcross(long overlap, long thickness) => overlap > Math.Min(thickness / 2, Reach) + 1;
 
     private static PieceFacts Note(PieceFacts facts, int index, int element, bool across, bool beside)
@@ -208,11 +210,11 @@ internal sealed class SectionPaint
         }
     }
 
-    private static void Add(List<Area> areas, int element, long left, long width, long top, long height, Color color, bool line = false)
+    private static void Add(List<Area> areas, int element, long left, long width, long top, long height, Color color, bool stroke = false)
     {
         if (width > 0 && height > 0)
         {
-            areas.Add(new Area(element, left, left + width, top, top + height, color, line));
+            areas.Add(new Area(element, left, left + width, top, top + height, color, stroke));
         }
     }
 
@@ -232,10 +234,10 @@ internal sealed class SectionPaint
         {
             var across = Math.Min(stroke, height);
             var along = Math.Min(stroke, width);
-            Add(_areas, element, left, width, top, across, rectangle.Stroke);
-            Add(_areas, element, left, width, top + height - across, across, rectangle.Stroke);
-            Add(_areas, element, left, along, top, height, rectangle.Stroke);
-            Add(_areas, element, left + width - along, along, top, height, rectangle.Stroke);
+            Add(_areas, element, left, width, top, across, rectangle.Stroke, true);
+            Add(_areas, element, left, width, top + height - across, across, rectangle.Stroke, true);
+            Add(_areas, element, left, along, top, height, rectangle.Stroke, true);
+            Add(_areas, element, left + width - along, along, top, height, rectangle.Stroke, true);
         }
     }
 }
