@@ -37,12 +37,19 @@ public sealed partial class ReportDrawingTests
     private static bool Alike(SKColor one, SKColor other) =>
         Math.Abs(one.Red - other.Red) <= Tolerance && Math.Abs(one.Green - other.Green) <= Tolerance && Math.Abs(one.Blue - other.Blue) <= Tolerance;
 
-    // How many pixels of a block of a page are not the same in another, and the first of them, for the message.
+    // How many pixels of a block of a page are not the same in another, and the first of them, for the message. Most lines of two pages are the
+    // same to the byte, and are passed over as bytes: a call for the color of each pixel of each page takes most of the time of these tests.
     private static (int Count, string First) Different(SKBitmap one, int oneTop, SKBitmap other, int otherTop, int height, int width)
     {
         var (count, first) = (0, string.Empty);
+        var sameFormat = one.ColorType == other.ColorType && one.AlphaType == other.AlphaType;
         for (var row = 0; row < height; row++)
         {
+            if (sameFormat && LineBytes(one, oneTop + row, width).SequenceEqual(LineBytes(other, otherTop + row, width)))
+            {
+                continue;
+            }
+
             for (var column = 0; column < width; column++)
             {
                 if (!Alike(one.GetPixel(column, oneTop + row), other.GetPixel(column, otherTop + row)))
@@ -57,6 +64,35 @@ public sealed partial class ReportDrawingTests
 
         return (count, first);
     }
+
+    // The comparison above reads the rows of two images as bytes before it reads them as colors: what it counts and reports must be what a
+    // comparison of every pixel counts, the few levels of an edge included.
+    [Fact]
+    public void Two_blocks_of_pixels_differ_in_the_pixels_that_are_more_than_the_tolerance_apart()
+    {
+        using var one = new SKBitmap(4, 3);
+        using var other = new SKBitmap(4, 3);
+        one.Erase(new SKColor(100, 100, 100));
+        other.Erase(new SKColor(100, 100, 100));
+        Assert.Equal((0, string.Empty), Different(one, 0, other, 0, 3, 4));
+
+        other.SetPixel(3, 1, new SKColor(100, 100, 100 + Tolerance));
+        Assert.Equal((0, string.Empty), Different(one, 0, other, 0, 3, 4));
+
+        other.SetPixel(2, 2, new SKColor(100, 100 - Tolerance - 1, 100));
+        other.SetPixel(3, 2, new SKColor(100 + Tolerance + 1, 100, 100));
+        var (count, first) = Different(one, 0, other, 0, 3, 4);
+        Assert.Equal(2, count);
+        Assert.Contains("first at column 2, line 2:", first, StringComparison.Ordinal);
+
+        // Outside the block that is asked for, nothing is looked at; a block may start on different lines in the two images.
+        Assert.Equal(0, Different(one, 0, other, 0, 2, 4).Count);
+        Assert.Equal(0, Different(one, 0, other, 0, 3, 2).Count);
+        Assert.Equal(2, Different(one, 0, other, 1, 2, 4).Count);
+    }
+
+    private static ReadOnlySpan<byte> LineBytes(SKBitmap bitmap, int row, int width) =>
+        bitmap.GetPixelSpan().Slice(row * bitmap.RowBytes, width * bitmap.BytesPerPixel);
 
     // The two images are the same, pixel for pixel, but for a level or two at an edge.
     private static void AssertSamePage(SKBitmap expected, SKBitmap actual)
@@ -293,13 +329,9 @@ public sealed partial class ReportDrawingTests
     private static long Redness(SKBitmap bitmap)
     {
         var total = 0L;
-        for (var row = 0; row < bitmap.Height; row++)
+        foreach (var pixel in bitmap.Pixels) // all of them in one call
         {
-            for (var column = 0; column < bitmap.Width; column++)
-            {
-                var pixel = bitmap.GetPixel(column, row);
-                total += Math.Max(0, pixel.Red - pixel.Green);
-            }
+            total += Math.Max(0, pixel.Red - pixel.Green);
         }
 
         return total;
