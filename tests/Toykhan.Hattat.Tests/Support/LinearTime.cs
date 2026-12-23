@@ -283,7 +283,7 @@ internal static class LinearTime
         return result;
     }
 
-    // Runs the work on a thread of the pool and waits for it up to the limit, so that work that does not end fails the test
+    // Runs the work on a thread of its own and waits for it up to the limit, so that work that does not end fails the test
     // instead of holding up the whole run. The clock runs on that thread, around the work only. The time of the run is that of the
     // work without the pauses of the garbage collector.
     private static TResult Run<TInput, TResult>(
@@ -292,7 +292,9 @@ internal static class LinearTime
         // Garbage left by the runs before is collected before the clock starts, not in the middle of the measurement.
         GC.Collect();
 
-        var task = Task.Run(() =>
+        // Long running: a thread of its own, not one of the pool (see HangGuard).
+        var options = TaskCreationOptions.DenyChildAttach | TaskCreationOptions.LongRunning;
+        var task = Task.Factory.StartNew(() =>
         {
             var pausedBefore = pauses();
             var collectionsBefore = GC.CollectionCount(0);
@@ -308,7 +310,7 @@ internal static class LinearTime
             // counted whole: what is taken off is never more than the run itself.
             paused = TimeSpan.FromTicks(Math.Clamp(paused.Ticks, 0, stopwatch.Elapsed.Ticks));
             return (Result: result, Outcome: new LinearTimeRun(stopwatch.Elapsed - paused, paused, collections, allocated));
-        });
+        }, CancellationToken.None, options, TaskScheduler.Default);
 
         // The wait handle, not Task.Wait: an exception of the work reaches the test as it is, not inside an AggregateException.
         if (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit))
