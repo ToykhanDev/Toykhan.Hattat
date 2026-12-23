@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - Control and format characters, line separators and lone surrogates in a font family name are shown as U+FFFD in warnings and error
   messages; the name itself is kept and matched as it is.
 
-## [0.3.0-alpha.1] - 2026-12-18
+## [0.3.0-alpha.1] - 2026-12-23
 
 ### Added
 
@@ -41,7 +41,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The two packages, `Toykhan.Hattat` and `Toykhan.Hattat.Reports`, are of one version, and the package of the reports depends on the library of
   exactly that version.
 
-## [0.1.0] - 2026-12-18
+## [0.1.0] - 2026-12-23
 
 ### Added
 
