@@ -378,6 +378,12 @@ public class HarfBuzzShaperTests
     [InlineData("ro ", "und")]
     [InlineData("ro\u0000RO", "und")]
     [InlineData("ro\u0007", "und")]
+    [InlineData("tr.UTF-8", "und")] // a locale name with its suffix
+    [InlineData("tr_TR.UTF-8", "und")]
+    [InlineData("ro_RO@euro", "und")]
+    [InlineData("x-ro", "und")] // a tag for private use
+    [InlineData("i-klingon", "und")] // an old registered tag
+    [InlineData("ar-x-hbotARA", "ar-x-hbotara")] // private use after a language is kept
     [InlineData("r\u00F6", "und")]
     [InlineData("ro-R\u00D6", "und")]
     [InlineData("\uFF52\uFF4F", "und")] // full-width letters

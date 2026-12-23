@@ -59,8 +59,10 @@ public sealed record TextStyle
     /// <remarks>
     /// A tag is 2 to 8 ASCII letters and then any number of parts of 1 to 8 ASCII letters and digits, each after <c>-</c> or
     /// <c>_</c>, 35 characters at most. A value that has not this form does not throw: the language is then not known, so a mistyped
-    /// tag goes unnoticed. The shaping engine keeps every different tag until the process ends, so take tags from a fixed set and not
-    /// from data that can hold any number of different values.
+    /// tag goes unnoticed. That is also so for a locale name with a suffix (<c>"tr.UTF-8"</c>, <c>"ro_RO@euro"</c>), a value with a
+    /// space at the end, a tag that begins with <c>x-</c> or <c>i-</c> and a value longer than 35 characters. The shaping engine keeps
+    /// every different tag until the process ends, so take tags from a fixed set and not from data that can hold any number of
+    /// different values.
     /// </remarks>
     public string? Language { get; init; }
 }

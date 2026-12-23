@@ -115,7 +115,8 @@ public sealed partial class ReportDrawingTests
     private const double EdgeX = 72.37;
     private const double EdgeWidth = 300;
 
-    // A page of these tables is only as large as what is on it: the margins, the 300 pt of a row and eight rows. The places on the page are the
+    // A page of these tables is only as large as what is on it. Across: the margins of 20 pt and the 300 pt of a row. Down: the top margin, which
+    // is a TallRow (see Tall), eight rows of a TallRow each and the bottom margin of 20 pt. The places on the page are the
     // same from its left and its top, where its pixels begin, as on a larger one, and there is a quarter as much to draw and to compare.
     private static readonly PageSize EdgePage = new(Length.Pt(20 + EdgeWidth + 20), Length.Pt(TallRow + (8 * TallRow) + 20));
 
