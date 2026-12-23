@@ -35,8 +35,9 @@ namespace Toykhan.Hattat;
 /// </para>
 /// <para>
 /// <b>Disposing.</b> <see cref="Dispose"/> releases the native font objects. A layout or document that is using a face at
-/// that moment finishes the step it is in. After it, adding a font, <see cref="SetFallback"/> and laying out text with the
-/// collection throw <see cref="ObjectDisposedException"/>; <see cref="Families"/> and <see cref="Fallback"/> can still be read.
+/// that moment finishes the step it is in. After it, adding a font, <see cref="SetFallback"/>, laying out text with the
+/// collection, putting a finished layout of it on a page, and drawing or saving a page or a document that has text throw
+/// <see cref="ObjectDisposedException"/>; <see cref="Families"/> and <see cref="Fallback"/> can still be read.
 /// </para>
 /// </remarks>
 public sealed class FontCollection : IDisposable
@@ -215,8 +216,9 @@ public sealed class FontCollection : IDisposable
 
     /// <summary>
     /// Releases the native font objects. A face that is being used by another thread at that moment is released when that
-    /// use ends. After it, adding a font, <see cref="SetFallback"/> and laying out text with the collection throw
-    /// <see cref="ObjectDisposedException"/>; <see cref="Families"/> and <see cref="Fallback"/> can still be read. May be called more than once.
+    /// use ends. After it, adding a font, <see cref="SetFallback"/>, laying out text with the collection, putting a finished
+    /// layout of it on a page, and drawing or saving a page or a document that has text throw <see cref="ObjectDisposedException"/>;
+    /// <see cref="Families"/> and <see cref="Fallback"/> can still be read. May be called more than once.
     /// </summary>
     public void Dispose()
     {
