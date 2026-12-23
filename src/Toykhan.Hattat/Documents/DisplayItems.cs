@@ -27,3 +27,10 @@ internal sealed record LineItem(int X1Fixed, int Y1Fixed, int X2Fixed, int Y2Fix
 /// is not in it: a stroke that cannot be seen is <see cref="Color.Transparent"/> with a width of 0.
 /// </summary>
 internal sealed record RectItem(int XFixed, int YFixed, int WidthFixed, int HeightFixed, Color Fill, Color Stroke, int StrokeWidthFixed) : DisplayItem;
+
+/// <summary>
+/// An image in the box that its position and size give: <paramref name="Image"/> drawn as large as the box, which has the proportions of the image
+/// already (the placement in the box that the page was given is done when the item is made). <paramref name="Grayscale"/> says that it is drawn in
+/// grey tones.
+/// </summary>
+internal sealed record ImageItem(DocumentImage Image, int XFixed, int YFixed, int WidthFixed, int HeightFixed, bool Grayscale) : DisplayItem;

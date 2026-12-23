@@ -1,0 +1,219 @@
+#nullable enable
+Toykhan.Hattat.Reports.AggregateElement
+Toykhan.Hattat.Reports.AggregateElement.Column.get -> string?
+Toykhan.Hattat.Reports.AggregateElement.Column.init -> void
+Toykhan.Hattat.Reports.AggregateElement.Format.get -> Toykhan.Hattat.Reports.ReportFormat?
+Toykhan.Hattat.Reports.AggregateElement.Format.init -> void
+Toykhan.Hattat.Reports.AggregateElement.Function.get -> Toykhan.Hattat.Reports.AggregateFunction
+Toykhan.Hattat.Reports.AggregateElement.Function.init -> void
+Toykhan.Hattat.Reports.AggregateFunction
+Toykhan.Hattat.Reports.AggregateFunction.Count = 1 -> Toykhan.Hattat.Reports.AggregateFunction
+Toykhan.Hattat.Reports.AggregateFunction.Sum = 0 -> Toykhan.Hattat.Reports.AggregateFunction
+Toykhan.Hattat.Reports.ColumnElement
+Toykhan.Hattat.Reports.ColumnElement.Column.get -> string!
+Toykhan.Hattat.Reports.ColumnElement.Column.init -> void
+Toykhan.Hattat.Reports.ColumnElement.Format.get -> Toykhan.Hattat.Reports.ReportFormat?
+Toykhan.Hattat.Reports.ColumnElement.Format.init -> void
+Toykhan.Hattat.Reports.ImageElement
+Toykhan.Hattat.Reports.ImageElement.Align.get -> Toykhan.Hattat.ImageAlign
+Toykhan.Hattat.Reports.ImageElement.Align.init -> void
+Toykhan.Hattat.Reports.ImageElement.Column.get -> string?
+Toykhan.Hattat.Reports.ImageElement.Column.init -> void
+Toykhan.Hattat.Reports.ImageElement.Grayscale.get -> bool
+Toykhan.Hattat.Reports.ImageElement.Grayscale.init -> void
+Toykhan.Hattat.Reports.ImageElement.Height.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ImageElement.Height.init -> void
+Toykhan.Hattat.Reports.ImageElement.Key.get -> string?
+Toykhan.Hattat.Reports.ImageElement.Key.init -> void
+Toykhan.Hattat.Reports.ImageElement.Width.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ImageElement.Width.init -> void
+Toykhan.Hattat.Reports.LineElement
+Toykhan.Hattat.Reports.LineElement.Color.get -> Toykhan.Hattat.Color
+Toykhan.Hattat.Reports.LineElement.Color.init -> void
+Toykhan.Hattat.Reports.LineElement.Length.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.LineElement.Length.init -> void
+Toykhan.Hattat.Reports.LineElement.Orientation.get -> Toykhan.Hattat.Reports.LineOrientation
+Toykhan.Hattat.Reports.LineElement.Orientation.init -> void
+Toykhan.Hattat.Reports.LineElement.StretchToSection.get -> bool
+Toykhan.Hattat.Reports.LineElement.StretchToSection.init -> void
+Toykhan.Hattat.Reports.LineElement.Thickness.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.LineElement.Thickness.init -> void
+Toykhan.Hattat.Reports.LineOrientation
+Toykhan.Hattat.Reports.LineOrientation.Horizontal = 0 -> Toykhan.Hattat.Reports.LineOrientation
+Toykhan.Hattat.Reports.LineOrientation.Vertical = 1 -> Toykhan.Hattat.Reports.LineOrientation
+Toykhan.Hattat.Reports.PageNumberElement
+Toykhan.Hattat.Reports.PageNumberElement.Pattern.get -> string!
+Toykhan.Hattat.Reports.PageNumberElement.Pattern.init -> void
+Toykhan.Hattat.Reports.ParameterElement
+Toykhan.Hattat.Reports.ParameterElement.Format.get -> Toykhan.Hattat.Reports.ReportFormat?
+Toykhan.Hattat.Reports.ParameterElement.Format.init -> void
+Toykhan.Hattat.Reports.ParameterElement.Name.get -> string!
+Toykhan.Hattat.Reports.ParameterElement.Name.init -> void
+Toykhan.Hattat.Reports.RectangleElement
+Toykhan.Hattat.Reports.RectangleElement.Fill.get -> Toykhan.Hattat.Color
+Toykhan.Hattat.Reports.RectangleElement.Fill.init -> void
+Toykhan.Hattat.Reports.RectangleElement.Height.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.RectangleElement.Height.init -> void
+Toykhan.Hattat.Reports.RectangleElement.StretchToSection.get -> bool
+Toykhan.Hattat.Reports.RectangleElement.StretchToSection.init -> void
+Toykhan.Hattat.Reports.RectangleElement.Stroke.get -> Toykhan.Hattat.Color
+Toykhan.Hattat.Reports.RectangleElement.Stroke.init -> void
+Toykhan.Hattat.Reports.RectangleElement.StrokeWidth.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.RectangleElement.StrokeWidth.init -> void
+Toykhan.Hattat.Reports.RectangleElement.Width.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.RectangleElement.Width.init -> void
+Toykhan.Hattat.Reports.Report
+static Toykhan.Hattat.Reports.Report.Render(Toykhan.Hattat.Reports.ReportTemplate! template, Toykhan.Hattat.Reports.ReportData! data, Toykhan.Hattat.Reports.ReportOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Toykhan.Hattat.Reports.ReportResult!
+Toykhan.Hattat.Reports.ReportData
+Toykhan.Hattat.Reports.ReportData.Columns.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Toykhan.Hattat.Reports.ReportData.ReportData(System.Collections.Generic.IReadOnlyList<string!>! columns, System.Collections.Generic.IEnumerable<System.Collections.Generic.IReadOnlyList<object?>!>! rows) -> void
+Toykhan.Hattat.Reports.ReportDataException
+Toykhan.Hattat.Reports.ReportDataException.Column.get -> string?
+Toykhan.Hattat.Reports.ReportDataException.RowIndex.get -> int?
+Toykhan.Hattat.Reports.ReportElement
+Toykhan.Hattat.Reports.ReportElement.X.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ReportElement.X.init -> void
+Toykhan.Hattat.Reports.ReportElement.Y.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ReportElement.Y.init -> void
+Toykhan.Hattat.Reports.ReportFormat
+Toykhan.Hattat.Reports.ReportFormat.DatePattern.get -> string?
+Toykhan.Hattat.Reports.ReportFormat.DatePattern.init -> void
+Toykhan.Hattat.Reports.ReportFormat.Decimals.get -> int?
+Toykhan.Hattat.Reports.ReportFormat.Decimals.init -> void
+Toykhan.Hattat.Reports.ReportFormat.UseGrouping.get -> bool?
+Toykhan.Hattat.Reports.ReportFormat.UseGrouping.init -> void
+Toykhan.Hattat.Reports.ReportOptions
+Toykhan.Hattat.Reports.ReportOptions.Culture.get -> System.Globalization.CultureInfo?
+Toykhan.Hattat.Reports.ReportOptions.Culture.init -> void
+Toykhan.Hattat.Reports.ReportOptions.DefaultFormat.get -> Toykhan.Hattat.Reports.ReportFormat!
+Toykhan.Hattat.Reports.ReportOptions.DefaultFormat.init -> void
+Toykhan.Hattat.Reports.ReportOptions.Fonts.get -> Toykhan.Hattat.FontCollection!
+Toykhan.Hattat.Reports.ReportOptions.Fonts.init -> void
+Toykhan.Hattat.Reports.ReportOptions.Formatter.get -> System.Func<Toykhan.Hattat.Reports.ReportValue!, string?>?
+Toykhan.Hattat.Reports.ReportOptions.Formatter.init -> void
+Toykhan.Hattat.Reports.ReportOptions.Images.get -> System.Func<string!, Toykhan.Hattat.DocumentImage?>?
+Toykhan.Hattat.Reports.ReportOptions.Images.init -> void
+Toykhan.Hattat.Reports.ReportOptions.MissingGlyphs.get -> Toykhan.Hattat.MissingGlyphBehavior
+Toykhan.Hattat.Reports.ReportOptions.MissingGlyphs.init -> void
+Toykhan.Hattat.Reports.ReportOptions.Parameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+Toykhan.Hattat.Reports.ReportOptions.Parameters.init -> void
+Toykhan.Hattat.Reports.ReportOptions.TextComparer.get -> System.Collections.Generic.IComparer<string!>?
+Toykhan.Hattat.Reports.ReportOptions.TextComparer.init -> void
+Toykhan.Hattat.Reports.ReportResult
+Toykhan.Hattat.Reports.ReportResult.Document.get -> Toykhan.Hattat.Document!
+Toykhan.Hattat.Reports.ReportResult.Warnings.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.Reports.ReportWarning!>!
+Toykhan.Hattat.Reports.ReportSection
+Toykhan.Hattat.Reports.ReportSection.Elements.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.Reports.ReportElement!>!
+Toykhan.Hattat.Reports.ReportSection.Elements.init -> void
+Toykhan.Hattat.Reports.ReportSection.GroupLevel.get -> int
+Toykhan.Hattat.Reports.ReportSection.GroupLevel.init -> void
+Toykhan.Hattat.Reports.ReportSection.Height.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ReportSection.Height.init -> void
+Toykhan.Hattat.Reports.ReportSection.Kind.get -> Toykhan.Hattat.Reports.ReportSectionKind
+Toykhan.Hattat.Reports.ReportSection.Kind.init -> void
+Toykhan.Hattat.Reports.ReportSection.Print.get -> bool
+Toykhan.Hattat.Reports.ReportSection.Print.init -> void
+Toykhan.Hattat.Reports.ReportSection.RepeatOnEveryPage.get -> bool
+Toykhan.Hattat.Reports.ReportSection.RepeatOnEveryPage.init -> void
+Toykhan.Hattat.Reports.ReportSection.StartOnNewPage.get -> bool
+Toykhan.Hattat.Reports.ReportSection.StartOnNewPage.init -> void
+Toykhan.Hattat.Reports.ReportSectionKind
+Toykhan.Hattat.Reports.ReportSectionKind.Detail = 3 -> Toykhan.Hattat.Reports.ReportSectionKind
+Toykhan.Hattat.Reports.ReportSectionKind.GroupFooter = 4 -> Toykhan.Hattat.Reports.ReportSectionKind
+Toykhan.Hattat.Reports.ReportSectionKind.GroupHeader = 2 -> Toykhan.Hattat.Reports.ReportSectionKind
+Toykhan.Hattat.Reports.ReportSectionKind.PageFooter = 6 -> Toykhan.Hattat.Reports.ReportSectionKind
+Toykhan.Hattat.Reports.ReportSectionKind.PageHeader = 1 -> Toykhan.Hattat.Reports.ReportSectionKind
+Toykhan.Hattat.Reports.ReportSectionKind.ReportFooter = 5 -> Toykhan.Hattat.Reports.ReportSectionKind
+Toykhan.Hattat.Reports.ReportSectionKind.ReportHeader = 0 -> Toykhan.Hattat.Reports.ReportSectionKind
+Toykhan.Hattat.Reports.ReportSortKey
+Toykhan.Hattat.Reports.ReportSortKey.Column.get -> string!
+Toykhan.Hattat.Reports.ReportSortKey.Column.init -> void
+Toykhan.Hattat.Reports.ReportSortKey.Descending.get -> bool
+Toykhan.Hattat.Reports.ReportSortKey.Descending.init -> void
+Toykhan.Hattat.Reports.ReportSortKey.ReportSortKey(string! Column, bool Descending = false) -> void
+Toykhan.Hattat.Reports.ReportTemplate
+Toykhan.Hattat.Reports.ReportTemplate.Groups.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.Reports.ReportSortKey!>!
+Toykhan.Hattat.Reports.ReportTemplate.Groups.init -> void
+Toykhan.Hattat.Reports.ReportTemplate.MarginBottom.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ReportTemplate.MarginBottom.init -> void
+Toykhan.Hattat.Reports.ReportTemplate.MarginLeft.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ReportTemplate.MarginLeft.init -> void
+Toykhan.Hattat.Reports.ReportTemplate.MarginRight.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ReportTemplate.MarginRight.init -> void
+Toykhan.Hattat.Reports.ReportTemplate.MarginTop.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ReportTemplate.MarginTop.init -> void
+Toykhan.Hattat.Reports.ReportTemplate.PageSize.get -> Toykhan.Hattat.PageSize
+Toykhan.Hattat.Reports.ReportTemplate.PageSize.init -> void
+Toykhan.Hattat.Reports.ReportTemplate.Sections.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.Reports.ReportSection!>!
+Toykhan.Hattat.Reports.ReportTemplate.Sections.init -> void
+Toykhan.Hattat.Reports.ReportTemplate.Sorting.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.Reports.ReportSortKey!>!
+Toykhan.Hattat.Reports.ReportTemplate.Sorting.init -> void
+Toykhan.Hattat.Reports.ReportTemplateError
+Toykhan.Hattat.Reports.ReportTemplateError.Message.get -> string!
+Toykhan.Hattat.Reports.ReportTemplateError.Message.init -> void
+Toykhan.Hattat.Reports.ReportTemplateError.Path.get -> string!
+Toykhan.Hattat.Reports.ReportTemplateError.Path.init -> void
+Toykhan.Hattat.Reports.ReportTemplateError.ReportTemplateError(string! Path, string! Message) -> void
+Toykhan.Hattat.Reports.ReportTemplateException
+Toykhan.Hattat.Reports.ReportTemplateException.Errors.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.Reports.ReportTemplateError!>!
+Toykhan.Hattat.Reports.ReportTextElement
+Toykhan.Hattat.Reports.ReportTextElement.Align.get -> Toykhan.Hattat.TextAlign
+Toykhan.Hattat.Reports.ReportTextElement.Align.init -> void
+Toykhan.Hattat.Reports.ReportTextElement.Background.get -> Toykhan.Hattat.Color
+Toykhan.Hattat.Reports.ReportTextElement.Background.init -> void
+Toykhan.Hattat.Reports.ReportTextElement.CanGrow.get -> bool
+Toykhan.Hattat.Reports.ReportTextElement.CanGrow.init -> void
+Toykhan.Hattat.Reports.ReportTextElement.Direction.get -> Toykhan.Hattat.TextDirection
+Toykhan.Hattat.Reports.ReportTextElement.Direction.init -> void
+Toykhan.Hattat.Reports.ReportTextElement.Height.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ReportTextElement.Height.init -> void
+Toykhan.Hattat.Reports.ReportTextElement.MaxLines.get -> int?
+Toykhan.Hattat.Reports.ReportTextElement.MaxLines.init -> void
+Toykhan.Hattat.Reports.ReportTextElement.Style.get -> Toykhan.Hattat.TextStyle!
+Toykhan.Hattat.Reports.ReportTextElement.Style.init -> void
+Toykhan.Hattat.Reports.ReportTextElement.VerticalAlign.get -> Toykhan.Hattat.Reports.VerticalAlign
+Toykhan.Hattat.Reports.ReportTextElement.VerticalAlign.init -> void
+Toykhan.Hattat.Reports.ReportTextElement.Width.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.Reports.ReportTextElement.Width.init -> void
+Toykhan.Hattat.Reports.ReportValue
+Toykhan.Hattat.Reports.ReportValue.Format.get -> Toykhan.Hattat.Reports.ReportFormat!
+Toykhan.Hattat.Reports.ReportValue.Format.init -> void
+Toykhan.Hattat.Reports.ReportValue.Function.get -> Toykhan.Hattat.Reports.AggregateFunction?
+Toykhan.Hattat.Reports.ReportValue.Function.init -> void
+Toykhan.Hattat.Reports.ReportValue.Name.get -> string?
+Toykhan.Hattat.Reports.ReportValue.Name.init -> void
+Toykhan.Hattat.Reports.ReportValue.ReportValue(Toykhan.Hattat.Reports.ReportValueSource Source, string? Name, Toykhan.Hattat.Reports.AggregateFunction? Function, object? Value, Toykhan.Hattat.Reports.ReportFormat! Format) -> void
+Toykhan.Hattat.Reports.ReportValue.Source.get -> Toykhan.Hattat.Reports.ReportValueSource
+Toykhan.Hattat.Reports.ReportValue.Source.init -> void
+Toykhan.Hattat.Reports.ReportValue.Value.get -> object?
+Toykhan.Hattat.Reports.ReportValue.Value.init -> void
+Toykhan.Hattat.Reports.ReportValueSource
+Toykhan.Hattat.Reports.ReportValueSource.Aggregate = 2 -> Toykhan.Hattat.Reports.ReportValueSource
+Toykhan.Hattat.Reports.ReportValueSource.Column = 0 -> Toykhan.Hattat.Reports.ReportValueSource
+Toykhan.Hattat.Reports.ReportValueSource.Parameter = 1 -> Toykhan.Hattat.Reports.ReportValueSource
+Toykhan.Hattat.Reports.ReportWarning
+Toykhan.Hattat.Reports.ReportWarning.Count.get -> int
+Toykhan.Hattat.Reports.ReportWarning.Count.init -> void
+Toykhan.Hattat.Reports.ReportWarning.Kind.get -> Toykhan.Hattat.Reports.ReportWarningKind
+Toykhan.Hattat.Reports.ReportWarning.Kind.init -> void
+Toykhan.Hattat.Reports.ReportWarning.Message.get -> string!
+Toykhan.Hattat.Reports.ReportWarning.Message.init -> void
+Toykhan.Hattat.Reports.ReportWarning.Name.get -> string?
+Toykhan.Hattat.Reports.ReportWarning.Name.init -> void
+Toykhan.Hattat.Reports.ReportWarning.Path.get -> string!
+Toykhan.Hattat.Reports.ReportWarning.Path.init -> void
+Toykhan.Hattat.Reports.ReportWarning.ReportWarning(Toykhan.Hattat.Reports.ReportWarningKind Kind, string! Path, string? Name, int Count, string! Message) -> void
+Toykhan.Hattat.Reports.ReportWarningKind
+Toykhan.Hattat.Reports.ReportWarningKind.MissingColumn = 0 -> Toykhan.Hattat.Reports.ReportWarningKind
+Toykhan.Hattat.Reports.ReportWarningKind.MissingImage = 3 -> Toykhan.Hattat.Reports.ReportWarningKind
+Toykhan.Hattat.Reports.ReportWarningKind.MissingParameter = 1 -> Toykhan.Hattat.Reports.ReportWarningKind
+Toykhan.Hattat.Reports.ReportWarningKind.NotANumber = 2 -> Toykhan.Hattat.Reports.ReportWarningKind
+Toykhan.Hattat.Reports.ReportWarningKind.RepeatedHeaderDropped = 6 -> Toykhan.Hattat.Reports.ReportWarningKind
+Toykhan.Hattat.Reports.ReportWarningKind.SectionTooTall = 5 -> Toykhan.Hattat.Reports.ReportWarningKind
+Toykhan.Hattat.Reports.ReportWarningKind.TextCut = 4 -> Toykhan.Hattat.Reports.ReportWarningKind
+Toykhan.Hattat.Reports.StaticTextElement
+Toykhan.Hattat.Reports.StaticTextElement.Text.get -> string!
+Toykhan.Hattat.Reports.StaticTextElement.Text.init -> void
+Toykhan.Hattat.Reports.VerticalAlign
+Toykhan.Hattat.Reports.VerticalAlign.Middle = 1 -> Toykhan.Hattat.Reports.VerticalAlign
+Toykhan.Hattat.Reports.VerticalAlign.Top = 0 -> Toykhan.Hattat.Reports.VerticalAlign

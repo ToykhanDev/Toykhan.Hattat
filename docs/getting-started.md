@@ -8,8 +8,10 @@ write to. The shop, the names and the figures in the examples are invented.
 ## Install
 
 ```
-dotnet add package Toykhan.Hattat
+dotnet add package Toykhan.Hattat --prerelease
 ```
+
+(`--prerelease` is needed while the version is a preview.)
 
 The package targets .NET 8 and .NET 10 and brings its native libraries with it. It has no fonts: you give the library the font files
 that you want to use (they may be of the Noto family, which has an open license, or any font that you may embed in a PDF).
@@ -243,7 +245,7 @@ File.WriteAllBytes(Path.Combine(outputFolder, "page-1.png"), document.RenderPage
 - A stream does not have to support seeking or have a length. Neither method flushes or closes it. The body of a response in ASP.NET
   Core does not allow synchronous writes, so a response takes `SavePdfAsync`.
 - `RenderPage(pageIndex, dpi)` gives a PNG file of 8 bits for each of red, green, blue and alpha on a white page. Pages count from 0.
-- The same document gives the same PDF bytes every time: no date or other metadata is written in version 0.1.
+- The same document gives the same PDF bytes every time: no date or other metadata is written.
 
 More about both outputs, and about reading the text back from a PDF, is in [output.md](output.md) and
 [pdf-text-extraction.md](pdf-text-extraction.md).
@@ -287,3 +289,4 @@ File.WriteAllBytes(Path.Combine(outputFolder, "threads.pdf"), files[0]);
 - [fonts.md](fonts.md): registering fonts, matching, the fallback chain, what a missing character does.
 - [text-layout.md](text-layout.md): what the layout implements, how it is checked and where it stops.
 - [output.md](output.md) and [pdf-text-extraction.md](pdf-text-extraction.md): PDF and PNG, and how readers read the text back.
+- [reports.md](reports.md): the `Toykhan.Hattat.Reports` package, which makes a paginated document from a template and rows of data.

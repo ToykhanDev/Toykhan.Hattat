@@ -7,7 +7,7 @@ namespace Toykhan.Hattat.Tests.Text;
 
 /// <summary>
 /// Fixed cases of the script itemization of ScriptItemizer (UAX #24 and the Script_Extensions of UAX #24 section 5.1).
-/// Unicode publishes no conformance file for it, so every expected run was worked out by hand from the rules of the brief
+/// Unicode publishes no conformance file for it, so every expected run was worked out by hand from the rules of the standard
 /// (the rule numbers are named where a case depends on one), not taken from the output of the code. A run is written as
 /// "(start,length,Script)" in UTF-16 code units.
 /// </summary>
@@ -45,7 +45,7 @@ public class ScriptItemizerTests
         Assert.Equal(text.Length, position);
     }
 
-    // ---- the cases of the brief --------------------------------------------------------------------------------------
+    // ---- fixed cases -------------------------------------------------------------------------------------------------
 
     [Theory]
     [InlineData("abc", "(0,3,Latin)")]

@@ -7,7 +7,7 @@ namespace Toykhan.Hattat.Tests.Support;
 /// <summary>
 /// The kinds of system that the golden images are judged on, the limits of each kind for each part of the sample pages and the rule that sets them from
 /// what each part measured in CI, how a part is measured and judged, what is said when some are beyond their limits, and the log that each system writes
-/// of what it gives (decision K26), so that the test of the golden images can be trusted to look at every part on every system.
+/// of what it gives, so that the test of the golden images can be trusted to look at every part on every system.
 /// </summary>
 [Collection(GoldenImagesCollection.Name)]
 public class GoldenImagesTests
@@ -39,6 +39,22 @@ public class GoldenImagesTests
         using var fonts = TestFonts.Collection();
         var (document, regions) = SampleDocument.BuildWithRegions(fonts);
         return regions.Select(region => region.Name).Concat(Enumerable.Range(1, document.Pages.Count).Select(page => $"page {page}")).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    // The parts of the page of pictures: each region of the picture sample, and the whole page.
+    private static string[] PartsOfThePictures()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = PictureSample.Build(fonts);
+        return regions.Select(region => region.Name).Concat(Enumerable.Range(1, document.Pages.Count).Select(page => $"page {page} of pictures")).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    // The parts of the pages of the orders: one for each golden page of the orders (page-orders-1.png, page-orders-2.png ...).
+    private static string[] PartsOfTheOrders()
+    {
+        var pages = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "golden"), "page-orders-*.png").Length;
+        Assert.True(pages > 0, "the golden pages of the orders are not beside the tests");
+        return Enumerable.Range(1, pages).Select(page => $"page {page} of the orders").Order(StringComparer.Ordinal).ToArray();
     }
 
     private static readonly ImageSystem[] OtherSystems = [ImageSystem.LinuxArm64, ImageSystem.Windows, ImageSystem.MacOS];
@@ -90,10 +106,16 @@ public class GoldenImagesTests
     [Fact]
     public void Every_part_of_the_sample_pages_has_limits_on_every_kind_of_system_and_nothing_else_has()
     {
-        // A box added to the sample document, or a page, has to be given its row (and its numbers from CI) before the build is green on every system.
-        var parts = PartsOfTheSample();
+        // A box added to the sample document, a picture, or a page, has to be given its row (and its numbers from CI) before the build is green on every system.
+        var sample = PartsOfTheSample();
+        var pictures = PartsOfThePictures();
+        var orders = PartsOfTheOrders();
+        var parts = sample.Concat(pictures).Concat(orders).Order(StringComparer.Ordinal).ToArray();
 
-        OrdinalAssert.Equal(parts, GoldenImages.Parts.Order(StringComparer.Ordinal).ToArray());
+        OrdinalAssert.Equal(sample, GoldenImages.Parts.Order(StringComparer.Ordinal).ToArray());
+        OrdinalAssert.Equal(pictures, GoldenImages.PictureParts.Order(StringComparer.Ordinal).ToArray());
+        OrdinalAssert.Equal(orders, GoldenImages.OrderParts.Order(StringComparer.Ordinal).ToArray());
+        OrdinalAssert.Equal(parts, GoldenImages.AllParts.Order(StringComparer.Ordinal).ToArray());
         foreach (var system in Enum.GetValues<ImageSystem>())
         {
             OrdinalAssert.Equal(parts, GoldenImages.Calibrations(system).Keys.Order(StringComparer.Ordinal).ToArray());
@@ -110,13 +132,24 @@ public class GoldenImagesTests
     }
 
     [Fact]
+    public void A_part_is_in_one_list_of_parts_only()
+    {
+        // The parts of the sample document stay as they are (the test above holds it); those of the pictures and of the orders are in lists of their own.
+        var all = GoldenImages.Parts.Concat(GoldenImages.PictureParts).Concat(GoldenImages.OrderParts).ToArray();
+
+        Assert.Equal(all.Length, all.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(all.Length, GoldenImages.AllParts.Count);
+        Assert.Equal(all.Length, GoldenImages.Calibrations(ImageSystem.LinuxX64).Count);
+    }
+
+    [Fact]
     public void Linux_x64_has_the_strict_limits_for_every_part()
     {
         // Linux x64 is where the golden images are made: its limits are what they were before the kinds of system were told apart (the ink ratio of 0.995,
         // the mean difference of 1, and the total difference of 100 that sees one lost mark of a letter), and every part measured nothing that differs there.
         Assert.Equal(new ImageLimits(0.995, 1.0, 100), GoldenImages.Strict);
         Assert.Equal(100, GoldenImages.StrictMaxDifference);
-        foreach (var part in GoldenImages.Parts)
+        foreach (var part in GoldenImages.AllParts)
         {
             Assert.Equal(GoldenImages.Strict, GoldenImages.LimitsOf(ImageSystem.LinuxX64, part));
             Assert.Equal(new ImageWorst(1.0, 0.0, 0), GoldenImages.Calibrations(ImageSystem.LinuxX64)[part].Worst);
@@ -195,6 +228,18 @@ public class GoldenImagesTests
         Assert.Equal(GoldenImages.Strict, GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "english")); // measured to differ in nothing
         Assert.Equal(new ImageLimits(0.9847, 5.0, 3150), GoldenImages.LimitsOf(ImageSystem.MacOS, "arabic")); // 0.99470, 3.609, 2068
         Assert.Equal(new ImageLimits(0.9846, 8.0, 37800), GoldenImages.LimitsOf(ImageSystem.MacOS, "page 2")); // 0.99465, 6.361, 25175
+
+        // The page of pictures and the pages of the orders.
+        Assert.Equal(new ImageLimits(0.9776, 4.0, 133450), GoldenImages.LimitsOf(ImageSystem.Windows, "page 1 of the orders")); // 0.98766, 2.861, 88952
+        Assert.Equal(new ImageLimits(0.9853, 2.0, 223750), GoldenImages.LimitsOf(ImageSystem.Windows, "page 2 of the orders")); // 0.99538, 1.551, 149159
+        Assert.Equal(new ImageLimits(0.9897, 1.0, 9550), GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "page 2 of the orders")); // 0.99973, 0.066, 6362
+        Assert.Equal(new ImageLimits(0.9892, 1.5, 86850), GoldenImages.LimitsOf(ImageSystem.MacOS, "page 5 of the orders")); // 0.99926, 1.121, 57874
+        Assert.Equal(new ImageLimits(0.99, 1.0, 1100), GoldenImages.LimitsOf(ImageSystem.Windows, "page 1 of pictures")); // 1, 0.006, 715
+        Assert.Equal(new ImageLimits(0.99, 1.0, 1800), GoldenImages.LimitsOf(ImageSystem.MacOS, "page 1 of pictures")); // 1, 0.010, 1198
+        Assert.Equal(new ImageLimits(0.99, 1.0, 1000), GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "backdrop")); // 1, 0.012, 658
+        Assert.Equal(new ImageLimits(0.99, 1.0, 550), GoldenImages.LimitsOf(ImageSystem.MacOS, "colours")); // 1, 0.017, 341
+        Assert.Equal(GoldenImages.Strict, GoldenImages.LimitsOf(ImageSystem.Windows, "small-code")); // measured to differ in nothing
+        Assert.Equal(GoldenImages.Strict, GoldenImages.LimitsOf(ImageSystem.LinuxArm64, "colours")); // measured to differ in nothing
     }
 
     [Fact]
@@ -204,7 +249,7 @@ public class GoldenImagesTests
 
         foreach (var system in Enum.GetValues<ImageSystem>())
         {
-            foreach (var part in GoldenImages.Parts)
+            foreach (var part in GoldenImages.AllParts)
             {
                 var limits = GoldenImages.LimitsOf(system, part)!.Value;
                 Assert.True(limits.MinInkRatio <= strict.MinInkRatio, $"{GoldenImages.NameOf(system)}: {part}: ink ratio");

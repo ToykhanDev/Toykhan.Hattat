@@ -23,6 +23,12 @@ namespace Toykhan.Hattat.Documents;
 /// is given a space for the tab and the zero width space for a control character, and its text is not written here); it is written as a string of
 /// JSON.
 /// </description></item>
+/// <item><description>
+/// <c>image x= y= width= height= pixels=&lt;w&gt;x&lt;h&gt; gray=0|1 sha256=&lt;hex&gt;</c>: the place and the size are those that the picture is
+/// drawn at (1/64 of a point); the pixels are those of the image with the turn that its file asks for applied; <c>gray</c> is 1 for a picture that is
+/// drawn in grey; and the hash (SHA-256, in lower case) is that of the bytes of the file, which tells one picture from another without the pixels in
+/// the text.
+/// </description></item>
 /// </list>
 /// The numbers are integers (1/64 of a point), colours are <c>#RRGGBBAA</c>, and no number is written with the rules of a culture.
 /// </summary>
@@ -60,6 +66,13 @@ internal static class DisplayListWriter
                         break;
                     case GlyphRunItem glyphs:
                         WriteGlyphs(text, glyphs, families);
+                        break;
+                    case ImageItem image:
+                        text.Append("image x=").Append(N(image.XFixed)).Append(" y=").Append(N(image.YFixed))
+                            .Append(" width=").Append(N(image.WidthFixed)).Append(" height=").Append(N(image.HeightFixed))
+                            .Append(" pixels=").Append(N(image.Image.PixelWidth)).Append('x').Append(N(image.Image.PixelHeight))
+                            .Append(" gray=").Append(image.Grayscale ? '1' : '0')
+                            .Append(" sha256=").Append(Convert.ToHexString(image.Image.Sha256).ToLowerInvariant()).Append('\n');
                         break;
                     default:
                         throw new InvalidOperationException($"The display item {item.GetType().Name} is not known to the writer.");

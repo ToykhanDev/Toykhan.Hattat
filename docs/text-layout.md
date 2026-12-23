@@ -45,6 +45,13 @@ where the layout stops. How to use it is in [getting-started.md](getting-started
 - **Height of a line.** The ascent, the descent and the line gap that the font file gives, the largest of each of the fonts that the
   paragraph uses; or the font size times `TextStyle.LineHeight` if the style sets one. The baseline is at the distance of the ascent below
   the top of the line.
+- **Ink of a line.** `TextLine.InkTop` and `InkBottom` are the top of the highest ink of the line and the bottom of the lowest, measured
+  from the top of the layout. The ink of a glyph is the box that the font gives for it (the box that a TrueType font stores with the
+  glyph; for a CFF font, the box of the points of its outline), at the size of the text and where the line puts it (a mark above a letter,
+  every font of the line, the ellipsis of a cut line), taken outward to 1/64 of a point (less a thousandth of a step of noise). That box
+  is mostly within a step of the outline, but it can be somewhat larger; and where the box that a font gives is smaller than its outline,
+  the part of the outline that is out of the box is outside the bounds. They are not tied to the box of the line: a line height below what
+  the font needs puts the ink out of it. A line with no ink has both at its baseline.
 - **Shaping and cuts.** A line is cut only at a cluster boundary, and where HarfBuzz says that a cut changes the glyphs (a kerned pair, the
   form of an Arabic letter at the end of a word) the part of the line is shaped again, so the letters are right on both sides of the cut.
 
@@ -86,7 +93,7 @@ is reported once for each different character. See [fonts.md](fonts.md).
 
 ## Known limits
 
-Version 0.1 does not do the following, and does not pretend to:
+The library does not do the following, and does not pretend to:
 
 - **One style for each text box.** The whole text has one family, size, weight and colour; there is no bold word inside a paragraph.
 - **No line breaking that needs a dictionary.** Thai, Lao, Khmer and Burmese have no spaces between words. Without a dictionary UAX #14 gives no break opportunity inside such a run

@@ -2,7 +2,7 @@ namespace Toykhan.Hattat;
 
 /// <summary>
 /// A box of text on a page: where it is, the width that its lines are wrapped in, and the text with its style. The box is
-/// given to <see cref="Page.AddText"/>, which lays the text out at once. All of the text has one style.
+/// given to <see cref="Page.AddText(TextBox)"/>, which lays the text out at once. All of the text has one style.
 /// </summary>
 public sealed record TextBox
 {

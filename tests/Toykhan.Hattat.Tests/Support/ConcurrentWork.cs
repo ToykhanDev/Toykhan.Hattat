@@ -15,11 +15,15 @@ internal static class ConcurrentWork
     /// </summary>
     /// <param name="workers">The number of threads.</param>
     /// <param name="work">The work of one thread; its argument is the number of the worker, from 0.</param>
-    public static void Run(int workers, Action<int> work)
+    public static void Run(int workers, Action<int> work) => Run(workers, work, HangDumps.OfProcess);
+
+    /// <summary>The form that the tests drive: the dumps that a worker that does not start or finish takes are given.</summary>
+    internal static void Run(int workers, Action<int> work, HangDumps dumps)
     {
         using var barrier = new Barrier(workers);
         var failures = new ConcurrentQueue<Exception>();
         var threads = new Thread[workers];
+        var started = new bool[workers];
         for (var w = 0; w < workers; w++)
         {
             var worker = w;
@@ -27,7 +31,15 @@ internal static class ConcurrentWork
             {
                 try
                 {
-                    Assert.True(barrier.SignalAndWait(TimeSpan.FromSeconds(30)), "The other workers did not start.");
+                    Volatile.Write(ref started[worker], true);
+                    if (!barrier.SignalAndWait(TimeSpan.FromSeconds(30)))
+                    {
+                        var missing = Enumerable.Range(0, workers).Where(n => !Volatile.Read(ref started[n]));
+                        Assert.Fail(
+                            $"The other workers did not start (workers that did not reach the barrier: {string.Join(", ", missing)}). " +
+                            $"{HangDumps.PoolAndCollector()} {dumps.Take("ConcurrentWork")}");
+                    }
+
                     work(worker);
                 }
                 catch (Exception ex)
@@ -41,9 +53,20 @@ internal static class ConcurrentWork
             threads[w].Start();
         }
 
-        foreach (var thread in threads)
+        for (var w = 0; w < workers; w++)
         {
-            Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "A worker did not finish.");
+            if (!threads[w].Join(TimeSpan.FromSeconds(60)))
+            {
+                var unfinished = Enumerable.Range(w, workers - w).Where(n => threads[n].IsAlive).ToArray();
+                Assert.Fail(
+                    string.Join(
+                        " ",
+                        [
+                            .. failures.Select(failure => failure.Message),
+                            $"A worker did not finish (workers that did not: {string.Join(", ", unfinished)}). " +
+                            $"{HangDumps.PoolAndCollector()} {dumps.Take("ConcurrentWork")}",
+                        ]));
+            }
         }
 
         Assert.Empty(failures);

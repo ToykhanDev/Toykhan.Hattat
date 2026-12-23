@@ -251,7 +251,7 @@ public class UnicodePropertiesTests
     public void Line_break_class_is_returned_unresolved(int codePoint, string expected) =>
         Assert.Equal(Member<LineBreakClass>(expected), UnicodeProperties.GetLineBreakClass(codePoint));
 
-    // The brief's rows and the defaults of unassigned code points (LineBreak.txt lists the ID and PR ranges).
+    // Fixed rows, and the defaults of unassigned code points (LineBreak.txt lists the ID and PR ranges).
     [Theory]
     [InlineData(0x4E2D, "ID")]
     [InlineData(0x1F600, "ID")]

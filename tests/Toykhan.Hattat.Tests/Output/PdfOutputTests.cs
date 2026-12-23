@@ -1069,9 +1069,36 @@ public class PdfOutputTests
         }
     }
 
+    [Fact]
+    public void Pdf_and_image_agree_on_where_each_picture_is()
+    {
+        // The pictures are drawn by the same method as the glyphs: what the PDF holds is where the display list puts each picture, to 0.05 pt (the
+        // file has the positions to 0.001), in the order of the list, and the page image has them in the same places (the golden image of the
+        // pictures).
+        using var fonts = TestFonts.Collection();
+        var (document, _) = PictureSample.Build(fonts);
+        var items = document.BuildDisplayLists()[0].Items.OfType<ImageItem>().ToList();
+        using var pdf = PdfDocument.Open(Save(document));
+        var page = pdf.GetPage(1);
+
+        var images = page.GetImages().ToList();
+
+        Assert.Equal(items.Count, images.Count);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var box = images[i].BoundingBox;
+            Assert.True(Math.Abs(box.Left - (items[i].XFixed / 64.0)) <= 0.05, $"picture {i}: left {box.Left} against {items[i].XFixed / 64.0}");
+            Assert.True(Math.Abs(box.Right - ((items[i].XFixed + items[i].WidthFixed) / 64.0)) <= 0.05, $"picture {i}: right {box.Right}");
+            Assert.True(Math.Abs(box.Top - (page.Height - (items[i].YFixed / 64.0))) <= 0.05, $"picture {i}: top {box.Top}");
+            var bottom = page.Height - ((items[i].YFixed + items[i].HeightFixed) / 64.0);
+            Assert.True(Math.Abs(box.Bottom - bottom) <= 0.05, $"picture {i}: bottom {box.Bottom}");
+            Assert.Equal((items[i].Image.PixelWidth, items[i].Image.PixelHeight), (images[i].WidthInSamples, images[i].HeightInSamples));
+        }
+    }
+
     // ---- several threads --------------------------------------------------------------------------------------------------
 
-    // A document whose setting up is done may be written and drawn from any number of threads at the same time (decision K25), and each call gives
+    // A document whose setting up is done may be written and drawn from any number of threads at the same time, and each call gives
     // what a call that is alone gives, to the byte. The eight threads begin each round together, and each does another of the five kinds of output
     // than the one next to it, so that the saves of one document, the saves page by page and the images of its two pages are all under way at once.
     [Fact]
@@ -1179,7 +1206,7 @@ public class PdfOutputTests
         }
     }
 
-    // A known limit of the reference reader (decision K22): for this paragraph poppler (pdftotext 26.01) gives, for the same file, the parts in the order of the
+    // A known limit of the reference reader: for this paragraph poppler (pdftotext 26.01) gives, for the same file, the parts in the order of the
     // text at one time and in the order of sight at another, whichever its analysis of the page ends with. So both are accepted here, and what is pinned is what
     // does not vary: the letters are all there (spaces left out, as the reader adds one beside an Arabic letter that the font draws as a base glyph and a
     // mark) and the number is in one piece. The order of the text is what the records of the file say, and Rtl_paragraph_with_digits_reads_back_in_logical_order

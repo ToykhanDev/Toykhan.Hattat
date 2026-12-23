@@ -1,9 +1,9 @@
 # Fonts
 
-**The application supplies the fonts.** The library has no font of its own and never reads the fonts of the operating system (in
-version 0.1 there is no option to turn that on). The same document therefore looks the same on every machine that gets the same font
-files. The code of this page is compiled and run by the tests; `fontFolder` and `outputFolder` are the folder of your font files and the
-folder to write to.
+**The application supplies the fonts.** The library has no font of its own and never reads the fonts of the operating system (there
+is no option to turn that on). The same document therefore looks the same on every machine that gets the same font
+files. The code of this page is compiled and run by the tests. It needs `using Toykhan.Hattat;`, and it reads `fontFolder` and `outputFolder`
+as the folder of your font files and the folder to write to.
 
 ## Registering fonts
 
