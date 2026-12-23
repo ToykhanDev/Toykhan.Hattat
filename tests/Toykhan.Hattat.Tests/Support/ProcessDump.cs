@@ -28,9 +28,10 @@ internal enum DumpKind
 /// <remarks>
 /// <para>
 /// The protocol is that of https://github.com/dotnet/diagnostics/blob/main/documentation/design-docs/ipc-protocol.md.
-/// On Windows the endpoint is the named pipe <c>dotnet-diagnostic-{pid}</c>, elsewhere a Unix domain socket file <c>dotnet-diagnostic-{pid}-{key}-socket</c> in the temporary folder (the
-/// one that TMPDIR names, as the runtime reads it). A request is a header of 20 bytes (the magic <c>DOTNET_IPC_V1</c> and a 0 byte, the size of the
-/// whole message, the command set, the command id and two reserved bytes) and a payload; all numbers are little-endian.
+/// On Windows the endpoint is the named pipe <c>dotnet-diagnostic-{pid}</c>, elsewhere a Unix domain socket file
+/// <c>dotnet-diagnostic-{pid}-{key}-socket</c> in the temporary folder (the one that TMPDIR names, as the runtime reads it). A request is a header of
+/// 20 bytes (the magic <c>DOTNET_IPC_V1</c> and a 0 byte, the size of the whole message, the command set, the command id and two reserved bytes) and
+/// a payload; all numbers are little-endian.
 /// </para>
 /// <para>
 /// The exchange is done on a thread of its own, with calls that block, and not on the thread pool: this is used when a call did not end, and the
@@ -49,8 +50,8 @@ internal static class ProcessDump
 
     /// <summary>
     /// Asks the runtime of this process to write a dump to <paramref name="path"/> (a folder that is not there is made).
-    /// Returns true when the runtime answered that it was done and the file is there and not empty. It throws for none of: an I/O, socket, pipe, protocol or timeout failure, a
-    /// runtime that has no diagnostic endpoint; it returns false and says why in <paramref name="failure"/>.
+    /// Returns true when the runtime answered that it was done and the file is there and not empty. It throws for none of: an I/O, socket,
+    /// pipe, protocol or timeout failure, a runtime that has no diagnostic endpoint; it returns false and says why in <paramref name="failure"/>.
     /// </summary>
     /// <param name="path">Where the dump is written.</param>
     /// <param name="kind">What the dump holds.</param>

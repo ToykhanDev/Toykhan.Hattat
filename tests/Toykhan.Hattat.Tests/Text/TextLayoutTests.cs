@@ -739,6 +739,29 @@ public class TextLayoutTests
         Assert.DoesNotContain(layout.LayoutLines[0].Fragments, fragment => fragment.Run.GlyphIds.Contains(EllipsisGlyph(latin)));
     }
 
+    // A known limit (docs/text-layout.md): the line that is cut is analyzed for direction on its own. The Arabic letters of the line before make
+    // the digits of the whole line Arabic numbers (rule W2 of UAX #9), which do not join around the plus sign; the cut line does not see them.
+    [Fact]
+    public void The_line_that_is_cut_is_read_without_the_letters_of_the_lines_before_it()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        const string text = "مستشفيات 1+2 مستشفيات";
+        var width = Length.Pt(Create(fonts, "مستشفيات").Lines[0].Width.Points + 1);
+
+        var whole = Create(fonts, text, options: new TextLayoutOptions { MaxWidth = width });
+        var cut = Create(fonts, text, options: new TextLayoutOptions { MaxWidth = width, MaxLines = 2 });
+
+        Assert.True(cut.IsTruncated);
+        Assert.Equal("2+1", DigitsAsSeen(whole.LayoutLines[1]), StringComparer.Ordinal);
+        Assert.Equal("1+2", DigitsAsSeen(cut.LayoutLines[1]), StringComparer.Ordinal);
+    }
+
+    // The digits and plus signs of a line from left to right: the fragments and the glyphs of each run are in that order.
+    private static string DigitsAsSeen(LayoutLine line) =>
+        string.Concat(line.Fragments.SelectMany(fragment => Enumerable.Range(0, fragment.Run.GlyphIds.Length)
+            .Select(glyph => Encoding.UTF8.GetString(fragment.Run.Utf8Text.ToArray().AsSpan((int)fragment.Run.Clusters[glyph]))[0])
+            .Where(character => character is '1' or '2' or '+')));
+
     [Fact]
     public void The_ellipsis_leaves_the_longest_text_that_fits()
     {

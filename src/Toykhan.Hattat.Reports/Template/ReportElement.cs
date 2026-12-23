@@ -165,8 +165,8 @@ public sealed record PageNumberElement : ReportTextElement
 /// Where no place keeps all of that the rule is cut into more than one line, where one of these crosses it: a fill, the background of a text or a
 /// picture that crosses it or lies wholly inside it, a line or an outline that overlaps it or comes within a point of its side, and the letters of
 /// a printed line whose ink reaches it. The letters of a line are taken together, from its first letter to its last and from its highest ink to its
-/// lowest, so a letter that hangs or rises anywhere on the line cuts a rule that passes under other letters of it. A line that is not opaque is
-/// drawn as it is.
+/// lowest, so a letter that hangs or rises to a rule anywhere on the line counts as crossing it, also where the rule passes under other letters of
+/// the line. A line that is not opaque is drawn as it is.
 /// </remarks>
 public sealed record LineElement : ReportElement
 {

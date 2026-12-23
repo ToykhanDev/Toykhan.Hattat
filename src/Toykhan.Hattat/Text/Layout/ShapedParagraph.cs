@@ -66,7 +66,8 @@ internal sealed class ShapedParagraph
     /// <b>Characters that are missing</b> (no font of the family and of the fallback chain has a glyph for them, or the font that has
     /// the character lacks a mark that goes with it): <see cref="MissingGlyphBehavior.ThrowException"/> throws a
     /// <see cref="HattatFontException"/> that names the first of them as U+XXXX; the other two draw the glyph 0 of the font that was
-    /// asked for, and <see cref="MissingGlyphBehavior.WarnAndUsePlaceholder"/> adds one <see cref="HattatWarningKind.MissingGlyph"/>
+    /// asked for (a mark that the fallback font of its letter lacks has that of the fallback font), and
+    /// <see cref="MissingGlyphBehavior.WarnAndUsePlaceholder"/> adds one <see cref="HattatWarningKind.MissingGlyph"/>
     /// warning for each different code point of the paragraph. A paragraph that is a part of a longer text makes its own warnings:
     /// the caller removes the repeated ones (they are equal records).
     /// </para>

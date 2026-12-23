@@ -52,8 +52,9 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "fonts.pdf")))
   a file that lists more is refused with a `HattatFontException`, and nothing of it is registered. The faces of a file share one copy of it, so a file
   of 20 MB with five faces takes about 20 MB of memory; a face that is skipped as a duplicate keeps no copy.
 - A file that is not a font, or is damaged, is refused with a `HattatFontException` and nothing of it is registered.
-- `Dispose` releases the native font objects. A layout or a document that is using a face at that moment finishes the step it is in; any later use of
-  the collection throws `ObjectDisposedException`. Dispose the collection after the documents that use it are done.
+- `Dispose` releases the native font objects. A layout or a document that is using a face at that moment finishes the step it is in. After it,
+  adding a font, `SetFallback` and laying out text with the collection throw `ObjectDisposedException`; `Families` and `Fallback` can still be read.
+  Dispose the collection after the documents that use it are done.
 - Check the license of a font before you embed it. A PDF holds the glyphs of the text that was printed, as a subset of the font.
 
 ## How a font is found
