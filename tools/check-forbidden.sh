@@ -37,7 +37,8 @@
 # matched) is printed only when no pattern is in it (the expression of a tree line is a pattern too). Nor is the pattern list printed:
 # when git grep or grep cannot use a pattern, it prints the pattern in its error message (git grep: "In '<file>' at 1, '<pattern>':
 # Invalid regular expression"; busybox grep: "bad regex '<pattern>'"). So the error output of those tools is thrown away, and a scan
-# that fails says only that it could not run, with the tool and the exit status (the list is one possible cause, git another).
+# that fails says that it could not run, with the tool and the exit status. For git grep it also says whether the list or git was at
+# fault (see git_grep_cause); for grep the list is one possible cause and grep another.
 #
 # File names are listed with core.quotePath=false: by default git prints a name with non-ASCII characters
 # as "caf\303\251.txt", which no pattern written with the character would match. The scans of tree lines read the contents with it too,
@@ -171,17 +172,35 @@ found=0
 
 # grep exits 0 for a match, 1 for none and above 1 when it failed (a pattern it cannot use, for one). A failure
 # must not be read as "no match", or a list that cannot be applied would let everything through. The message names
-# the tool and the exit status, and that the scan could not run; it does not say why, because it cannot know: git grep
-# exits with 128 for a broken repository as it does for a pattern that is not valid, and a grep that fails for another
-# reason gives 2 as well. The patterns are not in it (see the top of this file), and every command that reads the
-# pattern list runs with its standard error thrown away (2>/dev/null) for the same reason.
-# scan_failed <tool> <exit status>
+# the tool and the exit status, and that the scan could not run. The patterns are not in it (see the top of this file),
+# and every command that reads the pattern list runs with its standard error thrown away (2>/dev/null) for the same reason.
+# Of grep the message does not say why, because it cannot know. git grep exits with 128 for a broken repository as it does
+# for a pattern that is not valid, so what it was is found out by further runs (git_grep_cause). Its own error message is
+# not shown for that either: it may name a file, and the log is public.
+# scan_failed <tool> <exit status> <why>
 scan_failed() {
-    echo "check-forbidden: the scan could not run: $1 failed with exit status $2. The pattern list may not be valid (every pattern has to be an extended regular expression), or git may have failed; the patterns are never printed." >&2
+    echo "check-forbidden: the scan could not run: $1 failed with exit status $2. $3" >&2
     exit 2
 }
 
-grep_failed() { scan_failed grep "$1"; }
+grep_failed() {
+    scan_failed grep "$1" "The pattern list may not be valid (every pattern has to be an extended regular expression), or grep may have failed; the patterns are never printed."
+}
+
+# Why git grep failed. It is given the whole list and an empty file that it reads without a repository (--no-index): if that fails, and
+# the same with a harmless expression does not, the list has an expression that git grep cannot use; otherwise git itself is what failed.
+git_grep_cause() {
+    : > "$work/empty"
+    (cd "$work" && git grep --no-index -q -i -E -f printable -- empty) > /dev/null 2>&1
+    if [ $? -gt 1 ]; then
+        (cd "$work" && git grep --no-index -q -E -e x -- empty) > /dev/null 2>&1
+        if [ $? -le 1 ]; then
+            echo "An expression of the pattern list is one that git grep cannot use (every pattern has to be an extended regular expression); the patterns are never printed."
+            return
+        fi
+    fi
+    echo "The failure is git's (the repository, its index, an object or git itself), not the pattern list's; the patterns are never printed."
+}
 
 # printable <path>: the path, unless a forbidden pattern is in it or grep cannot tell whether one is. Then a note says that it is not printed
 # (the failure of that grep is not reported here: the scans report it). For a path that is printed as the place of something else that was found.
@@ -220,7 +239,7 @@ report_content() {
         done < "$2"
         found=1
     elif [ "$1" -ne 1 ]; then
-        scan_failed "git grep" "$1"
+        scan_failed "git grep" "$1" "$(git_grep_cause)"
     fi
 }
 
