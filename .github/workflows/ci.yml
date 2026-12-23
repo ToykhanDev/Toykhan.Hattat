@@ -43,23 +43,70 @@ jobs:
       - name: Install poppler (reference PDF reader)
         if: matrix.name == 'linux-x64'
         run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      # The conformance tests read the Unicode test files from artifacts/ucd. The cache holds only what unicode.org
+      # publishes, and fetch.sh checks every file against its pinned digest again, so a cache that was altered is detected
+      # and its files are fetched anew. The key differs from that of the unicode-tables job, whose cache has no test files.
+      - name: Cache the Unicode data and test files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ucd
+          key: ucd-tests-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
+      - name: Fetch the Unicode conformance test files
+        shell: bash
+        run: bash tools/unicode/fetch.sh --tests
       - name: Build
         run: dotnet build -c Release
+      # The blame options make a test host that ends without a result leave the name of the test that it was running (in
+      # Sequence_*.xml, and in the log) and a dump. A test that does not end for 10 minutes is dumped and stopped the same way.
       - name: Test
         env:
           HATTAT_REQUIRE_POPPLER: ${{ matrix.name == 'linux-x64' && '1' || '0' }}
-        run: dotnet test -c Release --no-build
+          HATTAT_LINEAR_TIME_LOG: ${{ runner.temp }}/linear-time.log
+          HATTAT_IMAGE_DIFF_LOG: ${{ runner.temp }}/image-diff.log
+        run: >
+          dotnet test -c Release --no-build
+          --blame-crash --blame-hang-timeout 10m
+          --results-directory "${{ runner.temp }}/test-results"
+      - name: Upload the crash and hang data of the tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-blame-${{ matrix.name }}
+          path: ${{ runner.temp }}/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+      # The sample program writes a PDF and a PNG file to out/ (at the root of the checkout). It was built by the Build step, which
+      # builds the whole solution.
+      - name: Run the sample program
+        shell: bash
+        run: |
+          dotnet run --project samples/HelloHattat -c Release --no-build
+          test -s out/hello.pdf
+          test -s out/hello.png
+      # The log of the timing tests has a line for each measurement, whether the test passed or not. The lines that begin with "test of
+      # the helper" are the helper's own tests, two of which measure slow work on purpose. The log of the golden images has a line for each
+      # part of the sample pages and each whole page, whether the test passed or not: what this system gives, and the limits that it was
+      # judged by (the limits of each kind of system are set from these lines).
       - name: Gate measurements
         if: always()
         shell: bash
-        run: cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
+        run: |
+          cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
+          echo "linear time: work, size, ratio (at most 25), small ms, large ms, runtime, then for the small and the large input the GC pause ms (not in the times), the collections and the MB allocated"
+          if [ -f "$RUNNER_TEMP/linear-time.log" ]; then cat "$RUNNER_TEMP/linear-time.log"; fi
+          echo "image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime"
+          if [ -f "$RUNNER_TEMP/image-diff.log" ]; then cat "$RUNNER_TEMP/image-diff.log"; fi
 
   # Alpine is run with "docker run" instead of a job container: JavaScript actions
   # do not start inside Alpine containers on arm64 runners.
+  #
+  # The tests of both frameworks run on musl, as they do on the other systems. The image (tools/ci/alpine.Dockerfile) is the SDK of .NET 10 with the runtime of
+  # .NET 8 next to the runtime of .NET 10: the library is built for both frameworks once, and the tests of net10.0 and of net8.0 are two runs of the same
+  # command, each on its own runtime (the line GATE of the measurements names it).
   musl:
     name: musl (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -71,13 +118,194 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Test on Alpine (musl)
+      # The files are fetched here, on the runner, before "docker run" and not inside the container: fetch.sh is a bash
+      # script, and the container only has to read the files from the checkout that it mounts at /work. The cache is the
+      # one of the build-test jobs.
+      - name: Cache the Unicode data and test files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ucd
+          key: ucd-tests-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
+      - name: Fetch the Unicode conformance test files
+        run: bash tools/unicode/fetch.sh --tests
+      # The images are pinned by digest, like the actions above (see the Dockerfile for how to move them).
+      - name: Make the image with the SDK and both runtimes
+        run: docker build -t hattat-musl -f tools/ci/alpine.Dockerfile tools/ci
+      - name: Build on Alpine (musl)
+        id: build
         run: >
           docker run --rm
           -v "$PWD:/work" -w /work
           -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
-          mcr.microsoft.com/dotnet/sdk:10.0-alpine
-          sh -c "dotnet test -c Release -f net10.0 && cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt"
+          hattat-musl
+          dotnet build -c Release
+      # The measurements are printed also when the tests fail (the exit status of the tests is kept), as the "Gate measurements" step of the
+      # other jobs does. The tests of net8.0 run also when those of net10.0 have failed, so that a failure of one framework does not hide the other.
+      - name: Test on Alpine (musl), net10.0
+        run: >
+          docker run --rm
+          -v "$PWD:/work" -w /work
+          -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
+          -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
+          -e HATTAT_IMAGE_DIFF_LOG=/tmp/image-diff.log
+          hattat-musl
+          sh -c "dotnet test -c Release -f net10.0 --no-build --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results/net10.0; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net10.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
+      - name: Test on Alpine (musl), net8.0
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: >
+          docker run --rm
+          -v "$PWD:/work" -w /work
+          -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
+          -e HATTAT_LINEAR_TIME_LOG=/tmp/linear-time.log
+          -e HATTAT_IMAGE_DIFF_LOG=/tmp/image-diff.log
+          hattat-musl
+          sh -c "dotnet test -c Release -f net8.0 --no-build --blame-crash --blame-hang-timeout 10m --results-directory /work/test-results/net8.0; status=\$?; cat tests/Toykhan.Hattat.Tests/bin/Release/net8.0/gate-measurements.txt /tmp/linear-time.log; echo 'image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime'; cat /tmp/image-diff.log; exit \$status"
+      # The container runs as root, so what it leaves in the checkout belongs to root: the runner takes it over, to read it.
+      - name: Take over the crash and hang data of the tests
+        if: failure()
+        run: |
+          if [ -d test-results ]; then sudo chown -R "$(id -u):$(id -g)" test-results; fi
+      - name: Upload the crash and hang data of the tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-blame-musl-${{ matrix.name }}
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The package: what "dotnet pack" makes of the library, looked through by tools/check-package.sh (the files that are in it, its license, its
+  # dependencies, nothing in it that must not be published). It is kept as an artifact (packages), which the smoke tests below take and try, so
+  # that what is tried is the package that was checked and not another that a job made for itself; and what a pull request would publish can be
+  # looked at. Nothing is published from here; that is done by release.yml, for a tag, after the approval of a person.
+  # The history is fetched in full because Nerdbank.GitVersioning counts commits, and no credentials are kept in the checkout.
+  pack:
+    name: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Pack
+        run: dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages
+      # The pattern list is given to this step only, and not to a pull request from a fork, which cannot have it (as in the job policy).
+      - name: Check the package
+        env:
+          HATTAT_FORBIDDEN_PATTERNS: ${{ secrets.HATTAT_FORBIDDEN_PATTERNS }}
+        run: |
+          if [ "$IS_FORK" = "true" ]; then
+            echo "Pull request from a fork: the pattern list is not available here, so the check of the package is skipped."
+            echo "A maintainer runs it before merging."
+            exit 0
+          fi
+          bash tools/check-package.sh artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
+      - name: What is in the package
+        run: |
+          unzip -l artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg
+          unzip -p artifacts/packages/Toykhan.Hattat.[0-9]*.nupkg Toykhan.Hattat.nuspec
+      - name: Upload the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+          if-no-files-found: error
+          retention-days: 14
+
+  # The smoke test of the package (tools/smoke-test-package.sh): what a person who installs it does. A console project outside the repository takes
+  # the package from a local source with a PackageReference, restores the dependencies from nuget.org, makes a one-page document and writes it as a
+  # PDF and as a PNG image. It runs on one system of each kind (Linux, Windows, macOS here, Alpine below), on both frameworks.
+  # The package is the artifact of the job pack, which made it and checked it: no job here packs the library for itself, so the package that is tried
+  # is the one that was checked (and the one that a release would publish is the one that its own checks made, see release.yml). The jobs wait for the
+  # job pack, and not for build-test and musl.
+  package-smoke:
+    name: package-smoke (${{ matrix.name }})
+    needs: pack
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, runner: ubuntu-24.04 }
+          - { name: windows-x64, runner: windows-2025 }
+          - { name: macos-arm64, runner: macos-15 }
+    steps:
+      # The checkout is for the script and for the font that it uses; no history is needed, as nothing is versioned here.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: global.json
+      - name: Download the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Smoke test of the package
+        shell: bash
+        run: bash tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
+
+  # The same on Alpine (musl), in the image of the musl job (the SDK of .NET 10 with the runtime of .NET 8 added to it, so that both frameworks run) and
+  # run with "docker run" for the reason that is given there.
+  package-smoke-musl:
+    name: package-smoke (alpine-x64)
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: artifacts/packages
+      - name: Make the image with the SDK and both runtimes
+        run: docker build -t hattat-musl -f tools/ci/alpine.Dockerfile tools/ci
+      - name: Smoke test on Alpine (musl)
+        run: >
+          docker run --rm
+          -v "$PWD:/work" -w /work
+          -e DOTNET_NOLOGO=true -e DOTNET_CLI_TELEMETRY_OPTOUT=true
+          hattat-musl
+          sh tools/smoke-test-package.sh artifacts/packages net8.0 net10.0
+
+  # The Unicode tables in src/Toykhan.Hattat/Unicode are generated from the Unicode data files, which are pinned by
+  # SHA-256 digest. This job fetches the files, generates the tables again and fails if the committed ones differ.
+  unicode-tables:
+    name: unicode-tables
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # The cache holds only what unicode.org publishes. fetch.sh checks every file in it against the digests again,
+      # so a cache that was altered is detected and its files are fetched anew.
+      - name: Cache the Unicode data files
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: artifacts/ucd
+          key: ucd-${{ hashFiles('tools/unicode/ucd-17.0.0.sha256') }}
+      - name: Fetch the Unicode data files
+        run: bash tools/unicode/fetch.sh
+      - name: The committed tables are what the generator writes
+        run: bash tools/unicode/generate.sh --check
+      - name: Tests of the fetch and generate scripts
+        run: bash tools/tests/unicode.test.sh
 
   policy:
     name: policy
@@ -145,3 +373,10 @@ jobs:
           bash tools/check-licenses.sh
       - name: Hook tests
         run: bash tools/tests/hooks.test.sh
+      # The tests of the package checker and of the script of the release notes. They build packages by hand (zip and unzip are on the runner).
+      - name: Package tests
+        run: bash tools/tests/package.test.sh
+      # The rules of the workflow files for the jobs that try and publish the package and for the image of the Alpine jobs (pinned actions and images,
+      # the package that is tried and published is the one that was checked, both frameworks on Alpine).
+      - name: Workflow tests
+        run: bash tools/tests/workflows.test.sh

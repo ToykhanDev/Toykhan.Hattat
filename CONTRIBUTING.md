@@ -20,6 +20,8 @@ This enables the hooks in `.githooks`. They run before every commit and check fo
 4. **Forbidden patterns.** A scan for text that must never be committed (names, domains, local paths, keys).
    The pattern list is deliberately kept outside the repository; `setup-hooks.sh` tells you how to point the
    hook at your own list.
+   A line of the list is an extended regular expression, or `tree [!path ...] => expression`, which is looked for only in the
+   files as they are now. The head of `tools/check-forbidden.sh` describes the format.
 
 CI runs the same checks, so skipping the hooks does not skip the rules.
 
@@ -44,12 +46,47 @@ type(scope): subject
 ## Tests
 
 ```bash
+bash tools/unicode/fetch.sh --tests   # the Unicode conformance test files; the tests that read them fail without them
 dotnet test -c Release
 bash tools/tests/hooks.test.sh
+bash tools/tests/package.test.sh      # the package checker and the notes of a release; needs zip and unzip
 ```
 
 Changes come with tests. Behaviour that must be identical on every platform is locked with golden files; a
 change that alters a golden file explains why in the pull request.
+
+Text is compared by code unit. Some overloads of xUnit's `Assert` compare strings by the current culture, which takes
+a control character, the zero width space or the soft hyphen for nothing, so that two strings that differ only in such a
+character are equal. In the tests, collections of strings are compared with `OrdinalAssert.Equal`, and
+`Assert.Contains`, `Assert.DoesNotContain`, `Assert.StartsWith` and `Assert.EndsWith` are given `StringComparison.Ordinal`;
+a test in `AssertOverloadsTests` fails for a call that is not.
+
+## Unicode tables
+
+The files `src/Toykhan.Hattat/Unicode/*.g.cs` are generated from the data files of the Unicode Character Database
+(version 17.0.0); do not edit them by hand. `tools/unicode/fetch.sh` downloads the data files and checks each against
+its SHA-256 digest in `tools/unicode/ucd-17.0.0.sha256`; `tools/unicode/generate.sh` writes the tables from them.
+CI runs `generate.sh --check` and fails if the committed files differ from what the generator writes.
+
+```bash
+bash tools/unicode/fetch.sh          # add --tests for the conformance test files
+bash tools/unicode/generate.sh       # after a change to the generator; --check only compares
+bash tools/tests/unicode.test.sh     # tests of the two scripts; needs the data files from fetch.sh
+```
+
+## Packages and releases
+
+`dotnet pack src/Toykhan.Hattat -c Release -o artifacts/packages` makes the NuGet package and a symbols package. Two scripts look at
+the result:
+
+```bash
+bash tools/check-package.sh artifacts/packages/Toykhan.Hattat.<version>.nupkg      # what is in the package, its license and dependencies
+bash tools/smoke-test-package.sh artifacts/packages net10.0                        # installs it in a project of its own and makes a PDF
+```
+
+The version comes from `version.json`; a build of a tag `vX.Y.Z` has exactly that version, and any other build has a suffix with the
+commit. A release is made by a maintainer who pushes such a tag on a commit of `main`: `.github/workflows/release.yml` builds, tests and
+packs it, and publishes the package to nuget.org only after a maintainer has approved the job. Nothing is published from a pull request.
 
 ## Dependencies
 
@@ -60,6 +97,13 @@ building and testing may carry another permissive license. Please discuss a new 
 
 Sample documents and test data are invented and labelled as such. Do not add real documents, logos, names or
 data that belong to a company or a person.
+
+The invented theme of the examples and the tests is one bookshop (Hattat Books) with its books and its orders. No real
+place, company or person is named in it. `SampleDataTests` fails for a number that passes the check digit of an ISBN, with the
+word ISBN before it or as ten digits in four hyphenated groups, because that may be the number of a real book. It looks at the
+files that git tracks (at all the files of the folder, but for what a build makes, where git cannot say which they are). A list of
+words that a sample may not have is kept outside the repository, and `tools/check-forbidden.sh` applies it in the pre-commit hook
+and in CI.
 
 ## License of contributions
 

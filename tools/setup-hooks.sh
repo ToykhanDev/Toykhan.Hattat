@@ -22,4 +22,5 @@ if [ -z "${HATTAT_FORBIDDEN_PATTERNS:-}" ] && [ -z "${HATTAT_FORBIDDEN_FILE:-}" 
     echo "The pre-commit scan needs a pattern list that lives outside the repository:"
     echo "  git config hattat.forbiddenFile /path/to/your/patterns.txt"
     echo "One extended regular expression per line: anything that must never be committed."
+    echo "A line \"tree [!path ...] => expression\" is looked for only in the files as they are now (see the top of tools/check-forbidden.sh)."
 fi

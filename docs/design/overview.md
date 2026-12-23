@@ -3,6 +3,13 @@
 This document describes what Hattat is made of and the rules that shape it. It is a summary; details are added
 as each part is built.
 
+## Status
+
+Layers 1 to 3 below are built in version 0.1: text layout, the document model for text, lines and rectangles, and the
+Skia backend with its PDF and PNG output. Layer 4, the report engine, is not. Version 0.2 adds images, an SVG subset, links
+and document metadata to the document model and the backend; version 0.3 adds the report engine and the template format.
+What a version contains is described in the [README](../../README.md) and in the [changelog](../../CHANGELOG.md).
+
 ## Goals
 
 1. Multilingual text is printed correctly and identically on every supported platform.
@@ -41,8 +48,10 @@ baseline).
 
 The first version handles horizontal text: left-to-right and right-to-left paragraphs and their mixtures,
 joining scripts as far as HarfBuzz supports them, and line breaking for scripts written without spaces that do
-not need a dictionary. The Unicode data tables are generated at build time from the official data files, and
-the Unicode version is pinned in the repository.
+not need a dictionary. The Unicode data tables are generated from the official data files by a tool in the
+repository (`tools/unicode`) and committed as source, so that building the library needs neither the network nor
+the data files. The Unicode version and the SHA-256 digest of every data file are pinned in the repository, and CI
+generates the tables again on every change and fails if the committed ones differ.
 
 ### Document model
 
@@ -87,6 +96,16 @@ machine to machine; the same layout everywhere is possible only when the fonts t
 - If the requested family and weight are registered, that file is used. If the weight is not registered, the
   nearest one is used and a warning is recorded.
 - Bold and italic are never synthesized.
+- Each character is drawn with the first font that has a glyph for it: the family that was asked for, then the
+  families of the fallback chain in order. A combining mark stays with the character before it, in a font that has
+  both; if the first font with the character lacks the mark, the two move on to the next font together.
+- A space, a digit or a punctuation mark (a character that belongs to no script) keeps the font of the character
+  before it if that font has a glyph for it, within one run of one direction and one script. A character that starts
+  such a run is looked up in the order of the chain. So the European digits in a sentence of Arabic, which are a
+  left-to-right run of their own, are drawn in the family that was asked for when it has digits, and in the first
+  font of the chain that has them otherwise.
+- Control characters, the zero width space and joiners, directional marks and the other characters that a shaper
+  hides take no room and are never reported; a tab is shaped as a space.
 - When no registered font has a character, the application chooses the behaviour: an error, a warning with a
   placeholder glyph, or a silent placeholder. The default is the warning.
 - The core package carries no font files.

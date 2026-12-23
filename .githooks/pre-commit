@@ -13,7 +13,10 @@ if [ "$branch" = "main" ] && git rev-parse -q --verify HEAD >/dev/null 2>&1; the
     exit 1
 fi
 
-# New files above 1 MiB are rejected outside the test asset and golden folders.
+# New files above 1 MiB are rejected outside the test asset and golden folders. A renamed or copied file counts as new
+# at its new path, so moving or copying a large file out of those folders does not get it past. Git is told not to
+# detect renames and copies (--no-renames) so that such a file is listed as added, whatever the user's diff.renames
+# setting is: with copy detection on, a copy is listed with status C, which a filter on A (or AR) leaves out.
 limit=1048576
 too_big=0
 while IFS= read -r -d '' path; do
@@ -25,7 +28,7 @@ while IFS= read -r -d '' path; do
         echo "pre-commit: $path is $size bytes; new files are limited to $limit bytes." >&2
         too_big=1
     fi
-done < <(git diff --cached --name-only --diff-filter=A -z)
+done < <(git diff --cached --no-renames --name-only --diff-filter=A -z)
 [ "$too_big" -eq 0 ] || exit 1
 
 bash "$root/tools/check-forbidden.sh" --staged || exit $?

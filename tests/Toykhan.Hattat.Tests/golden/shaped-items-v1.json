@@ -1,0 +1,122 @@
+{
+  "sizePt": 12,
+  "samples": [
+    {
+      "name": "mixed",
+      "paragraphLevel": 0,
+      "ascent64": 1055,
+      "descent64": 567,
+      "lineGap64": 0,
+      "items": [
+        {
+          "start": 0, "length": 10, "level": 0,
+          "script": "Latin", "family": "Noto Sans",
+          "glyphIds": [51, 68, 83, 72, 85, 69, 68, 70, 78, 3],
+          "clusterStarts": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+          "clusterAdvances64": [465, 431, 472, 433, 317, 472, 431, 369, 410, 200],
+          "unsafeClusters": [],
+          "advance64": 4000
+        },
+        {
+          "start": 10, "length": 10, "level": 1,
+          "script": "Arabic", "family": "Noto Sans Arabic",
+          "glyphIds": [31, 292, 18, 282, 16, 72, 8, 3, 316, 14, 9, 287, 18, 61],
+          "clusterStarts": [10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
+          "clusterAdvances64": [316, 286, 223, 763, 200, 183, 200, 263, 286, 304],
+          "unsafeClusters": [11, 12, 17, 18, 19],
+          "advance64": 3024
+        },
+        {
+          "start": 20, "length": 12, "level": 0,
+          "script": "Latin", "family": "Noto Sans",
+          "glyphIds": [3, 53, 72, 68, 71, 76, 81, 74, 3, 20, 21, 22],
+          "clusterStarts": [20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31],
+          "clusterAdvances64": [200, 478, 433, 431, 472, 198, 475, 472, 200, 439, 439, 439],
+          "unsafeClusters": [],
+          "advance64": 4676
+        }
+      ]
+    },
+    {
+      "name": "rtl",
+      "paragraphLevel": 1,
+      "ascent64": 1055,
+      "descent64": 567,
+      "lineGap64": 0,
+      "items": [
+        {
+          "start": 0, "length": 12, "level": 1,
+          "script": "Arabic", "family": "Noto Sans Arabic",
+          "glyphIds": [3, 287, 85, 318, 18, 316, 16, 70, 44, 72, 8, 3, 77, 287, 53, 30],
+          "clusterStarts": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+          "clusterAdvances64": [259, 343, 432, 200, 183, 200, 545, 230, 263, 286, 373, 200],
+          "unsafeClusters": [1, 2, 6, 7, 8, 9, 10],
+          "advance64": 3514
+        },
+        {
+          "start": 12, "length": 4, "level": 2,
+          "script": "Arabic", "family": "Noto Sans",
+          "glyphIds": [23, 27, 21, 20],
+          "clusterStarts": [12, 13, 14, 15],
+          "clusterAdvances64": [439, 439, 439, 439],
+          "unsafeClusters": [],
+          "advance64": 1756
+        },
+        {
+          "start": 16, "length": 1, "level": 1,
+          "script": "Arabic", "family": "Noto Sans",
+          "glyphIds": [3],
+          "clusterStarts": [16],
+          "clusterAdvances64": [200],
+          "unsafeClusters": [],
+          "advance64": 200
+        },
+        {
+          "start": 17, "length": 12, "level": 1,
+          "script": "Arabic", "family": "Noto Sans Arabic",
+          "glyphIds": [287, 92, 31, 27, 3, 287, 85, 316, 16, 287, 18, 60, 79, 3, 318, 104, 282, 53],
+          "clusterStarts": [17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+          "clusterAdvances64": [343, 565, 200, 403, 390, 286, 263, 373, 200, 452, 273, 311],
+          "unsafeClusters": [18, 21, 22, 23, 24, 27, 28],
+          "advance64": 4059
+        }
+      ]
+    },
+    {
+      "name": "cjk",
+      "paragraphLevel": 0,
+      "ascent64": 891,
+      "descent64": 221,
+      "lineGap64": 0,
+      "items": [
+        {
+          "start": 0, "length": 18, "level": 0,
+          "script": "Han", "family": "Noto Sans CJK SC",
+          "glyphIds": [99, 102, 106, 100, 98, 99, 102, 118, 99, 102, 106, 100, 98, 99, 102, 106, 100, 97],
+          "clusterStarts": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17],
+          "clusterAdvances64": [768, 768, 768, 768, 768, 768, 768, 768, 768, 768, 768, 768, 768, 768, 768, 768, 768, 768],
+          "unsafeClusters": [],
+          "advance64": 13824
+        }
+      ]
+    },
+    {
+      "name": "long-token",
+      "paragraphLevel": 0,
+      "ascent64": 821,
+      "descent64": 225,
+      "lineGap64": 0,
+      "items": [
+        {
+          "start": 0, "length": 62, "level": 0,
+          "script": "Latin", "family": "Noto Sans",
+          "glyphIds": [36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61],
+          "clusterStarts": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61],
+          "clusterAdvances64": [491, 499, 485, 561, 427, 399, 559, 569, 260, 210, 475, 402, 697, 584, 600, 465, 600, 478, 422, 427, 561, 461, 714, 450, 435, 439, 439, 439, 439, 439, 439, 439, 439, 439, 439, 439, 491, 499, 485, 561, 427, 399, 559, 569, 260, 210, 475, 402, 697, 584, 600, 465, 600, 478, 422, 427, 561, 461, 714, 450, 435, 439],
+          "unsafeClusters": [],
+          "advance64": 29730
+        }
+      ]
+    }
+  ]
+}

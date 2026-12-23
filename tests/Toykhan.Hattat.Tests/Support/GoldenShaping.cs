@@ -26,7 +26,7 @@ internal static class GoldenShaping
         }
 
         var expected = Deserialize(File.ReadAllText(Golden.OutputPath(fileName)));
-        Assert.Equal(expected.Select(e => e.Name), actual.Select(e => e.Name));
+        OrdinalAssert.Equal(expected.Select(e => e.Name), actual.Select(e => e.Name));
         foreach (var (want, got) in expected.Zip(actual))
         {
             Assert.True(want.GlyphIds.SequenceEqual(got.GlyphIds), $"{want.Name}: glyph ids differ");
