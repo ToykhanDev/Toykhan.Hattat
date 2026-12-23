@@ -11,6 +11,9 @@ internal static class HarfBuzzShaper
     /// <summary>The largest font size in points that can be shaped.</summary>
     private const float MaxSizePt = 10_000f;
 
+    // The longest language tag that BCP 47 asks an implementation to hold.
+    private const int MaxLanguageTagLength = 35;
+
     // The language is fixed instead of taken from the process locale, which HarfBuzz would otherwise
     // use: the same input must shape the same way on every machine.
     private static readonly Language UndeterminedLanguage = new("und");
@@ -130,10 +133,41 @@ internal static class HarfBuzzShaper
     }
 
     /// <summary>
-    /// The language that the buffer is given for a language of the application: that language, or "und" if there is none. An empty
-    /// text would be taken by HarfBuzz as no language and replaced by the one of the locale of the process; so would white space,
-    /// which is no tag either.
+    /// The language that the buffer is given for a language of the application: that language if it has the form of a tag, or "und"
+    /// if it does not or there is none. An empty text would be taken by HarfBuzz as no language and replaced by the one of the locale of
+    /// the process. HarfBuzz keeps every different tag until the process ends, so what has not the form of a tag is not given to it.
     /// </summary>
     internal static Language LanguageOf(string? language) =>
-        string.IsNullOrWhiteSpace(language) ? UndeterminedLanguage : new Language(language);
+        language is not null && IsLanguageTag(language) ? new Language(language) : UndeterminedLanguage;
+
+    // A first part of 2 to 8 ASCII letters, then parts of 1 to 8 ASCII letters and digits, each after '-' or '_'; at most 35 characters.
+    private static bool IsLanguageTag(string tag)
+    {
+        if (tag.Length > MaxLanguageTagLength)
+        {
+            return false;
+        }
+
+        var isFirst = true;
+        var length = 0;
+        foreach (var c in tag)
+        {
+            if (c is '-' or '_')
+            {
+                if (length < (isFirst ? 2 : 1))
+                {
+                    return false;
+                }
+
+                isFirst = false;
+                length = 0;
+            }
+            else if (!(isFirst ? char.IsAsciiLetter(c) : char.IsAsciiLetterOrDigit(c)) || ++length > 8)
+            {
+                return false;
+            }
+        }
+
+        return length >= (isFirst ? 2 : 1);
+    }
 }

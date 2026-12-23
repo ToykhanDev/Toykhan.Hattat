@@ -327,6 +327,12 @@ public class HarfBuzzShaperTests
     [InlineData("  ", false)]
     [InlineData("und", false)]
     [InlineData("tr", false)]
+    [InlineData("tr_TR", false)]
+    [InlineData("ro_RO", true)]
+    [InlineData("ro-", false)]
+    [InlineData("ro--RO", false)]
+    [InlineData("ro.UTF-8", false)]
+    [InlineData("ro\n", false)]
     public void The_language_reaches_HarfBuzz(string? language, bool localized)
     {
         using var face = TestFonts.Latin();
@@ -353,6 +359,28 @@ public class HarfBuzzShaperTests
     [InlineData("tr", "tr")]
     [InlineData("ar-SA", "ar-sa")]
     [InlineData("RO", "ro")]
+    [InlineData("tr-TR", "tr-tr")]
+    [InlineData("tr_TR", "tr-tr")]
+    [InlineData("zh-Hant-TW", "zh-hant-tw")]
+    [InlineData("es-419", "es-419")]
+    [InlineData("abcdefgh", "abcdefgh")] // eight letters, the longest first part
+    [InlineData("ro-abcdefgh-abcdefgh-abcdefgh-abcde", "ro-abcdefgh-abcdefgh-abcdefgh-abcde")] // 35 characters
+    [InlineData("ro-abcdefgh-abcdefgh-abcdefgh-abcdef", "und")] // 36 characters
+    [InlineData("r", "und")]
+    [InlineData("abcdefghi", "und")]
+    [InlineData("ro-abcdefghi", "und")]
+    [InlineData("r1", "und")]
+    [InlineData("-ro", "und")]
+    [InlineData("ro-", "und")]
+    [InlineData("ro_", "und")]
+    [InlineData("ro--RO", "und")]
+    [InlineData("ro RO", "und")]
+    [InlineData("ro ", "und")]
+    [InlineData("ro\u0000RO", "und")]
+    [InlineData("ro\u0007", "und")]
+    [InlineData("r\u00F6", "und")]
+    [InlineData("ro-R\u00D6", "und")]
+    [InlineData("\uFF52\uFF4F", "und")] // full-width letters
     public void The_buffer_has_a_language_of_the_application_or_undetermined(string? language, string expected)
     {
         var buffer = HarfBuzzShaper.LanguageOf(language);

@@ -56,5 +56,11 @@ public sealed record TextStyle
     /// <see langword="null"/> (the default), an empty text and white space mean that the language is not known: the language
     /// of the machine is never used, so the same text looks the same everywhere.
     /// </summary>
+    /// <remarks>
+    /// A tag is 2 to 8 ASCII letters and then any number of parts of 1 to 8 ASCII letters and digits, each after <c>-</c> or
+    /// <c>_</c>, 35 characters at most. A value that has not this form does not throw: the language is then not known, so a mistyped
+    /// tag goes unnoticed. The shaping engine keeps every different tag until the process ends, so take tags from a fixed set and not
+    /// from data that can hold any number of different values.
+    /// </remarks>
     public string? Language { get; init; }
 }

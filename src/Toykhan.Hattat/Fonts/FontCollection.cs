@@ -196,7 +196,10 @@ public sealed class FontCollection : IDisposable
                 }
 
                 var registered = FindFamily(_families, family)
-                    ?? throw new ArgumentException($"No font of the family '{family}' is registered, so it cannot be used as a fallback. Add a font of that family first.", nameof(families));
+                    ?? throw new ArgumentException(
+                        $"No font of the family '{MessageText.Name(family)}' is registered, so it cannot be used as a fallback. "
+                        + "Add a font of that family first.",
+                        nameof(families));
                 if (FindFamily(chain, registered) is null)
                 {
                     chain.Add(registered);

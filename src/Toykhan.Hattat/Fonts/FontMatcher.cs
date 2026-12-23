@@ -157,7 +157,8 @@ internal sealed class FontMatcher
 
         if (_chain.Length == 0)
         {
-            throw new HattatFontException($"No font of the family '{family}' is registered, and there is no fallback family to use instead.");
+            throw new HattatFontException(
+                $"No font of the family '{MessageText.Name(family)}' is registered, and there is no fallback family to use instead.");
         }
 
         return _chain[0].Match(weight, italic, out substituted);

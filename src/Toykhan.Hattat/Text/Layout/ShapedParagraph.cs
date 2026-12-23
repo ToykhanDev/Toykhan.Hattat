@@ -197,7 +197,7 @@ internal sealed class ShapedParagraph
                     continue;
                 }
 
-                var family = FontMetadataReader.Read(chain[faceIndex]).Family;
+                var family = MessageText.Name(FontMetadataReader.Read(chain[faceIndex]).Family);
                 if (behavior == MissingGlyphBehavior.ThrowException)
                 {
                     throw new HattatFontException($"No glyph for U+{shaped:X4} is available: the font '{family}' has none, and no font of the fallback chain could be used for it.");

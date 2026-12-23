@@ -517,7 +517,8 @@ internal static class TemplateValidator
                 {
                     if (warning.Kind == HattatWarningKind.FontFamilyNotFound)
                     {
-                        return (false, $"The font family '{style.FontFamily}' of the text style is not registered in the fonts of the report.");
+                        var name = MessageText.Name(style.FontFamily);
+                        return (false, $"The font family '{name}' of the text style is not registered in the fonts of the report.");
                     }
                 }
 

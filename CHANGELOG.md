@@ -7,6 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+### Fixed
+
+- A `TextStyle.Language` that has not the form of a language tag is treated as no language, instead of being handed to the shaping engine,
+  which keeps every different value until the process ends.
+- Control and format characters, line separators and lone surrogates in a font family name are shown as U+FFFD in warnings and error
+  messages; the name itself is kept and matched as it is.
+
 ## [0.3.0-alpha.1] - 2026-12-18
 
 ### Added
