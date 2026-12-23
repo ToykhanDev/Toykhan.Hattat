@@ -74,10 +74,10 @@ public sealed partial class ReportDrawingTests
         using var other = new SKBitmap(4, 3);
         one.Erase(new SKColor(100, 100, 100));
         other.Erase(new SKColor(100, 100, 100));
-        Assert.Equal((0, string.Empty), Different(one, 0, other, 0, 3, 4));
+        NothingDiffers();
 
         other.SetPixel(3, 1, new SKColor(100, 100, 100 + Tolerance));
-        Assert.Equal((0, string.Empty), Different(one, 0, other, 0, 3, 4));
+        NothingDiffers();
 
         other.SetPixel(2, 2, new SKColor(100, 100 - Tolerance - 1, 100));
         other.SetPixel(3, 2, new SKColor(100 + Tolerance + 1, 100, 100));
@@ -89,6 +89,13 @@ public sealed partial class ReportDrawingTests
         Assert.Equal(0, Different(one, 0, other, 0, 2, 4).Count);
         Assert.Equal(0, Different(one, 0, other, 0, 3, 2).Count);
         Assert.Equal(2, Different(one, 0, other, 1, 2, 4).Count);
+
+        void NothingDiffers()
+        {
+            var (number, message) = Different(one, 0, other, 0, 3, 4);
+            Assert.Equal(0, number);
+            Assert.Empty(message);
+        }
     }
 
     private static ReadOnlySpan<byte> LineBytes(SKBitmap bitmap, int row, int width) =>

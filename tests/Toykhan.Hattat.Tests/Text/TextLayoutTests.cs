@@ -1681,7 +1681,9 @@ public class TextLayoutTests
 
     private static T Within<T>(TimeSpan limit, Func<T> work)
     {
-        var task = Task.Run(work);
+        // Long running: a thread of its own, not one of the pool (see HangGuard).
+        var options = TaskCreationOptions.DenyChildAttach | TaskCreationOptions.LongRunning;
+        var task = Task.Factory.StartNew(work, CancellationToken.None, options, TaskScheduler.Default);
         if (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit))
         {
             Assert.Fail(
@@ -1690,6 +1692,11 @@ public class TextLayoutTests
         }
         return task.GetAwaiter().GetResult();
     }
+
+    // A pool that has no thread to spare would leave the work queued until the limit is over, and the test would say that it did not end.
+    [Fact]
+    public void The_work_that_has_a_time_limit_does_not_wait_for_a_thread_of_the_pool() =>
+        Assert.False(Within(TimeSpan.FromSeconds(30), () => Thread.CurrentThread.IsThreadPoolThread));
 
     [Fact]
     public void One_megabyte_of_text_is_laid_out()
