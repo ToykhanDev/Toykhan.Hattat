@@ -37,7 +37,8 @@ public class SourcePathTests
         Assert.All(files, AssertMapped);
     }
 
-    // The message leaves the path out: it is the very thing that must not be passed around.
+    // The message leaves the path out: it is the very thing that must not be passed around. Assert.All, which the test of the library uses, prints
+    // the item that fails (shortened) all the same, so the output of a red run of it can show a path of the machine.
     private static void AssertMapped(string? path) =>
         Assert.True(
             path is not null && path.StartsWith(MappedRoot, StringComparison.Ordinal),

@@ -115,6 +115,11 @@ public sealed partial class ReportDrawingTests
     private const double EdgeX = 72.37;
     private const double EdgeWidth = 300;
 
+    // A page of these tables is only as large as what is on it. Across: the margins of 20 pt and the 300 pt of a row. Down: the top margin, which
+    // is a TallRow (see Tall), eight rows of a TallRow each and the bottom margin of 20 pt. The places on the page are the
+    // same from its left and its top, where its pixels begin, as on a larger one, and there is a quarter as much to draw and to compare.
+    private static readonly PageSize EdgePage = new(Length.Pt(20 + EdgeWidth + 20), Length.Pt(TallRow + (8 * TallRow) + 20));
+
     // The layouts of a row: the grey rule and the two black parts of the line along its foot (halves), or the two cells that have a border (cells),
     // with the rule first or between them, and a number that ends at the rule before all of it. A part ends where the rule begins, and the other
     // begins where it ends.
@@ -219,7 +224,7 @@ public sealed partial class ReportDrawingTests
         var data = numbers ? new ReportData(["title"], Numbers.Select(n => (IReadOnlyList<object?>)[n]).ToList()) : Rows(8);
         var column = Cell("title", x: 0, y: 8, width: EdgeX) with { Align = TextAlign.Right };
         var row = EdgeRow(layout, thickness, 0, numbers ? column : null, gap);
-        var table = Render(fonts, Tall(Section(ReportSectionKind.Detail, TallRow, [.. row])), data);
+        var table = Render(fonts, Tall(Section(ReportSectionKind.Detail, TallRow, [.. row])) with { PageSize = EdgePage }, data);
 
         var elements = new List<ReportElement>();
         for (var index = 0; index < 8; index++)
@@ -228,7 +233,12 @@ public sealed partial class ReportDrawingTests
             elements.AddRange(EdgeRow(layout, thickness, index * TallRow, numbers ? number : null, gap));
         }
 
-        var single = Render(fonts, Tall(Section(ReportSectionKind.Detail, 8 * TallRow, [.. elements.Select(Unjoined)])), Rows(1));
+        var whole = Section(ReportSectionKind.Detail, 8 * TallRow, [.. elements.Select(Unjoined)]);
+        var single = Render(fonts, Tall(whole) with { PageSize = EdgePage }, Rows(1));
+
+        // All of the rows are on the page that is looked at.
+        Assert.Single(table.Document.Pages);
+        Assert.Single(single.Document.Pages);
         using var shown = PageImage(table, 0, dpi);
         using var reference = PageImage(single, 0, dpi);
 
@@ -296,7 +306,10 @@ public sealed partial class ReportDrawingTests
     {
         using var fonts = TestFonts.Collection();
         const int rows = 8;
-        var result = Render(fonts, TableOfFilledCells(x, thickness, gap, left, header), Rows(rows));
+        // A page that is only as large as the margins, the cells beside the rule and the rows with the page header over them.
+        var page = new PageSize(Length.Pt(MarginPt + x + thickness + gap + 60 + MarginPt), Length.Pt(MarginPt + ((rows + 1) * Row) + MarginPt));
+        var result = Render(fonts, TableOfFilledCells(x, thickness, gap, left, header) with { PageSize = page }, Rows(rows));
+        Assert.Single(result.Document.Pages);
         using var shown = Image(result, dpi);
         var columns = ColumnsAround(x, thickness, dpi);
         var first = header ? 1 : 0;
@@ -307,7 +320,7 @@ public sealed partial class ReportDrawingTests
 
         // The first row of a table is not a safe measure of the others: when the rule is gone from all of the rows, they are all the same. The
         // measure is the first row of the same table without the page header, which has only the rule of its own row and the cells beside it.
-        using var alone = Image(Render(fonts, TableOfFilledCells(x, thickness, gap, left, header: false), Rows(rows)), dpi);
+        using var alone = Image(Render(fonts, TableOfFilledCells(x, thickness, gap, left, header: false) with { PageSize = page }, Rows(rows)), dpi);
         var expected = Middle(alone, 0);
 
         // The rule is there at all: some pixel of the row is the colour of the rule, not that of the cells.
