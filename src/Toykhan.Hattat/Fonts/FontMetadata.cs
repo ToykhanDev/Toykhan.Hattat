@@ -88,7 +88,7 @@ internal static class FontMetadataReader
     }
 
     /// <summary>Where the table directory of the face is: at the start of the file, or at the offset the collection header gives.</summary>
-    private static bool TryFindDirectory(ReadOnlySpan<byte> data, int faceIndex, out int directory)
+    internal static bool TryFindDirectory(ReadOnlySpan<byte> data, int faceIndex, out int directory)
     {
         directory = 0;
         if (data.Length < 12)
@@ -118,7 +118,7 @@ internal static class FontMetadataReader
     }
 
     /// <summary>Finds the first table with the tag in the directory. False when there is none or its record lies outside the data.</summary>
-    private static bool TryFindTable(ReadOnlySpan<byte> data, int directory, uint tag, out ReadOnlySpan<byte> table)
+    internal static bool TryFindTable(ReadOnlySpan<byte> data, int directory, uint tag, out ReadOnlySpan<byte> table)
     {
         table = default;
         int tableCount = BinaryPrimitives.ReadUInt16BigEndian(data[(directory + 4)..]);
