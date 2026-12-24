@@ -607,13 +607,21 @@ public class SvgPageTests
     // Below the overlap that is counted as nothing, the dashes of wide lines are counted as well: 39 lines with flat ends or 9 with round ones are
     // read, and in a box three times as wide they are too many.
     [Theory]
-    [InlineData("butt", 39, 1, true)]
-    [InlineData("butt", 39, 3, false)]
-    [InlineData("round", 9, 1, true)]
-    [InlineData("round", 9, 3, false)]
-    public void The_dashes_of_all_wide_lines_are_counted_again_in_the_box(string cap, int lines, int scale, bool placed)
+    [InlineData("butt", 39, 900, "3.55", 1, true)]
+    [InlineData("butt", 39, 900, "3.55", 3, false)]
+    [InlineData("round", 9, 900, "3.55", 1, true)]
+    [InlineData("round", 9, 900, "3.55", 3, false)]
+    // At the limit of the reader; in units the dashes are rounded down (15.24 to 15, 30.48 to 30), which puts the cost above that limit.
+    [InlineData("butt", 40, 200, "0.8", 1, true)]
+    [InlineData("round", 10, 100, "0.4", 1, true)]
+    // The same beyond the overlap that the reader counts as nothing (127.9 patterns within the width, 132 in units), and at the limit of the
+    // dashes over each other (1,488 in the file, 1,525 in units).
+    [InlineData("butt", 39, 104, "0.4066", 1, true)]
+    [InlineData("butt", 1, 800, "0.5378", 1, true)]
+    public void The_dashes_of_all_wide_lines_are_counted_again_in_the_box(
+        string cap, int lines, int width, string dashes, int scale, bool placed)
     {
-        var image = Load(SvgSample.WideDashes(lines, 900, cap, "3.55"), "viewBox=\"0 0 1000 1000\"");
+        var image = Load(SvgSample.WideDashes(lines, width, cap, dashes), "viewBox=\"0 0 1000 1000\"");
         using var fonts = TestFonts.Collection();
         var document = NewDocument(fonts);
         var page = document.AddPage(PageSize.A4, Length.Pt(0));
