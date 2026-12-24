@@ -54,6 +54,9 @@ out from `PixelWidth` and `PixelHeight`.
   with a `HattatImageException`. So is one with wide lines whose dash patterns are far shorter than their width, so that thousands of dashes lie over
   each other, one whose wide dashed lines are together too much work to draw (round caps count for more than flat ones), and, by `Page.AddImage`, a
   box in which the dashes of the lines become far too many.
+- `Page.AddImage` also refuses a drawing that is too much work to draw in its box, one that would keep a page image busy for about a minute or
+  more: hundreds of shapes that are seen through lying over each other across a whole page, or thousands of edges that cross the same rows of one
+  path. A smaller box, or a drawing with fewer of them, is accepted.
 - Unlike a picture, a drawing is written into the PDF file every time it is put on a page. A logo of some twenty shapes adds a few
   kilobytes to each page; a large drawing on many pages makes a large file.
 
