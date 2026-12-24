@@ -71,6 +71,7 @@ internal sealed class SvgBuilder(SvgReport report)
         var style = _styles.Compute(root, SvgStyle.Initial, problems);
         if (!style.Displayed)
         {
+            ReportDisplay(problems);
             return 255;
         }
 
@@ -107,6 +108,7 @@ internal sealed class SvgBuilder(SvgReport report)
         var style = _styles.Compute(element, parent, problems);
         if (!style.Displayed)
         {
+            ReportDisplay(problems);
             return;
         }
 
@@ -426,6 +428,15 @@ internal sealed class SvgBuilder(SvgReport report)
                 throw new HattatImageException("The SVG has too many dashes: the lines are far longer than their dash patterns.");
             case SvgDashLimit.Overlap:
                 throw new HattatImageException("The SVG has too many dashes over each other: the lines are far wider than their dash patterns.");
+        }
+    }
+
+    // Of what is not shown, nothing is said but a word of "display" that cannot be read: a browser that knows the word would show the element.
+    private void ReportDisplay(List<(string Name, string Suffix)> problems)
+    {
+        if (problems.Contains(("display", " value")))
+        {
+            report.Unsupported("display", " value");
         }
     }
 

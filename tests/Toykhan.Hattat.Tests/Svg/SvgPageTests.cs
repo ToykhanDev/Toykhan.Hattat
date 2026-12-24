@@ -492,6 +492,28 @@ public class SvgPageTests
         OrdinalAssert.Equal([Rect(left, top, right, bottom)], Lines(Box(image) with { Align = align }));
     }
 
+    // The proportions are kept in the size that the drawing has in the box before it is made a unit high or wide; only that side is then stretched
+    // to the unit. The line of the view box of 100 x 100 is then a unit long at most, and not as long as the drawing is wide.
+    [Theory]
+    [InlineData("6400", "1", "xMidYMid", "M 3200 3200 L 3201 3200")]
+    [InlineData("6401", "1", "xMidYMid", "M 3200 3200 L 3200 3200")]
+    [InlineData("6401", "1", "xMinYMin", "M 0 3200 L 1 3200")]
+    [InlineData("6401", "1", "xMaxYMax", "M 6399 3200 L 6400 3200")]
+    [InlineData("1", "6401", "xMidYMid", "M 3200 3200 L 3201 3200")]
+    public void The_proportions_are_kept_in_a_drawing_thinner_than_a_unit(string width, string height, string align, string line)
+    {
+        var image = Load(
+            "<path d=\"M0 50H100\" fill=\"none\" stroke=\"#FF0000\" stroke-width=\"2\"/>",
+            $"width=\"{width}\" height=\"{height}\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"{align} meet\"");
+        using var fonts = TestFonts.Collection();
+
+        var document = Placed(fonts, Box(image));
+
+        var path = Assert.Single(Lines(document), item => item.StartsWith("path", StringComparison.Ordinal));
+        Assert.Contains(line, path, StringComparison.Ordinal);
+        Assert.Empty(document.Warnings);
+    }
+
     [Fact]
     public void A_box_that_cannot_be_seen_adds_no_drawing_and_still_its_warnings()
     {

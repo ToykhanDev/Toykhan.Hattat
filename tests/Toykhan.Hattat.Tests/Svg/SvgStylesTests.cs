@@ -497,6 +497,18 @@ public class SvgStylesTests
     [InlineData("<circle r=\"5\" style=\"r:initial\"/>", "r in CSS")]
     [InlineData("<rect width=\"4\" height=\"4\" rx=\"2\" style=\"rx:auto\"/>", "rx in CSS")]
     [InlineData("<rect width=\"4\" height=\"4\" rx=\"2\" ry=\"3\" style=\"ry:unset\"/>", "ry in CSS")]
+    // The other radius that CSS gives too does not say what a radius follows, and a percentage of the width is not one of the height.
+    [InlineData("<rect width=\"40\" height=\"40\" rx=\"30\" ry=\"30\" style=\"rx:auto;ry:auto\"/>", "rx in CSS|ry in CSS")]
+    [InlineData("<ellipse cx=\"50\" cy=\"50\" rx=\"30\" ry=\"30\" style=\"rx:initial;ry:unset\"/>", "rx in CSS|ry in CSS")]
+    [InlineData("<style>rect{ry:2px}</style><rect width=\"4\" height=\"4\" rx=\"2\" ry=\"2\" style=\"rx:auto\"/>", "rx in CSS")]
+    [InlineData("<ellipse rx=\"10%\" ry=\"10%\" style=\"rx:auto\"/>", "rx in CSS")]
+    [InlineData("<rect width=\"4\" height=\"4\" rx=\"10%\" ry=\"10\" style=\"ry:auto\"/>", "ry in CSS")]
+    [InlineData("<rect width=\"4\" height=\"4\" rx=\"10\" ry=\"10%\" style=\"rx:auto\"/>", "rx in CSS")]
+    // "inherit" takes the value of the parent, which is not looked up: it is said for every element but the root.
+    [InlineData("<rect style=\"width:inherit;height:inherit;fill:red\"/>", "width in CSS|height in CSS")]
+    [InlineData("<g style=\"x:30px\"><rect width=\"40\" height=\"40\" style=\"x:inherit\"/></g>", "x in CSS")]
+    [InlineData("<circle r=\"0\" style=\"r:inherit\"/>", "r in CSS")]
+    [InlineData("<path style=\"d:inherit\"/>", "d in CSS")]
     [InlineData("<path d=\"M0 0H1V1\" style=\"d:none\"/>", "d in CSS")]
     [InlineData("<path d=\"M0 0H1V1\" style=\"d:initial\"/>", "d in CSS")]
     // A keyword that a property does not have is not a declaration: the weaker one of the sheet stays.
@@ -512,7 +524,7 @@ public class SvgStylesTests
     [InlineData("<rect x=\"1\" y=\"2\" width=\"10\" height=\"10\" style=\"x:1px;y:2;width:10px;height:7.5pt\"/>")]
     [InlineData("<rect width=\"50%\" height=\"4\" style=\"width:50%\"/>")]
     [InlineData("<rect width=\"4\" height=\"4\" style=\"x:0;y:0px;rx:auto;ry:0\"/>")]
-    [InlineData("<rect style=\"width:auto;height:inherit;x:initial;y:unset;rx:initial;ry:auto\"/>")]
+    [InlineData("<rect style=\"width:auto;height:initial;x:initial;y:unset;rx:initial;ry:auto\"/>")]
     [InlineData("<rect width=\"0\" height=\"auto\" style=\"width:auto;height:unset\"/>")]
     [InlineData("<circle r=\"0\" style=\"r:initial;cx:unset\"/>")]
     [InlineData("<rect width=\"4\" height=\"4\" rx=\"2\" ry=\"2\" style=\"rx:auto\"/>")]
@@ -595,11 +607,38 @@ public class SvgStylesTests
     [InlineData("foo")]
     [InlineData("block none")]
     [InlineData("")]
-    public void A_display_word_that_CSS_does_not_have_leaves_the_none_of_the_attribute(string word)
+    [InlineData("var(--x)")]
+    public void A_display_word_that_CSS_does_not_have_leaves_the_none_of_the_attribute_and_is_reported(string word)
     {
-        var drawing = Body(Path + $" display=\"none\" style=\"display:{word}\"/>");
+        var content = Path + $" display=\"none\" style=\"display:{word}\"/>";
+
+        var drawing = Body(content);
 
         Assert.Empty(drawing.Root.Children);
+        OrdinalAssert.Equal(["display value"], Features(drawing));
+        Assert.Throws<HattatImageException>(() => Body(content, options: new SvgOptions { ThrowOnUnsupported = true }));
+    }
+
+    // Of an element that is not shown nothing but the unread word of "display" matters: a browser that knows the word would show it.
+    [Theory]
+    [InlineData("<style>.h{display:none}</style><path class=\"h\" d=\"M0 0H1V1\" style=\"display:var(--x)\" clip-path=\"url(#c)\"/>")]
+    [InlineData("<g display=\"none\" style=\"display:foo;width:3px\" requiredExtensions=\"urn:x\"><text>a</text></g>")]
+    [InlineData("<text display=\"none\" style=\"display:foo\">a</text>")]
+    public void A_display_word_that_cannot_be_read_is_all_that_is_reported_of_what_is_not_shown(string content)
+    {
+        var drawing = Body(content);
+
+        Assert.Empty(drawing.Root.Children);
+        OrdinalAssert.Equal(["display value"], Features(drawing));
+    }
+
+    [Fact]
+    public void A_display_word_that_cannot_be_read_on_a_root_that_is_not_shown_is_reported()
+    {
+        var drawing = Body(Path + "/>", "viewBox=\"0 0 100 100\" display=\"none\" style=\"display:foo\"");
+
+        Assert.Empty(drawing.Root.Children);
+        OrdinalAssert.Equal(["display value"], Features(drawing));
     }
 
     [Fact]
@@ -644,6 +683,7 @@ public class SvgStylesTests
     [Theory]
     [InlineData("clip-path:none;mask:none;filter:none;marker:none;marker-start:none;marker-mid:none;marker-end:none")]
     [InlineData("mix-blend-mode:normal;vector-effect:none;transform:none;clip-path:inherit;filter:initial")]
+    [InlineData("offset:normal")]
     [InlineData("paint-order:normal")]
     [InlineData("paint-order:fill")]
     [InlineData("paint-order:fill stroke markers")]

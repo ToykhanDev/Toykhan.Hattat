@@ -63,7 +63,7 @@ internal sealed class SvgPlacer
     public static (IReadOnlyList<DisplayItem> Items, bool UnevenStroke) Place(SvgDrawing drawing, in SvgPlacement at)
     {
         var alpha = (byte)Math.Round(drawing.Root.Alpha * at.Alpha / 255.0, MidpointRounding.AwayFromZero);
-        var (x, y, width, height, thin) = Viewport(drawing, at);
+        var (x, y, width, height, shown) = Viewport(drawing, at);
         if (alpha == 0 || !(double.IsFinite(x) && double.IsFinite(y) && double.IsFinite(width) && double.IsFinite(height)))
         {
             return ([], false);
@@ -81,7 +81,7 @@ internal sealed class SvgPlacer
             return ([], false);
         }
 
-        var view = View(drawing, at.Fit == ImageFit.Stretch || thin, x, y, width, height);
+        var view = View(drawing, at.Fit == ImageFit.Stretch, x, y, width, height, shown);
         var placer = new SvgPlacer(view, at.Grayscale, left, top, right, bottom);
         var items = placer.Items(drawing.Root.Children);
         if (items.Count == 0)
@@ -103,9 +103,9 @@ internal sealed class SvgPlacer
 
     // Where the size of the drawing is put: the whole box when it is stretched, and otherwise the largest (Contain) or smallest (Cover) size of its
     // proportions that fits or fills the box, placed by the alignment. The side that the box limits is the side of the box, to the unit.
-    // As a picture of pixels, a drawing is never less than a unit wide or high. A thin one is one whose proportions would give it less: its view box
-    // is stretched to the unit, as the pixels are, because with the proportions kept what is in it could round to nothing.
-    private static (double X, double Y, double Width, double Height, bool Thin) Viewport(SvgDrawing drawing, in SvgPlacement at)
+    // As a picture of pixels, a drawing is never less than a unit wide or high: Shown is the size that its proportions give it, which may be less.
+    private static (double X, double Y, double Width, double Height, (double Width, double Height) Shown) Viewport(
+        SvgDrawing drawing, in SvgPlacement at)
     {
         double width = at.Width;
         double height = at.Height;
@@ -122,20 +122,28 @@ internal sealed class SvgPlacer
             }
         }
 
-        var thin = width < 1 || height < 1;
+        var shown = (width, height);
         (width, height) = (Math.Max(width, 1), Math.Max(height, 1));
-        return (at.X + ((at.Width - width) * at.ShareX / 2), at.Y + ((at.Height - height) * at.ShareY / 2), width, height, thin);
+        return (at.X + ((at.Width - width) * at.ShareX / 2), at.Y + ((at.Height - height) * at.ShareY / 2), width, height, shown);
     }
 
     // From the units of the view box to those of the page. A box that is stretched takes the view box as it is, whatever preserveAspectRatio says.
-    private static SvgMatrix View(SvgDrawing drawing, bool stretched, double x, double y, double width, double height)
+    // In a drawing that is made a unit wide or high, the proportions are kept in the size that it shows, and that side is then stretched to the unit,
+    // as the pixels of a picture are.
+    private static SvgMatrix View(
+        SvgDrawing drawing, bool stretched, double x, double y, double width, double height, (double Width, double Height) shown)
     {
         var box = drawing.ViewBox;
         var aspect = drawing.Aspect;
         var (across, down) = (width / box.Width, height / box.Height);
         if (!stretched && !aspect.None)
         {
-            across = down = aspect.Slice ? Math.Max(across, down) : Math.Min(across, down);
+            var (first, second) = (shown.Width / box.Width, shown.Height / box.Height);
+            var scale = aspect.Slice ? Math.Max(first, second) : Math.Min(first, second);
+
+            // The side that is not made a unit is shown as it is, to the bit: a number divided by itself is 1.
+            across = scale * (width / shown.Width);
+            down = scale == second ? height / box.Height : scale * (height / shown.Height);
             x += (width - (box.Width * across)) * (int)aspect.X / 2;
             y += (height - (box.Height * down)) * (int)aspect.Y / 2;
         }

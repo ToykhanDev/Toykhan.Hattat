@@ -243,12 +243,18 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
         }
     }
 
-    private static bool SaysTheSame(SvgElement element, Property property, Geometry css)
+    private bool SaysTheSame(SvgElement element, Property property, Geometry css)
     {
         // Of the root only its sizes are here: a percentage says nothing about a size, and neither does a keyword.
         if (element.Name == "svg" && (css.Percent || css.Keyword is not null))
         {
             return true;
+        }
+
+        // The value of the parent is not looked up, so it cannot be told whether it is that of the attribute.
+        if (css.Keyword == "inherit")
+        {
+            return false;
         }
 
         if (css.Keyword is not null)
@@ -272,8 +278,8 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
         return written.Keyword is null && written.Percent == css.Percent && Math.Abs(written.Number - css.Number) < 1e-9;
     }
 
-    // The keywords that a property takes give its initial value: no path, a radius that follows the other one, and a length of 0.
-    private static bool KeywordSaysTheSame(SvgElement element, Property property)
+    // The other keywords that a property takes give its initial value: no path, a radius that follows the other one, and a length of 0.
+    private bool KeywordSaysTheSame(SvgElement element, Property property)
     {
         var attribute = element[NameOf(property)];
         if (property == Property.D)
@@ -287,10 +293,15 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
             return true;
         }
 
-        if (property is Property.Rx or Property.Ry
-            && element[property == Property.Rx ? "ry" : "rx"] is { } sibling && ReadGeometry(sibling) is { Keyword: null } follows)
+        // A radius follows the attribute of the other one only when CSS does not give the other one too, and not in percent: a percentage of the
+        // width is not the same length as one of the height.
+        if (property is Property.Rx or Property.Ry)
         {
-            return written.Percent == follows.Percent && Math.Abs(written.Number - follows.Number) < 1e-9;
+            var other = property == Property.Rx ? Property.Ry : Property.Rx;
+            if (element[NameOf(other)] is { } sibling && ReadGeometry(sibling) is { Keyword: null } follows)
+            {
+                return _priorities[(int)other] == 0 && !written.Percent && !follows.Percent && Math.Abs(written.Number - follows.Number) < 1e-9;
+            }
         }
 
         return written.Number == 0;
@@ -299,8 +310,8 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
     private static Geometry ReadGeometry(ReadOnlySpan<char> text)
     {
         var trimmed = text.Trim(" \t\n\f\r");
-        var keyword = Is(trimmed, "auto") ? "auto" : Is(trimmed, "none") ? "none"
-            : Is(trimmed, "inherit") || Is(trimmed, "initial") || Is(trimmed, "unset") ? "initial" : null;
+        var keyword = Is(trimmed, "auto") ? "auto" : Is(trimmed, "none") ? "none" : Is(trimmed, "inherit") ? "inherit"
+            : Is(trimmed, "initial") || Is(trimmed, "unset") ? "initial" : null;
         if (keyword is not null)
         {
             return new Geometry(0, false, keyword);
