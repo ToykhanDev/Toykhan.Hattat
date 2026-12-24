@@ -220,6 +220,47 @@ public class TextDecorationTests
         Assert.Equal(2 * expected, items.OfType<RectItem>().Count());
     }
 
+    // A tab and a no-break space do not hang: they are a part of the width of their line, so the line runs under them.
+    [Theory]
+    [InlineData("\t")]
+    [InlineData("\U000000A0")]
+    [InlineData("Shelf\t")]
+    public void A_tab_and_a_no_break_space_are_underlined(string text)
+    {
+        using var fonts = TestFonts.Collection();
+
+        var (layout, items) = Draw(fonts, Box(text, Style(underline: true)));
+
+        var line = Assert.Single(layout.Lines);
+        Assert.True(line.Width.Points > 0);
+        Assert.Equal([Under(line, 0)], Rectangles(items));
+        if (text.StartsWith('S'))
+        {
+            Assert.True(line.Width.Points > TextLayout.Create("Shelf", Style(), fonts).Lines[0].Width.Points);
+        }
+    }
+
+    // The side on which the spaces hang is that of the paragraph, not that of the letters at the left end of the line.
+    [Theory]
+    [InlineData(TextDirection.LeftToRight, "كتاب")]
+    [InlineData(TextDirection.LeftToRight, "كتاب Shelf")]
+    [InlineData(TextDirection.LeftToRight, "Shelf كتاب")]
+    [InlineData(TextDirection.RightToLeft, "Shelf")]
+    [InlineData(TextDirection.RightToLeft, "كتاب Shelf")]
+    [InlineData(TextDirection.RightToLeft, "Shelf كتاب")]
+    public void The_spaces_hang_on_the_side_that_the_direction_of_the_paragraph_gives(TextDirection direction, string text)
+    {
+        using var fonts = TestFonts.Collection();
+        var box = Box(text, Style(underline: true)) with { Direction = direction };
+
+        var (_, expected) = Draw(fonts, box);
+        var (layout, items) = Draw(fonts, box with { Text = text + "   " });
+
+        Assert.Equal(direction == TextDirection.RightToLeft, Assert.Single(layout.Lines).IsRightToLeft);
+        Assert.Single(Rectangles(expected));
+        Assert.Equal(Rectangles(expected), Rectangles(items));
+    }
+
     [Fact]
     public void The_underline_of_a_cut_line_reaches_under_the_ellipsis()
     {

@@ -57,8 +57,8 @@ internal sealed class TextDecorator
 
     /// <summary>
     /// The lines of one line of text, in the order in which they are drawn (the underline first). They run from the first letter of the line to
-    /// its last: over the spaces that start it and the ellipsis of a line that is cut, and not over the spaces that hang at its end. A line that has
-    /// no width (it is empty, or has only spaces) has none.
+    /// its last: over the spaces that start it and the ellipsis of a line that is cut, and not over the spaces that hang at its end. A tab or a
+    /// no-break space does not hang and is run under like a letter. A line that has no width (it is empty, or has only spaces) has none.
     /// </summary>
     /// <param name="line">The line, with its fragments where they are drawn.</param>
     /// <param name="rightToLeft">Whether the paragraph of the line runs from right to left: what hangs is then left of the letters.</param>

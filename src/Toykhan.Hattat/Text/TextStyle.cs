@@ -49,9 +49,10 @@ public sealed record TextStyle
     /// <remarks>
     /// <para>
     /// Each printed line has one straight line along it, from its first letter to its last: the spaces that start a line are under it, the spaces
-    /// that end it and hang over its edge are not, the ellipsis of a line that is cut is, and a line that has no letter has none. It is in the
-    /// color of the text and is drawn before the letters of its line, so a letter that hangs crosses it; in a color that is not opaque the two
-    /// are darker where they cross.
+    /// that end it and hang over its edge are not, the ellipsis of a line that is cut is, and a line that is empty or has only spaces has none. A
+    /// tab and a no-break space do not hang: they are a part of the width of their line and the line runs under them, also where they end a line or
+    /// are all that it has. It is in the color of the text and is drawn before the letters of its line, so a letter that hangs crosses it; in a
+    /// color that is not opaque the two are darker where they cross.
     /// </para>
     /// <para>
     /// Its place and thickness are those that the font file gives for the face of <see cref="FontFamily"/> that <see cref="Weight"/> and
