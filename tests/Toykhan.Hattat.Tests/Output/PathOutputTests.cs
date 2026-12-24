@@ -437,8 +437,8 @@ public class PathOutputTests
         }
     }
 
-    // A miter limit that no float holds makes the reach of the stroke infinite, or not a number for a stroke of no width (0 times infinity), and a
-    // layer with such bounds is empty: the group has to get a layer of the whole page, or the fill of the path is lost with the stroke.
+    // A miter limit that no float holds makes the reach of the stroke infinite, or not a number for a stroke of no width (0 times infinity). A layer
+    // with bounds that are not numbers draws nothing: the group has to get a layer of the whole page, or the fill of the path is lost.
     [Theory]
     [InlineData(0, 1e39)]
     [InlineData(0, double.PositiveInfinity)]
