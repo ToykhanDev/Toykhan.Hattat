@@ -31,7 +31,9 @@ internal static class ChildProcess
             Assert.Fail($"The process with {string.Join(", ", variables)} did not end.");
         }
 
-        Assert.True(process.ExitCode == 0, $"The process with {string.Join(", ", variables)} ended with {process.ExitCode}: {errors.GetAwaiter().GetResult()}");
+        Assert.True(
+            process.ExitCode == 0,
+            $"The process with {string.Join(", ", variables)} ended with {process.ExitCode}: {errors.GetAwaiter().GetResult()}");
         return output.GetAwaiter().GetResult().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }

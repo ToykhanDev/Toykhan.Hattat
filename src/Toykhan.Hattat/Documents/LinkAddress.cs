@@ -50,7 +50,8 @@ internal static class LinkAddress
         ? throw Refused("there is nothing after the scheme", parameterName)
         : Escape(uri);
 
-    // The server name is after "//" and before the first of / ? #, after the last @ (what comes before it names the user) and before the colon of a number.
+    // The server name is after "//" and before the first of / ? #, after the last @ (what comes before it names the user) and before the colon of a
+    // number. After that colon come ASCII digits or nothing: how many and how large is left to what follows the link.
     private static string WebAddress(string uri, int colon, string parameterName)
     {
         if (!uri.AsSpan(colon + 1).StartsWith("//", StringComparison.Ordinal))
@@ -86,7 +87,7 @@ internal static class LinkAddress
             host = server[..hostLength].ToString();
             if (!Ascii.IsValid(host))
             {
-                throw NotInTheList(parameterName);
+                throw NotAccepted("an address in brackets has a character outside ASCII", parameterName);
             }
         }
         else
@@ -96,7 +97,17 @@ internal static class LinkAddress
             host = HostToAscii(server[..hostLength].ToString(), parameterName);
         }
 
+        CheckNumber(server[hostLength..], parameterName);
         return Escape(uri[..hostStart]) + host + Escape(uri[(hostStart + hostLength)..]);
+    }
+
+    // What follows the server name: nothing, or a colon with ASCII digits after it (or nothing).
+    private static void CheckNumber(ReadOnlySpan<char> rest, string parameterName)
+    {
+        if (rest.Length > 1 && rest[1..].ContainsAnyExceptInRange('0', '9'))
+        {
+            throw Refused("the number after the server name is made of the digits 0 to 9 only", parameterName);
+        }
     }
 
     private static string HostToAscii(string host, string parameterName)
@@ -144,7 +155,7 @@ internal static class LinkAddress
     {
         if (label.StartsWith("xn--", StringComparison.OrdinalIgnoreCase))
         {
-            throw NotInTheList(parameterName);
+            throw NotAccepted("a part of its server name begins with xn-- and has a character outside ASCII", parameterName);
         }
 
         var characters = label.ToCharArray();
@@ -343,7 +354,9 @@ internal static class LinkAddress
 
     private static ArgumentException NoHost(string parameterName) => Refused("it has no server name", parameterName);
 
-    private static ArgumentException NotInTheList(string parameterName) => Refused(
-        "its server name has a character that systems do not all write the same way; write the host in its ASCII form (xn--)",
-        parameterName);
+    private static ArgumentException NotInTheList(string parameterName) =>
+        NotAccepted("its server name has a character that is not in the list of those that are written in the same way by every system", parameterName);
+
+    private static ArgumentException NotAccepted(string reason, string parameterName) =>
+        Refused($"{reason}; write the host in its ASCII form (xn--)", parameterName);
 }

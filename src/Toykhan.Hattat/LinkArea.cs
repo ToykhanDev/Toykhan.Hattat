@@ -23,9 +23,11 @@ public sealed record LinkArea
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The address is written to the file in ASCII. No character that is ASCII is changed, and a <c>%</c> is not encoded again. Other characters are
-    /// written as their UTF-8 bytes, each as <c>%XX</c>, except in the server name of an <c>http</c> or <c>https</c> address, which is written in its
-    /// punycode form (<c>xn--</c>). The domain of a <c>mailto</c> address is percent encoded like the rest of it, not written as punycode.
+    /// The address is written to the file in ASCII. A <c>%</c> is not encoded again, and no ASCII character is changed but for the capitals of a part
+    /// of a server name that is written as punycode (see below). Other characters are written as their UTF-8 bytes, each as <c>%XX</c>, except in the
+    /// server name of an <c>http</c> or <c>https</c> address, which is written in its punycode form (<c>xn--</c>). The domain of a <c>mailto</c>
+    /// address is percent encoded like the rest of it, not written as punycode.
+    /// Whether a server name can be registered (the rules of the direction of its letters and of its hyphens) is not checked.
     /// </para>
     /// <para>
     /// The library makes the punycode form itself, so that the same address gives the same file on every system. It does not map letters (no
@@ -38,7 +40,8 @@ public sealed record LinkArea
     /// </para>
     /// <para>
     /// An address may not have a space, a control character, a surrogate that has no pair, or one of <c>\ &lt; &gt; "</c>; it may be at most 8 000
-    /// characters in its ASCII form. A part of a server name may be at most 63 characters and the whole name at most 253, in their ASCII form.
+    /// characters in its ASCII form. A part of a server name may be at most 63 characters and the whole name at most 253, in their ASCII form. After
+    /// the colon that follows the server name of an <c>http</c> or <c>https</c> address come only the digits <c>0</c> to <c>9</c>, or nothing.
     /// </para>
     /// </remarks>
     public required string Uri { get; init; }

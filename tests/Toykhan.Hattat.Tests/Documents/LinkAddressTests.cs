@@ -240,6 +240,40 @@ public class LinkAddressTests
     public void A_bracket_of_a_server_address_is_closed_and_followed_by_a_colon_or_nothing(string uri) =>
         Assert.Contains("bracket", Refused(uri), StringComparison.Ordinal);
 
+    // After the server name a colon is followed by ASCII digits or by nothing; how many digits and how large the number is are not looked at.
+    [Theory]
+    [InlineData("https://a.example:/x")]
+    [InlineData("https://a.example:")]
+    [InlineData("https://a.example:0")]
+    [InlineData("https://a.example:99999999999/x")]
+    [InlineData("https://user:secret@a.example:80?q")]
+    [InlineData("https://[::1]:/x")]
+    [InlineData("https://[::1]:8080#a")]
+    public void The_number_after_the_server_name_is_of_ascii_digits_or_empty(string uri) => Is(uri, uri);
+
+    [Theory]
+    [InlineData("https://a.example:80a")]
+    [InlineData("https://a.example:\U0000FF18\U0000FF10")]
+    [InlineData("https://a.example:\U00000668\U00000660")]
+    [InlineData("https://a.example:-1")]
+    [InlineData("https://a.example:+1/x")]
+    [InlineData("https://a.example:80:90")]
+    [InlineData("https://\U000000E7.example:x/")]
+    [InlineData("https://[::1]:80a")]
+    [InlineData("https://[::1]:-1/")]
+    [InlineData("https://[::1]::")]
+    public void Anything_else_after_the_colon_of_the_server_name_is_refused(string uri) =>
+        Assert.Contains("the number after the server name", Refused(uri), StringComparison.Ordinal);
+
+    // The reason that is given is true of the character that is refused, whether or not systems write it in one way.
+    [Theory]
+    [InlineData("https://a!\U000000E7.example", "not in the list of those that are written in the same way")]
+    [InlineData("https://\U00000768.example", "not in the list of those that are written in the same way")]
+    [InlineData("https://xn--\U000000E7.example", "begins with xn-- and has a character outside ASCII")]
+    [InlineData("https://[\U000000E7]/", "in brackets has a character outside ASCII")]
+    public void The_reason_for_refusing_a_server_name_is_true_of_it(string uri, string reason) =>
+        Assert.Contains(reason, Refused(uri), StringComparison.Ordinal);
+
     [Theory]
     [InlineData("mailto:")]
     [InlineData("tel:")]
@@ -322,7 +356,8 @@ public class LinkAddressTests
         foreach (var uri in new[]
         {
             "javascript:secretword", "https://example.com/secretword x", "https://secretword..example", "https://Secretword\U000000C7.example",
-            "https:secretword", "https://[secretword", "https://secretword@", "https://example.com/secretword" + new string('a', 8000),
+            "https:secretword", "https://[secretword", "https://secretword@", "https://a.example:secretword", "https://[::1]:secretword",
+            "https://example.com/secretword" + new string('a', 8000),
         })
         {
             Assert.DoesNotContain("secretword", Refused(uri), StringComparison.OrdinalIgnoreCase);
