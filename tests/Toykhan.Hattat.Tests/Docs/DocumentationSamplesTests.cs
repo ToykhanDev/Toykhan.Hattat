@@ -46,6 +46,9 @@ public sealed partial class DocumentationSamplesTests
         ["warnings"] = Warnings,
         ["save-and-render"] = SaveAndRender,
         ["document-information"] = DocumentInformation,
+        ["underline"] = Underline,
+        ["line-patterns"] = LinePatterns,
+        ["links"] = Links,
         ["threads"] = Threads,
         ["register-fonts"] = RegisterFonts,
         ["package-readme"] = PackageReadme,
@@ -595,7 +598,7 @@ public sealed partial class DocumentationSamplesTests
     {
         // The folders of a person on Linux, on macOS and on Windows (tools/check-package.sh looks for the same in the libraries of a package).
         var places = new[] { "/home/", "/Users/", "C:\\Users" };
-        foreach (var path in MarkdownDocumentsUnder(RepositoryRoot).Append("samples/HelloHattat/Program.cs"))
+        foreach (var path in MarkdownDocumentsUnder(RepositoryRoot).Concat(["samples/HelloHattat/Program.cs", "samples/HelloHattat/Invoice.cs", "samples/HelloHattat/logo.svg"]))
         {
             var text = File.ReadAllText(Path.Combine(RepositoryRoot, path.Replace('/', Path.DirectorySeparatorChar)));
             foreach (var place in places)
@@ -624,7 +627,7 @@ public sealed partial class DocumentationSamplesTests
     [Fact]
     public void The_sample_program_says_that_its_texts_are_invented()
     {
-        Assert.True(Words("samples/HelloHattat/Program.cs").Contains("The texts are invented.", StringComparison.Ordinal), "The sample program does not say that its texts are invented.");
+        Assert.True(Words("samples/HelloHattat/Invoice.cs").Contains("The texts are invented.", StringComparison.Ordinal), "The sample program does not say that its texts are invented.");
     }
 
     // The Turkish words of the sample program are those of no place (it says that its texts are invented, and the name of a city is not), and they show the letters that only
@@ -632,7 +635,7 @@ public sealed partial class DocumentationSamplesTests
     [Fact]
     public void The_Turkish_words_of_the_sample_program_have_the_letters_that_only_Turkish_has()
     {
-        var match = Regex.Match(Words("samples/HelloHattat/Program.cs"), @"Turkish \(([^)]*)\)", RegexOptions.CultureInvariant);
+        var match = Regex.Match(Words("samples/HelloHattat/Invoice.cs"), @"Turkish \(([^)]*)\)", RegexOptions.CultureInvariant);
 
         Assert.True(match.Success, "The sample program has no Turkish words in parentheses after 'Turkish'.");
         var words = match.Groups[1].Value;
@@ -650,6 +653,13 @@ public sealed partial class DocumentationSamplesTests
     [InlineData("docs/fonts.md", "about 100 MB of memory")]
     [InlineData("docs/output.md", "There is one exception")]
     [InlineData("docs/pdf-text-extraction.md", "with one exception")]
+    [InlineData("README.md", "SVG, links, rotation and clipping")]
+    [InlineData("README.md", "PDF metadata (title, author) and a creation date")]
+    [InlineData("src/Toykhan.Hattat/PACKAGE-README.md", "Not in this version: SVG, links, PDF metadata")]
+    [InlineData("docs/design/overview.md", "are not built yet")]
+    [InlineData("docs/design/overview.md", "are planned")]
+    [InlineData("docs/design/overview.md", "Metadata, links and a creation time are not written yet")]
+    [InlineData("docs/output.md", "Another format (GIF, SVG,")]
     public void The_pages_do_not_say_what_the_code_no_longer_does(string path, string sentence)
     {
         Assert.False(Words(path).Contains(sentence, StringComparison.Ordinal), $"{path} still says '{sentence}'.");
@@ -660,6 +670,12 @@ public sealed partial class DocumentationSamplesTests
     [InlineData("docs/fonts.md", "The faces of a file share one copy of it, so a file of 20 MB with five faces takes about 20 MB of memory; a face that is skipped as a duplicate keeps no copy.")]
     [InlineData("docs/output.md", "There are two exceptions")]
     [InlineData("docs/pdf-text-extraction.md", "with two exceptions")]
+    [InlineData("README.md", "[docs/lines-and-links.md](docs/lines-and-links.md)")]
+    [InlineData("src/Toykhan.Hattat/PACKAGE-README.md", "SVG drawings")]
+    [InlineData("docs/images.md", "An EXIF block can say where a photograph was taken")]
+    [InlineData("docs/images.md", "A style sheet that is named by `<?xml-stylesheet?>` is not read")]
+    [InlineData("docs/output.md", "A link that is put on a page with `Page.AddLink`")]
+    [InlineData("docs/getting-started.md", "[lines-and-links.md](lines-and-links.md)")]
     public void The_pages_say_what_the_code_does(string path, string sentence) => AssertSays(path, sentence);
 
     // What is read back from the file is the source text with two exceptions (U+0000 is not written, and a surrogate that has no pair is read back as U+FFFD), as docs/output.md
@@ -1367,6 +1383,101 @@ public sealed partial class DocumentationSamplesTests
         });
 
         using var pdf = File.Create(Path.Combine(outputFolder, "order-481.pdf"));
+        document.SavePdf(pdf);
+        // </sample>
+
+        return Task.CompletedTask;
+    }
+
+    private static Task Underline(string fontFolder, string outputFolder)
+    {
+        // <sample underline>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        var title = page.AddText(new TextBox
+        {
+            Width = page.ContentWidth,
+            Text = "Invoice 481",
+            Style = new TextStyle { FontFamily = "Noto Sans", Size = 18, Underline = true },
+        });
+        page.AddText(new TextBox
+        {
+            Y = title.Height + Length.Mm(3),
+            Width = page.ContentWidth,
+            Text = "Price before the discount: 24.00",
+            Style = new TextStyle { FontFamily = "Noto Sans", Strikethrough = true },
+        });
+
+        using var pdf = File.Create(Path.Combine(outputFolder, "underline.pdf"));
+        document.SavePdf(pdf);
+        // </sample>
+
+        return Task.CompletedTask;
+    }
+
+    private static Task LinePatterns(string fontFolder, string outputFolder)
+    {
+        // <sample line-patterns>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        var ink = Color.FromHex("#1F3A5F");
+
+        page.AddLine(Length.Zero, Length.Zero, page.ContentWidth, Length.Zero, Length.Mm(0.5), ink, LinePattern.Dashed);
+        page.AddLine(Length.Zero, Length.Mm(4), page.ContentWidth, Length.Mm(4), Length.Mm(0.5), ink, LinePattern.Dotted);
+        page.AddLine(Length.Zero, Length.Mm(8), page.ContentWidth, Length.Mm(8), Length.Mm(0.5), ink, LinePattern.Custom(Length.Mm(6), Length.Mm(1)));
+        page.AddRectangle(new Rectangle
+        {
+            Y = Length.Mm(12),
+            Width = page.ContentWidth,
+            Height = Length.Mm(30),
+            Stroke = ink,
+            StrokeWidth = Length.Mm(0.5),
+            StrokePattern = LinePattern.Dashed,
+        });
+        page.AddText(new TextBox
+        {
+            X = Length.Mm(3),
+            Y = Length.Mm(15),
+            Width = page.ContentWidth - Length.Mm(6),
+            Text = "Cut here and send the slip back with the books.",
+            Style = new TextStyle { FontFamily = "Noto Sans" },
+        });
+
+        using var pdf = File.Create(Path.Combine(outputFolder, "patterns.pdf"));
+        document.SavePdf(pdf);
+        // </sample>
+
+        return Task.CompletedTask;
+    }
+
+    private static Task Links(string fontFolder, string outputFolder)
+    {
+        // <sample links>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        var text = page.AddText(new TextBox
+        {
+            Width = page.ContentWidth,
+            Text = "Track your order",
+            Style = new TextStyle { FontFamily = "Noto Sans", Color = Color.FromHex("#1F3A5F"), Underline = true },
+        });
+
+        // The link draws nothing: it is put over the text that says where it leads.
+        page.AddLink(new LinkArea { Width = text.Width, Height = text.Height, Uri = "https://bookshop.example/orders/481" });
+
+        using var pdf = File.Create(Path.Combine(outputFolder, "links.pdf"));
         document.SavePdf(pdf);
         // </sample>
 

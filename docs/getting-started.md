@@ -184,8 +184,9 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "warnings.pdf")))
 }
 ```
 
-The library does not hide a wrong print. `Document.Warnings` lists what it had to say about the fonts of all the pages, each
-warning once, however many boxes have it (`TextLayout.Warnings` has those of one layout):
+The library does not hide a wrong print. `Document.Warnings` lists what it had to say about the fonts of all the pages, and about the parts of the
+SVG drawings on them that are not drawn (`SvgFeatureNotSupported`, see [images.md](images.md#svg-drawings)), each warning once, however many boxes
+have it (`TextLayout.Warnings` has those of one layout). The warnings about fonts are these:
 
 - `MissingGlyph`: no font of the collection has a character. It is drawn as the placeholder glyph of the font, and the file still
   reads back as the character that was put in.
@@ -290,4 +291,6 @@ File.WriteAllBytes(Path.Combine(outputFolder, "threads.pdf"), files[0]);
 - [fonts.md](fonts.md): registering fonts, matching, the fallback chain, what a missing character does.
 - [text-layout.md](text-layout.md): what the layout implements, how it is checked and where it stops.
 - [output.md](output.md) and [pdf-text-extraction.md](pdf-text-extraction.md): PDF and PNG, and how readers read the text back.
+- [images.md](images.md): pictures and SVG drawings.
+- [lines-and-links.md](lines-and-links.md): underlines, dashed and dotted lines, and links.
 - [reports.md](reports.md): the `Toykhan.Hattat.Reports` package, which makes a paginated document from a template and rows of data.

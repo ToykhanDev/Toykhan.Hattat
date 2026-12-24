@@ -11,8 +11,8 @@ template and rows of data into a paginated document, is in the package `Toykhan.
 
 **Version 0.3, a first preview. The API may still change before 1.0.**
 
-This version lays out multilingual text itself, builds documents in code (pages with text boxes, lines, rectangles and
-PNG, JPEG or WebP pictures) and writes them as PDF files and PNG page images. The text layout is measured against the Unicode
+This version lays out multilingual text itself, builds documents in code (pages with text boxes, lines, rectangles,
+PNG, JPEG or WebP pictures, SVG drawings and links) and writes them as PDF files and PNG page images. The text layout is measured against the Unicode
 conformance files, and the same input gives the same lines on every supported system. What is in this version and what
 is not is listed below.
 
@@ -102,8 +102,14 @@ In this version:
   of lines or a height with an ellipsis, and measurement. Unicode 17.0.0. See [docs/text-layout.md](docs/text-layout.md).
 - A document model in code: pages of any size with margins, text boxes, lines, rectangles and pictures. Lengths in millimetres
   or points.
+- Underlined and struck through text, dashed and dotted lines and outlines, and links in a PDF (`http`, `https`, `mailto` and `tel`). See
+  [docs/lines-and-links.md](docs/lines-and-links.md).
 - PNG, JPEG and WebP pictures, fitted into a box (contained, covering it or stretched), and faded or drawn in grey tones if asked.
   See [docs/images.md](docs/images.md).
+- SVG drawings, such as logos, put on a page as vector paths: shapes, groups, colours, strokes and `<style>` rules. What is not supported is
+  named in a warning. See [docs/images.md](docs/images.md#svg-drawings).
+- The title, author, subject, keywords, creator and creation date of the document, written in the PDF when the options give them. See
+  [docs/output.md](docs/output.md#document-information).
 - The banded report engine, in the package `Toykhan.Hattat.Reports`: a template of sections and elements, and rows of data,
   become a paginated document. See [docs/reports.md](docs/reports.md).
 - PDF output with real text (it can be selected, searched and copied; fonts are embedded as subsets), and PNG output of any page at 1
@@ -115,9 +121,8 @@ In this version:
 
 Not in this version:
 
-- SVG, links, rotation and clipping.
-- PDF metadata (title, author) and a creation date. Because no date is written, the same document gives the same bytes every
-  time it is saved.
+- Rotation and clipping of one's own, and QR codes and bar codes.
+- The parts of SVG that are not drawn, such as text, gradients, patterns and clipping paths.
 - More than one style in a text box, text that goes top to bottom, hyphenation and justified text, line breaking that needs a
   dictionary (Thai and similar scripts), and coloured emoji. The details are under "Known limits" in
   [docs/text-layout.md](docs/text-layout.md).
@@ -134,7 +139,7 @@ change is tested on all of them.
 | --- | --- |
 | First gate (done) | Proof of the four technical criteria on every supported platform. No release. |
 | 0.1 | Text layout that passes the Unicode conformance tests, documents built in code, PDF and image output |
-| 0.2 | An SVG subset, links, document metadata |
+| 0.2 | An SVG subset, links, document metadata (part of the next preview) |
 | 0.3 (first preview) | Banded report engine with templates built in C#, PNG and JPEG pictures |
 | Later | Reading a template from a JSON file |
 | 1.0 | Stable API |

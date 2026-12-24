@@ -6,8 +6,8 @@ as each part is built.
 ## Status
 
 The four layers below are built: text layout, the document model (text, lines, rectangles and PNG, JPEG and WebP pictures), the Skia backend with its PDF
-and PNG output, and the report engine, which is a package of its own (`Toykhan.Hattat.Reports`). An SVG subset, links and document metadata are not
-built yet, and the parts of this page that tell of them say what is planned. What a version contains is described in the
+and PNG output, and the report engine, which is a package of its own (`Toykhan.Hattat.Reports`). An SVG subset, links and document information
+are built on top of them. What a version contains is described in the
 [README](../../README.md) and in the [changelog](../../CHANGELOG.md).
 
 ## Goals
@@ -55,15 +55,15 @@ generates the tables again on every change and fails if the committed ones diffe
 
 ### Document model
 
-A document is a list of pages; a page holds positioned elements: text box, line, rectangle and image (PNG, JPEG or WebP; SVG and
-link areas are planned). Lengths are carried by a length type with millimetre and point helpers; the internal unit is the point
+A document is a list of pages; a page holds positioned elements: text box, line, rectangle, image (PNG, JPEG, WebP or an SVG
+drawing) and link area. Lengths are carried by a length type with millimetre and point helpers; the internal unit is the point
 (1/72 inch). Page size, orientation and margins are per page. Colours are sRGB. Elements overlap in drawing
 order.
 
 ### Display list and backend
 
 The document model produces a display list for every page: positioned glyph runs (font, size, glyph ids,
-positions and the text they stand for), lines, rectangles and images (paths and links are planned). A backend consumes only this
+positions and the text they stand for), lines, rectangles, images, paths, groups and links. A backend consumes only this
 list, so every layout decision is made before drawing and the PDF and the image show the same result.
 
 The first backend is SkiaSharp. Glyph runs are handed over together with their source text and the mapping
@@ -113,8 +113,8 @@ machine; the same layout everywhere is possible only when the fonts travel with 
 ## Output
 
 A document is written as a PDF to a stream, and one of its pages is drawn as a PNG image at a chosen resolution, as bytes or to a stream. Text in the
-PDF is real text and can be selected and searched. Metadata, links and a creation time are not written yet, so the same document gives the same
-bytes every time it is saved.
+PDF is real text and can be selected and searched. The information of a document and its creation time are written only when the application gives
+them, so the same document gives the same bytes every time it is saved.
 
 ## Images and SVG
 

@@ -65,5 +65,8 @@ out from `PixelWidth` and `PixelHeight`.
 - A JPEG that is marked as turned, a JPEG in grey tones, a PNG and a WebP are written as pixels, compressed without loss; a WebP can so take more
   room in the file than the WebP file itself does.
 - A CMYK JPEG is accepted, converted to RGB and written without loss; the file has no CMYK colours.
+- An EXIF block can say where a photograph was taken. To keep that out of a PDF that others will read, remove the EXIF block from the file before it
+  is loaded.
+- A style sheet that is named by `<?xml-stylesheet?>` is not read, and no warning says so: a drawing that needs one is drawn without it.
 
 More about how the outputs draw pictures, their colour profiles and their memory is in [output.md](output.md#pictures).

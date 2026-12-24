@@ -21,6 +21,8 @@ complete example is in [getting-started.md](getting-started.md).
   exceptions. First, **U+0000 is not in the file.** Many readers take it for the end of a string and would cut the text there, so the text of a line
   is read back without it (a text that is nothing but U+0000 draws nothing and has no text). Second, a surrogate that has no pair is not text, and is
   read back as U+FFFD, the replacement character.
+- **Links.** A link that is put on a page with `Page.AddLink` is an annotation of the PDF, with its address in ASCII; a page image has none. See
+  [lines-and-links.md](lines-and-links.md#links).
 - **The size of a page** is written in whole points, to the nearest: A4 is 595 x 842 pt in the file, though it is 595.28 x 841.89 pt as a `PageSize`.
   What is drawn on a page hangs from its top edge, so the distances from the top are exact and the bottom edge may be up to half a point from where it
   would be.
@@ -135,8 +137,9 @@ stream.
 ## Pictures
 
 - A picture is a PNG, a JPEG or a WebP file, read with `DocumentImage.Load` (the box, the formats and what the PDF file holds are in
-  [images.md](images.md)). Another format (GIF, SVG, BMP or TIFF, for example)
-  is refused, and the message gives its name. A file that is cut, or has a damaged header, is refused, and so is a PNG with a block that fails its
+  [images.md](images.md)). Another format (GIF, BMP or TIFF, for example)
+  is refused, and the message gives its name; an SVG drawing is read with `DocumentImage.LoadSvg` and is written into the PDF as vector paths (see
+  [images.md](images.md#svg-drawings)). A file that is cut, or has a damaged header, is refused, and so is a PNG with a block that fails its
   check sum, and a picture of more than 100 million pixels (which is refused from its header before it is decoded). A JPEG has no check sum, so damage
   to its coded data that leaves the file whole is not found: the picture is then wrong where the damage is.
 - `Page.AddImage` puts a picture in an `ImageBox`. By default the picture keeps its proportions and is made as large as the box allows,

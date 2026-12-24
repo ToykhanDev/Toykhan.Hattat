@@ -1,37 +1,14 @@
-using Toykhan.Hattat;
+using HelloHattat;
 
-// A small document with text in three scripts. The texts are invented. The fonts are those that the tests of the library use; an application
-// supplies its own. The files are written to the "out" folder at the root of the repository.
+// The invoice of a bookshop that does not exist (Invoice.cs): a drawing as the logo, underlined text, dashed lines, a link, the information of the
+// document and text in three scripts. The files are written to the "out" folder at the root of the repository.
 var root = FindRepositoryRoot();
-var fontFolder = Path.Combine(root, "tests", "Toykhan.Hattat.Tests", "assets", "fonts");
+var sample = Path.Combine(root, "samples", "HelloHattat");
 var outputFolder = Path.Combine(root, "out");
 Directory.CreateDirectory(outputFolder);
 
-using var fonts = new FontCollection();
-fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
-fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Bold.ttf"));
-fonts.AddFile(Path.Combine(fontFolder, "NotoSansArabic-Regular.ttf"));
-fonts.SetFallback("Noto Sans", "Noto Sans Arabic");
-
-var document = new Document(new DocumentOptions { Fonts = fonts });
-var page = document.AddPage(PageSize.A4, Length.Mm(20));
-
-var title = page.AddText(new TextBox
-{
-    Width = page.ContentWidth,
-    Text = "Hello, Hattat",
-    Style = new TextStyle { FontFamily = "Noto Sans", Size = 24, Weight = 700 },
-});
-var ruleY = title.Height + Length.Mm(2);
-page.AddLine(Length.Zero, ruleY, page.ContentWidth, ruleY, Length.Mm(0.5), Color.FromHex("#1F3A5F"));
-
-page.AddText(new TextBox
-{
-    Y = ruleY + Length.Mm(4),
-    Width = page.ContentWidth,
-    Text = "Text in one box may hold several scripts: English, Turkish (İğne, ışık) and Arabic (مكتبة الخطاط).",
-    Style = new TextStyle { FontFamily = "Noto Sans", Size = 12 },
-});
+using var fonts = Invoice.Fonts(Path.Combine(root, "tests", "Toykhan.Hattat.Tests", "assets", "fonts"));
+var document = Invoice.Build(fonts, Path.Combine(sample, "logo.svg"));
 
 foreach (var warning in document.Warnings)
 {

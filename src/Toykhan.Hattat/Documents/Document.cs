@@ -71,8 +71,9 @@ public sealed class Document
 
     /// <summary>
     /// What the library has to say about the fonts of the texts on all the pages (a character that no font has, a family that is not
-    /// registered, a weight or a slant that a font has no face of, a variable font), in the order in which it was first said, and each
-    /// warning once, however many texts have it. The list grows as texts are added.
+    /// registered, a weight or a slant that a font has no face of, a variable font) and about the parts of the SVG drawings on them that are not
+    /// drawn, in the order in which it was first said, and each warning once, however many texts or drawings have it. The list grows as texts and
+    /// drawings are added.
     /// </summary>
     public IReadOnlyList<HattatWarning> Warnings => _warningsView;
 

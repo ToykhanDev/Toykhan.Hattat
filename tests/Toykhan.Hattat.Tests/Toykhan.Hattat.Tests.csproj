@@ -20,6 +20,11 @@
     <ProjectReference Include="..\..\src\Toykhan.Hattat.Reports\Toykhan.Hattat.Reports.csproj" />
   </ItemGroup>
 
+  <!-- The invoice of the sample program is compiled into the tests, so that the golden display list is made of the code that the program runs. -->
+  <ItemGroup>
+    <Compile Include="..\..\samples\HelloHattat\Invoice.cs" Link="Samples\Invoice.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <Using Include="Xunit" />
     <None Include="assets\**" CopyToOutputDirectory="PreserveNewest" />

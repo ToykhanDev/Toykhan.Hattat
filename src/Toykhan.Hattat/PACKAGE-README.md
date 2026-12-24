@@ -50,13 +50,16 @@ document.SavePdf(pdf);
   (UAX #24), per-character font fallback, shaping through HarfBuzz, wrapping, alignment, a maximum number of lines or a height
   with an ellipsis, and measurement. Unicode 17.0.0.
 - Documents built in code: pages of any size with margins, text boxes, lines, rectangles and pictures.
+- Underlined and struck through text, dashed and dotted lines and outlines, and links in a PDF.
+- SVG drawings, put on a page as vector paths; what is not supported in them is named in a warning.
+- The title, author, subject, keywords, creator and creation date of the document, written in the PDF when they are given.
 - PNG, JPEG and WebP pictures, fitted into a box (contained, covering it or stretched), and faded or drawn in grey tones if asked.
 - PDF output with real text that can be selected and searched (fonts are embedded as subsets), and PNG output of a page at 1 to
   2400 dpi.
 - Fonts supplied by the application. Nothing is drawn from the fonts of the system, and a character that no font has is reported,
   never silently dropped.
 
-Not in this version: SVG, links, PDF metadata, and more than one style in a text box.
+Not in this version: rotation and clipping of one's own, QR codes and bar codes, and more than one style in a text box.
 
 ## Supported systems
 
@@ -68,6 +71,8 @@ Linux (x64 and arm64, glibc and musl), Windows (x64 and arm64) and macOS (arm64 
 - [Text layout](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/text-layout.md)
 - [Fonts](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/fonts.md)
 - [Output: PDF and images](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/output.md)
+- [Images and SVG drawings](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/images.md)
+- [Underlines, line patterns and links](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/lines-and-links.md)
 - [Reports: the banded report engine](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/docs/reports.md)
 - [Changelog](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/CHANGELOG.md)
 - [License (MIT)](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/LICENSE) and [third-party notices](https://github.com/ToykhanDev/Toykhan.Hattat/blob/main/THIRD-PARTY-NOTICES.md)

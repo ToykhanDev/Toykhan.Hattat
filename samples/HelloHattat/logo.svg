@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60">
+  <title>The mark of an invented bookshop: an open book under a small flame</title>
+  <rect x="1" y="1" width="118" height="58" rx="10" fill="#1F3A5F"/>
+  <path d="M14 46C28 37 46 37 60 45C74 37 92 37 106 46V22C92 14 74 14 60 22C46 14 28 14 14 22Z"
+        fill="#F4EAD7" stroke="#C9912D" stroke-width="2" stroke-linejoin="round"/>
+  <line x1="60" y1="22" x2="60" y2="45" stroke="#C9912D" stroke-width="2"/>
+  <path d="M60 4C66 9 66 14 60 17C54 14 54 9 60 4Z" fill="#E0A92E"/>
+</svg>
