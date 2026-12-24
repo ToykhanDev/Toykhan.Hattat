@@ -118,7 +118,10 @@ public sealed partial class Page
     /// left edge of the content area of the page. A layout that has no <see cref="TextLayoutOptions.MaxWidth"/> has no such width: its lines start at
     /// <paramref name="x"/> whatever its alignment is, and the alignment moves nothing.</param>
     /// <param name="y">The distance of the top edge of the first line from the top edge of the content area of the page (it grows downward).</param>
-    /// <param name="color">The colour of the text. The layout has no colour; a colour that cannot be seen is accepted and draws nothing.</param>
+    /// <param name="color">
+    /// The colour of the text, and of the underline and the strikethrough if the style of the layout asks for them. The layout has
+    /// no colour; a colour that cannot be seen is accepted and draws nothing.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="layout"/> is null.</exception>
     /// <exception cref="ArgumentException">The layout was made with another <see cref="FontCollection"/> than that of the document.</exception>
     /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
@@ -216,6 +219,7 @@ public sealed partial class Page
 
     // The glyph runs of the lines of a text, line by line; the runs of a line in the order of the text (see DisplayList). The run of an item has the text of the
     // source that its fragment stands for, and not the text that the shaper was given (see RunText): the file is read for the text that was put in.
+    // The underline and the strikeout of a line come before its runs, so that the letters are drawn over them.
     private void AddGlyphRuns(List<DisplayItem> items, TextEntry entry)
     {
         var layout = entry.Layout;
@@ -223,6 +227,21 @@ public sealed partial class Page
         {
             var fragments = layout.LayoutLines[i].Fragments;
             var baseline = Y(entry.Y + layout.BaselinesFixed[i]);
+            if (entry.Color.Alpha > 0)
+            {
+                foreach (var decoration in layout.Decorations[i])
+                {
+                    items.Add(new RectItem(
+                        X(entry.X + decoration.XFixed),
+                        Y(entry.Y + layout.BaselinesFixed[i] - decoration.AboveFixed),
+                        decoration.WidthFixed,
+                        decoration.ThicknessFixed,
+                        entry.Color,
+                        Color.Transparent,
+                        0));
+                }
+            }
+
             foreach (var index in LogicalOrder(fragments))
             {
                 var fragment = fragments[index];

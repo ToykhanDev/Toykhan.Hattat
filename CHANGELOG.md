@@ -11,6 +11,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - Dashed and dotted lines and outlines: `LinePattern.Dashed`, `LinePattern.Dotted` and `LinePattern.Custom` for a new overload of
   `Page.AddLine` and for `Rectangle.StrokePattern`. The corners of a dashed outline are always filled.
+- Underlined and struck through text: `TextStyle.Underline` and `TextStyle.Strikethrough`, placed as the font of the style says, in the
+  color of the text and without any change to the layout.
 
 ### Fixed
 

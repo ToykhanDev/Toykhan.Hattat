@@ -68,6 +68,7 @@ public sealed class TextLayout
         ReadOnlyCollection<HattatWarning> warnings,
         ReadOnlyCollection<LayoutLine> layoutLines,
         ReadOnlyCollection<int> baselinesFixed,
+        ReadOnlyCollection<TextDecoration[]> decorations,
         FontCollection fonts)
     {
         Text = text;
@@ -78,6 +79,7 @@ public sealed class TextLayout
         Warnings = warnings;
         LayoutLines = layoutLines;
         BaselinesFixed = baselinesFixed;
+        Decorations = decorations;
         Fonts = fonts;
     }
 
@@ -125,6 +127,12 @@ public sealed class TextLayout
     internal IReadOnlyList<int> BaselinesFixed { get; }
 
     /// <summary>
+    /// The underline and the strikeout of each line, in the order in which they are drawn, before the letters of the line; none for a line that has
+    /// no letters and for a style that has neither. Their places are counted as those of <see cref="LayoutLines"/> and <see cref="BaselinesFixed"/>.
+    /// </summary>
+    internal IReadOnlyList<TextDecoration[]> Decorations { get; }
+
+    /// <summary>
     /// The collection of fonts that the layout was made with: the glyphs of its lines belong to its fonts, so a page of a document that has another
     /// collection does not take the layout (see <see cref="Page.AddText(TextLayout, Length, Length, Color)"/>).
     /// </summary>
@@ -169,7 +177,7 @@ public sealed class TextLayout
 
         var placed = LayOutParagraphs(text, style, matcher, options, maxWidth, warnings, out var dropped);
         var cut = CutLines(placed, dropped, text, style, matcher, options, maxWidth, warnings);
-        return Measure(text, placed, dropped || cut, warnings, fonts);
+        return Measure(text, placed, dropped || cut, warnings, TextDecorator.Create(style, matcher), fonts);
     }
 
     // The lines of the paragraphs, in order, as many as are kept. The paragraphs end where a line must end, which is found for each paragraph
@@ -262,11 +270,13 @@ public sealed class TextLayout
     }
 
     // The measures of the layout, and its lines with indices that count from the start of the text.
-    private static TextLayout Measure(string text, List<Placed> placed, bool isTruncated, List<HattatWarning> warnings, FontCollection fonts)
+    private static TextLayout Measure(
+        string text, List<Placed> placed, bool isTruncated, List<HattatWarning> warnings, TextDecorator? decorator, FontCollection fonts)
     {
         var textLines = new TextLine[placed.Count];
         var layoutLines = new LayoutLine[placed.Count];
         var baselines = new int[placed.Count];
+        var decorations = new TextDecoration[placed.Count][];
         long top = 0;
         long widest = 0;
         for (var i = 0; i < placed.Count; i++)
@@ -275,6 +285,8 @@ public sealed class TextLayout
             var line = Rebase(item.Line, item.Paragraph.Start);
             var baseline = top + item.Baseline;
             var (inkUp, inkDown) = InkMeter.Measure(line);
+            var rightToLeft = (item.Paragraph.Bidi.ParagraphLevel & 1) != 0;
+            decorations[i] = decorator?.For(line, rightToLeft) ?? [];
             layoutLines[i] = line;
             baselines[i] = (int)Math.Clamp(baseline, int.MinValue, int.MaxValue);
             textLines[i] = new TextLine(
@@ -285,7 +297,7 @@ public sealed class TextLayout
                 Points(item.Height),
                 Points(baseline - inkUp),
                 Points(baseline + inkDown),
-                (item.Paragraph.Bidi.ParagraphLevel & 1) != 0);
+                rightToLeft);
             widest = Math.Max(widest, line.WidthFixed);
             top += item.Height;
         }
@@ -299,6 +311,7 @@ public sealed class TextLayout
             new ReadOnlyCollection<HattatWarning>(warnings.Distinct().ToArray()),
             new ReadOnlyCollection<LayoutLine>(layoutLines),
             new ReadOnlyCollection<int>(baselines),
+            new ReadOnlyCollection<TextDecoration[]>(decorations),
             fonts);
     }
 
