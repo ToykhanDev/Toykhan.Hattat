@@ -966,7 +966,8 @@ The errors that stop a report are these:
   right.
 - `OperationCanceledException`: the `CancellationToken` that `Report.Render` was given was cancelled. It is looked at between rows and between
   pages.
-- `HattatImageException`: the lines of an SVG drawing would have too many dashes in the box of an image element.
+- `HattatImageException`: the lines of an SVG drawing would have too many dashes in the box of an image element. The message begins with the
+  path of the element.
 - `HattatFontException`: a character of a text has no glyph in any font, and `ReportOptions.MissingGlyphs` is `ThrowException`. The
   exception names the character. With the default (`WarnAndUsePlaceholder`), the placeholder is drawn and a warning is put in
   `Document.Warnings`; `UsePlaceholderSilently` draws it and says nothing.

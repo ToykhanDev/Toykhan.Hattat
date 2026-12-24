@@ -302,7 +302,7 @@ internal sealed class ReportRenderer
                     if (images?[i] is { } picture)
                     {
                         // A box has a width and a height above 0; a size of the template that is less than a unit is a unit.
-                        page.AddImage(new ImageBox
+                        AddImage(page, element.Path, new ImageBox
                         {
                             X = ReportUnits.ToLength(ReportUnits.Of(image.X)),
                             Y = ReportUnits.ToLength(y),
@@ -320,6 +320,20 @@ internal sealed class ReportRenderer
                 default:
                     throw new InvalidOperationException("An element of the section is of a kind that is not drawn.");
             }
+        }
+    }
+
+    // The core says what is wrong with a drawing, not which element of the template it was: a report with many pictures needs both. Only what the
+    // page refuses is named; what a function of the application throws comes out as it is.
+    private static void AddImage(Page page, string path, ImageBox box)
+    {
+        try
+        {
+            page.AddImage(box);
+        }
+        catch (HattatImageException exception)
+        {
+            throw new HattatImageException($"{path}: {exception.Message}", exception);
         }
     }
 

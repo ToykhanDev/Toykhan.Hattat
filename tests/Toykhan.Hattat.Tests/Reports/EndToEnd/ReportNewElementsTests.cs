@@ -535,6 +535,44 @@ public sealed class ReportNewElementsTests
 
     // ---- images -----------------------------------------------------------------------------------------------------------------------
 
+    // The exception of the core says what is wrong with the drawing; the report adds which element it was, and no value of a row.
+    [Fact]
+    public void A_drawing_with_too_many_dashes_in_its_box_is_refused_with_the_path_of_the_element()
+    {
+        using var fonts = TestFonts.Collection();
+        const string DeepDashes = """
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
+            <path d="M0 500H1000" stroke="#000000" stroke-width="900" stroke-dasharray="0.61"/></svg>
+            """;
+        var image = new ImageElement { Width = Length.Pt(1_800), Height = Length.Pt(1_800), Column = "title" };
+        var template = Template(Detail(1_800, new LineElement { Length = Length.Pt(10), Thickness = Length.Pt(1) }, image)) with
+        {
+            PageSize = new PageSize(Length.Pt(2_000), Length.Pt(2_000)),
+        };
+        var drawing = Svg(DeepDashes);
+
+        var failure = Assert.Throws<HattatImageException>(() => Render(fonts, template, Rows(1), _ => drawing));
+
+        Assert.StartsWith("Sections[0].Elements[1]: ", failure.Message, StringComparison.Ordinal);
+        var cause = Assert.IsType<HattatImageException>(failure.InnerException);
+        Assert.Contains("too many dashes", cause.Message, StringComparison.Ordinal);
+        Assert.EndsWith(cause.Message, failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Row 01", failure.Message, StringComparison.Ordinal);
+    }
+
+    // What the functions of the application throw comes out as it is.
+    [Fact]
+    public void An_exception_of_the_function_of_the_images_is_not_wrapped()
+    {
+        using var fonts = TestFonts.Collection();
+        var thrown = new HattatImageException("The picture of the shelf cannot be read.");
+        var image = new ImageElement { Width = Length.Pt(10), Height = Length.Pt(10), Key = "k" };
+
+        var failure = Assert.Throws<HattatImageException>(() => Render(fonts, Template(Detail(20, image)), Rows(1), _ => throw thrown));
+
+        Assert.Same(thrown, failure);
+    }
+
     [Theory]
     [InlineData(ImageFit.Contain, 1.0, 0, 25, 100, 50, 255)]
     [InlineData(ImageFit.Stretch, 0.5, 0, 0, 100, 100, 128)]

@@ -19,7 +19,8 @@ public static class Report
     /// <exception cref="ReportDataException">A row does not have a value for each column, or a value cannot be worked with.</exception>
     /// <exception cref="HattatFontException">A text has a character that no font has, and <see cref="ReportOptions.MissingGlyphs"/> is
     /// <see cref="MissingGlyphBehavior.ThrowException"/>.</exception>
-    /// <exception cref="HattatImageException">The lines of an SVG drawing have too many dashes in the box of an image element.</exception>
+    /// <exception cref="HattatImageException">The lines of an SVG drawing have too many dashes in the box of an image element; the message
+    /// begins with the path of the element.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public static ReportResult Render(ReportTemplate template, ReportData data, ReportOptions options, CancellationToken cancellationToken = default)
     {
