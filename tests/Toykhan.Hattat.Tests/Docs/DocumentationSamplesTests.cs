@@ -45,6 +45,7 @@ public sealed partial class DocumentationSamplesTests
         ["measure-and-place"] = MeasureAndPlace,
         ["warnings"] = Warnings,
         ["save-and-render"] = SaveAndRender,
+        ["document-information"] = DocumentInformation,
         ["threads"] = Threads,
         ["register-fonts"] = RegisterFonts,
         ["package-readme"] = PackageReadme,
@@ -1339,6 +1340,36 @@ public sealed partial class DocumentationSamplesTests
         Assert.Empty(strict.Pages[0].BuildDisplayList().Items);
         Assert.Empty(strict.Warnings);
         Assert.Throws<HattatFontException>(() => strict.Pages[0].AddText(new TextBox { Width = Length.Mm(100), Text = text, Style = style }));
+        return Task.CompletedTask;
+    }
+
+    private static Task DocumentInformation(string fontFolder, string outputFolder)
+    {
+        // <sample document-information>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions
+        {
+            Fonts = fonts,
+            Title = "Order 481",
+            Author = "Book Corner",
+            // 09:30 at three hours ahead of UTC: the file has 06:30 UTC.
+            Created = new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.FromHours(3)),
+        });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        page.AddText(new TextBox
+        {
+            Width = page.ContentWidth,
+            Text = "Order 481",
+            Style = new TextStyle { FontFamily = "Noto Sans", Size = 18 },
+        });
+
+        using var pdf = File.Create(Path.Combine(outputFolder, "order-481.pdf"));
+        document.SavePdf(pdf);
+        // </sample>
+
         return Task.CompletedTask;
     }
 

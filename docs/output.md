@@ -24,12 +24,54 @@ complete example is in [getting-started.md](getting-started.md).
 - **The size of a page** is written in whole points, to the nearest: A4 is 595 x 842 pt in the file, though it is 595.28 x 841.89 pt as a `PageSize`.
   What is drawn on a page hangs from its top edge, so the distances from the top are exact and the bottom edge may be up to half a point from where it
   would be.
-- **No metadata and no time.** No title, author, producer or date is written, so the same document gives the same bytes every time it is saved
-  (also in another process). Metadata and a creation time are planned for a later version.
+- **Information and time.** Only what the options of the document give is written (see [Document information](#document-information)): no producer,
+  no date of a change, and the clock is not read, so the same document gives the same bytes every time it is saved (also in another process and in
+  another time zone).
 - **Threads.** A document that is finished (no more pages, and no more text, lines or rectangles are added to it) can be saved with `SavePdf` and
   `SavePdfAsync`, and drawn with `RenderPage`, from many threads at the same time, and every call gives the same bytes as a call that is alone.
   Adding pages or items while the document is saved or drawn is not supported. Different documents can also be built and saved at the same time on
   different threads, with one `FontCollection` that is not disposed meanwhile.
+
+### Document information
+
+`DocumentOptions` has the fields of the information dictionary of a PDF: `Title`, `Author`, `Subject`, `Keywords`, `Creator` (the application that
+made the document) and `Created` (a `DateTimeOffset`). They are read when the document is made. The example needs `using Toykhan.Hattat;`, takes the
+font file from `fontFolder` and writes the PDF to `outputFolder`; the shop and the order in it are invented.
+
+<!-- sample: document-information -->
+```csharp
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.SetFallback("Noto Sans");
+
+var document = new Document(new DocumentOptions
+{
+    Fonts = fonts,
+    Title = "Order 481",
+    Author = "Book Corner",
+    // 09:30 at three hours ahead of UTC: the file has 06:30 UTC.
+    Created = new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.FromHours(3)),
+});
+var page = document.AddPage(PageSize.A5, Length.Mm(15));
+page.AddText(new TextBox
+{
+    Width = page.ContentWidth,
+    Text = "Order 481",
+    Style = new TextStyle { FontFamily = "Noto Sans", Size = 18 },
+});
+
+using var pdf = File.Create(Path.Combine(outputFolder, "order-481.pdf"));
+document.SavePdf(pdf);
+```
+
+- **A field that is not given is not written.** A text that is null or empty is not given; a text of spaces is. A document with none of them has no
+  information in its file. No `Producer` and no date of a change are ever written.
+- **Texts** may be in any script, and may hold control characters. A surrogate that has no pair is not text: the constructor of `Document` throws an
+  `ArgumentException`.
+- **The date** is written in UTC, to the whole second (`D:20260304063000+00'00'` in the example above): the part of a second is left out, and the
+  offset that was given is not kept. The file does not depend on the time zone of the machine. Without `Created` there is no date: the library
+  does not take the time of the clock by itself.
+- A page image (`RenderPage`) has none of this information, and the file has no XMP metadata.
 
 ### Memory
 
