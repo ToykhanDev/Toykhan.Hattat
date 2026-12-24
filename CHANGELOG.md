@@ -26,6 +26,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   document information.
 - In a report template, `LineElement.Pattern`, `RectangleElement.StrokePattern`, `ImageElement.Fit` and `ImageElement.Opacity`. An SVG drawing with
   parts that are not drawn, or not as the file says, is a `ReportWarningKind.ImagePartNotDrawn` warning of the report.
+- The information of the PDF of a report: `ReportOptions.Title`, `Author`, `Subject`, `Keywords`, `Creator` and `Created`.
 
 ### Changed
 

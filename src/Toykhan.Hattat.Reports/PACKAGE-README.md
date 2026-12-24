@@ -17,7 +17,7 @@ dotnet add package Toykhan.Hattat.Reports --prerelease
 
 The template is a C# object (`ReportTemplate`). It is checked before any row is read, and every error is reported with its path
 (`Sections[2].Elements[5]`) in one `ReportTemplateException`. A report is a template, the data (`ReportData`) and the options (`ReportOptions`), and
-the result is a `Document` of `Toykhan.Hattat`, saved as any other. The shop, the names and the figures in the examples are invented. The example needs
+the result is a `Document` of `Toykhan.Hattat`, saved as any other. The options can also give the title, the author and the other information of the PDF. The shop, the names and the figures in the examples are invented. The example needs
 `using Toykhan.Hattat;` and `using Toykhan.Hattat.Reports;`:
 
 <!-- sample: reports-package-readme -->

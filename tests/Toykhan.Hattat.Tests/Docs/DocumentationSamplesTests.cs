@@ -57,6 +57,7 @@ public sealed partial class DocumentationSamplesTests
         ["report-pictures"] = ReportPictures,
         ["report-formats"] = ReportFormats,
         ["report-warnings"] = ReportWarnings,
+        ["report-information"] = ReportInformation,
         ["report-template-errors"] = ReportTemplateErrors,
         ["reports-package-readme"] = ReportsPackageReadme,
     };
@@ -2134,6 +2135,60 @@ public sealed partial class DocumentationSamplesTests
             Assert.Contains(part, page, StringComparison.Ordinal);
         }
 
+        return Task.CompletedTask;
+    }
+
+    private static Task ReportInformation(string fontFolder, string outputFolder)
+    {
+        // <sample report-information>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var template = new ReportTemplate
+        {
+            PageSize = PageSize.A5,
+            MarginLeft = Length.Mm(15),
+            MarginTop = Length.Mm(15),
+            MarginRight = Length.Mm(15),
+            MarginBottom = Length.Mm(15),
+            Sections =
+            [
+                new ReportSection
+                {
+                    Kind = ReportSectionKind.Detail,
+                    Height = Length.Mm(7),
+                    Elements =
+                    [
+                        new ColumnElement { Column = "title", Width = Length.Mm(80), Height = Length.Mm(6), Style = new TextStyle { FontFamily = "Noto Sans" } },
+                    ],
+                },
+            ],
+        };
+        var data = new ReportData(["title"], [["Atlas of Quiet Harbours"]]);
+
+        // What a PDF viewer shows about the file. A field that is not given is not written, and the clock is never read.
+        var options = new ReportOptions
+        {
+            Fonts = fonts,
+            Title = "Order 481",
+            Author = "The Quiet Shelf Bookshop",
+            Subject = "Books ordered by A. Reader",
+            Keywords = "books, order 481",
+            Creator = "Order desk",
+            Created = new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.FromHours(3)),
+        };
+
+        var result = Report.Render(template, data, options);
+        using (var pdf = File.Create(Path.Combine(outputFolder, "information.pdf")))
+        {
+            result.Document.SavePdf(pdf);
+        }
+        // </sample>
+
+        using var read = PdfDocument.Open(Path.Combine(outputFolder, "information.pdf"));
+        Assert.Equal("Order 481", read.Information.Title, StringComparer.Ordinal);
+        Assert.Equal("D:20260304063000+00'00'", read.Information.CreationDate, StringComparer.Ordinal);
         return Task.CompletedTask;
     }
 

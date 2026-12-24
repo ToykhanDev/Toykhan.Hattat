@@ -823,6 +823,60 @@ In the example the logo is drawn in grey tones, and each book has the cover that
 which is in the file once. The key of the fourth book has no picture, which is a `MissingImage` warning, and the fifth book has no key, which draws
 nothing and says nothing.
 
+## Document information
+
+`ReportOptions.Title`, `Author`, `Subject`, `Keywords`, `Creator` and `Created` are what a PDF viewer shows about the file. They are given to
+the document of the report as they are, and they are the fields of `DocumentOptions` of the same names (see
+[output.md](output.md#document-information)): a field that is null is not written, and the report never reads the clock, so the same input
+gives the same file.
+
+<!-- sample: report-information -->
+```csharp
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.SetFallback("Noto Sans");
+
+var template = new ReportTemplate
+{
+    PageSize = PageSize.A5,
+    MarginLeft = Length.Mm(15),
+    MarginTop = Length.Mm(15),
+    MarginRight = Length.Mm(15),
+    MarginBottom = Length.Mm(15),
+    Sections =
+    [
+        new ReportSection
+        {
+            Kind = ReportSectionKind.Detail,
+            Height = Length.Mm(7),
+            Elements =
+            [
+                new ColumnElement { Column = "title", Width = Length.Mm(80), Height = Length.Mm(6), Style = new TextStyle { FontFamily = "Noto Sans" } },
+            ],
+        },
+    ],
+};
+var data = new ReportData(["title"], [["Atlas of Quiet Harbours"]]);
+
+// What a PDF viewer shows about the file. A field that is not given is not written, and the clock is never read.
+var options = new ReportOptions
+{
+    Fonts = fonts,
+    Title = "Order 481",
+    Author = "The Quiet Shelf Bookshop",
+    Subject = "Books ordered by A. Reader",
+    Keywords = "books, order 481",
+    Creator = "Order desk",
+    Created = new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.FromHours(3)),
+};
+
+var result = Report.Render(template, data, options);
+using (var pdf = File.Create(Path.Combine(outputFolder, "information.pdf")))
+{
+    result.Document.SavePdf(pdf);
+}
+```
+
 ## Warnings and errors
 
 `ReportResult.Warnings` says what the report has to say about its data and its template. What the fonts need is said by

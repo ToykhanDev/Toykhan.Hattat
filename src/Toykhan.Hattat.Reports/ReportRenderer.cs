@@ -157,7 +157,17 @@ internal sealed class ReportRenderer
     private Document Draw()
     {
         var pages = _pages!;
-        var document = new Document(new DocumentOptions { Fonts = _options.Fonts, MissingGlyphs = _options.MissingGlyphs });
+        var document = new Document(new DocumentOptions
+        {
+            Fonts = _options.Fonts,
+            MissingGlyphs = _options.MissingGlyphs,
+            Title = _options.Title,
+            Author = _options.Author,
+            Subject = _options.Subject,
+            Keywords = _options.Keywords,
+            Creator = _options.Creator,
+            Created = _options.Created,
+        });
         var fitter = new TextFitter(_options.Fonts, _options.MissingGlyphs, _warnings);
         var lastRow = _rows!.Count - 1;
         for (var number = 1; number <= pages.Count; number++)
