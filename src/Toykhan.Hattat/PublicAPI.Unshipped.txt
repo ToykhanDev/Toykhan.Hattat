@@ -47,3 +47,15 @@ Toykhan.Hattat.TextStyle.Strikethrough.get -> bool
 Toykhan.Hattat.TextStyle.Strikethrough.init -> void
 Toykhan.Hattat.TextStyle.Underline.get -> bool
 Toykhan.Hattat.TextStyle.Underline.init -> void
+Toykhan.Hattat.LinkArea
+Toykhan.Hattat.LinkArea.Height.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.LinkArea.Height.init -> void
+Toykhan.Hattat.LinkArea.Uri.get -> string!
+Toykhan.Hattat.LinkArea.Uri.init -> void
+Toykhan.Hattat.LinkArea.Width.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.LinkArea.Width.init -> void
+Toykhan.Hattat.LinkArea.X.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.LinkArea.X.init -> void
+Toykhan.Hattat.LinkArea.Y.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.LinkArea.Y.init -> void
+Toykhan.Hattat.Page.AddLink(Toykhan.Hattat.LinkArea! area) -> void

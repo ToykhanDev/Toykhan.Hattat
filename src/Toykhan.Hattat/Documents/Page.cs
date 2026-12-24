@@ -179,6 +179,9 @@ public sealed partial class Page
                         Saturate(image.Height),
                         image.Grayscale));
                     break;
+                case LinkEntry link:
+                    items.Add(new LinkItem(X(link.X), Y(link.Y), Saturate(link.Width), Saturate(link.Height), link.Address));
+                    break;
             }
         }
 
