@@ -50,7 +50,7 @@ document.SavePdf(pdf);
   (UAX #24), per-character font fallback, shaping through HarfBuzz, wrapping, alignment, a maximum number of lines or a height
   with an ellipsis, and measurement. Unicode 17.0.0.
 - Documents built in code: pages of any size with margins, text boxes, lines, rectangles and pictures.
-- PNG and JPEG pictures, placed in a box at the largest size that keeps their proportions, and drawn in grey tones if asked.
+- PNG, JPEG and WebP pictures, fitted into a box (contained, covering it or stretched), and faded or drawn in grey tones if asked.
 - PDF output with real text that can be selected and searched (fonts are embedded as subsets), and PNG output of a page at 1 to
   2400 dpi.
 - Fonts supplied by the application. Nothing is drawn from the fonts of the system, and a character that no font has is reported,

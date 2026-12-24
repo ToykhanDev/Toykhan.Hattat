@@ -43,3 +43,11 @@ static Toykhan.Hattat.LinePattern.Custom(Toykhan.Hattat.Length dash, Toykhan.Hat
 static Toykhan.Hattat.LinePattern.Dashed.get -> Toykhan.Hattat.LinePattern!
 static Toykhan.Hattat.LinePattern.Dotted.get -> Toykhan.Hattat.LinePattern!
 static Toykhan.Hattat.LinePattern.Solid.get -> Toykhan.Hattat.LinePattern!
+Toykhan.Hattat.ImageBox.Fit.get -> Toykhan.Hattat.ImageFit
+Toykhan.Hattat.ImageBox.Fit.init -> void
+Toykhan.Hattat.ImageBox.Opacity.get -> double
+Toykhan.Hattat.ImageBox.Opacity.init -> void
+Toykhan.Hattat.ImageFit
+Toykhan.Hattat.ImageFit.Contain = 0 -> Toykhan.Hattat.ImageFit
+Toykhan.Hattat.ImageFit.Cover = 1 -> Toykhan.Hattat.ImageFit
+Toykhan.Hattat.ImageFit.Stretch = 2 -> Toykhan.Hattat.ImageFit

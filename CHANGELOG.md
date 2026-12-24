@@ -11,6 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 - Dashed and dotted lines and outlines: `LinePattern.Dashed`, `LinePattern.Dotted` and `LinePattern.Custom` for a new overload of
   `Page.AddLine` and for `Rectangle.StrokePattern`. The corners of a dashed outline are always filled.
+- WebP pictures (of an animated one the first frame).
+- `ImageBox.Fit`: a picture can cover its box, with what reaches beyond it cut off, or be stretched to it. `ImageBox.Opacity` fades a picture.
+
+### Changed
+
+- Two pictures that were loaded from the same bytes are written into a PDF file once.
 
 ### Fixed
 

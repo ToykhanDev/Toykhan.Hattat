@@ -325,6 +325,10 @@ public class NativeObjectTests
         // The same of a JPEG that asks for a turn (it is remade too). The codec that finds the turn is not among the objects that the harness
         // counts, so this test does not see whether it is released.
         var greyJpegTurned = TestImages.Load(TestImages.WithExifOrientation(TestImages.JpegGrayWithProfile(128, 1.8), 6));
+        var webpFile = TestImages.WebP(16, 8, (x, _) => x < 8 ? SkiaSharp.SKColors.Red : SkiaSharp.SKColors.Blue, lossless: true);
+        var webp = TestImages.Load(TestImages.WebP(16, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 16), (byte)(y * 16), 128)));
+        var webpTurned = TestImages.Load(TestImages.WebPWithExifOrientation(webpFile, 16, 8, 6));
+        var webpAnimated = TestImages.Load(TestImages.AnimatedWebP(16, 8, 16, 8, webpFile, webpFile));
         var document = new Document(new DocumentOptions { Fonts = fonts });
         for (var i = 0; i < pages; i++)
         {
@@ -349,6 +353,19 @@ public class NativeObjectTests
             page.AddImage(new ImageBox
             {
                 X = Length.Pt(100), Y = Length.Pt(70), Width = Length.Pt(40), Height = Length.Pt(40), Image = greyJpegTurned,
+            });
+            // A WebP that is lossy, one with a turn and an animated one (their codec reads them when they are loaded and drawn), and a picture that
+            // is covered (a group), stretched and faded.
+            page.AddImage(new ImageBox { X = Length.Pt(150), Width = Length.Pt(40), Height = Length.Pt(40), Image = webp });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(150), Y = Length.Pt(50), Width = Length.Pt(40), Height = Length.Pt(30), Image = webpTurned, Fit = ImageFit.Cover,
+                Grayscale = true,
+            });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(150), Y = Length.Pt(90), Width = Length.Pt(40), Height = Length.Pt(30), Image = webpAnimated, Fit = ImageFit.Stretch,
+                Opacity = 0.5,
             });
             foreach (var image in more)
             {
@@ -493,7 +510,8 @@ public class NativeObjectTests
         // The image is made and then found not to have the size that the picture says it has: it is released, in colour and in grey, and so are the
         // images that were made before it.
         using var fonts = TestFonts.Collection();
-        var wrongSize = new DocumentImage(TestImages.FourColours(8, 8), Toykhan.Hattat.Documents.Images.ImageFormat.Png, 9, 9);
+        // The bytes are not those of another picture of the document: pictures of the same bytes are made once.
+        var wrongSize = new DocumentImage(TestImages.FourColours(12, 12), Toykhan.Hattat.Documents.Images.ImageFormat.Png, 9, 9);
         var document = WithPictures(fonts, pages: 2, wrongSize);
 
         AssertNoneLeft("SavePdf", () => Assert.Throws<HattatImageException>(() => document.SavePdf(new MemoryStream())));
