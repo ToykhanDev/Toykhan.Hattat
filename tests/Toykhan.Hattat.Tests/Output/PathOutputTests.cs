@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using SkiaSharp;
 using Toykhan.Hattat.Documents;
 using Toykhan.Hattat.Skia;
@@ -215,6 +216,17 @@ public class PathOutputTests
         Assert.All(hairline.Pixels, color => Assert.Equal(SKColors.White, color));
     }
 
+    [Fact]
+    public void The_edge_of_a_filled_path_is_soft()
+    {
+        // The left side is in the middle of the pixel 10: half of it is covered.
+        using var raster = Raster(Page(new PathItem(Box(10.5, 10, 30, 30), Black, EvenOdd: false, Color.Transparent, Stroke: null)));
+
+        Assert.Equal((0, 0, 0), Pixel(raster, 20, 20));
+        Assert.InRange(Pixel(raster, 10, 20).R, 120, 136);
+        Assert.Equal(White, Pixel(raster, 9, 20));
+    }
+
     // ---- groups -------------------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -337,6 +349,120 @@ public class PathOutputTests
         Assert.NotEqual(White, Pixel(raster, 20, 50));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_long_run_in_a_group_is_drawn_in_the_order_that_was_asked_for(bool textOrder)
+    {
+        // A run from right to left that is longer than a part: the order of its parts is that of the call, in a group as outside one.
+        using var face = TestFonts.Latin();
+        var shaped = HarfBuzzShaper.Shape(face, string.Concat(Enumerable.Repeat("abcdefghij", 60)), 1, RunDirection.LeftToRight);
+        var run = shaped with { Direction = RunDirection.RightToLeft, Clusters = Enumerable.Reverse(shaped.Clusters).ToArray() };
+        var glyphs = new GlyphRunItem(run, F(1), F(20), Black);
+        var order = textOrder ? PartOrder.Text : PartOrder.Glyphs;
+        Assert.True(SkiaDisplayListRenderer.InParts(run).Count > 1);
+
+        byte[] Draw(DisplayList page)
+        {
+            using var typefaces = new SkiaTypefaceCache([page], subset: true);
+            using var stream = new MemoryStream();
+            using (var document = SKDocument.CreatePdf(stream, SKDocumentPdfMetadata.Default))
+            {
+                SkiaDisplayListRenderer.Draw(document.BeginPage(Side * 8, Side), page, typefaces, order);
+                document.EndPage();
+                document.Close();
+            }
+
+            return stream.ToArray();
+        }
+
+        Assert.Equal(Draw(Page(glyphs)), Draw(Page(new GroupItem(null, 0, 0, 0, 255, [glyphs]))));
+    }
+
+    // ---- the layer of a faded group --------------------------------------------------------------------------------------------
+
+    // Items that reach as far beyond their points as they can: a sharp miter corner, square and round ends of slanted lines, a curve, a line
+    // thinner than a pixel of a small picture, a picture, a rectangle and groups in the group. All of them are far from the edges of the page.
+    private static DisplayItem[] Reaching(string kind)
+    {
+        var picture = TestImages.Load(TestImages.FourColours(8, 8));
+        return kind switch
+        {
+            "miter" => [Stroked(Polyline(30, 60, 70, 50, 30, 40), 6, miter: 10)],
+            "square" => [Stroked(Polyline(30.3, 30.7, 61.1, 57.9), 9, StrokeCap.Square)],
+            "round" => [Stroked(Polyline(30.3, 30.7, 61.1, 57.9), 9, StrokeCap.Round, StrokeJoin.Round)],
+            "dot" => [Stroked(Polyline(40, 40, 40, 40), 8, StrokeCap.Round)],
+            "curve" => [new PathItem(
+                new PathShape([PathVerb.Move, PathVerb.Cubic], new[] { 30.0, 50, 30, 20, 70, 20, 70, 50 }.Select(F).ToArray()),
+                Black, EvenOdd: false, Color.Transparent, Stroke: null)],
+            "thin" => [new LineItem(F(30.2), F(40.9), F(60.7), F(41.3), 16, Black)],
+            "line" => [new LineItem(F(30), F(30), F(60), F(70), F(11), Black, F(7), F(3))],
+            "picture" => [new ImageItem(picture, F(30.4), F(40.6), F(21.3), F(17.7), Grayscale: false, Alpha: 200)],
+            "groups" => [
+                Fill(20.5, 20.5, 5, 5, Red),
+                new GroupItem(null, 0, 0, 0, 200, [Fill(60.25, 60.75, 5, 5, Blue), Stroked(Polyline(40, 40, 50, 40), 4)]),
+                new GroupItem(F(70), F(20), F(10), F(10), 255, [Fill(0, 0, 100, 100, Black)]),
+            ],
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+    }
+
+    [Theory]
+    [InlineData("miter")]
+    [InlineData("square")]
+    [InlineData("round")]
+    [InlineData("dot")]
+    [InlineData("curve")]
+    [InlineData("thin")]
+    [InlineData("line")]
+    [InlineData("picture")]
+    [InlineData("groups")]
+    public void The_bounds_of_the_layer_of_a_group_cut_nothing_off(string kind)
+    {
+        // A run of text has no bounds that are known, so a group with one gets a layer of the whole page; with a transparent colour it draws nothing.
+        using var face = TestFonts.Latin();
+        var unbounded = new GlyphRunItem(HarfBuzzShaper.Shape(face, "a", 4, RunDirection.LeftToRight), F(1), F(5), Color.Transparent);
+        var items = Reaching(kind);
+        var bounded = Page(new GroupItem(null, 0, 0, 0, 128, items));
+        var whole = Page(new GroupItem(null, 0, 0, 0, 128, [.. items, unbounded]));
+
+        foreach (var dpi in new[] { 9, 72, 300 })
+        {
+            var size = new PageSize(Length.Pt(Side), Length.Pt(Side));
+            using var expected = SKBitmap.Decode(SkiaImageRenderer.RenderPng(whole, size, dpi));
+            using var actual = SKBitmap.Decode(SkiaImageRenderer.RenderPng(bounded, size, dpi));
+
+            Assert.Contains(expected.Pixels, color => color != SKColors.White);
+            Assert.True(expected.Pixels.AsSpan().SequenceEqual(actual.Pixels), $"{kind} at {dpi} dpi");
+        }
+    }
+
+    // The boxes of the forms of a file, which are the layers of the groups: their width and height.
+    private static List<(double Width, double Height)> FormBoxes(byte[] pdf) =>
+        Regex.Matches(Encoding.Latin1.GetString(pdf), @"/BBox \[([-\d. ]+)\]")
+            .Select(match => match.Groups[1].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Select(number => double.Parse(number, CultureInfo.InvariantCulture))
+                .ToArray())
+            .Select(box => (Math.Abs(box[2] - box[0]), Math.Abs(box[3] - box[1])))
+            .ToList();
+
+    [Fact]
+    public void A_small_group_without_a_clip_opens_a_layer_of_its_size()
+    {
+        // The items are in a box of 10 x 10 pt; the layer may be a few points wider for the soft edges, not of the size of the page.
+        var page = Page(new GroupItem(null, 0, 0, 0, 128, [
+            Fill(40, 40, 10, 10, Black),
+            new LineItem(F(41), F(45), F(49), F(45), F(2), Red),
+            Stroked(Polyline(42, 42, 48, 48), 1),
+            new GroupItem(F(42), F(42), F(6), F(6), 255, [Fill(0, 0, 100, 100, Blue)]),
+        ]));
+
+        var box = Assert.Single(FormBoxes(Pdf(page)));
+
+        Assert.InRange(box.Width, 10, 16);
+        Assert.InRange(box.Height, 10, 16);
+    }
+
     // ---- dashed lines ---------------------------------------------------------------------------------------------------------
 
     // The pixels of the row are black from each start to each end and white elsewhere.
@@ -387,6 +513,38 @@ public class PathOutputTests
             // The part of the pixel that the dashes cover.
             var covered = Enumerable.Range(0, 5).Sum(n => Math.Max(0, Math.Min(x + 1, 12.75 + (4 * n)) - Math.Max(x, 10.25 + (4 * n))));
             Assert.InRange(Pixel(raster, x, 50).R, (255 * (1 - covered)) - 8, (255 * (1 - covered)) + 8);
+        }
+    }
+
+    [Theory]
+    [InlineData(50.0, 10.25, 50.0, 30.25)]
+    [InlineData(10.0, 10.0, 70.0, 90.0)] // a 3-4-5 triangle: 100 pt long
+    public void A_dashed_line_up_or_across_is_at_the_same_places_in_the_pdf_and_the_picture(double x1, double y1, double x2, double y2)
+    {
+        // Dashes of 6 pt and gaps of 4 pt from the first end, 4 pt thick.
+        var page = Page(new LineItem(F(x1), F(y1), F(x2), F(y2), F(4), Black, F(6), F(4)));
+        var length = Math.Sqrt(((x2 - x1) * (x2 - x1)) + ((y2 - y1) * (y2 - y1)));
+        var (dx, dy) = ((x2 - x1) / length, (y2 - y1) / length);
+
+        var boxes = PaintedPaths(Pdf(page)).SelectMany(path => path).Select(subpath => subpath.GetBoundingRectangle()!.Value).ToList();
+
+        var count = (int)Math.Ceiling(length / 10);
+        Assert.Equal(count, boxes.Count);
+        using var raster = Raster(page);
+        for (var i = 0; i < count; i++)
+        {
+            // The middle of the dash, in the page and in PDF, whose y goes up.
+            var middle = (10 * i) + (Math.Min(6, length - (10 * i)) / 2);
+            var (x, y) = (x1 + (dx * middle), y1 + (dy * middle));
+            Assert.InRange((boxes[i].Left + boxes[i].Right) / 2, x - 0.05, x + 0.05);
+            Assert.InRange(Side - ((boxes[i].Bottom + boxes[i].Top) / 2), y - 0.05, y + 0.05);
+            Assert.InRange(Pixel(raster, (int)x, (int)y).R, 0, 8);
+        }
+
+        for (var i = 0; i < count - 1; i++)
+        {
+            var gap = (10 * i) + 8;
+            Assert.InRange(Pixel(raster, (int)(x1 + (dx * gap)), (int)(y1 + (dy * gap))).R, 247, 255);
         }
     }
 

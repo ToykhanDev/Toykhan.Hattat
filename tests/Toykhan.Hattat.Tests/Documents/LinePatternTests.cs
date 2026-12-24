@@ -130,6 +130,18 @@ public class LinePatternTests
     }
 
     [Fact]
+    public void A_length_beyond_what_the_list_holds_stops_at_the_largest_number()
+    {
+        var (document, page) = NewPage();
+
+        Line(page, 100, 0, 1, LinePattern.Custom(Pt(1e9), Pt(2e9)));
+
+        var line = Assert.IsType<LineItem>(Assert.Single(Items(document)));
+        Assert.Equal((int.MaxValue, int.MaxValue), (line.DashFixed, line.GapFixed));
+        Assert.NotEmpty(document.RenderPage(0, 18));
+    }
+
+    [Fact]
     public void Patterns_are_equal_by_their_values()
     {
         Assert.Equal(LinePattern.Custom(Pt(6), Pt(4)), LinePattern.Custom(Pt(6), Pt(4)));
@@ -210,6 +222,39 @@ public class LinePatternTests
 
         var path = Assert.IsType<PathItem>(Assert.Single(Items(document)));
         Assert.Equal(Sorted(Expected(0, 0, 1280, 1280, 64, 0, [], [])), Sorted(Boxes(path)));
+    }
+
+    [Fact]
+    public void The_text_of_a_dashed_outline_is_in_the_order_of_its_squares()
+    {
+        // 6 x 6 pt, outline 1 pt, dots of 64: 256 between the corners, 2 dots and 3 gaps of 128, two of 43 and one of 42. The corners go round from
+        // the top left one; then the dots of the top and bottom sides, a pair at a place, and those of the left and right ones.
+        var (document, page) = NewPage();
+        static string Square(int x, int y) => FormattableString.Invariant(
+            $"M {x} {y} L {x + 64} {y} L {x + 64} {y + 64} L {x} {y + 64} Z");
+        var squares = new[]
+        {
+            Square(0, 0), Square(320, 0), Square(320, 320), Square(0, 320),
+            Square(107, 0), Square(107, 320), Square(214, 0), Square(214, 320),
+            Square(0, 107), Square(320, 107), Square(0, 214), Square(320, 214),
+        };
+
+        page.AddRectangle(Frame(6, 6, 1, LinePattern.Dotted));
+
+        var lines = DisplayListWriter.Write(document.BuildDisplayLists()).Split('\n');
+        OrdinalAssert.Equal(
+            ["path fill=#FF0000FF rule=nonzero stroke=#00000000 d=\"" + string.Join(" ", squares) + "\""], [lines[2]]);
+    }
+
+    [Fact]
+    public void A_half_clear_dashed_outline_is_no_darker_at_its_corners()
+    {
+        var (document, page) = NewPage(side: 40);
+        page.AddRectangle(Frame(20, 20, 4, LinePattern.Custom(Pt(3), Pt(1)), x: 10, y: 10) with { Stroke = Color.FromHex("#00000080") });
+
+        using var raster = SKBitmap.Decode(document.RenderPage(0, 72));
+
+        Assert.InRange(raster.Pixels.Min(color => color.Red), (byte)126, (byte)128);
     }
 
     [Fact]
@@ -302,6 +347,20 @@ public class LinePatternTests
 
         page.AddRectangle(Of(3125 + (2 * Unit)));
         Assert.Single(Items(document));
+    }
+
+    [Fact]
+    public void The_refusal_says_the_length_of_a_dash_and_that_of_a_gap()
+    {
+        // Dashes of 6 pt and gaps of 4 pt: 100 000 of them take 1 000 000 pt.
+        var (_, page) = NewPage();
+        var pattern = LinePattern.Custom(Pt(6), Pt(4));
+
+        var line = Assert.Throws<ArgumentException>(() => Line(page, 1000010, 0, 1, pattern));
+        var side = Assert.Throws<ArgumentException>(() => page.AddRectangle(Frame(1000012, 10, 1, pattern)));
+
+        Assert.Contains("A line of 1000010 pt with dashes of 6 pt and gaps of 4 pt ", line.Message, StringComparison.Ordinal);
+        Assert.Contains("A side of a rectangle of 1000010 pt with dashes of 6 pt and gaps of 4 pt ", side.Message, StringComparison.Ordinal);
     }
 
     [Fact]

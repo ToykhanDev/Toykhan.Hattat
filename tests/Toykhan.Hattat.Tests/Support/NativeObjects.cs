@@ -64,22 +64,50 @@ internal static class NativeObjects
         GC.Collect();
 
         var before = Count();
+        IReadOnlyDictionary<string, int>? after = null;
+        Uninterrupted(() =>
+        {
+            work();
+            after = Count();
+        });
+        return (before, after!);
+    }
+
+    /// <summary>
+    /// How many objects the work left for the finalizer: those that had one and were neither disposed nor alive after it. It is for the native
+    /// objects that are not in the table of <see cref="Count"/> (paints, paths, path builders). The number has a part that does not come from
+    /// the work itself, so it is compared between two pieces of work: one that does a thing once and one that does it many times. The work is run,
+    /// measured and protected from a collection as in <see cref="Measure"/>.
+    /// </summary>
+    public static long LeftForTheFinalizer(Action work)
+    {
+        work();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Uninterrupted(work);
+        GC.Collect();
+        return GC.GetGCMemoryInfo(GCKind.FullBlocking).FinalizationPendingCount;
+    }
+
+    // Runs the action with no collection of garbage in it, and fails if that could not be kept up to its end.
+    private static void Uninterrupted(Action action)
+    {
         StopCollections();
         var collections = GC.CollectionCount(0); // after the start: the start itself may collect, to make room
         try
         {
-            work();
-            var after = Count();
+            action();
 
             // A region ends by itself when the work takes more memory than the region has; the collection that comes then finalizes the objects that
-            // the work left behind, and the count above would be of what the finalizer left. The work may also have ended the region.
+            // the work left behind, and the count would be of what the finalizer left. The work may also have ended the region.
             Assert.True(
                 GCSettings.LatencyMode == GCLatencyMode.NoGCRegion,
                 $"The region in which the garbage collector does not run ended before the work did (the work took more than {RegionBytes / (1024 * 1024)} MB, or ended the region): a collection may have finalized the objects that it left behind, so the count means nothing.");
             Assert.True(
                 GC.CollectionCount(0) == collections,
                 "The garbage collector ran while the work did: a collection may have finalized the objects that the work left behind, so the count means nothing.");
-            return (before, after);
         }
         finally
         {

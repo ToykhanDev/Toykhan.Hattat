@@ -113,7 +113,19 @@ internal static class SkiaDisplayListRenderer
             if (group.Alpha < 255)
             {
                 using var fade = new SKPaint { Color = SKColors.Black.WithAlpha(group.Alpha) };
-                canvas.SaveLayer(fade);
+
+                // A layer is as large as the clip, the whole page when there is none, and it costs by its size. It is made as small as what the
+                // group draws where that can be told, with 2 pixels around for the soft edges and for lines that are thinner than a pixel.
+                if (BoundsOf(group.Items) is { } bounds)
+                {
+                    var margin = 2 / canvas.TotalMatrix.ScaleX;
+                    bounds.Inflate(margin, margin);
+                    canvas.SaveLayer(bounds, fade);
+                }
+                else
+                {
+                    canvas.SaveLayer(fade);
+                }
             }
 
             DrawItems(canvas, group.Items, typefaces, partOrder, images, links);
@@ -123,6 +135,65 @@ internal static class SkiaDisplayListRenderer
             canvas.RestoreToCount(saved);
         }
     }
+
+    // A rectangle that holds all that the items draw; null when that cannot be told (a run of glyphs has no box here) or there is nothing to tell it
+    // of. It may be larger than what is drawn and never smaller: what is outside of the bounds of a layer is lost.
+    private static SKRect? BoundsOf(IReadOnlyList<DisplayItem> items)
+    {
+        SKRect? all = null;
+        foreach (var item in items)
+        {
+            if (item is LinkItem)
+            {
+                continue;
+            }
+
+            SKRect? one = item switch
+            {
+                RectItem rectangle => Box(rectangle.XFixed, rectangle.YFixed, rectangle.WidthFixed, rectangle.HeightFixed),
+                ImageItem picture => Box(picture.XFixed, picture.YFixed, picture.WidthFixed, picture.HeightFixed),
+                LineItem line => Around(
+                    [Points(line.X1Fixed), Points(line.X2Fixed)], [Points(line.Y1Fixed), Points(line.Y2Fixed)], Points(line.ThicknessFixed)),
+                PathItem path => BoundsOfPath(path),
+                GroupItem { ClipXFixed: { } clipX } group => Box(clipX, group.ClipYFixed, group.ClipWidthFixed, group.ClipHeightFixed),
+                GroupItem group => BoundsOf(group.Items),
+                _ => null,
+            };
+            // A miter limit that no float can hold gives a box without an end.
+            if (one is not { } box || !(float.IsFinite(box.Width) && float.IsFinite(box.Height)))
+            {
+                return null;
+            }
+
+            all = all is { } so
+                ? new SKRect(Math.Min(so.Left, box.Left), Math.Min(so.Top, box.Top), Math.Max(so.Right, box.Right), Math.Max(so.Bottom, box.Bottom))
+                : box;
+        }
+
+        return all;
+    }
+
+    // A curve is inside the hull of its points. A stroke reaches half of its width from the outline, farther at a square end of a slanted line (the
+    // square root of 2 times that) and at a miter corner (up to the miter limit times that).
+    private static SKRect BoundsOfPath(PathItem item)
+    {
+        var points = item.Shape.Points;
+        var x = new float[points.Count / 2];
+        var y = new float[points.Count / 2];
+        for (var i = 0; i < x.Length; i++)
+        {
+            (x[i], y[i]) = (Points(points[2 * i]), Points(points[(2 * i) + 1]));
+        }
+
+        var reach = item.Stroke is { } stroke
+            ? Points(stroke.WidthFixed) / 2 * (float)Math.Max(Math.Sqrt(2), stroke.Join == StrokeJoin.Miter ? stroke.MiterLimit : 0)
+            : 0;
+        return Around(x, y, reach);
+    }
+
+    // The box of points, grown by the same length on every side.
+    private static SKRect Around(float[] x, float[] y, float reach) =>
+        new(x.Min() - reach, y.Min() - reach, x.Max() + reach, y.Max() + reach);
 
     // The fill, then the stroke over it.
     private static void DrawPath(SKCanvas canvas, PathItem item)

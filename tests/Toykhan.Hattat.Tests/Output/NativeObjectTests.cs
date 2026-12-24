@@ -1,7 +1,9 @@
 using System.Runtime;
 using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Fonts;
 using Toykhan.Hattat.Skia;
 using Toykhan.Hattat.Tests.Support;
+using Toykhan.Hattat.Text.Shaping;
 using Xunit.Sdk;
 
 namespace Toykhan.Hattat.Tests.Output;
@@ -44,6 +46,79 @@ public class NativeObjectTests
         kept.ForEach(data => data.Dispose());
 
         AssertNoneLeft("an object that is disposed", () => SkiaSharp.SKData.CreateCopy(new byte[] { 1, 2, 3 }).Dispose());
+    }
+
+    // The number of the objects that are left for the finalizer moves by a handful from one measurement to the next, whatever the work is. Work that
+    // left one object for each of 100 things moves it by 100 or more.
+    private const int ManyMore = 50;
+
+    [Fact]
+    public void The_count_for_the_finalizer_sees_a_paint_that_is_not_disposed()
+    {
+        var kept = NativeObjects.LeftForTheFinalizer(() => new SkiaSharp.SKPaint().Dispose());
+        var left = NativeObjects.LeftForTheFinalizer(() =>
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                _ = new SkiaSharp.SKPaint();
+            }
+        });
+
+        Assert.True(left - kept > ManyMore, $"{left} after 100 paints that were left, {kept} after one that was disposed");
+    }
+
+    // A page with an item of one kind, the given number of times.
+    private static DisplayList Repeated(string kind, int times, FontFace face, DocumentImage picture)
+    {
+        var shape = new PathShape([PathVerb.Move, PathVerb.Line, PathVerb.Line], [640, 640, 1280, 640, 1280, 1280]);
+        var run = HarfBuzzShaper.Shape(face, "shelf", 10, RunDirection.LeftToRight);
+        DisplayItem Item() => kind switch
+        {
+            "path" => new PathItem(shape, Color.Black, EvenOdd: false, Color.Black, new PathStroke(64, StrokeCap.Butt, StrokeJoin.Miter, 4, [], 0)),
+            "dashed path" => new PathItem(
+                shape, Color.Transparent, EvenOdd: false, Color.Black, new PathStroke(64, StrokeCap.Butt, StrokeJoin.Miter, 4, [128, 64], 0)),
+            "group" => new GroupItem(null, 0, 0, 0, 128, [new RectItem(64, 64, 640, 640, Color.Black, Color.Transparent, 0)]),
+            "line" => new LineItem(640, 640, 1280, 640, 64, Color.Black),
+            "dashed line" => new LineItem(640, 640, 1280, 640, 64, Color.Black, 128, 64),
+            "link" => new LinkItem(640, 640, 640, 640, "https://example.com/books"),
+            "rectangle" => new RectItem(640, 640, 640, 640, Color.Black, Color.Black, 64),
+            "picture" => new ImageItem(picture, 640, 640, 640, 640, Grayscale: false, Alpha: 128),
+            "text" => new GlyphRunItem(run, 640, 1280, Color.Black),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+        return new DisplayList(100 * 64, 100 * 64, Enumerable.Range(0, times).Select(_ => Item()).ToList());
+    }
+
+    // The paints, paths and path builders of an item are not in the table of SkiaSharp: an item that left one for the finalizer would leave more of
+    // them the more often it is drawn.
+    [Theory]
+    [InlineData("path")]
+    [InlineData("dashed path")]
+    [InlineData("group")]
+    [InlineData("line")]
+    [InlineData("dashed line")]
+    [InlineData("link")]
+    [InlineData("rectangle")]
+    [InlineData("picture")]
+    [InlineData("text")]
+    public void Drawing_an_item_many_times_leaves_no_more_for_the_finalizer_than_drawing_it_once(string kind)
+    {
+        using var face = TestFonts.Latin();
+        var picture = TestImages.Load(TestImages.FourColours(8, 8));
+        var once = Repeated(kind, 1, face, picture);
+        var often = Repeated(kind, 101, face, picture);
+        var size = new PageSize(Length.Pt(100), Length.Pt(100));
+
+        foreach (var (output, draw) in new (string, Action<DisplayList>)[]
+        {
+            ("PDF", page => SkiaPdfWriter.Write([page], new MemoryStream())),
+            ("PNG", page => SkiaImageRenderer.RenderPng(page, size, 72)),
+        })
+        {
+            var expected = NativeObjects.LeftForTheFinalizer(() => draw(once));
+            var actual = NativeObjects.LeftForTheFinalizer(() => draw(often));
+            Assert.True(actual - expected < ManyMore, $"{kind} in {output}: {actual} left for the finalizer after 101 items, {expected} after one");
+        }
     }
 
     [Fact]
