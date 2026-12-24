@@ -604,6 +604,31 @@ public class SvgPageTests
         Assert.NotEmpty(document.BuildDisplayLists()[0].Items);
     }
 
+    // Short wide lines are counted by their width in the box too: in a box three times as wide they are too many.
+    [Theory]
+    [InlineData(3, "0.0263", 1, true)]
+    [InlineData(3, "0.0263", 3, false)]
+    [InlineData(79, "0.1", 1, true)]
+    [InlineData(79, "0.1", 3, false)]
+    public void The_dashes_of_short_wide_lines_are_counted_by_their_width_in_the_box(int lines, string dashes, int scale, bool placed)
+    {
+        var image = Load(SvgSample.WideDashes(lines, 900, "butt", dashes, 14), "viewBox=\"0 0 1000 1000\"");
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Pt(0));
+        var box = Box(image, PageSize.A4.Width.Points * scale, PageSize.A4.Width.Points * scale);
+
+        if (!placed)
+        {
+            var failure = Assert.Throws<HattatImageException>(() => page.AddImage(box));
+            Assert.Contains("too many dashes", failure.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        page.AddImage(box);
+        Assert.NotEmpty(document.BuildDisplayLists()[0].Items);
+    }
+
     // Below the overlap that is counted as nothing, the dashes of wide lines are counted as well: 39 lines with flat ends or 9 with round ones are
     // read, and in a box three times as wide they are too many.
     [Theory]
@@ -869,9 +894,21 @@ public class SvgPageTimeTests
     [InlineData(9, 900, "round", "3.55")]
     [InlineData(40, 200, "butt", "0.8")]
     [InlineData(10, 100, "round", "0.4")]
-    public void A_drawing_at_the_limit_of_its_dashes_is_saved_and_drawn_in_time(int lines, int width, string cap, string dashes)
+    public void A_drawing_at_the_limit_of_its_dashes_is_saved_and_drawn_in_time(int lines, int width, string cap, string dashes) =>
+        SaveAndDraw(SvgSample.WideDashes(lines, width, cap, dashes));
+
+    // The same for short wide lines, each dash of which is painted over the whole width.
+    [Theory]
+    [InlineData(3, "butt", "0.0263")]
+    [InlineData(3, "round", "0.0263")]
+    [InlineData(79, "butt", "0.1")]
+    [InlineData(19, "round", "0.1")]
+    public void Short_wide_lines_at_the_limit_of_their_dashes_are_saved_and_drawn_in_time(int lines, string cap, string dashes) =>
+        SaveAndDraw(SvgSample.WideDashes(lines, 900, cap, dashes, 14));
+
+    private static void SaveAndDraw(string shapes)
     {
-        var file = $"<svg xmlns=\"{SvgTrees.Namespace}\" viewBox=\"0 0 1000 1000\">{SvgSample.WideDashes(lines, width, cap, dashes)}</svg>";
+        var file = $"<svg xmlns=\"{SvgTrees.Namespace}\" viewBox=\"0 0 1000 1000\">{shapes}</svg>";
         using var fonts = TestFonts.Collection();
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(file));
         var document = new Document(new DocumentOptions { Fonts = fonts });

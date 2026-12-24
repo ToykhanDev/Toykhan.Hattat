@@ -336,7 +336,7 @@ internal sealed class SvgPlacer
         }
 
         _stacked += SvgDashStacks.Weight(segments, length, pattern, width, StackSide, 2 * SvgDashStacks.FreeOverlap);
-        _cost += SvgDashStacks.Cost(segments, length, width, StackSide, cap);
+        _cost += SvgDashStacks.Cost(segments, width, StackSide, cap);
         if (!(_stacked <= MaxStacked && _cost <= MaxCost))
         {
             throw new HattatImageException(

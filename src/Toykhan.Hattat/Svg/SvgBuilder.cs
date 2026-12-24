@@ -456,7 +456,7 @@ internal sealed class SvgBuilder(SvgReport report)
         var side = Math.Max(_styles.ViewWidth, _styles.ViewHeight);
         var across = width * matrix.ScaleFactor;
         _stacked += SvgDashStacks.Weight(segments, length, pattern, across, side, SvgDashStacks.FreeOverlap);
-        _cost += SvgDashStacks.Cost(segments, length, across, side, cap);
+        _cost += SvgDashStacks.Cost(segments, across, side, cap);
         if (!(_stacked <= MaxStacked && _cost <= MaxCost))
         {
             throw new HattatImageException("The SVG has too many dashes over each other: the lines are far wider than their dash patterns.");

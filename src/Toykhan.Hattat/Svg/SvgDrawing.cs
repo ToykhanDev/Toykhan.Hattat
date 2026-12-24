@@ -38,21 +38,18 @@ internal static class SvgDashStacks
     private const double RoundCost = 4;
 
     /// <summary>
-    /// The number of the dashes times the width of the line (no more than its length), as a part of <paramref name="side"/>, and four times that for
-    /// round ends. All lengths are in the same unit.
+    /// The number of the dashes times the width of the line, as a part of <paramref name="side"/>, and four times that for round ends. A dash is
+    /// painted over the whole width however short the line is. All lengths are in the same unit.
     /// </summary>
-    public static double Cost(double segments, double length, double width, double side, StrokeCap cap) =>
-        segments * Math.Min(width, length) / side * (cap == StrokeCap.Round ? RoundCost : 1);
+    public static double Cost(double segments, double width, double side, StrokeCap cap) =>
+        segments * width / side * (cap == StrokeCap.Round ? RoundCost : 1);
 
     /// <summary>
-    /// The number of the dashes times the width of the line (no more than its length), as a part of <paramref name="side"/>, when more than
-    /// <paramref name="freeOverlap"/> patterns lie within that width; 0 otherwise. All are in the same unit.
+    /// The number of the dashes times the width of the line, as a part of <paramref name="side"/>, when more than <paramref name="freeOverlap"/>
+    /// patterns of the line lie within its width (no more than its length); 0 otherwise. All are in the same unit.
     /// </summary>
-    public static double Weight(double segments, double length, double pattern, double width, double side, double freeOverlap)
-    {
-        var across = Math.Min(width, length);
-        return across / pattern > freeOverlap ? segments * across / side : 0;
-    }
+    public static double Weight(double segments, double length, double pattern, double width, double side, double freeOverlap) =>
+        Math.Min(width, length) / pattern > freeOverlap ? segments * width / side : 0;
 }
 
 /// <summary>A part of a drawing: a shape or a group.</summary>

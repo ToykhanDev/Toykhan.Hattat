@@ -38,11 +38,11 @@ internal static class SvgSample
         """;
 
     /// <summary>The same dashed line across a view box of 1000 x 1000, <paramref name="lines"/> times over.</summary>
-    public static string WideDashes(int lines, int width, string cap, string dashes)
+    public static string WideDashes(int lines, int width, string cap, string dashes, int length = 1000)
     {
         var line = string.Create(
             CultureInfo.InvariantCulture,
-            $"<path d=\"M0 500H1000\" stroke=\"#000000\" stroke-width=\"{width}\" stroke-linecap=\"{cap}\" stroke-dasharray=\"{dashes}\"/>");
+            $"<path d=\"M0 500H{length}\" stroke=\"#000000\" stroke-width=\"{width}\" stroke-linecap=\"{cap}\" stroke-dasharray=\"{dashes}\"/>");
         return string.Concat(Enumerable.Repeat(line, lines));
     }
 

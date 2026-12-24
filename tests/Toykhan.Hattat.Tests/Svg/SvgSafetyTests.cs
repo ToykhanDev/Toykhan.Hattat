@@ -302,6 +302,36 @@ public class SvgSafetyTests
     public void Many_ordinary_dashed_and_dotted_lines_are_read(int lines, int width, string cap, string dashes) =>
         Read(File(SvgSample.WideDashes(lines, width, cap, dashes), "viewBox=\"0 0 1000 1000\""));
 
+    // A dash is painted over the whole width of its line, however short the line is: the limits count the width, not the length, of short wide lines.
+    // Of the lines of 14 units, 3 have 1,437 of the 1,500 of the dashes over each other, and 79 with flat ends or 19 with round ones have less than
+    // the 10,000 of all.
+    [Theory]
+    [InlineData(3, "butt", "0.0263")]
+    [InlineData(3, "round", "0.0263")]
+    [InlineData(79, "butt", "0.1")]
+    [InlineData(19, "round", "0.1")]
+    public void Short_wide_dashed_lines_up_to_the_limit_are_read(int lines, string cap, string dashes) =>
+        Read(File(SvgSample.WideDashes(lines, 900, cap, dashes, 14), "viewBox=\"0 0 1000 1000\""));
+
+    [Theory]
+    [InlineData(4, "butt", "0.0263")]
+    [InlineData(4, "round", "0.0263")]
+    [InlineData(180, "round", "0.0263")]
+    [InlineData(80, "butt", "0.1")]
+    [InlineData(20, "round", "0.1")]
+    public void Short_wide_dashed_lines_beyond_the_limit_are_refused(int lines, string cap, string dashes) =>
+        Assert.Contains(
+            "too many dashes",
+            Refused(File(SvgSample.WideDashes(lines, 900, cap, dashes, 14), "viewBox=\"0 0 1000 1000\"")).Message,
+            StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData(500, 2, "butt", "4 2")]
+    [InlineData(500, 6, "round", "0 12")]
+    [InlineData(200, 20, "butt", "4 2")]
+    public void Many_ordinary_short_dashed_lines_are_read(int lines, int width, string cap, string dashes) =>
+        Read(File(SvgSample.WideDashes(lines, width, cap, dashes, 14), "viewBox=\"0 0 1000 1000\""));
+
     private static string WideLine(int width, string cap, string dashes) => File(
         string.Create(
             CultureInfo.InvariantCulture,
