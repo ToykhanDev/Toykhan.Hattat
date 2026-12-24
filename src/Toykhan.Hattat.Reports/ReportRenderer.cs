@@ -170,6 +170,7 @@ internal sealed class ReportRenderer
         });
         var fitter = new TextFitter(_options.Fonts, _options.MissingGlyphs, _warnings);
         var lastRow = _rows!.Count - 1;
+        var cut = ReportUnits.PatternCut(_template.PageSize);
         for (var number = 1; number <= pages.Count; number++)
         {
             _token.ThrowIfCancellationRequested();
@@ -184,7 +185,7 @@ internal sealed class ReportRenderer
             var runs = VerticalRuns.Of(sections);
             for (var i = 0; i < sections.Count; i++)
             {
-                Draw(page, sections[i], i, runs);
+                Draw(page, sections[i], i, runs, cut);
             }
         }
 
@@ -244,7 +245,7 @@ internal sealed class ReportRenderer
     // Draws the elements of a section in the order of the template. The top of the section is in units from the top of the content area. The
     // lines of the runs of vertical lines (see VerticalRuns) are the one thing that is not where the template puts it: a line is drawn before the
     // element that its run says, and the pieces that it is the line of draw nothing.
-    private static void Draw(Page page, PageSection section, int index, VerticalRuns runs)
+    private static void Draw(Page page, PageSection section, int index, VerticalRuns runs, long cut)
     {
         var laid = section.Layout;
         var top = section.Top;
@@ -255,7 +256,7 @@ internal sealed class ReportRenderer
             {
                 foreach (var run in before)
                 {
-                    DrawRun(page, run);
+                    DrawRun(page, run, cut);
                 }
             }
 
@@ -276,15 +277,15 @@ internal sealed class ReportRenderer
                     DrawText(page, text, element, element.Text, y, top + element.TextTop);
                     break;
                 case LineElement line:
-                    DrawLine(page, line, element, y);
+                    DrawLine(page, line, element, y, cut);
                     break;
                 case RectangleElement rectangle:
-                    // A dashed outline that is higher than a page can be is cut: its sides end 14,400 pt below its top, and its bottom side lies
-                    // below that, off the page.
+                    // A dashed outline that is higher than the page is cut: its sides end the height of the page below its top, and its bottom side
+                    // lies below that, off the page.
                     var stroke = ReportUnits.Of(rectangle.StrokeWidth);
                     var height = rectangle.StrokePattern == LinePattern.Solid
                         ? element.Height
-                        : Math.Min(element.Height, ReportUnits.LongestPageSide + stroke);
+                        : Math.Min(element.Height, cut + stroke);
                     page.AddRectangle(new Rectangle
                     {
                         X = ReportUnits.ToLength(ReportUnits.Of(rectangle.X)),
@@ -351,13 +352,13 @@ internal sealed class ReportRenderer
 
     // A line is given to the page by its centre line: a horizontal one is as far from the top of its place as half its thickness, a vertical one from
     // the left.
-    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top)
+    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top, long cut)
     {
         var left = ReportUnits.Of(line.X);
         var thickness = ReportUnits.Of(line.Thickness);
         if (line.Orientation == LineOrientation.Vertical)
         {
-            DrawRun(page, new RunLine(left, thickness, line.Color, line.Pattern, top, top + element.Height, 0));
+            DrawRun(page, new RunLine(left, thickness, line.Color, line.Pattern, top, top + element.Height, 0), cut);
             return;
         }
 
@@ -372,11 +373,11 @@ internal sealed class ReportRenderer
             line.Pattern);
     }
 
-    // A vertical line, which is a piece of a rule as it is, or the one line of a run of pieces. A line of a pattern that is longer than a page can be
-    // is cut: what is below is on no page.
-    private static void DrawRun(Page page, RunLine line)
+    // A vertical line, which is a piece of a rule as it is, or the one line of a run of pieces. A line of a pattern that is longer than the page is
+    // high is cut: what is below is off the page.
+    private static void DrawRun(Page page, RunLine line, long cut)
     {
-        var bottom = line.Pattern == LinePattern.Solid ? line.Bottom : Math.Min(line.Bottom, line.Top + ReportUnits.LongestPageSide);
+        var bottom = line.Pattern == LinePattern.Solid ? line.Bottom : Math.Min(line.Bottom, line.Top + cut);
         var centre = ReportUnits.ToLength(line.Left + (line.Thickness / 2));
         page.AddLine(
             centre,

@@ -14,9 +14,9 @@ namespace Toykhan.Hattat.Tests.Reports.EndToEnd;
 /// </summary>
 public sealed class ReportNewElementsTests
 {
-    // The margin of the pages, and the longest side that a page can have, both in 1/64 of a point.
+    // The margin of the pages, and the height of an A4 page, both in 1/64 of a point.
     private const int Margin = 20 * 64;
-    private const int LongestSide = 14_400 * 64;
+    private static readonly int PageHeight = (int)Math.Round(PageSize.A4.Height.Points * 64, MidpointRounding.AwayFromZero);
 
     private const string Logo = """
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#A83232"/></svg>
@@ -304,21 +304,21 @@ public sealed class ReportNewElementsTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_dashed_rule_longer_than_a_page_can_be_is_cut_14400_pt_below_its_start(bool dashed)
+    public void A_dashed_rule_longer_than_the_page_is_cut_the_height_of_the_page_below_its_start(bool dashed)
     {
         using var fonts = TestFonts.Collection();
-        var pattern = dashed ? Fine(5, 5) : LinePattern.Solid; // the finest pattern that a side of 14,400 pt takes
+        var pattern = dashed ? Fine(5, 5) : LinePattern.Solid;
 
         var result = Render(fonts, Template(Detail(20_000, Rule(20_000, pattern))), Rows(1));
 
         var line = Assert.Single(Verticals(result));
-        Assert.Equal((Margin, Margin + (dashed ? LongestSide : 20_000 * 64)), (line.Top, line.Bottom));
+        Assert.Equal((Margin, Margin + (dashed ? PageHeight : 20_000 * 64)), (line.Top, line.Bottom));
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_dashed_outline_longer_than_a_page_can_be_is_cut_below_the_page(bool dashed)
+    public void A_dashed_outline_longer_than_the_page_is_cut_below_the_page(bool dashed)
     {
         using var fonts = TestFonts.Collection();
         var element = new RectangleElement
@@ -331,9 +331,9 @@ public sealed class ReportNewElementsTests
 
         if (dashed)
         {
-            // The sides end 14,400 pt below the top, and the bottom side of 1 pt lies below that, off any page.
+            // The sides end the height of the page below the top, and the bottom side of 1 pt lies below that, off the page.
             var path = Assert.Single(items.OfType<PathItem>());
-            Assert.Equal(Margin + LongestSide + 64, path.Shape.Points.Where((_, i) => i % 2 == 1).Max());
+            Assert.Equal(Margin + PageHeight + 64, path.Shape.Points.Where((_, i) => i % 2 == 1).Max());
         }
         else
         {
@@ -389,7 +389,8 @@ public sealed class ReportNewElementsTests
     }
 
     // A pattern that the core refuses when it draws is refused by the check of the template, at the longest length that it can be drawn with: its own
-    // for a horizontal line, and the longest side of a page for a vertical one and the sides of an outline. So Render never fails for it.
+    // for a horizontal line, and the height of the page for a vertical one and the sides of an outline. So Render never fails for it. The page is
+    // the largest there is, 14,400 pt.
     [Theory]
     [InlineData("vertical", 5, 4, false)]
     [InlineData("vertical", 5, 5, true)]
@@ -407,7 +408,7 @@ public sealed class ReportNewElementsTests
                 Width = Length.Pt(100), Height = Length.Pt(10), Stroke = Color.Black, StrokeWidth = Length.Pt(1), StrokePattern = Fine(dash, gap),
             },
         };
-        var template = Template(Detail(20, element)) with { PageSize = new PageSize(Length.Pt(14_400), Length.Pt(842)) };
+        var template = Template(Detail(20, element)) with { PageSize = new PageSize(Length.Pt(14_400), Length.Pt(14_400)) };
 
         if (right)
         {
@@ -419,7 +420,42 @@ public sealed class ReportNewElementsTests
         var error = Assert.Single(Errors(template));
         Assert.Equal("Sections[0].Elements[0]", error.Path);
         Assert.Contains("too many dashes", error.Message, StringComparison.Ordinal);
-        Assert.Equal(kind != "horizontal", error.Message.Contains("is tried at 14400 pt", StringComparison.Ordinal));
+        Assert.Equal(kind != "horizontal", error.Message.Contains("is tried at the height of the page", StringComparison.Ordinal));
+    }
+
+    // The finest dotted line and outline there are: 1/64 pt of dash and of gap. An A4 page is far too low for them to have too many dashes, however
+    // high their sections grow, so the check refuses neither and the report draws both.
+    [Theory]
+    [InlineData("vertical")]
+    [InlineData("outline")]
+    public void The_finest_pattern_is_right_on_a_page_that_is_too_low_for_it_to_have_too_many_dashes(string kind)
+    {
+        using var fonts = TestFonts.Collection();
+        ReportElement element = kind == "vertical"
+            ? Rule(20_000, Fine(1, 1))
+            : new RectangleElement
+            {
+                Width = Length.Pt(100), Height = Length.Pt(20_000), Stroke = Color.Black, StrokeWidth = Length.Pt(1), StrokePattern = Fine(1, 1),
+            };
+
+        var result = Render(fonts, Template(Detail(20_000, element)), Rows(1));
+
+        Assert.NotEmpty(Drawn.Lists(result)[0].Items);
+    }
+
+    // The two ends of a line are rounded to 1/64 pt each, so a vertical line that is cut at the height of the page can be drawn 1/64 pt longer than
+    // that height. Here the height is just within what the pattern allows and where the line starts moves its far end over: the check counts it.
+    [Fact]
+    public void A_vertical_line_whose_cut_is_rounded_up_to_too_many_dashes_is_an_error_of_the_element()
+    {
+        const double Unit = 1.0 / 65_536;
+        var line = Rule(4_000, Fine(1, 1)) with { Y = Length.Pt(511 * Unit), StretchToSection = false };
+        var template = Template(Detail(5_000, line)) with { PageSize = new PageSize(Length.Pt(842), Length.Pt(3125 + (511 * Unit))) };
+
+        var error = Assert.Single(Errors(template));
+
+        Assert.Equal("Sections[0].Elements[0]", error.Path);
+        Assert.Contains("too many dashes", error.Message, StringComparison.Ordinal);
     }
 
     // A pattern is tried only on measures that are right: a wrong one has its own error, and no other that would come from trying it.

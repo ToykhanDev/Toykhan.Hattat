@@ -38,12 +38,6 @@ internal static class ReportUnits
     /// </summary>
     internal const long Limit = 4_000_000_000_000_000;
 
-    /// <summary>
-    /// The longest side that a page can have (<see cref="PageSize"/>): 14,400 pt, in units. A line or an outline of a pattern is not drawn longer:
-    /// what is beyond it is on no page, and its dashes would be counted against the limit of a line.
-    /// </summary>
-    internal const long LongestPageSide = 14_400 * PerPoint;
-
     /// <summary>The length in units, rounded down (a negative length goes to the smaller number: -0.5 unit is -1).</summary>
     /// <param name="value">The length.</param>
     /// <returns>The number of units; between <c>-</c><see cref="Limit"/> and <see cref="Limit"/>.</returns>
@@ -56,6 +50,15 @@ internal static class ReportUnits
     /// <param name="units">The number of units.</param>
     /// <returns>The length.</returns>
     internal static Length ToLength(long units) => Length.Pt((double)units / PerPoint);
+
+    /// <summary>
+    /// The longest that a vertical line or side of a pattern is drawn on a page of this size, from its top: the height of the page, in units. What is
+    /// beyond it is off the page, and its dashes would be counted against the limit of a line. The check of the template tries such a line at this
+    /// length and the drawing cuts it there.
+    /// </summary>
+    /// <param name="page">The size of the page of the template.</param>
+    /// <returns>The number of units.</returns>
+    internal static long PatternCut(PageSize page) => Of(page.Height);
 
     /// <summary>
     /// Whether what is needed fits in what is available: <paramref name="needed"/> passes <paramref name="available"/> by at most

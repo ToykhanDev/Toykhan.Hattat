@@ -183,8 +183,8 @@ order, and a vertical line between its labels and its values, and both stretch w
 pattern at its left end, a vertical one at its top. A dashed outline has its corners filled, and each side starts and ends with a gap.
 
 A line may not be made of more than 100,000 dashes, and the check of the template says so before any row is read. A horizontal line is tried at its
-`Length`. A vertical line and the sides of an outline can grow with their section, so they are tried at 14,400 pt, the longest side of a page, and a
-line or an outline of a pattern is not drawn longer than that.
+`Length`. A vertical line and the sides of an outline can grow with their section, so they are tried at the height of the page of the template, and
+a line or an outline of a pattern is not drawn longer than that: what is below is off the page.
 
 **A rule that runs through several sections.** A vertical line in each of several sections that lie one under the other is one rule to the
 reader, such as the line between the columns of a table. Drawn as separate lines, the place where one ends and the next begins is rarely on a

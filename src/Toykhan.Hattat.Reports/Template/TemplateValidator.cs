@@ -612,8 +612,9 @@ internal static class TemplateValidator
             CheckPlace(section, rectangle, path, rectangle.Width, widthIsRight, rectangle.Height, heightIsRight);
         }
 
-        // A horizontal line is tried at its length, and a vertical one at the longest side of a page: it can grow with its section, and is cut there
-        // when it is drawn. The same numbers go to the page as when the report is drawn.
+        // A horizontal line is tried at its length, and a vertical one at the height of the page: it can grow with its section, and is cut there when
+        // it is drawn. The same numbers go to the page as when the report is drawn, but for where a vertical line starts, which the data decides: the
+        // rounding of its two ends to 1/64 pt can make it 1/64 pt longer than that height, so it is tried that much longer.
         private void CheckLineDashes(LineElement line, LinePattern pattern, string path)
         {
             if (pattern == LinePattern.Solid)
@@ -623,7 +624,8 @@ internal static class TemplateValidator
 
             var horizontal = line.Orientation == LineOrientation.Horizontal;
             var from = horizontal ? ReportUnits.ToLength(Units(line.X)) : Length.Zero;
-            var to = ReportUnits.ToLength(horizontal ? Units(line.X) + Units(line.Length) : ReportUnits.LongestPageSide);
+            var to = ReportUnits.ToLength(
+                horizontal ? Units(line.X) + Units(line.Length) : ReportUnits.PatternCut(template.PageSize) + (ReportUnits.PerPoint / 64));
             var thickness = ReportUnits.ToLength(Units(line.Thickness));
             TryDashes(
                 () => Trial.AddLine(
@@ -633,8 +635,8 @@ internal static class TemplateValidator
                 path);
         }
 
-        // The top and bottom sides are tried at the width of the rectangle and the other two at the longest side of a page, which they can reach when
-        // the section grows: the rectangle that is tried is as much higher as its two corners are.
+        // The top and bottom sides are tried at the width of the rectangle and the other two at the height of the page, which they can reach when the
+        // section grows: the rectangle that is tried is as much higher as its two corners are.
         private void CheckOutlineDashes(RectangleElement rectangle, LinePattern pattern, string path)
         {
             if (pattern == LinePattern.Solid)
@@ -646,7 +648,7 @@ internal static class TemplateValidator
             var tried = new Rectangle
             {
                 Width = ReportUnits.ToLength(Units(rectangle.Width)),
-                Height = ReportUnits.ToLength(ReportUnits.LongestPageSide + (2 * stroke)),
+                Height = ReportUnits.ToLength(ReportUnits.PatternCut(template.PageSize) + (2 * stroke)),
                 Stroke = rectangle.Stroke,
                 StrokeWidth = ReportUnits.ToLength(stroke),
                 StrokePattern = pattern,
@@ -663,7 +665,7 @@ internal static class TemplateValidator
             }
             catch (ArgumentException exception)
             {
-                var note = longest ? " A vertical line or side is tried at 14400 pt, the longest side of a page." : string.Empty;
+                var note = longest ? " A vertical line or side is tried at the height of the page." : string.Empty;
                 Add(path, $"The pattern of the {what} makes too many dashes: {Plain(exception.Message)}{note}");
             }
         }

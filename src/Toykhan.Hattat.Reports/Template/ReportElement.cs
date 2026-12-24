@@ -157,18 +157,17 @@ public sealed record PageNumberElement : ReportTextElement
 /// </summary>
 /// <remarks>
 /// An opaque vertical line goes on from an earlier one of the same page that has the same <see cref="ReportElement.X"/>, <see cref="Thickness"/>,
-/// <see cref="Color"/> and <see cref="Pattern"/>, when it begins where the earlier one ends or one unit (1/65,536 pt) below it, and lines that go
-/// on from one another are drawn as one line, so that a rule that runs through several sections has no pale row of pixels where two of them meet.
-/// The pattern of such a line starts once, at its top; where the rule is cut into more than one line, or goes on to a new page, each line starts the
-/// pattern again at its own top. Only that line is
-/// moved: it is drawn at one place in the order of drawing, and what lies over or under each of its pieces in its own section stays over or under
-/// it, including the letters of a text that has no background. The line is drawn right after what only reaches its sides, as the cells of a
-/// table do (up to a point away, or over it by no more than half its thickness or a point, whichever is less), so it is the same in every row.
-/// Where no place keeps all of that the rule is cut into more than one line, where one of these crosses it: a fill, the background of a text or a
-/// picture that crosses it or lies wholly inside it, a line or an outline that overlaps it or comes within a point of its side, and the letters of
-/// a printed line whose ink reaches it. The letters of a line are taken together, from its first letter to its last and from its highest ink to its
-/// lowest, so a letter that hangs or rises to a rule anywhere on the line counts as crossing it, also where the rule passes under other letters of
-/// the line. A line that is not opaque is drawn as it is.
+/// <see cref="Color"/> and <see cref="Pattern"/>, when it begins where the earlier one ends or one unit (1/65,536 pt) below it, and lines that go on
+/// from one another are drawn as one line, so that a rule that runs through several sections has no pale row of pixels where two of them meet. The
+/// pattern of such a line starts once, at its top; where the rule is cut into more than one line, or goes on to a new page, each line starts the
+/// pattern again at its own top. Only that line is moved: it is drawn at one place in the order of drawing, and what lies over or under each of its
+/// pieces in its own section stays over or under it, including the letters of a text that has no background. The line is drawn right after what only
+/// reaches its sides, as the cells of a table do (up to a point away, or over it by no more than half its thickness or a point, whichever is less),
+/// so it is the same in every row. Where no place keeps all of that the rule is cut into more than one line, where one of these crosses it: a fill,
+/// the background of a text or a picture that crosses it or lies wholly inside it, a line or an outline that overlaps it or comes within a point of
+/// its side, and the letters of a printed line whose ink reaches it. The letters of a line are taken together, from its first letter to its last and
+/// from its highest ink to its lowest, so a letter that hangs or rises to a rule anywhere on the line counts as crossing it, also where the rule
+/// passes under other letters of the line. A line that is not opaque is drawn as it is.
 /// </remarks>
 public sealed record LineElement : ReportElement
 {
@@ -189,8 +188,8 @@ public sealed record LineElement : ReportElement
     /// How the line is made. The default is <see cref="LinePattern.Solid"/>. The pattern starts at the left end of a horizontal line and at the top
     /// of a vertical one, and the last dash ends at the other end, where it may be cut. The lengths of <see cref="LinePattern.Dashed"/> and
     /// <see cref="LinePattern.Dotted"/> are widths of the line (<see cref="Thickness"/>). A pattern that would make more than 100,000 dashes is an
-    /// error of the template: a horizontal line is tried at its length, a vertical one at 14,400 pt, the longest side of a page, which it may
-    /// become when its section grows. A vertical line of a pattern is cut 14,400 pt below its top; what is below that is on no page.
+    /// error of the template: a horizontal line is tried at its length, a vertical one at the height of the page of the template, which it may
+    /// reach when its section grows. A vertical line of a pattern is cut the height of the page below its top; what is below that is off the page.
     /// </summary>
     public LinePattern Pattern { get; init; } = LinePattern.Solid;
 
@@ -223,8 +222,8 @@ public sealed record RectangleElement : ReportElement
     /// 1/64 pt) so that whole dashes fit. The lengths of <see cref="LinePattern.Dashed"/> and <see cref="LinePattern.Dotted"/> are widths of the
     /// outline. A rectangle whose width or height is not above twice the width of the outline is all outline and is drawn solid. A pattern that
     /// would make more than 100,000 dashes in a side is an error of the template: the top and bottom sides are tried at the width of the rectangle,
-    /// the left and right ones at 14,400 pt, the longest side of a page, which they may become when the section grows. A rectangle of a pattern that
-    /// is higher than that is cut: its sides end 14,400 pt below its top, and its bottom edge lies below that, off the page.
+    /// the left and right ones at the height of the page of the template, which they may reach when the section grows. A rectangle of a pattern that
+    /// is higher than that is cut: its sides end that far below its top, and its bottom edge lies below that, off the page.
     /// </summary>
     public LinePattern StrokePattern { get; init; } = LinePattern.Solid;
 
