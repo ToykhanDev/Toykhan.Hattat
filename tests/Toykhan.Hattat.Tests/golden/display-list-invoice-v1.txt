@@ -25,9 +25,9 @@ glyphs x=24633 y=17929 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[
 glyphs x=27991 y=17929 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[28,17,21,24] gx=[0,403,591,994] gy=[0,0,0,0] clusters=[0,1,2,3] text="9.25"
 glyphs x=32668 y=17929 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[20,27,17,24,19] gx=[0,403,805,994,1397] gy=[0,0,0,0,0] clusters=[0,1,2,3,4] text="18.50"
 glyphs x=3628 y=19374 color=#000000FF family="Noto Sans Arabic" size=704 dir=rtl ids=[42,9,44,282,26,72,8,3,287,85,316,16,287,18,60,79] gx=[0,555,760,1316,1259,1708,1891,2058,2313,2242,2650,2584,2863,2825,3088,3445] gy=[0,0,0,-78,0,0,0,0,46,0,-2,0,-127,0,0,0] clusters=[21,19,17,15,15,13,11,10,8,8,6,6,4,4,2,0] text="\u0645\u0643\u062a\u0628\u0629 \u0627\u0644\u062e\u0637\u0627\u0637"
-glyphs x=24633 y=19160 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[20] gx=[0] gy=[0] clusters=[0] text="1"
-glyphs x=27588 y=19160 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[20,21,17,19,19] gx=[0,403,805,994,1397] gy=[0,0,0,0,0] clusters=[0,1,2,3,4] text="12.00"
-glyphs x=32668 y=19160 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[20,21,17,19,19] gx=[0,403,805,994,1397] gy=[0,0,0,0,0] clusters=[0,1,2,3,4] text="12.00"
+glyphs x=24633 y=19374 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[20] gx=[0] gy=[0] clusters=[0] text="1"
+glyphs x=27588 y=19374 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[20,21,17,19,19] gx=[0,403,805,994,1397] gy=[0,0,0,0,0] clusters=[0,1,2,3,4] text="12.00"
+glyphs x=32668 y=19374 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[20,21,17,19,19] gx=[0,403,805,994,1397] gy=[0,0,0,0,0] clusters=[0,1,2,3,4] text="12.00"
 line x1=3628 y1=20347 x2=34469 y2=20347 thickness=73 color=#1F3A5FFF dash=219 gap=146
 glyphs x=3628 y=21463 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[55,82,87,68,79] gx=[0,357,797,1102,1524] gy=[0,0,0,0,0] clusters=[0,1,2,3,4] text="Total"
 glyphs x=24633 y=21463 color=#000000FF family="Noto Sans" size=704 dir=ltr ids=[23] gx=[0] gy=[0] clusters=[0] text="4"

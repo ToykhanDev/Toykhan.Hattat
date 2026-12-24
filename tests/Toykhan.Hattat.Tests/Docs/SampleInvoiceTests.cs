@@ -48,6 +48,21 @@ public class SampleInvoiceTests
         Assert.True(items.OfType<RectItem>().Count() >= 2, "The underlines of the title and of the address are filled rectangles.");
     }
 
+    // The Arabic title is in a font with other measures than the numbers beside it: the cells of a row are placed by their baselines, not by their tops.
+    [Fact]
+    public void The_cells_of_each_row_of_the_table_stand_on_one_baseline()
+    {
+        using var fonts = Invoice.Fonts(FontFolder);
+        var items = DisplayItemTree.All(Assert.Single(Build(fonts).BuildDisplayLists()).Items).ToList();
+        var rules = items.OfType<LineItem>().Where(line => line.DashFixed > 0).Select(line => line.Y1Fixed).Order().ToList();
+
+        var cells = items.OfType<GlyphRunItem>().Where(run => run.BaselineYFixed > rules[0] && run.BaselineYFixed < rules[1]).ToList();
+
+        // Three books, each with a title and three numbers.
+        Assert.Equal(12, cells.Count);
+        Assert.Equal([4, 4, 4], cells.GroupBy(run => run.BaselineYFixed).Select(row => row.Count()));
+    }
+
     [Fact]
     public void The_invoice_file_has_the_information_and_the_link_and_is_the_same_every_time()
     {

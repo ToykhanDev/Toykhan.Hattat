@@ -70,15 +70,15 @@ internal static class Invoice
             Style = regular,
         }).Height + Length.Mm(8);
 
-        y = Row(page, y, bold, "Title", "Qty", "Price", "Amount");
+        y = Row(page, fonts, y, bold, "Title", "Qty", "Price", "Amount");
         page.AddLine(Length.Zero, y, page.ContentWidth, y, Length.Mm(0.4), Ink, LinePattern.Dashed);
         y += Length.Mm(2);
-        y = Row(page, y, regular, "Atlas of Quiet Harbours", "1", "24.00", "24.00");
-        y = Row(page, y, regular, "Bread and Binding", "2", "9.25", "18.50");
-        y = Row(page, y, regular, "مكتبة الخطاط", "1", "12.00", "12.00");
+        y = Row(page, fonts, y, regular, "Atlas of Quiet Harbours", "1", "24.00", "24.00");
+        y = Row(page, fonts, y, regular, "Bread and Binding", "2", "9.25", "18.50");
+        y = Row(page, fonts, y, regular, "مكتبة الخطاط", "1", "12.00", "12.00");
         y += Length.Mm(1);
         page.AddLine(Length.Zero, y, page.ContentWidth, y, Length.Mm(0.4), Ink, LinePattern.Dashed);
-        y = Row(page, y + Length.Mm(2), bold, "Total", "4", string.Empty, "54.50") + Length.Mm(8);
+        y = Row(page, fonts, y + Length.Mm(2), bold, "Total", "4", string.Empty, "54.50") + Length.Mm(8);
 
         y += page.AddText(new TextBox
         {
@@ -100,25 +100,33 @@ internal static class Invoice
         return document;
     }
 
-    // One row of the table: a title, and three numbers that end in their columns. It gives the place of the next row.
-    private static Length Row(Page page, Length y, TextStyle style, string title, string quantity, string price, string amount)
+    // One row of the table: a title, and three numbers that end in their columns, all on the baseline of the title, which may be in a font with other
+    // measures than theirs. It gives the place of the next row.
+    private static Length Row(Page page, FontCollection fonts, Length y, TextStyle style, string title, string quantity, string price, string amount)
     {
-        var height = page.AddText(new TextBox
+        var first = page.AddText(new TextBox
         {
             Y = y,
             Width = Length.Mm(95),
             Align = TextAlign.Left,
             Text = title,
             Style = style,
-        }).Height;
+        });
+        var baseline = y + first.Lines[0].Baseline;
+        var bottom = y + first.Height;
         foreach (var (x, width, text) in new[] { (100, 18, quantity), (120, 22, price), (146, 24, amount) })
         {
             if (text.Length > 0)
             {
-                page.AddText(new TextBox { X = Length.Mm(x), Y = y, Width = Length.Mm(width), Align = TextAlign.Right, Text = text, Style = style });
+                var top = baseline - TextLayout.Create(text, style, fonts).Lines[0].Baseline;
+                var cell = page.AddText(new TextBox
+                {
+                    X = Length.Mm(x), Y = top, Width = Length.Mm(width), Align = TextAlign.Right, Text = text, Style = style,
+                });
+                bottom = top + cell.Height > bottom ? top + cell.Height : bottom;
             }
         }
 
-        return y + height + Length.Mm(1.5);
+        return bottom + Length.Mm(1.5);
     }
 }
