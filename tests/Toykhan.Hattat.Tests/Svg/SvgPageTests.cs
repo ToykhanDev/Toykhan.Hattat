@@ -475,12 +475,21 @@ public class SvgPageTests
         OrdinalAssert.Equal([Rect(0, 0, 640, 640)], Lines(Box(image)));
     }
 
-    [Fact]
-    public void A_drawing_whose_box_is_thinner_than_a_unit_shows_nothing()
+    // As a picture of pixels, a drawing is never less than one unit wide or high, however thin its proportions make it in the box.
+    [Theory]
+    [InlineData("7000", "1", ImageAlign.Center, 0, 3200, 6400, 3201)]
+    [InlineData("7000", "1", ImageAlign.TopLeft, 0, 0, 6400, 1)]
+    [InlineData("7000", "1", ImageAlign.BottomRight, 0, 6399, 6400, 6400)]
+    [InlineData("1", "7000", ImageAlign.Center, 3200, 0, 3201, 6400)]
+    [InlineData("1e9", "1", ImageAlign.Center, 0, 3200, 6400, 3201)]
+    [InlineData("1", "1e9", ImageAlign.BottomRight, 6399, 0, 6400, 6400)]
+    public void A_drawing_is_at_least_one_unit_wide_and_high(
+        string width, string height, ImageAlign align, int left, int top, int right, int bottom)
     {
-        var image = Load("<rect width=\"100000\" height=\"1\" stroke=\"#000000\"/>", "width=\"100000\" height=\"1\"");
+        var image = Load(
+            $"<rect width=\"{width}\" height=\"{height}\" fill=\"#FF0000\"/>", $"width=\"{width}\" height=\"{height}\"");
 
-        Assert.Empty(Lines(Box(image, 1, 1)));
+        OrdinalAssert.Equal([Rect(left, top, right, bottom)], Lines(Box(image) with { Align = align }));
     }
 
     [Fact]
@@ -537,6 +546,35 @@ public class SvgPageTests
         var warning = Assert.Single(document.Warnings);
         Assert.Contains("stroke in a skewed or unevenly scaled shape", warning.Message, StringComparison.Ordinal);
         Assert.Empty(stroked.Warnings);
+    }
+
+    // The box is a unit lower than the drawing is high for its width, so that the two widths of a line differ by a hundredth of its width.
+    [Theory]
+    [InlineData(99, false)]
+    [InlineData(101, true)]
+    public void A_stroke_is_reported_as_uneven_when_its_two_widths_differ_by_a_unit(int strokeWidth, bool reported)
+    {
+        var image = Load($"<path d=\"M20 20H30\" stroke=\"#000000\" stroke-width=\"{strokeWidth}\"/>");
+        using var fonts = TestFonts.Collection();
+
+        var document = Placed(fonts, Box(image, 100, 100 - (1.0 / 64)) with { Fit = ImageFit.Stretch });
+
+        Assert.Equal(reported ? 1 : 0, document.Warnings.Count);
+    }
+
+    // The height of a box that is worked out from the pixels of a drawing is rounded to a unit, which stretches it a little.
+    [Fact]
+    public void A_box_of_the_proportions_of_a_drawing_reports_no_uneven_stroke_when_it_is_stretched()
+    {
+        var image = Load(
+            "<rect x=\"10\" y=\"10\" width=\"20\" height=\"20\" stroke=\"#000000\" stroke-width=\"2\"/>",
+            "width=\"120\" height=\"41\" viewBox=\"0 0 120 41\"");
+        using var fonts = TestFonts.Collection();
+        var box = Box(image, 100, 100.0 * image.PixelHeight / image.PixelWidth) with { Fit = ImageFit.Stretch };
+
+        var document = Placed(fonts, box);
+
+        Assert.Empty(document.Warnings);
     }
 
     [Fact]

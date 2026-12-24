@@ -109,9 +109,8 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
     private const int ComputedCount = (int)Property.Opacity + 1;
     private const int PropertyCount = (int)Property.D + 1;
 
-    // A length that CSS gives to a property of the geometry; a number that is not one is a value that cannot be compared. "Nothing" is a value
-    // that leaves the attribute to say.
-    private sealed record Geometry(double Number, bool Percent, bool Nothing);
+    // A length that CSS gives to a property of the geometry; a number that is not one is a value that cannot be compared. A keyword has no number.
+    private sealed record Geometry(double Number, bool Percent, string? Keyword);
 
     // A declaration of a property that is read; a value of null is "inherit". Order says which rule of the sheets it is of.
     private readonly record struct Declaration(Property Property, object? Value, int Order);
@@ -237,7 +236,7 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
         };
         foreach (var property in used)
         {
-            if (_priorities[(int)property] != 0 && _values[(int)property] is Geometry { Nothing: false } css && !SaysTheSame(element, property, css))
+            if (_priorities[(int)property] != 0 && _values[(int)property] is Geometry css && !SaysTheSame(element, property, css))
             {
                 problems.Add((NameOf(property), " in CSS"));
             }
@@ -246,9 +245,15 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
 
     private static bool SaysTheSame(SvgElement element, Property property, Geometry css)
     {
-        if (element.Name == "svg" && css.Percent)
+        // Of the root only its sizes are here: a percentage says nothing about a size, and neither does a keyword.
+        if (element.Name == "svg" && (css.Percent || css.Keyword is not null))
         {
             return true;
+        }
+
+        if (css.Keyword is not null)
+        {
+            return KeywordSaysTheSame(element, property);
         }
 
         if (property == Property.D)
@@ -264,20 +269,54 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
         }
 
         var written = ReadGeometry(attribute);
-        return written.Percent == css.Percent && Math.Abs(written.Number - css.Number) < 1e-9;
+        return written.Keyword is null && written.Percent == css.Percent && Math.Abs(written.Number - css.Number) < 1e-9;
+    }
+
+    // The keywords that a property takes give its initial value: no path, a radius that follows the other one, and a length of 0.
+    private static bool KeywordSaysTheSame(SvgElement element, Property property)
+    {
+        var attribute = element[NameOf(property)];
+        if (property == Property.D)
+        {
+            return attribute is null || attribute.Trim() is "" or "none";
+        }
+
+        var written = attribute is null ? null : ReadGeometry(attribute);
+        if (written is null or { Keyword: not null })
+        {
+            return true;
+        }
+
+        if (property is Property.Rx or Property.Ry
+            && element[property == Property.Rx ? "ry" : "rx"] is { } sibling && ReadGeometry(sibling) is { Keyword: null } follows)
+        {
+            return written.Percent == follows.Percent && Math.Abs(written.Number - follows.Number) < 1e-9;
+        }
+
+        return written.Number == 0;
     }
 
     private static Geometry ReadGeometry(ReadOnlySpan<char> text)
     {
         var trimmed = text.Trim(" \t\n\f\r");
-        if (Is(trimmed, "auto") || Is(trimmed, "none") || Is(trimmed, "inherit") || Is(trimmed, "initial") || Is(trimmed, "unset"))
+        var keyword = Is(trimmed, "auto") ? "auto" : Is(trimmed, "none") ? "none"
+            : Is(trimmed, "inherit") || Is(trimmed, "initial") || Is(trimmed, "unset") ? "initial" : null;
+        if (keyword is not null)
         {
-            return new Geometry(0, false, true);
+            return new Geometry(0, false, keyword);
         }
 
         var percent = trimmed.EndsWith("%");
-        return new Geometry(SvgLengths.TryParse(trimmed, percent ? 100 : 0, out var number, out _) ? number : double.NaN, percent, false);
+        return new Geometry(SvgLengths.TryParse(trimmed, percent ? 100 : 0, out var number, out _) ? number : double.NaN, percent, null);
     }
+
+    // Whether CSS has the keyword for the property: a declaration with another is none, as browsers take it.
+    private static bool Takes(Property property, string keyword) => keyword switch
+    {
+        "auto" => property is Property.Width or Property.Height or Property.Rx or Property.Ry,
+        "none" => property == Property.D,
+        _ => true,
+    };
 
     // The attribute or property that changes what is drawn and is not supported: true when it is one, and reported unless it says the default.
     private static bool Reportable(string name, string value, List<(string Name, string Suffix)> problems)
@@ -310,6 +349,8 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
             "-webkit-clip-path" => "-webkit-clip-path",
             "-webkit-filter" => "-webkit-filter",
             "-webkit-transform" => "-webkit-transform",
+            "-webkit-mask-box-image" => "-webkit-mask-box-image",
+            "offset" => "offset",
             _ => null,
         };
         if (known is null)
@@ -340,6 +381,7 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
             "translate" => Is(value, "none") || value is "0" or "0 0" || Is(value, "0px") || Is(value, "0px 0px"),
             "zoom" => Is(value, "normal") || value is "1" or "100%",
             "clip" => Is(value, "auto"),
+            "offset" => Is(value, "none") || Is(value, "normal"),
 
             // The order matters only when the stroke goes under the fill: the parts that are not named follow in the order fill, stroke, markers.
             "paint-order" => Is(value, "normal") || StrokeIsNotBeforeFill(value.ToString()),
@@ -461,7 +503,13 @@ internal sealed partial class SvgStyles(SvgReport report, IReadOnlyDictionary<st
             object? parsed;
             if (GeometryOf(name) is { } property)
             {
-                parsed = ReadGeometry(value);
+                var geometry = ReadGeometry(value);
+                if (geometry.Keyword is { } keyword && !Takes(property, keyword))
+                {
+                    continue;
+                }
+
+                parsed = geometry;
             }
             else if (!TryProperty(name, out property) || !TryValue(property, value, problems, out parsed))
             {

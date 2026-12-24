@@ -12,7 +12,8 @@ is loaded with `DocumentImage.LoadSvg` and put on a page in the same way (see [S
 - A file that is cut, or has a damaged header, is refused; no picture is ever drawn in part. So is a PNG with a block that fails its check sum. A JPEG
   and a WebP have no check sum, so damage to the coded data that leaves the file whole and readable is not found.
 - A picture of more than 100 million pixels is refused from its header, before it is decoded.
-- A JPEG or a WebP whose EXIF block asks for a turn is turned in both outputs (and `PixelWidth` and `PixelHeight` are those of the turned picture). The
+- A JPEG or a WebP whose EXIF block asks for a turn is turned in both outputs (and `PixelWidth` and `PixelHeight` are those of the turned picture).
+  An EXIF block of a WebP that starts with the `Exif` and two zero bytes of a JPEG block is not read, so that such a picture is not turned. The
   orientation that a PNG may hold is not applied.
 
 ## The box

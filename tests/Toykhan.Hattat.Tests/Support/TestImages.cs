@@ -375,7 +375,8 @@ internal static class TestImages
     }
 
     /// <summary>The same WebP (of a "VP8 " or a "VP8L" block) with a "VP8X" block and a block of EXIF that holds the orientation.</summary>
-    public static byte[] WebPWithExifOrientation(byte[] webp, int width, int height, int orientation)
+    /// <param name="jpegPrefix">Whether the block starts with the "Exif" and two zeros that the block of a JPEG starts with.</param>
+    public static byte[] WebPWithExifOrientation(byte[] webp, int width, int height, int orientation, bool jpegPrefix = false)
     {
         byte[] exif =
         [
@@ -384,7 +385,8 @@ internal static class TestImages
             0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, (byte)orientation, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00,
         ];
-        return Riff(Block("VP8X", ExtendedData(0x08, width, height)), webp[12..], Block("EXIF", exif));
+        byte[] block = jpegPrefix ? [.. "Exif\0\0"u8, .. exif] : exif;
+        return Riff(Block("VP8X", ExtendedData(0x08, width, height)), webp[12..], Block("EXIF", block));
     }
 
     /// <summary>An animated WebP of a canvas, with one frame for each of the files (each of a "VP8 " or a "VP8L" block) at the top left.</summary>

@@ -40,9 +40,7 @@ internal sealed class SvgPlacer
     private readonly long _bottom;
     private bool _beyond;
     private bool _uneven;
-    private double _dashes;
-    private double _stacked;
-    private double _cost;
+    private readonly SvgDashCount _dashes = new(MaxDashes, MaxStacked, MaxCost, 2 * SvgDashCount.FreeOverlap);
 
     private SvgPlacer(SvgMatrix view, bool grayscale, long left, long top, long right, long bottom)
     {
@@ -58,12 +56,14 @@ internal sealed class SvgPlacer
     /// The items of the drawing in the box, in one group when it is faded or reaches beyond what it may draw in (the size of the drawing, and with
     /// <see cref="ImageFit.Cover"/> only the part of it that is in the box); none when nothing can be seen.
     /// </summary>
-    /// <returns>The items, and whether a line is drawn through a transform that stretches the plane unevenly.</returns>
+    /// <returns>
+    /// The items, and whether a line is drawn through a transform that stretches the plane so unevenly that its widths differ by a unit or more.
+    /// </returns>
     /// <exception cref="HattatImageException">The lines of the drawing have too many dashes in this box.</exception>
     public static (IReadOnlyList<DisplayItem> Items, bool UnevenStroke) Place(SvgDrawing drawing, in SvgPlacement at)
     {
         var alpha = (byte)Math.Round(drawing.Root.Alpha * at.Alpha / 255.0, MidpointRounding.AwayFromZero);
-        var (x, y, width, height) = Viewport(drawing, at);
+        var (x, y, width, height, thin) = Viewport(drawing, at);
         if (alpha == 0 || !(double.IsFinite(x) && double.IsFinite(y) && double.IsFinite(width) && double.IsFinite(height)))
         {
             return ([], false);
@@ -81,7 +81,7 @@ internal sealed class SvgPlacer
             return ([], false);
         }
 
-        var view = View(drawing, at.Fit == ImageFit.Stretch, x, y, width, height);
+        var view = View(drawing, at.Fit == ImageFit.Stretch || thin, x, y, width, height);
         var placer = new SvgPlacer(view, at.Grayscale, left, top, right, bottom);
         var items = placer.Items(drawing.Root.Children);
         if (items.Count == 0)
@@ -103,7 +103,9 @@ internal sealed class SvgPlacer
 
     // Where the size of the drawing is put: the whole box when it is stretched, and otherwise the largest (Contain) or smallest (Cover) size of its
     // proportions that fits or fills the box, placed by the alignment. The side that the box limits is the side of the box, to the unit.
-    private static (double X, double Y, double Width, double Height) Viewport(SvgDrawing drawing, in SvgPlacement at)
+    // As a picture of pixels, a drawing is never less than a unit wide or high. A thin one is one whose proportions would give it less: its view box
+    // is stretched to the unit, as the pixels are, because with the proportions kept what is in it could round to nothing.
+    private static (double X, double Y, double Width, double Height, bool Thin) Viewport(SvgDrawing drawing, in SvgPlacement at)
     {
         double width = at.Width;
         double height = at.Height;
@@ -120,7 +122,9 @@ internal sealed class SvgPlacer
             }
         }
 
-        return (at.X + ((at.Width - width) * at.ShareX / 2), at.Y + ((at.Height - height) * at.ShareY / 2), width, height);
+        var thin = width < 1 || height < 1;
+        (width, height) = (Math.Max(width, 1), Math.Max(height, 1));
+        return (at.X + ((at.Width - width) * at.ShareX / 2), at.Y + ((at.Height - height) * at.ShareY / 2), width, height, thin);
     }
 
     // From the units of the view box to those of the page. A box that is stretched takes the view box as it is, whatever preserveAspectRatio says.
@@ -276,7 +280,9 @@ internal sealed class SvgPlacer
 
     private PathStroke Stroke(SvgShape shape, SvgStroke stroke, SvgMatrix matrix, int width, double scale)
     {
-        _uneven |= !matrix.IsUniformScale;
+        // A box is rounded to units, so that a drawing that is stretched to its own proportions is stretched a little unevenly: what differs by less
+        // than a unit is not said.
+        _uneven |= !matrix.IsUniformScale && stroke.Width * matrix.Spread >= 1;
         var dashes = new int[stroke.Dashes.Count];
         for (var i = 0; i < dashes.Length; i++)
         {
@@ -294,53 +300,20 @@ internal sealed class SvgPlacer
     // Skia draws a line solid after about 1,000,000 dashes, and every dash costs: the count of the reader is made again with the lengths in the box.
     private void CountDashes(SvgShape shape, SvgMatrix matrix, int[] dashes, int width, StrokeCap cap)
     {
-        var length = 0.0;
-        var (start, at) = (default(SvgPoint), default(SvgPoint));
-        var next = 0;
-        foreach (var verb in shape.Verbs)
-        {
-            if (verb == PathVerb.Close)
-            {
-                length += double.Hypot(start.X - at.X, start.Y - at.Y);
-                at = start;
-                continue;
-            }
-
-            for (var i = verb == PathVerb.Cubic ? 3 : 1; i > 0; i--)
-            {
-                var point = matrix.Apply(shape.Points[next++]);
-                if (verb == PathVerb.Move)
-                {
-                    start = point;
-                }
-                else
-                {
-                    length += double.Hypot(point.X - at.X, point.Y - at.Y);
-                }
-
-                at = point;
-            }
-        }
-
+        var length = SvgDashCount.Length(shape.Verbs, shape.Points, matrix);
         var pattern = 0L;
         foreach (var dash in dashes)
         {
             pattern += dash;
         }
 
-        var segments = dashes.Length * Math.Max(1, length / pattern);
-        _dashes += segments;
-        if (!(_dashes <= MaxDashes))
+        switch (_dashes.Add(dashes.Length, length, pattern, width, StackSide, cap))
         {
-            throw new HattatImageException("The SVG has too many dashes in this box: the lines are far longer than their dash patterns.");
-        }
-
-        _stacked += SvgDashStacks.Weight(segments, length, pattern, width, StackSide, 2 * SvgDashStacks.FreeOverlap);
-        _cost += SvgDashStacks.Cost(segments, width, StackSide, cap);
-        if (!(_stacked <= MaxStacked && _cost <= MaxCost))
-        {
-            throw new HattatImageException(
-                "The SVG has too many dashes over each other in this box: the lines are far wider than their dash patterns.");
+            case SvgDashLimit.Number:
+                throw new HattatImageException("The SVG has too many dashes in this box: the lines are far longer than their dash patterns.");
+            case SvgDashLimit.Overlap:
+                throw new HattatImageException(
+                    "The SVG has too many dashes over each other in this box: the lines are far wider than their dash patterns.");
         }
     }
 

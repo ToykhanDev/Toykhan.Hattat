@@ -996,7 +996,10 @@ public class DocumentImageTests
     [InlineData("VP8X")]
     public void A_WebP_that_is_cut_and_says_the_shorter_size_is_refused(string kind)
     {
-        var file = TestImages.WebP(64, 64, (x, y) => new SkiaSharp.SKColor((byte)(x * 37), (byte)(y * 91), (byte)(x * y), (byte)(kind == "VP8X" ? 200 : 255)),
+        var file = TestImages.WebP(
+            64,
+            64,
+            (x, y) => new SkiaSharp.SKColor((byte)(x * 37), (byte)(y * 91), (byte)(x * y), (byte)(kind == "VP8X" ? 200 : 255)),
             lossless: kind == "VP8L");
         var cut = file[..(file.Length * 3 / 4 / 2 * 2)];
         BinaryPrimitives.WriteInt32LittleEndian(cut.AsSpan(4), cut.Length - 8);
@@ -1076,6 +1079,17 @@ public class DocumentImageTests
         Assert.Equal(turns ? (8, 16) : (16, 8), (image.PixelWidth, image.PixelHeight));
     }
 
+    // The decoder reads an EXIF block of a WebP from its TIFF header: a block that starts as that of a JPEG does is not read, which is documented.
+    [Fact]
+    public void An_EXIF_block_of_a_WebP_that_starts_as_that_of_a_JPEG_asks_for_no_turn()
+    {
+        var file = TestImages.WebPWithExifOrientation(WebPOfKind("VP8L"), 16, 8, 6, jpegPrefix: true);
+
+        var image = TestImages.Load(file);
+
+        Assert.Equal((16, 8), (image.PixelWidth, image.PixelHeight));
+    }
+
     [Fact]
     public void The_size_of_an_animated_WebP_is_that_of_its_canvas()
     {
@@ -1145,7 +1159,8 @@ public class DocumentImageTests
         var tall = Assert.IsType<GroupItem>(Assert.Single(ItemsOf(Box(image, 50, 100, ImageFit.Cover, align))));
         var wide = Assert.IsType<GroupItem>(Assert.Single(ItemsOf(Box(image, 100, 20, ImageFit.Cover, align))));
 
-        Assert.Equal((640, 1280, 3200, 6400, (byte)255), (tall.ClipXFixed!.Value, tall.ClipYFixed, tall.ClipWidthFixed, tall.ClipHeightFixed, tall.Alpha));
+        Assert.Equal(
+            (640, 1280, 3200, 6400, (byte)255), (tall.ClipXFixed!.Value, tall.ClipYFixed, tall.ClipWidthFixed, tall.ClipHeightFixed, tall.Alpha));
         Assert.Equal(new ImageItem(image, 640 - (int)Before(9600, horizontal), 1280, 12800, 6400, Grayscale: false), Assert.Single(tall.Items));
         Assert.Equal((640, 1280, 6400, 1280), (wide.ClipXFixed!.Value, wide.ClipYFixed, wide.ClipWidthFixed, wide.ClipHeightFixed));
         Assert.Equal(new ImageItem(image, 640, 1280 - (int)Before(1920, vertical), 6400, 3200, Grayscale: false), Assert.Single(wide.Items));

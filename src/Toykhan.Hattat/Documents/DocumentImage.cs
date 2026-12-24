@@ -58,6 +58,7 @@ public sealed class DocumentImage
 
     /// <summary>
     /// The width of the image in pixels, as it is seen: the turn that a JPEG or a WebP file asks for (the orientation of its EXIF block) is applied.
+    /// An EXIF block of a WebP that starts as that of a JPEG does (with "Exif" and two zeros) is not read, and asks for no turn.
     /// A PNG has no turn: the orientation that a PNG may hold is not applied. Of an animated WebP it is the width of the canvas. Of an SVG it is the
     /// width of the drawing in CSS pixels, taken up to a whole number and at least 1 (the drawing keeps its exact proportions when it is placed).
     /// </summary>
@@ -65,6 +66,7 @@ public sealed class DocumentImage
 
     /// <summary>
     /// The height of the image in pixels, as it is seen: the turn that a JPEG or a WebP file asks for (the orientation of its EXIF block) is applied.
+    /// An EXIF block of a WebP that starts as that of a JPEG does (with "Exif" and two zeros) is not read, and asks for no turn.
     /// A PNG has no turn: the orientation that a PNG may hold is not applied. Of an animated WebP it is the height of the canvas. Of an SVG it is the
     /// height of the drawing in CSS pixels, taken up to a whole number and at least 1.
     /// </summary>
@@ -110,15 +112,15 @@ public sealed class DocumentImage
     /// <returns>The image.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="HattatImageException">
-    /// The stream has no bytes; the file is not complete or is damaged; its format is not PNG, JPEG or WebP (the message gives the format by its name if it
-    /// is a known one, such as GIF, SVG, BMP or TIFF); or it has more than 100 million pixels (that is refused from its header, without
+    /// The stream has no bytes; the file is not complete or is damaged; its format is not PNG, JPEG or WebP (the message gives the format by its name
+    /// if it is a known one, such as GIF, SVG, BMP or TIFF); or it has more than 100 million pixels (that is refused from its header, without
     /// decoding).
     /// </exception>
     /// <remarks>
     /// An exception that the stream throws comes out as it is. What is found is a file that is cut, a header that is damaged and, for a PNG, a block
     /// whose check sum is wrong. A JPEG has no check sum, so damage to the coded data of a JPEG that leaves the file whole and readable is not found:
-    /// the picture is then wrong where the damage is, and so is a height in the header that the data does not have (the rest is filled in). Of an animated WebP the first frame is what is checked and
-    /// drawn; the other frames are not looked at.
+    /// the picture is then wrong where the damage is, and so is a height in the header that the data does not have (the rest is filled in). Of an
+    /// animated WebP the first frame is what is checked and drawn; the other frames are not looked at.
     /// </remarks>
     public static DocumentImage Load(Stream stream)
     {

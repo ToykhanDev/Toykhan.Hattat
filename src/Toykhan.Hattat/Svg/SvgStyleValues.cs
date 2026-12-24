@@ -33,7 +33,7 @@ internal sealed partial class SvgStyles
             Property.StrokeDashOffset => Length(trimmed, problems),
             Property.Color => SvgColors.TryParse(text, out var color) ? color : null,
             Property.Visibility => Is(trimmed, "visible") ? true : Is(trimmed, "hidden") || Is(trimmed, "collapse") ? false : null,
-            _ => !Is(trimmed, "none"),
+            _ => Display(trimmed),
         };
         if (value is not null)
         {
@@ -48,6 +48,28 @@ internal sealed partial class SvgStyles
 
         return false;
     }
+
+    // Whether an element is displayed: false for "none", true for other words of CSS that say how, and null for what CSS does not have.
+    private static object? Display(ReadOnlySpan<char> text)
+    {
+        if (Is(text, "none"))
+        {
+            return false;
+        }
+
+        var words = text.ToString().ToLowerInvariant().Split([' ', '\t', '\n', '\f', '\r'], StringSplitOptions.RemoveEmptyEntries);
+        return words.Length > 0 && words.All(IsDisplayWord) ? true : null;
+    }
+
+    // The words of "display" but "none" and "inherit" that are taken: those of CSS 2 and SVG, of the two-word forms, of browsers, and the words for a
+    // default. The words for the inner parts of ruby annotations are left out: a drawing has no use for them.
+    private static bool IsDisplayWord(string word) => word is
+        "inline" or "block" or "run-in" or "flow" or "flow-root" or "table" or "flex" or "grid" or "ruby" or "math" or "list-item" or "contents"
+        or "inline-block" or "inline-table" or "inline-flex" or "inline-grid" or "compact" or "marker"
+        or "table-row-group" or "table-header-group" or "table-footer-group" or "table-row" or "table-column-group" or "table-column"
+        or "table-cell" or "table-caption"
+        or "-webkit-box" or "-webkit-inline-box" or "-webkit-flex" or "-webkit-inline-flex"
+        or "initial" or "unset" or "revert" or "revert-layer";
 
     // A colour, none, the current colour, or a reference to a paint server, which is not drawn and is reported by the name of its element.
     private object? Paint(string text, ReadOnlySpan<char> trimmed, List<(string Name, string Suffix)> problems)

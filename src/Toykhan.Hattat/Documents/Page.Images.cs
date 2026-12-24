@@ -180,8 +180,8 @@ public sealed partial class Page
         return (Math.Max(width, 1), Math.Max(height, 1));
     }
 
-    // The smallest size that keeps the proportions of the picture and fills the box: the side that needs more of the picture is the side of the box, and
-    // the other is taken up, so that no line of the box is left empty.
+    // The smallest size that keeps the proportions of the picture and fills the box: the side that needs more of the picture is the side of the box,
+    // and the other is taken up, so that no line of the box is left empty.
     private static (long Width, long Height) CoveringSize(long boxWidth, long boxHeight, int pixelWidth, int pixelHeight)
     {
         if ((Int128)boxWidth * pixelHeight >= (Int128)boxHeight * pixelWidth)

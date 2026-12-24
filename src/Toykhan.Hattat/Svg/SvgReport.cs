@@ -11,6 +11,9 @@ internal sealed class SvgReport(bool throwOnUnsupported)
     private const string UnevenStrokeName = "stroke in a skewed or unevenly scaled shape";
 
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+
+    // The names as the file has them, with their suffixes, that need nothing more.
+    private readonly HashSet<(string Name, string Suffix)> _said = [];
     private readonly List<HattatWarning> _warnings = [];
     private bool _more;
 
@@ -27,6 +30,13 @@ internal sealed class SvgReport(bool throwOnUnsupported)
     /// </summary>
     public void Unsupported(string name, string suffix = "")
     {
+        // A file may say the same thing a million times over: the name is cut and the message built the first time only, and not at all once no more
+        // warnings are taken.
+        if (_more || !_said.Add((name, suffix)))
+        {
+            return;
+        }
+
         var shown = Shown(name) + suffix;
         Add(shown, $"The SVG feature '{shown}' is not supported and is not drawn.");
     }

@@ -24,6 +24,34 @@ public class SvgSafetyTests
 
     private static HattatImageException Refused(byte[] bytes) => Assert.Throws<HattatImageException>(() => SvgReader.Read(bytes, new SvgOptions()));
 
+    // A file may say the same unsupported thing a million times over: nothing is built for what has been said, or once no more warnings are taken.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(150)]
+    public void A_feature_that_has_been_reported_costs_nothing_more(int features)
+    {
+        var report = new SvgReport(false);
+        var names = Enumerable.Range(0, features).Select(i => $"a-feature-with-a-name-that-is-longer-than-forty-characters-{i}").ToArray();
+        void SayAll()
+        {
+            foreach (var name in names)
+            {
+                report.Unsupported(name, " value");
+                report.Unsupported("linearGradient");
+            }
+        }
+
+        SayAll();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1_000; i++)
+        {
+            SayAll();
+        }
+
+        // Far less than the 100 bytes and more that building one message takes, 2,000 times over at least.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not xml at all")]

@@ -39,6 +39,11 @@ internal readonly record struct SvgMatrix(double A, double B, double C, double D
         }
     }
 
+    /// <summary>
+    /// The difference between the largest and the smallest factor by which the matrix stretches a direction: 0 when it stretches all alike.
+    /// </summary>
+    public double Spread => Math.Min(double.Hypot(A + D, B - C), double.Hypot(A - D, B + C));
+
     /// <summary>The root of the factor by which the matrix changes an area: the scale of a uniform one.</summary>
     public double ScaleFactor
     {

@@ -4,9 +4,9 @@ using Toykhan.Hattat.Documents.Images;
 namespace Toykhan.Hattat.Skia;
 
 /// <summary>
-/// Decodes the files of PNG, JPEG and WebP with Skia (of an animated WebP the first frame): once when a file is loaded, to see that it is whole and sound (and what its size is with the turn it
-/// asks for applied), and when a picture is made for an output, to give the pixels of a picture that is drawn in grey. The pixels of the first are
-/// dropped at once.
+/// Decodes the files of PNG, JPEG and WebP with Skia (of an animated WebP the first frame): once when a file is loaded, to see that it is whole and
+/// sound (and what its size is with the turn it asks for applied), and when a picture is made for an output, to give the pixels of a picture that is
+/// drawn in grey. The pixels of the first are dropped at once.
 /// </summary>
 internal static class SkiaImageDecoder
 {
