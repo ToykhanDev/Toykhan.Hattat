@@ -433,6 +433,19 @@ public class SvgPageTests
         Assert.EndsWith(" d=\"M 1920 3200 Z\"", Assert.Single(Lines(Box(image))), StringComparison.Ordinal);
     }
 
+    // A dashed line of no length has no dash to paint in a picture either, so that it is not given a length.
+    [Fact]
+    public void A_dashed_line_of_no_length_with_square_ends_stays_as_it_is()
+    {
+        var image = Load(
+            "<path d=\"M30 50h0M70 50z\" fill=\"none\" stroke=\"#000000\" stroke-width=\"20\" stroke-linecap=\"square\" stroke-linejoin=\"round\" "
+            + "stroke-dasharray=\"5 5\"/>");
+
+        var line = Assert.Single(Lines(Box(image)));
+
+        Assert.EndsWith(" d=\"M 1920 3200 L 1920 3200 M 4480 3200 Z\"", line, StringComparison.Ordinal);
+    }
+
     // ---- what is not put on the page -------------------------------------------------------------------------------------------
 
     [Theory]
@@ -584,6 +597,32 @@ public class SvgPageTests
             var failure = Assert.Throws<HattatImageException>(() => page.AddImage(box));
             Assert.Contains("too many dashes", failure.Message, StringComparison.Ordinal);
             Assert.Empty(document.BuildDisplayLists()[0].Items);
+            return;
+        }
+
+        page.AddImage(box);
+        Assert.NotEmpty(document.BuildDisplayLists()[0].Items);
+    }
+
+    // Below the overlap that is counted as nothing, the dashes of wide lines are counted as well: 39 lines with flat ends or 9 with round ones are
+    // read, and in a box three times as wide they are too many.
+    [Theory]
+    [InlineData("butt", 39, 1, true)]
+    [InlineData("butt", 39, 3, false)]
+    [InlineData("round", 9, 1, true)]
+    [InlineData("round", 9, 3, false)]
+    public void The_dashes_of_all_wide_lines_are_counted_again_in_the_box(string cap, int lines, int scale, bool placed)
+    {
+        var image = Load(SvgSample.WideDashes(lines, 900, cap, "3.55"), "viewBox=\"0 0 1000 1000\"");
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Pt(0));
+        var box = Box(image, PageSize.A4.Width.Points * scale, PageSize.A4.Width.Points * scale);
+
+        if (!placed)
+        {
+            var failure = Assert.Throws<HattatImageException>(() => page.AddImage(box));
+            Assert.Contains("too many dashes", failure.Message, StringComparison.Ordinal);
             return;
         }
 
@@ -814,16 +853,17 @@ public class SvgPageTimeTests
 
     // The worst wide dashed lines that are still read: what is read is drawn in seconds, into a PDF file and into a picture of 300 dpi.
     [Theory]
-    [InlineData(900, "butt", "0.61")]
-    [InlineData(900, "round", "0.61")]
-    [InlineData(100, "butt", "0.07")]
-    [InlineData(20, "butt", "0.021")]
-    public void A_drawing_at_the_limit_of_its_dashes_is_saved_and_drawn_in_time(int width, string cap, string dashes)
+    [InlineData(1, 900, "butt", "0.61")]
+    [InlineData(1, 900, "round", "0.61")]
+    [InlineData(1, 100, "butt", "0.07")]
+    [InlineData(1, 20, "butt", "0.021")]
+    [InlineData(39, 900, "butt", "3.55")]
+    [InlineData(9, 900, "round", "3.55")]
+    [InlineData(40, 200, "butt", "0.8")]
+    [InlineData(10, 100, "round", "0.4")]
+    public void A_drawing_at_the_limit_of_its_dashes_is_saved_and_drawn_in_time(int lines, int width, string cap, string dashes)
     {
-        var file = string.Create(
-            CultureInfo.InvariantCulture,
-            $"<svg xmlns=\"{SvgTrees.Namespace}\" viewBox=\"0 0 1000 1000\"><path d=\"M0 500H1000\" stroke=\"#000000\" "
-            + $"stroke-width=\"{width}\" stroke-linecap=\"{cap}\" stroke-dasharray=\"{dashes}\"/></svg>");
+        var file = $"<svg xmlns=\"{SvgTrees.Namespace}\" viewBox=\"0 0 1000 1000\">{SvgSample.WideDashes(lines, width, cap, dashes)}</svg>";
         using var fonts = TestFonts.Collection();
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(file));
         var document = new Document(new DocumentOptions { Fonts = fonts });

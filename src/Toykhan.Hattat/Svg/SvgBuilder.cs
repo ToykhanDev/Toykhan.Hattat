@@ -18,6 +18,9 @@ internal sealed class SvgBuilder(SvgReport report)
     // at 300 dpi on a page of the size of A4.
     private const double MaxStacked = 1_500;
 
+    // What all wide dashed lines cost together, however long their patterns are. At the limit a page of the size of A4 is drawn in a few seconds.
+    private const double MaxCost = 10_000;
+
     // The largest width or height of a drawing in CSS pixels; a number of pixels of it fits in an int.
     private const double MaxSize = 1e9;
 
@@ -25,6 +28,7 @@ internal sealed class SvgBuilder(SvgReport report)
     private int _verbs;
     private double _dashes;
     private double _stacked;
+    private double _cost;
 
     public SvgDrawing Drawing(SvgElement root, Dictionary<string, string> ids, List<SvgElement> sheets)
     {
@@ -212,7 +216,7 @@ internal sealed class SvgBuilder(SvgReport report)
 
             if (style.Dashes.Lengths.Count > 0)
             {
-                CountDashes(path, matrix, style.Dashes, style.StrokeWidth);
+                CountDashes(path, matrix, style.Dashes, style.StrokeWidth, style.Cap);
                 if (element["pathLength"] is not null)
                 {
                     report.Unsupported("pathLength");
@@ -408,7 +412,7 @@ internal sealed class SvgBuilder(SvgReport report)
     }
 
     // Each dash and gap of the pattern counts once at least for a shape that has it, so that what is made for every shape is limited too.
-    private void CountDashes(SvgPath path, SvgMatrix matrix, SvgDashes dashes, double width)
+    private void CountDashes(SvgPath path, SvgMatrix matrix, SvgDashes dashes, double width, StrokeCap cap)
     {
         var length = 0.0;
         var (start, at) = (default(SvgPoint), default(SvgPoint));
@@ -450,8 +454,10 @@ internal sealed class SvgBuilder(SvgReport report)
         }
 
         var side = Math.Max(_styles.ViewWidth, _styles.ViewHeight);
-        _stacked += SvgDashStacks.Weight(segments, length, pattern, width * matrix.ScaleFactor, side, SvgDashStacks.FreeOverlap);
-        if (!(_stacked <= MaxStacked))
+        var across = width * matrix.ScaleFactor;
+        _stacked += SvgDashStacks.Weight(segments, length, pattern, across, side, SvgDashStacks.FreeOverlap);
+        _cost += SvgDashStacks.Cost(segments, length, across, side, cap);
+        if (!(_stacked <= MaxStacked && _cost <= MaxCost))
         {
             throw new HattatImageException("The SVG has too many dashes over each other: the lines are far wider than their dash patterns.");
         }

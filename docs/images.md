@@ -51,7 +51,8 @@ out from `PixelWidth` and `PixelHeight`.
 - Nothing outside the file is opened and no script is run. A file of more than `SvgOptions.MaxBytes` bytes (10 million by default), with elements
   more than 64 deep, more than 50,000 elements, more than 1,000,000 path commands or with far too many dashes for the length of its lines is refused
   with a `HattatImageException`. So is one with wide lines whose dash patterns are far shorter than their width, so that thousands of dashes lie over
-  each other, and, by `Page.AddImage`, a box in which the dashes of the lines become far too many.
+  each other, one whose wide dashed lines are together too much work to draw (round caps count for more than flat ones), and, by `Page.AddImage`, a
+  box in which the dashes of the lines become far too many.
 - Unlike a picture, a drawing is written into the PDF file every time it is put on a page. A logo of some twenty shapes adds a few
   kilobytes to each page; a large drawing on many pages makes a large file.
 

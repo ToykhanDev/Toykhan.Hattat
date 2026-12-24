@@ -24,16 +24,25 @@ internal readonly record struct SvgAspect(bool None, SvgAlignment X, SvgAlignmen
 }
 
 /// <summary>
-/// What dashes that lie over each other cost: each is painted on every row of its line, so that wide lines with patterns far shorter than their width
-/// take time that the number of dashes does not tell. Both the reading and the placing count it.
+/// What the dashes of wide lines cost: each dash is painted on every row of its line, so that wide dashed lines take time that the number of dashes
+/// does not tell, and more so when their patterns are far shorter than their width. Both the reading and the placing count it.
 /// </summary>
 internal static class SvgDashStacks
 {
     /// <summary>
-    /// The most dashes over each other that are counted as nothing: up to here they are limited by the length of the line and by the number of
-    /// dashes alone.
+    /// The most dashes over each other that the tighter of the two limits counts as nothing: up to here they count in the wider one only.
     /// </summary>
     public const double FreeOverlap = 128;
+
+    // A round end is two curves, which are several times as much work to fill as the flat end of a dash.
+    private const double RoundCost = 4;
+
+    /// <summary>
+    /// The number of the dashes times the width of the line (no more than its length), as a part of <paramref name="side"/>, and four times that for
+    /// round ends. All lengths are in the same unit.
+    /// </summary>
+    public static double Cost(double segments, double length, double width, double side, StrokeCap cap) =>
+        segments * Math.Min(width, length) / side * (cap == StrokeCap.Round ? RoundCost : 1);
 
     /// <summary>
     /// The number of the dashes times the width of the line (no more than its length), as a part of <paramref name="side"/>, when more than

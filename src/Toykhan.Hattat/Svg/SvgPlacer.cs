@@ -27,6 +27,9 @@ internal sealed class SvgPlacer
     private const double MaxStacked = 3_000;
     private const double StackSide = 595 * 64;
 
+    // What all wide dashed lines cost together: twice what the reader accepts, as above.
+    private const double MaxCost = 20_000;
+
     private readonly SvgMatrix _view;
     private readonly bool _grayscale;
 
@@ -39,6 +42,7 @@ internal sealed class SvgPlacer
     private bool _uneven;
     private double _dashes;
     private double _stacked;
+    private double _cost;
 
     private SvgPlacer(SvgMatrix view, bool grayscale, long left, long top, long right, long bottom)
     {
@@ -200,7 +204,9 @@ internal sealed class SvgPlacer
         }
 
         _beyond |= minX - reach < _left || maxX + reach > _right || minY - reach < _top || maxY + reach > _bottom;
-        var path = shape.Stroke is { Cap: StrokeCap.Square } ? WithoutPoints(shape.Verbs, points) : new PathShape(shape.Verbs, points);
+        // A dashed line of no length is left as it is: a picture paints nothing for it either.
+        var solidSquare = shape.Stroke is { Cap: StrokeCap.Square, Dashes.Count: 0 };
+        var path = solidSquare ? WithoutPoints(shape.Verbs, points) : new PathShape(shape.Verbs, points);
         return new PathItem(
             path,
             Tone(shape.Fill),
@@ -279,14 +285,14 @@ internal sealed class SvgPlacer
 
         if (dashes.Length > 0)
         {
-            CountDashes(shape, matrix, dashes, width);
+            CountDashes(shape, matrix, dashes, width, stroke.Cap);
         }
 
         return new PathStroke(width, stroke.Cap, stroke.Join, stroke.MiterLimit, dashes, (int)Unit(stroke.DashOffset * scale));
     }
 
     // Skia draws a line solid after about 1,000,000 dashes, and every dash costs: the count of the reader is made again with the lengths in the box.
-    private void CountDashes(SvgShape shape, SvgMatrix matrix, int[] dashes, int width)
+    private void CountDashes(SvgShape shape, SvgMatrix matrix, int[] dashes, int width, StrokeCap cap)
     {
         var length = 0.0;
         var (start, at) = (default(SvgPoint), default(SvgPoint));
@@ -330,7 +336,8 @@ internal sealed class SvgPlacer
         }
 
         _stacked += SvgDashStacks.Weight(segments, length, pattern, width, StackSide, 2 * SvgDashStacks.FreeOverlap);
-        if (!(_stacked <= MaxStacked))
+        _cost += SvgDashStacks.Cost(segments, length, width, StackSide, cap);
+        if (!(_stacked <= MaxStacked && _cost <= MaxCost))
         {
             throw new HattatImageException(
                 "The SVG has too many dashes over each other in this box: the lines are far wider than their dash patterns.");

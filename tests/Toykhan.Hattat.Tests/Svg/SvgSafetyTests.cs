@@ -269,6 +269,39 @@ public class SvgSafetyTests
         Assert.Contains("too many dashes", Refused(File(line + line, root)).Message, StringComparison.Ordinal);
     }
 
+    // Under the overlap that is counted as nothing, the dashes of all lines together are limited too: the number of the dashes times the width, as a
+    // part of the longer side of the view box, is at most 10,000, and with round ends, which are curves, at most a quarter of that.
+    [Theory]
+    [InlineData(39, 900, "butt", "3.55")]
+    [InlineData(39, 900, "square", "3.55")]
+    [InlineData(9, 900, "round", "3.55")]
+    [InlineData(40, 200, "butt", "0.8")]
+    [InlineData(10, 100, "round", "0.4")]
+    public void Wide_dashed_lines_up_to_the_limit_of_all_are_read(int lines, int width, string cap, string dashes) =>
+        Read(File(SvgSample.WideDashes(lines, width, cap, dashes), "viewBox=\"0 0 1000 1000\""));
+
+    [Theory]
+    [InlineData(40, 900, "butt", "3.55")]
+    [InlineData(40, 900, "square", "3.55")]
+    [InlineData(10, 900, "round", "3.55")]
+    [InlineData(350, 900, "round", "3.55")]
+    [InlineData(41, 200, "butt", "0.8")]
+    [InlineData(11, 100, "round", "0.4")]
+    public void Wide_dashed_lines_beyond_the_limit_of_all_are_refused(int lines, int width, string cap, string dashes) =>
+        Assert.Contains(
+            "too many dashes",
+            Refused(File(SvgSample.WideDashes(lines, width, cap, dashes), "viewBox=\"0 0 1000 1000\"")).Message,
+            StringComparison.Ordinal);
+
+    // What drawings have: many thin dashed lines, a grid of dots, a frame and a wide band.
+    [Theory]
+    [InlineData(200, 2, "butt", "4 2")]
+    [InlineData(200, 6, "round", "0 12")]
+    [InlineData(100, 20, "round", "0 40")]
+    [InlineData(20, 100, "butt", "20 10")]
+    public void Many_ordinary_dashed_and_dotted_lines_are_read(int lines, int width, string cap, string dashes) =>
+        Read(File(SvgSample.WideDashes(lines, width, cap, dashes), "viewBox=\"0 0 1000 1000\""));
+
     private static string WideLine(int width, string cap, string dashes) => File(
         string.Create(
             CultureInfo.InvariantCulture,

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Toykhan.Hattat.Tests.Support;
@@ -35,6 +36,15 @@ internal static class SvgSample
           <path d="M120 6h20v18h-20z M125 11h10v8h-10z" fill="#274B7A" fill-rule="evenodd"/>
         </svg>
         """;
+
+    /// <summary>The same dashed line across a view box of 1000 x 1000, <paramref name="lines"/> times over.</summary>
+    public static string WideDashes(int lines, int width, string cap, string dashes)
+    {
+        var line = string.Create(
+            CultureInfo.InvariantCulture,
+            $"<path d=\"M0 500H1000\" stroke=\"#000000\" stroke-width=\"{width}\" stroke-linecap=\"{cap}\" stroke-dasharray=\"{dashes}\"/>");
+        return string.Concat(Enumerable.Repeat(line, lines));
+    }
 
     /// <summary>The drawing of the logo.</summary>
     public static DocumentImage Load()
