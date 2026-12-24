@@ -21,9 +21,10 @@ namespace Toykhan.Hattat.Reports;
 /// null or empty is not asked for and is no warning: it is an image that is not to be printed.
 /// </para>
 /// <para>
-/// <b>Parts not drawn.</b> An image that is found and has <see cref="DocumentImage.Warnings"/> (an SVG drawing with something that is not drawn) is a
-/// <see cref="ReportWarningKind.ImagePartNotDrawn"/> at each call, named and counted as a missing image is. What is not drawn is not copied into the
-/// report: the document has it when the image is put on a page.
+/// <b>Parts not drawn.</b> An image that is found and has <see cref="DocumentImage.Warnings"/> (an SVG drawing with something that is not drawn, or
+/// is drawn in a simpler way) is a <see cref="ReportWarningKind.ImagePartNotDrawn"/> at each call, named and counted as a missing image is. What
+/// the warnings say is not copied into the report: the document has it when the image is put on a page. What is only found when a drawing is
+/// put into its box (a line that the box stretches unevenly) is in the warnings of the document alone.
 /// </para>
 /// <para>An object is for one report and one thread.</para>
 /// </remarks>

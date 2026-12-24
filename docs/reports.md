@@ -162,6 +162,8 @@ a page footer and a page number cannot grow.
 - A box that does not grow still prints at least one line, even when the first line is higher than the designed height of the box.
 - `Background` is the colour that the box is filled with before its text. When the box has grown, the fill covers the grown box, not only
   the designed height. The default is transparent.
+- `Underline` and `Strikethrough` of a `Style` draw a line under the text or through it, in the colour of the text, without any change to the
+  layout (see [Underlined and struck through text](lines-and-links.md#underlined-and-struck-through-text)).
 
 A vertical line or a rectangle with `StretchToSection` keeps its top edge, moved down by the shift of the elements above it, and its
 bottom edge moves down by the amount that the section grows. So the bottom edge keeps the distance from the bottom of the section that
@@ -708,9 +710,11 @@ is given by `Align`. The default is the middle.
   example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found; the picture is then wrong
   where the damage is.
 - An SVG drawing is loaded with `DocumentImage.LoadSvg` and is given by `ReportOptions.Images` as a picture is, a logo in a page header for
-  example. It is drawn as vector paths. What is not supported in it is not drawn: the report gives an `ImagePartNotDrawn` warning for the element,
-  and `Document.Warnings` says which feature it is. A drawing whose lines would have too many dashes in the box of an element stops the report with
-  a `HattatImageException`.
+  example. It is drawn as vector paths. What is not supported in it is left out or drawn in a simpler way: the report gives an
+  `ImagePartNotDrawn` warning for the element (it has parts that are not drawn, or not as the file says), and `Document.Warnings` says which
+  feature it is. A line that only the box stretches unevenly (`ImageFit.Stretch`) is drawn with one width, and that is told only by
+  `Document.Warnings`: the report has no warning for it. A drawing whose lines would have too many dashes in the box of an element stops the
+  report with a `HattatImageException`.
 
 <!-- sample: report-pictures -->
 ```csharp
@@ -832,7 +836,7 @@ place is the first one that met it. A warning never contains a value of a row. A
 | `MissingParameter` | A parameter that the template uses is not given. Its value is empty. |
 | `NotANumber` | A value that is summed is not a finite number. It is left out of the sum. |
 | `MissingImage` | The images have no image for a key. Nothing is drawn. |
-| `ImagePartNotDrawn` | An image has parts that are not drawn (an SVG drawing). The rest is drawn, and `Document.Warnings` says which. |
+| `ImagePartNotDrawn` | An image has parts that are not drawn, or not as the file says (an SVG drawing). `Document.Warnings` says which. |
 | `TextCut` | A text is cut with an ellipsis, because it is wider than its box or has more lines than can be printed. Blank lines are not a cut. |
 | `SectionTooTall` | A section is taller than the body of a page. It is printed on an empty page anyway, and may go beyond the body. |
 | `RepeatedHeaderDropped` | A repeated header is left off a page, because it does not fit there. |

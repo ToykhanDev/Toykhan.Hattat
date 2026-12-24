@@ -96,10 +96,12 @@ internal sealed class WarningCollector
         ReportWarningKind.MissingImage when name is null => "No image was found; nothing is drawn.",
         ReportWarningKind.MissingImage when nameIsColumn => $"No image was found for a key of the column \"{name}\"; nothing is drawn.",
         ReportWarningKind.MissingImage => $"No image was found for \"{name}\"; nothing is drawn.",
-        ReportWarningKind.ImagePartNotDrawn when name is null => "An image has parts that are not drawn; the warnings of the document say which.",
+        ReportWarningKind.ImagePartNotDrawn when name is null =>
+            "An image has parts that are not drawn, or not as the file says; the warnings of the document say which.",
         ReportWarningKind.ImagePartNotDrawn when nameIsColumn =>
-            $"An image of the column \"{name}\" has parts that are not drawn; the warnings of the document say which.",
-        ReportWarningKind.ImagePartNotDrawn => $"The image \"{name}\" has parts that are not drawn; the warnings of the document say which.",
+            $"An image of the column \"{name}\" has parts that are not drawn, or not as the file says; the warnings of the document say which.",
+        ReportWarningKind.ImagePartNotDrawn =>
+            $"The image \"{name}\" has parts that are not drawn, or not as the file says; the warnings of the document say which.",
         ReportWarningKind.TextCut => "A text is cut with an ellipsis, because it is wider than its box or has more lines than may be printed.",
         ReportWarningKind.SectionTooTall =>
             "A section is higher than the body of a page; it is printed anyway and may go beyond the body of the page.",

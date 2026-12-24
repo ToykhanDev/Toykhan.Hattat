@@ -676,6 +676,9 @@ public sealed partial class DocumentationSamplesTests
     [InlineData("docs/images.md", "A style sheet that is named by `<?xml-stylesheet?>` is not read")]
     [InlineData("docs/output.md", "A link that is put on a page with `Page.AddLink`")]
     [InlineData("docs/getting-started.md", "[lines-and-links.md](lines-and-links.md)")]
+    [InlineData("docs/reports.md", "`Underline` and `Strikethrough` of a `Style` draw a line under the text or through it")]
+    [InlineData("docs/reports.md", "has parts that are not drawn, or not as the file says")]
+    [InlineData("docs/reports.md", "is told only by `Document.Warnings`")]
     public void The_pages_say_what_the_code_does(string path, string sentence) => AssertSays(path, sentence);
 
     // What is read back from the file is the source text with two exceptions (U+0000 is not written, and a surrogate that has no pair is read back as U+FFFD), as docs/output.md

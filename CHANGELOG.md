@@ -25,7 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The sample program (`samples/HelloHattat`) makes the invoice of an invented bookshop, with an SVG logo, underlined and dashed lines, a link and
   document information.
 - In a report template, `LineElement.Pattern`, `RectangleElement.StrokePattern`, `ImageElement.Fit` and `ImageElement.Opacity`. An SVG drawing with
-  parts that are not drawn is a `ReportWarningKind.ImagePartNotDrawn` warning of the report.
+  parts that are not drawn, or not as the file says, is a `ReportWarningKind.ImagePartNotDrawn` warning of the report.
 
 ### Changed
 

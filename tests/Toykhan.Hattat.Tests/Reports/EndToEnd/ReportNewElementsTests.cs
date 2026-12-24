@@ -183,6 +183,31 @@ public sealed class ReportNewElementsTests
         Assert.Equal(expected, lines);
     }
 
+    // An image whose opacity rounds to 0 of 255 puts nothing on the page, so it is no paint that a rule has to be cut for.
+    [Theory]
+    [InlineData(0.0, 1)]
+    [InlineData(0.001, 1)]
+    [InlineData(0.002, 2)]
+    [InlineData(1.0, 2)]
+    public void An_image_that_is_not_drawn_does_not_cut_a_rule(double opacity, int parts)
+    {
+        using var fonts = TestFonts.Collection();
+        var template = Template(
+            Section(
+                ReportSectionKind.ReportHeader,
+                100,
+                Rule(100, LinePattern.Dashed),
+                new ImageElement { Y = Length.Pt(50), Width = Length.Pt(100), Height = Length.Pt(2), Key = "k", Opacity = opacity }),
+            Detail(
+                100,
+                new RectangleElement { Y = Length.Pt(50), Width = Length.Pt(100), Height = Length.Pt(10), Fill = Color.Black },
+                Rule(100, LinePattern.Dashed)));
+
+        var lines = Verticals(Render(fonts, template, Rows(1), _ => Wide()));
+
+        Assert.Equal(parts, lines.Count);
+    }
+
     [Fact]
     public void A_dashed_rule_starts_its_pattern_again_on_each_page()
     {
@@ -326,7 +351,7 @@ public sealed class ReportNewElementsTests
             new LineElement { Length = Length.Pt(10), Thickness = Length.Pt(-1), Pattern = null! },
             new RectangleElement { Width = Length.Pt(10), Height = Length.Pt(10), StrokeWidth = Length.Pt(-1), StrokePattern = null! })));
 
-        Assert.Equal(
+        OrdinalAssert.Equal(
             ["Sections[0].Elements[0]", "Sections[0].Elements[0]", "Sections[0].Elements[1]", "Sections[0].Elements[1]"],
             errors.Select(error => error.Path));
         Assert.Contains("pattern of the line", errors[1].Message, StringComparison.Ordinal);
@@ -346,7 +371,7 @@ public sealed class ReportNewElementsTests
 
         var errors = Errors(Template(Detail(20, image)));
 
-        Assert.Equal(["Sections[0].Elements[0]", "Sections[0].Elements[0]"], errors.Select(error => error.Path));
+        OrdinalAssert.Equal(["Sections[0].Elements[0]", "Sections[0].Elements[0]"], errors.Select(error => error.Path));
         Assert.Contains(message, errors[1].Message, StringComparison.Ordinal);
     }
 
@@ -394,6 +419,41 @@ public sealed class ReportNewElementsTests
         var error = Assert.Single(Errors(template));
         Assert.Equal("Sections[0].Elements[0]", error.Path);
         Assert.Contains("too many dashes", error.Message, StringComparison.Ordinal);
+        Assert.Equal(kind != "horizontal", error.Message.Contains("is tried at 14400 pt", StringComparison.Ordinal));
+    }
+
+    // A pattern is tried only on measures that are right: a wrong one has its own error, and no other that would come from trying it.
+    [Theory]
+    [InlineData("vertical length", "length of the line")]
+    [InlineData("horizontal length", "length of the line")]
+    [InlineData("vertical thickness", "thickness of the line")]
+    [InlineData("horizontal thickness", "thickness of the line")]
+    [InlineData("orientation", "orientation of the line")]
+    [InlineData("outline width", "width and the height of the rectangle")]
+    [InlineData("outline stroke", "width of the outline")]
+    public void A_wrong_measure_of_a_patterned_element_is_its_only_error(string wrong, string message)
+    {
+        var line = Bar(0, 100, Fine(1, 1), Color.Black);
+        var vertical = Rule(10, Fine(1, 1));
+        var outline = new RectangleElement
+        {
+            Width = Length.Pt(100), Height = Length.Pt(10), Stroke = Color.Black, StrokeWidth = Length.Pt(1), StrokePattern = Fine(1, 1),
+        };
+        ReportElement element = wrong switch
+        {
+            "vertical length" => vertical with { Length = Length.Zero },
+            "horizontal length" => line with { Length = Length.Pt(-14_000) },
+            "vertical thickness" => vertical with { Thickness = Length.Pt(-1) },
+            "horizontal thickness" => line with { Thickness = Length.Pt(-1) },
+            "orientation" => line with { Orientation = (LineOrientation)7 },
+            "outline width" => outline with { Width = Length.Pt(-100) },
+            _ => outline with { StrokeWidth = Length.Pt(-1) },
+        };
+
+        var error = Assert.Single(Errors(Template(Detail(20, element))));
+
+        Assert.Equal("Sections[0].Elements[0]", error.Path);
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
     }
 
     // The page rounds the two ends of a line to 1/64 pt, so a line can be drawn 1/64 pt longer than its length is. Here the length is just within
@@ -504,16 +564,13 @@ public sealed class ReportNewElementsTests
 
         var result = Render(fonts, template, Rows(3), key => key == "logo" ? logo : other);
 
-        Assert.Equal(
-            [
-                (ReportWarningKind.ImagePartNotDrawn, "Sections[0].Elements[0]", "logo", 3),
-                (ReportWarningKind.ImagePartNotDrawn, "Sections[0].Elements[1]", "title", 3),
-            ],
-            result.Warnings.Select(warning => (warning.Kind, warning.Path, warning.Name!, warning.Count)));
+        Assert.All(result.Warnings, warning => Assert.Equal((ReportWarningKind.ImagePartNotDrawn, 3), (warning.Kind, warning.Count)));
+        OrdinalAssert.Equal(["Sections[0].Elements[0]", "Sections[0].Elements[1]"], result.Warnings.Select(warning => warning.Path));
+        OrdinalAssert.Equal(["logo", "title"], result.Warnings.Select(warning => warning.Name));
         OrdinalAssert.Equal(
             [
-                "The image \"logo\" has parts that are not drawn; the warnings of the document say which.",
-                "An image of the column \"title\" has parts that are not drawn; the warnings of the document say which.",
+                "The image \"logo\" has parts that are not drawn, or not as the file says; the warnings of the document say which.",
+                "An image of the column \"title\" has parts that are not drawn, or not as the file says; the warnings of the document say which.",
             ],
             result.Warnings.Select(warning => warning.Message).ToArray());
 
@@ -521,6 +578,47 @@ public sealed class ReportNewElementsTests
         var said = Assert.Single(result.Document.Warnings);
         Assert.Equal(HattatWarningKind.SvgFeatureNotSupported, said.Kind);
         Assert.Contains("linearGradient", said.Message, StringComparison.Ordinal);
+    }
+
+    // The whole drawing is drawn, but its line with one width: the warning of the report does not say that a part is missing.
+    [Fact]
+    public void A_drawing_that_is_drawn_in_a_simpler_way_is_a_warning_of_the_report()
+    {
+        using var fonts = TestFonts.Collection();
+        var template = Template(Detail(50, new ImageElement { Width = Length.Pt(40), Height = Length.Pt(40), Key = "logo" }));
+        var logo = Svg(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 10\">"
+            + "<rect transform=\"scale(2 1)\" x=\"1\" y=\"1\" width=\"8\" height=\"8\" fill=\"none\" stroke=\"#A83232\"/></svg>");
+
+        var result = Render(fonts, template, Rows(1), _ => logo);
+
+        var warning = Assert.Single(result.Warnings);
+        Assert.Equal(ReportWarningKind.ImagePartNotDrawn, warning.Kind);
+        OrdinalAssert.Equal(
+            ["The image \"logo\" has parts that are not drawn, or not as the file says; the warnings of the document say which."],
+            [warning.Message]);
+        Assert.Contains("one width", Assert.Single(result.Document.Warnings).Message, StringComparison.Ordinal);
+        Assert.NotEmpty(Drawn.Lists(result)[0].Items);
+    }
+
+    // The uneven scale comes from the box here, not from the file: it is found when the image is put on the page, and only the document has it.
+    [Fact]
+    public void A_stroke_that_the_box_stretches_unevenly_is_told_by_the_document_alone()
+    {
+        using var fonts = TestFonts.Collection();
+        var template = Template(Detail(
+            50,
+            new ImageElement { Width = Length.Pt(100), Height = Length.Pt(20), Key = "logo", Fit = ImageFit.Stretch }));
+        var logo = Svg(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 10\">"
+            + "<rect x=\"1\" y=\"1\" width=\"8\" height=\"8\" fill=\"none\" stroke=\"#A83232\"/></svg>");
+
+        var result = Render(fonts, template, Rows(1), _ => logo);
+
+        Assert.Empty(result.Warnings);
+        var said = Assert.Single(result.Document.Warnings);
+        Assert.Equal(HattatWarningKind.SvgFeatureNotSupported, said.Kind);
+        Assert.Contains("one width", said.Message, StringComparison.Ordinal);
     }
 
     [Fact]

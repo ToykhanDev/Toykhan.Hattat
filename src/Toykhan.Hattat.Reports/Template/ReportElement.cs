@@ -235,8 +235,8 @@ public sealed record RectangleElement : ReportElement
 
 /// <summary>
 /// An image in a box. How it fits the box is told by <see cref="Fit"/>: by default it keeps its proportions and is as large as the box allows. The
-/// image may be a picture or an SVG drawing (<see cref="DocumentImage.LoadSvg"/>); the parts of a drawing that are not drawn are told by a
-/// <see cref="ReportWarningKind.ImagePartNotDrawn"/> warning.
+/// image may be a picture or an SVG drawing (<see cref="DocumentImage.LoadSvg"/>); the parts of a drawing that are not drawn, or not as the file
+/// says, are told by a <see cref="ReportWarningKind.ImagePartNotDrawn"/> warning.
 /// </summary>
 public sealed record ImageElement : ReportElement
 {
@@ -268,6 +268,8 @@ public sealed record ImageElement : ReportElement
 
     /// <summary>
     /// How the image is made to fit the box. The default is <see cref="ImageFit.Contain"/>: the image keeps its proportions and all of it is seen.
+    /// With <see cref="ImageFit.Stretch"/>, the lines of an SVG drawing that the box stretches unevenly are drawn with one width; this is told only
+    /// by <see cref="Document.Warnings"/>, not by the warnings of the report.
     /// </summary>
     public ImageFit Fit { get; init; } = ImageFit.Contain;
 
