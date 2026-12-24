@@ -274,6 +274,17 @@ public class LinkAddressTests
     public void The_reason_for_refusing_a_server_name_is_true_of_it(string uri, string reason) =>
         Assert.Contains(reason, Refused(uri), StringComparison.Ordinal);
 
+    // A capital letter outside ASCII is not mapped to its small one: the name is refused, and the message says what to write instead.
+    [Fact]
+    public void A_server_name_with_a_capital_letter_outside_ascii_is_refused_with_the_way_to_write_it()
+    {
+        var message = Refused("https://\U000000C7\U00000131nar.example");
+
+        Assert.Contains("write it in lower case", message, StringComparison.Ordinal);
+        Assert.Contains("in its ASCII form (xn--)", message, StringComparison.Ordinal);
+        Is("https://xn--nar-1la48a.example", "https://\U000000E7\U00000131nar.example");
+    }
+
     [Theory]
     [InlineData("mailto:")]
     [InlineData("tel:")]

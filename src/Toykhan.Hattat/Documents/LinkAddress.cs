@@ -354,8 +354,10 @@ internal static class LinkAddress
 
     private static ArgumentException NoHost(string parameterName) => Refused("it has no server name", parameterName);
 
-    private static ArgumentException NotInTheList(string parameterName) =>
-        NotAccepted("its server name has a character that is not in the list of those that are written in the same way by every system", parameterName);
+    private static ArgumentException NotInTheList(string parameterName) => NotAccepted(
+        "its server name has a character that is not in the list of those that are written in the same way by every system "
+            + "(a capital letter outside ASCII is not: write it in lower case)",
+        parameterName);
 
     private static ArgumentException NotAccepted(string reason, string parameterName) =>
         Refused($"{reason}; write the host in its ASCII form (xn--)", parameterName);

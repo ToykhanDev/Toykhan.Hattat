@@ -684,6 +684,7 @@ public sealed partial class DocumentationSamplesTests
     [InlineData("docs/reports.md", "`Underline` and `Strikethrough` of a `Style` draw a line under the text or through it")]
     [InlineData("docs/reports.md", "has parts that are not drawn, or not as the file says")]
     [InlineData("docs/reports.md", "is told only by `Document.Warnings`")]
+    [InlineData("docs/lines-and-links.md", "write the name in lower case, or in its ASCII form")]
     [InlineData("docs/reports.md", "A link element in a template. A link is added after `Report.Render`, with `Page.AddLink`")]
     [InlineData("docs/reports.md", "What the fonts need, and which features of the SVG drawings are not drawn, is said by `Document.Warnings`")]
     [InlineData("docs/reports.md", "A dotted or finely dashed outline around every row has a price")]
