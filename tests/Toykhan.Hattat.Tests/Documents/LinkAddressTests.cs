@@ -60,7 +60,97 @@ public class LinkAddressTests
     [InlineData("https://\U000000E7@example.com", "https://%C3%A7@example.com")]
     [InlineData("https://a@b@\U000000E7.example?x", "https://a@b@xn--7ca.example?x")]
     [InlineData("HtTp://\U000000E7.example.", "HtTp://xn--7ca.example.")]
-    public void A_server_name_outside_ascii_is_punycode(string uri, string expected) => Is(expected, uri);
+    // Greek with the iota and the upsilon that have two marks, and Urdu with its three letters that have a small mark above.
+    [InlineData("https://\U000003BC\U000003B1\U00000390\U000003BF\U000003C5.example", "https://xn--owa9d6ao4a.example")]
+    [InlineData("https://\U00000390\U000003B0.example", "https://xn--owa8d.example")]
+    [InlineData("https://\U00000679\U000006CC\U00000644\U000006CC.example", "https://xn--ghb9h7jb.example")]
+    [InlineData("https://\U00000688\U00000627\U000006A9.example", "https://xn--mgb7qqd.example")]
+    [InlineData("https://\U00000691.example", "https://xn--njb.example")]
+    [InlineData("https://\U000006C2\U000006C3\U000006D3\U000006C0.example", "https://xn--zkbdd8d.example")]
+    // Persian, Hebrew, Armenian, Vietnamese and Romanian.
+    [InlineData("https://\U0000067E\U00000627\U000006A9.example", "https://xn--mgb7owe.example")]
+    [InlineData("https://\U000005E9\U000005DC\U000005D5\U000005DD.example", "https://xn--9dbne9b.example")]
+    [InlineData("https://\U00000570\U00000561\U00000575.example", "https://xn--y9a3aq.example")]
+    [InlineData("https://vi\U00001EC7t.example", "https://xn--vit-5kz.example")]
+    [InlineData("https://\U00000219tiin\U0000021B\U00000103.example", "https://xn--tiin-3sa77nsa.example")]
+    // The names of RFC 3492, section 7.1 (Chinese, Hebrew, Russian, Arabic): they are long enough for the bias of the encoding to matter.
+    [InlineData(
+        "https://\U00004ED6\U00004EEC\U00004E3A\U00004EC0\U00004E48\U00004E0D\U00008BF4\U00004E2D\U00006587.example",
+        "https://xn--ihqwcrb4cv8a8dqg056pqjye.example")]
+    [InlineData(
+        "https://\U000005DC\U000005DE\U000005D4\U000005D4\U000005DD\U000005E4\U000005E9\U000005D5\U000005D8\U000005DC\U000005D0" +
+        "\U000005DE\U000005D3\U000005D1\U000005E8\U000005D9\U000005DD\U000005E2\U000005D1\U000005E8\U000005D9\U000005EA.example",
+        "https://xn--4dbcagdahymbxekheh6e0a7fei0b.example")]
+    [InlineData(
+        "https://\U0000043F\U0000043E\U00000447\U00000435\U0000043C\U00000443\U00000436\U00000435\U0000043E\U0000043D\U00000438\U0000043D\U00000435" +
+        "\U00000433\U0000043E\U00000432\U0000043E\U00000440\U0000044F\U00000442\U0000043F\U0000043E\U00000440\U00000443\U00000441\U00000441" +
+        "\U0000043A\U00000438.example",
+        "https://xn--b1abfaaepdrnnbgefbadotcwatmq2g4l.example")]
+    [InlineData(
+        "https://\U00000644\U0000064A\U00000647\U00000645\U00000627\U00000628\U0000062A\U00000643\U00000644\U00000645\U00000648\U00000634" +
+        "\U00000639\U00000631\U00000628\U0000064A\U0000061F.example",
+        null)]
+    public void A_server_name_outside_ascii_is_punycode(string uri, string? expected)
+    {
+        if (expected is null)
+        {
+            Refused(uri); // the Arabic question mark is not a letter
+        }
+        else
+        {
+            Is(expected, uri);
+        }
+    }
+
+    // Every character outside ASCII that a server name may have, as ranges of code points (first, last, step). The list is written down here and not
+    // taken from the code: a list that grows can send a link to another server (a capital that is not made small first), and one that shrinks refuses
+    // names that were accepted. Each of them is small or has no case, is kept by NFKC and by the mapping of UTS 46, and is valid in IDNA 2008.
+    private static readonly (int First, int Last, int Step)[] NameLetters =
+    [
+        (0x00DF, 0x00F6, 1), (0x00F8, 0x00FF, 1), (0x0101, 0x0131, 2), (0x0135, 0x0137, 2), (0x0138, 0x0138, 1), (0x013A, 0x013E, 2),
+        (0x0142, 0x0148, 2), (0x014B, 0x0177, 2), (0x017A, 0x017E, 2), (0x01A1, 0x01A1, 1), (0x01B0, 0x01B0, 1), (0x0219, 0x021B, 2),
+        (0x0259, 0x0259, 1), (0x0390, 0x0390, 1), (0x03AC, 0x03CE, 1), (0x0430, 0x045F, 1), (0x0461, 0x0481, 2), (0x048B, 0x04BF, 2),
+        (0x04D1, 0x052F, 2), (0x0561, 0x0586, 1), (0x05D0, 0x05EA, 1), (0x0621, 0x063A, 1), (0x0641, 0x064A, 1), (0x0660, 0x0669, 1),
+        (0x0679, 0x0679, 1), (0x067E, 0x067E, 1), (0x0686, 0x0686, 1), (0x0688, 0x0688, 1), (0x0691, 0x0691, 1), (0x0698, 0x0698, 1),
+        (0x06A9, 0x06A9, 1), (0x06AF, 0x06AF, 1), (0x06BA, 0x06BA, 1), (0x06BE, 0x06BE, 1), (0x06C0, 0x06C3, 1), (0x06CC, 0x06CC, 1),
+        (0x06D2, 0x06D3, 1), (0x06F0, 0x06F9, 1), (0x1E01, 0x1E95, 2), (0x1EA1, 0x1EFF, 2), (0x3005, 0x3005, 1), (0x3041, 0x3096, 1),
+        (0x30A1, 0x30FA, 1), (0x30FC, 0x30FC, 1), (0x3400, 0x4DBF, 1), (0x4E00, 0x9FFF, 1), (0xAC00, 0xD7A3, 1),
+    ];
+
+    [Fact]
+    public void The_characters_outside_ascii_that_a_server_name_may_have_are_those_of_the_list()
+    {
+        var expected = new List<int>();
+        foreach (var (first, last, step) in NameLetters)
+        {
+            for (var c = first; c <= last; c += step)
+            {
+                expected.Add(c);
+            }
+        }
+
+        var accepted = new List<int>();
+        for (var c = 0x80; c <= 0xFFFF; c++)
+        {
+            if (char.IsSurrogate((char)c))
+            {
+                continue;
+            }
+
+            try
+            {
+                var ascii = LinkAddress.ToAscii("https://" + (char)c);
+                Assert.StartsWith("https://xn--", ascii, StringComparison.Ordinal);
+                accepted.Add(c);
+            }
+            catch (ArgumentException)
+            {
+                // Refused: not in the list.
+            }
+        }
+
+        Assert.Equal(expected, accepted);
+    }
 
     [Theory]
     [InlineData("mailto:sipari\U0000015F@kitap\U000000E7\U00000131.example", "mailto:sipari%C5%9F@kitap%C3%A7%C4%B1.example")]
@@ -73,6 +163,14 @@ public class LinkAddressTests
     [InlineData("https://\U00000130.example")]
     [InlineData("https://\U000000C7.example")]
     [InlineData("https://\U0000039F\U00000394.example")]
+    [InlineData("https://\U0000015Eelf.example")]
+    [InlineData("https://\U0000011Eelf.example")]
+    [InlineData("https://\U0000014A.example")]
+    [InlineData("https://\U00000386.example")]
+    [InlineData("https://\U00000400.example")]
+    [InlineData("https://\U00000416.example")]
+    [InlineData("https://\U00000531.example")]
+    [InlineData("https://\U00001EA0.example")]
     [InlineData("https://\U00001E9E.example")]
     [InlineData("https://c\U00000327.example")]
     [InlineData("https://\U00000301a.example")]
@@ -254,8 +352,76 @@ public class LinkAddressTests
         }
     }
 
-    // InvariantGlobalization is a setting of the process and cannot be turned on in a test, so what keeps the result the same with it and without
-    // it is checked in the code: nothing that reads culture or Unicode data of the system is called.
+    // The table of the process that runs without the culture and Unicode data of the system: an address, and what it is written as (null if refused).
+    private static readonly (string Uri, string? Ascii)[] WithoutGlobalization =
+    [
+        ("https://kitap\U000000E7\U00000131.example/\U0000015F", "https://xn--kitap-2ra23c.example/%C5%9F"),
+        ("HTTPS://RAF-\U000000E7.EXAMPLE", "HTTPS://xn--raf--3oa.EXAMPLE"),
+        ("https://stra\U000000DFe.example", "https://xn--strae-oqa.example"),
+        ("https://\U000003BF\U000003B4\U000003BF\U000003C2.example", "https://xn--pxavbm.example"),
+        ("https://\U00000679\U000006CC\U00000644\U000006CC.example", "https://xn--ghb9h7jb.example"),
+        ("https://\U00004E66\U00005E97.example", "https://xn--1jqq80b.example"),
+        ("mailto:sipari\U0000015F@example.com", "mailto:sipari%C5%9F@example.com"),
+        ("MAILTO:INFO@EXAMPLE.COM", "MAILTO:INFO@EXAMPLE.COM"),
+        ("https://K\U00000130TAP.example", null),
+        ("https://c\U00000327.example", null),
+        ("https://\U000000C7.example", null),
+    ];
+
+    /// <summary>What the process of <see cref="An_address_is_written_the_same_without_the_globalization_of_the_system"/> writes.</summary>
+    internal static void WriteWithoutGlobalization(TextWriter output)
+    {
+        // Without the data of the system only the invariant culture can be made: this says that the process really runs that way.
+        try
+        {
+            _ = new CultureInfo("tr-TR");
+            output.WriteLine("with globalization");
+        }
+        catch (CultureNotFoundException)
+        {
+            output.WriteLine("invariant");
+        }
+
+        foreach (var (uri, _) in WithoutGlobalization)
+        {
+            try
+            {
+                output.WriteLine(LinkAddress.ToAscii(uri));
+            }
+            catch (ArgumentException)
+            {
+                output.WriteLine("refused");
+            }
+        }
+    }
+
+    // InvariantGlobalization is read when a process starts, so the addresses are written by a process of their own.
+    [Fact]
+    public void An_address_is_written_the_same_without_the_globalization_of_the_system()
+    {
+        var lines = ChildProcess.Run(
+            new Dictionary<string, string>
+            {
+                [global::StartupHook.InvariantAddressVariable] = "1",
+                ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "1",
+            });
+
+        OrdinalAssert.Equal(["invariant", .. WithoutGlobalization.Select(row => row.Ascii ?? "refused")], lines);
+        foreach (var (uri, ascii) in WithoutGlobalization)
+        {
+            if (ascii is null)
+            {
+                Refused(uri);
+            }
+            else
+            {
+                Is(ascii, uri);
+            }
+        }
+    }
+
+    // The process test sees only the addresses of its table. For every other address: nothing that reads culture or Unicode data of the system
+    // is called.
     [Fact]
     public void No_call_depends_on_the_globalization_of_the_system()
     {

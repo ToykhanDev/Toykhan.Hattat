@@ -164,9 +164,9 @@ internal static class LinkAddress
         return "xn--" + Punycode(characters);
     }
 
-    // The characters outside ASCII that a server name may have: letters that are small (or have no case), are not made of a letter and a mark
-    // that could also be written apart, and that every system keeps as they are when it reads a name. A character that is not here is refused, not
-    // guessed. Marks that combine are left out, and with them the scripts that need them (Devanagari, Thai and others).
+    // The characters outside ASCII that a server name may have: letters that are small (or have no case), in their composed form, and that every
+    // system keeps as they are when it reads a name. A character that is not here is refused, not guessed: the list has not every letter of the
+    // alphabets that it takes letters of. Marks that combine are left out, and with them the scripts that need them (Devanagari, Thai and others).
     private static bool IsNameLetter(char c) => (int)c switch
     {
         // Latin: the small letters of Latin-1 and of Latin Extended-A, and s and t with a comma below, the schwa, o and u with a horn, and the
@@ -180,14 +180,15 @@ internal static class LinkAddress
         (>= 0x1E01 and <= 0x1E95) or (>= 0x1EA1 and <= 0x1EFF) => (c & 1) == 1,
 
         // Greek and Cyrillic.
-        >= 0x03AC and <= 0x03CE => true,
+        0x0390 or (>= 0x03AC and <= 0x03CE) => true,
         >= 0x0430 and <= 0x045F => true,
         (>= 0x0461 and <= 0x0481) or (>= 0x048B and <= 0x04BF) or (>= 0x04D1 and <= 0x052F) => (c & 1) == 1,
 
         // Armenian, Hebrew, Arabic (with the letters and the digits of Persian and Urdu).
         (>= 0x0561 and <= 0x0586) or (>= 0x05D0 and <= 0x05EA) => true,
         (>= 0x0621 and <= 0x063A) or (>= 0x0641 and <= 0x064A) or (>= 0x0660 and <= 0x0669) or (>= 0x06F0 and <= 0x06F9) => true,
-        0x067E or 0x0686 or 0x0698 or 0x06A9 or 0x06AF or 0x06BA or 0x06BE or 0x06C1 or 0x06CC or 0x06D2 => true,
+        0x0679 or 0x067E or 0x0686 or 0x0688 or 0x0691 or 0x0698 or 0x06A9 or 0x06AF or 0x06BA or 0x06BE => true,
+        (>= 0x06C0 and <= 0x06C3) or 0x06CC or 0x06D2 or 0x06D3 => true,
 
         // Japanese kana, Chinese characters, Korean syllables.
         0x3005 or (>= 0x3041 and <= 0x3096) or (>= 0x30A1 and <= 0x30FA) or 0x30FC => true,

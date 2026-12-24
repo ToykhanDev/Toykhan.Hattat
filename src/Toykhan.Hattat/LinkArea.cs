@@ -29,10 +29,12 @@ public sealed record LinkArea
     /// </para>
     /// <para>
     /// The library makes the punycode form itself, so that the same address gives the same file on every system. It does not map letters (no
-    /// lower casing of letters outside ASCII, no normalization), so it takes only server names whose letters outside ASCII are lower case and in
-    /// their composed form: letters of the Latin, Greek, Cyrillic, Armenian, Hebrew and Arabic alphabets, Japanese kana, Chinese characters and
-    /// Korean syllables. A part of a name that has a letter outside ASCII has its letters <c>A</c> to <c>Z</c> written in lower case. Write any other
-    /// name in its ASCII form.
+    /// lower casing of letters outside ASCII, no normalization), so it takes only server names whose letters outside ASCII are lower case (or have
+    /// no case) and in their composed form, from a fixed list: small Latin letters of the western, central and northern European languages, of
+    /// Turkish, Romanian and Vietnamese; small Greek, Cyrillic and Armenian letters; Hebrew letters; the letters and digits of Arabic, Persian and
+    /// Urdu; Japanese kana; Chinese characters and Korean syllables. The list does not have every letter of these alphabets, and a name with a letter
+    /// that is not in it is refused. A part of a name that has a letter outside ASCII has its letters <c>A</c> to <c>Z</c> written in lower case.
+    /// Write any other name in its ASCII form.
     /// </para>
     /// <para>
     /// An address may not have a space, a control character, a surrogate that has no pair, or one of <c>\ &lt; &gt; "</c>; it may be at most 8 000

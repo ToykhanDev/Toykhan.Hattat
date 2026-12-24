@@ -1,6 +1,4 @@
-using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using SkiaSharp;
@@ -378,30 +376,8 @@ public class PdfInformationTests
         output.WriteLine(Convert.ToBase64String(paged.ToArray()));
     }
 
-    private static string[] RunInZone(string zone)
-    {
-        var assembly = typeof(PdfInformationTests).Assembly.Location;
-
-        // The runtime folder is shared/Microsoft.NETCore.App/<version> under the folder of the dotnet that runs the tests.
-        var dotnet = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..", "dotnet"));
-        var start = new ProcessStartInfo(dotnet) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        start.ArgumentList.Add(assembly);
-        start.Environment["TZ"] = zone;
-        start.Environment["DOTNET_STARTUP_HOOKS"] = assembly;
-        start.Environment[global::StartupHook.TimeZoneVariable] = "1";
-
-        using var process = Process.Start(start)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var errors = process.StandardError.ReadToEndAsync();
-        if (!process.WaitForExit(TimeSpan.FromMinutes(2)))
-        {
-            process.Kill(entireProcessTree: true);
-            Assert.Fail($"The process of the zone {zone} did not end.");
-        }
-
-        Assert.True(process.ExitCode == 0, $"The process of the zone {zone} ended with {process.ExitCode}: {errors.GetAwaiter().GetResult()}");
-        return output.GetAwaiter().GetResult().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    }
+    private static string[] RunInZone(string zone) =>
+        ChildProcess.Run(new Dictionary<string, string> { ["TZ"] = zone, [global::StartupHook.TimeZoneVariable] = "1" });
 
     private static DocumentOptions With(DocumentOptions options, string field, string value) => field switch
     {
