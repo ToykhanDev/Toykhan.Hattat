@@ -59,3 +59,15 @@ Toykhan.Hattat.LinkArea.X.init -> void
 Toykhan.Hattat.LinkArea.Y.get -> Toykhan.Hattat.Length
 Toykhan.Hattat.LinkArea.Y.init -> void
 Toykhan.Hattat.Page.AddLink(Toykhan.Hattat.LinkArea! area) -> void
+Toykhan.Hattat.DocumentOptions.Author.get -> string?
+Toykhan.Hattat.DocumentOptions.Author.init -> void
+Toykhan.Hattat.DocumentOptions.Creator.get -> string?
+Toykhan.Hattat.DocumentOptions.Creator.init -> void
+Toykhan.Hattat.DocumentOptions.Keywords.get -> string?
+Toykhan.Hattat.DocumentOptions.Keywords.init -> void
+Toykhan.Hattat.DocumentOptions.Subject.get -> string?
+Toykhan.Hattat.DocumentOptions.Subject.init -> void
+Toykhan.Hattat.DocumentOptions.Title.get -> string?
+Toykhan.Hattat.DocumentOptions.Title.init -> void
+Toykhan.Hattat.DocumentOptions.Created.get -> System.DateTimeOffset?
+Toykhan.Hattat.DocumentOptions.Created.init -> void

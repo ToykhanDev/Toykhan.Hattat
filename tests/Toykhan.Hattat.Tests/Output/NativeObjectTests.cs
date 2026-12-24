@@ -183,6 +183,37 @@ public class NativeObjectTests
         });
     }
 
+    // The information is handed to Skia in strings of its own when the PDF document is made.
+    [Fact]
+    public void A_pdf_with_the_information_of_a_document_leaves_no_native_object_alive()
+    {
+        var document = new Document(new DocumentOptions
+        {
+            Fonts = new FontCollection(),
+            Title = "Shelf list",
+            Author = "A. Reader",
+            Subject = "Books",
+            Keywords = "order, shelf",
+            Creator = "Book Corner",
+            Created = new DateTimeOffset(2025, 3, 4, 5, 6, 7, TimeSpan.Zero),
+        });
+        document.AddPage(PageSize.A5, Length.Zero);
+
+        AssertNoneLeft("SavePdf", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdf(stream);
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("SavePdfAsync", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdfAsync(stream).GetAwaiter().GetResult();
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("the stream fails", () => Assert.Throws<IOException>(() => document.SavePdf(new FailingStream(0))));
+    }
+
     [Fact]
     public void A_pdf_that_cannot_be_saved_leaves_no_native_object_alive()
     {

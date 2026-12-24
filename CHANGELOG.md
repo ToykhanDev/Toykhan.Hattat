@@ -15,6 +15,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   color of the text and without any change to the layout.
 - Links: `Page.AddLink` with a `LinkArea` makes an area of the PDF lead to an `http`, `https`, `mailto` or `tel` address. Characters outside
   ASCII are percent encoded, and a server name is written in punycode.
+- Document information in the PDF: `DocumentOptions.Title`, `Author`, `Subject`, `Keywords`, `Creator` and `Created`. A field that is not given is
+  not written, and the date is written in UTC, so that the file does not depend on the time zone of the machine.
 
 ### Fixed
 
