@@ -1,3 +1,4 @@
+using System.Text;
 using SkiaSharp;
 using Toykhan.Hattat.Documents;
 using Toykhan.Hattat.Text.Layout;
@@ -32,13 +33,17 @@ internal static class SkiaDisplayListRenderer
     /// <summary>Draws the items of the page in the order in which they are in the list.</summary>
     /// <param name="canvas">The canvas; one unit of it is a point.</param>
     /// <param name="page">The display list of the page.</param>
-    /// <param name="typefaces">The typefaces of the fonts of all the glyph runs of the page.</param>
+    /// <param name="typefaces">The typefaces of the fonts of all the glyph runs of the page, those in its groups too.</param>
     /// <param name="partOrder">The order in which the parts of a long run are drawn.</param>
     /// <param name="images">The images of all the pictures of the page; it may be null for a page that has none.</param>
+    /// <param name="links">
+    /// Whether the links of the page are put on the canvas. Only a PDF page can hold one, so the writer of the PDF asks for them and a page image
+    /// does not. </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="partOrder"/> is not one of the orders.</exception>
     /// <exception cref="ArgumentException">The page has a picture and <paramref name="images"/> is null or does not have it.</exception>
     /// <exception cref="NotSupportedException">The page has an item of a kind that is not known.</exception>
-    public static void Draw(SKCanvas canvas, DisplayList page, SkiaTypefaceCache typefaces, PartOrder partOrder, SkiaImageCache? images = null)
+    public static void Draw(SKCanvas canvas, DisplayList page, SkiaTypefaceCache typefaces, PartOrder partOrder, SkiaImageCache? images = null,
+        bool links = false)
     {
         ArgumentNullException.ThrowIfNull(canvas);
         ArgumentNullException.ThrowIfNull(page);
@@ -48,7 +53,13 @@ internal static class SkiaDisplayListRenderer
             throw new ArgumentOutOfRangeException(nameof(partOrder), partOrder, "The order of the parts is not one that is known.");
         }
 
-        foreach (var item in page.Items)
+        DrawItems(canvas, page.Items, typefaces, partOrder, images, links);
+    }
+
+    private static void DrawItems(
+        SKCanvas canvas, IReadOnlyList<DisplayItem> items, SkiaTypefaceCache typefaces, PartOrder partOrder, SkiaImageCache? images, bool links)
+    {
+        foreach (var item in items)
         {
             switch (item)
             {
@@ -65,10 +76,119 @@ internal static class SkiaDisplayListRenderer
                     DrawImage(canvas, picture,
                         images ?? throw new ArgumentException("The page has a picture, and no images were given.", nameof(images)));
                     break;
+                case PathItem path:
+                    DrawPath(canvas, path);
+                    break;
+                case GroupItem group:
+                    DrawGroup(canvas, group, typefaces, partOrder, images, links);
+                    break;
+                case LinkItem link:
+                    if (links)
+                    {
+                        DrawLink(canvas, link);
+                    }
+
+                    break;
                 default:
                     throw new NotSupportedException($"An item of the type {item.GetType().Name} cannot be drawn.");
             }
         }
+    }
+
+    // The clip and then the layer are on top of one save, so one restore undoes both, and the canvas is left as it was also when an item cannot be
+    // drawn. The layer is what fades the group as one: the items are drawn into it as they are, and it is put back with the alpha. A PDF keeps a
+    // layer as a transparency group of the items, not as a picture of them.
+    private static void DrawGroup(
+        SKCanvas canvas, GroupItem group, SkiaTypefaceCache typefaces, PartOrder partOrder, SkiaImageCache? images, bool links)
+    {
+        var saved = canvas.Save();
+        try
+        {
+            if (group.ClipXFixed is { } clipX)
+            {
+                var clip = Box(clipX, group.ClipYFixed, group.ClipWidthFixed, group.ClipHeightFixed);
+                canvas.ClipRect(clip, SKClipOperation.Intersect, antialias: true);
+            }
+
+            if (group.Alpha < 255)
+            {
+                using var fade = new SKPaint { Color = SKColors.Black.WithAlpha(group.Alpha) };
+                canvas.SaveLayer(fade);
+            }
+
+            DrawItems(canvas, group.Items, typefaces, partOrder, images, links);
+        }
+        finally
+        {
+            canvas.RestoreToCount(saved);
+        }
+    }
+
+    // The fill, then the stroke over it.
+    private static void DrawPath(SKCanvas canvas, PathItem item)
+    {
+        using var builder = new SKPathBuilder { FillType = item.EvenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding };
+        var at = 0;
+        float Next() => Points(item.Shape.Points[at++]);
+        SKPoint NextPoint() => new(Next(), Next());
+        foreach (var verb in item.Shape.Verbs)
+        {
+            switch (verb)
+            {
+                case PathVerb.Move:
+                    builder.MoveTo(NextPoint());
+                    break;
+                case PathVerb.Line:
+                    builder.LineTo(NextPoint());
+                    break;
+                case PathVerb.Cubic:
+                    builder.CubicTo(NextPoint(), NextPoint(), NextPoint());
+                    break;
+                default:
+                    builder.Close();
+                    break;
+            }
+        }
+
+        using var path = builder.Detach();
+        if (item.Fill.Alpha > 0)
+        {
+            using var fill = new SKPaint { Color = ToSkia(item.Fill), IsAntialias = true, Style = SKPaintStyle.Fill };
+            canvas.DrawPath(path, fill);
+        }
+
+        // A width of 0 is a line of one pixel to Skia, whatever the size of the output: it is not drawn.
+        if (item.StrokeColor.Alpha > 0 && item.Stroke is { WidthFixed: > 0 } stroke)
+        {
+            using var dashes = stroke.DashesFixed.Count > 0 ? Dashes(stroke.DashesFixed, stroke.DashOffsetFixed) : null;
+            using var pen = new SKPaint
+            {
+                Color = ToSkia(item.StrokeColor),
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = Points(stroke.WidthFixed),
+                StrokeCap = stroke.Cap switch { StrokeCap.Round => SKStrokeCap.Round, StrokeCap.Square => SKStrokeCap.Square, _ => SKStrokeCap.Butt },
+                StrokeJoin = stroke.Join switch
+                {
+                    StrokeJoin.Round => SKStrokeJoin.Round,
+                    StrokeJoin.Bevel => SKStrokeJoin.Bevel,
+                    _ => SKStrokeJoin.Miter,
+                },
+                StrokeMiter = (float)stroke.MiterLimit,
+                PathEffect = dashes,
+            };
+            canvas.DrawPath(path, pen);
+        }
+    }
+
+    private static SKPathEffect Dashes(IReadOnlyList<int> lengths, int offset) =>
+        SKPathEffect.CreateDash(lengths.Select(Points).ToArray(), Points(offset));
+
+    // The area of the link, with the address as the string that Skia takes: its bytes and a 0 after them.
+    private static void DrawLink(SKCanvas canvas, LinkItem item)
+    {
+        using var address = SKData.CreateCopy(Encoding.UTF8.GetBytes(item.Address + "\0"));
+        canvas.DrawUrlAnnotation(Box(item.XFixed, item.YFixed, item.WidthFixed, item.HeightFixed), address);
     }
 
     // The fill, then the outline over it. The outline is inside the rectangle: the frame between the rectangle and the rectangle that is the width of the
@@ -111,7 +231,8 @@ internal static class SkiaDisplayListRenderer
         var scale = canvas.TotalMatrix.ScaleX * width / image.Width;
         // With the edges smoothed: a picture that is thinner than a pixel of the output (a line of an image) has no row of pixels of its own and is
         // lost, where it is drawn in the share of the pixel that it covers with the smoothing, as the lines and the rectangles are.
-        using var paint = new SKPaint { IsAntialias = true };
+        // Of the colour of the paint a picture takes the alpha only.
+        using var paint = new SKPaint { IsAntialias = true, Color = SKColors.Black.WithAlpha(item.Alpha) };
         canvas.DrawImage(image, new SKRect(x, y, x + width, y + height), Sampling(scale), paint);
     }
 
@@ -124,8 +245,16 @@ internal static class SkiaDisplayListRenderer
     internal static SKSamplingOptions Sampling(float scale) =>
         scale >= 1 ? new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None) : new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
 
+    // The dashes of a line are cut by Skia, from the first point of the line; the PDF has the same cuts, as paths of the dashes.
     private static void DrawLine(SKCanvas canvas, LineItem item)
     {
+        var dashed = item.DashFixed > 0 && item.GapFixed > 0;
+        if (dashed && item.X1Fixed == item.X2Fixed && item.Y1Fixed == item.Y2Fixed)
+        {
+            return; // Skia draws a faint dot for a dashed line of no length, and there is nothing to draw.
+        }
+
+        using var dashes = dashed ? Dashes([item.DashFixed, item.GapFixed], 0) : null;
         using var paint = new SKPaint
         {
             Color = ToSkia(item.Color),
@@ -133,6 +262,7 @@ internal static class SkiaDisplayListRenderer
             Style = SKPaintStyle.Stroke,
             StrokeWidth = Points(item.ThicknessFixed),
             StrokeCap = SKStrokeCap.Butt,
+            PathEffect = dashes,
         };
         canvas.DrawLine(Points(item.X1Fixed), Points(item.Y1Fixed), Points(item.X2Fixed), Points(item.Y2Fixed), paint);
     }
@@ -217,6 +347,8 @@ internal static class SkiaDisplayListRenderer
     }
 
     private static float Points(int fixedPoints) => Fixed.ToPoints(fixedPoints);
+
+    private static SKRect Box(int x, int y, int width, int height) => SKRect.Create(Points(x), Points(y), Points(width), Points(height));
 
     private static SKColor ToSkia(Color color) => new(color.Red, color.Green, color.Blue, color.Alpha);
 }

@@ -26,7 +26,7 @@ internal sealed class SkiaImageCache : IDisposable
     private readonly Dictionary<(DocumentImage Image, bool Grayscale), SKImage> _images = [];
     private bool _disposed;
 
-    /// <summary>Makes the images of all the pictures that the items of the pages use.</summary>
+    /// <summary>Makes the images of all the pictures that the items of the pages use, those in groups too.</summary>
     /// <param name="pages">The display lists of the pages.</param>
     /// <exception cref="HattatImageException">The bytes of a picture cannot be decoded.</exception>
     public SkiaImageCache(IReadOnlyList<DisplayList> pages)
@@ -36,7 +36,7 @@ internal sealed class SkiaImageCache : IDisposable
         {
             foreach (var page in pages)
             {
-                foreach (var item in page.Items)
+                foreach (var item in DisplayItemTree.All(page.Items))
                 {
                     if (item is ImageItem { Image: var image, Grayscale: var grayscale } && !_images.ContainsKey((image, grayscale)))
                     {

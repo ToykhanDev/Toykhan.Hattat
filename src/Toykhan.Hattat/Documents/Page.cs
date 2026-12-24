@@ -12,7 +12,7 @@ namespace Toykhan.Hattat;
 /// kept as it is: nothing is cut. A page does not support two threads that add to it at the same time, nor one that adds to it while the document
 /// is written or drawn; a page that is done is read by any number of threads (see <see cref="Document"/>).
 /// </remarks>
-public sealed class Page
+public sealed partial class Page
 {
     // A position in 1/64 of a point is kept as a number of 64 bits that stops at this size (far beyond what an int holds), so that a margin
     // that is added later cannot take it back inside the range of an int, and a length of any size has a value.
@@ -142,137 +142,6 @@ public sealed class Page
         _entries.Add(new TextEntry(Fx(x), Fx(y), layout, color));
     }
 
-    /// <summary>
-    /// Puts an image on the page, in a box. The image is printed at the largest size in the box that keeps its proportions (a small image is
-    /// made larger, and it is never larger than the box), and what the box has over stands where <see cref="ImageBox.Align"/> says. The size is
-    /// worked out in whole 1/64 of a point; the side that does not fit exactly is taken down, but an image is never less than one unit wide or high.
-    /// </summary>
-    /// <param name="box">The box.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="box"/> or its image is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">
-    /// The width or the height of the box is not above 0, or its alignment is not one of the defined values.
-    /// </exception>
-    /// <remarks>
-    /// If an exception is thrown nothing is added to the page. The box is read when this is called: a change of a copy of the box later does not
-    /// change what is on the page. What is over in the box is shared in the middle by taking half of it down, so a unit that is left over goes to
-    /// the side that is further from the top left corner.
-    /// </remarks>
-    public void AddImage(ImageBox box)
-    {
-        ArgumentNullException.ThrowIfNull(box);
-        if (box.Image is null)
-        {
-            throw new ArgumentNullException(nameof(box), "The image of the box is null.");
-        }
-
-        if (!(box.Width.Points > 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(box), box.Width, "The width of the box must be greater than 0.");
-        }
-
-        if (!(box.Height.Points > 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(box), box.Height, "The height of the box must be greater than 0.");
-        }
-
-        if (!Enum.IsDefined(box.Align))
-        {
-            throw new ArgumentOutOfRangeException(nameof(box), box.Align, "The alignment is not one of the defined values.");
-        }
-
-        // A box that is smaller than a unit is a box of one unit, so that an image never has no size.
-        var boxWidth = Math.Max(Fx(box.Width), 1);
-        var boxHeight = Math.Max(Fx(box.Height), 1);
-        var (width, height) = ImageSize(boxWidth, boxHeight, box.Image.PixelWidth, box.Image.PixelHeight);
-        var (shareX, shareY) = box.Align switch
-        {
-            ImageAlign.TopLeft => (0, 0),
-            ImageAlign.Top => (1, 0),
-            ImageAlign.TopRight => (2, 0),
-            ImageAlign.Left => (0, 1),
-            ImageAlign.Center => (1, 1),
-            ImageAlign.Right => (2, 1),
-            ImageAlign.BottomLeft => (0, 2),
-            ImageAlign.Bottom => (1, 2),
-            _ => (2, 2),
-        };
-
-        _entries.Add(new ImageEntry(
-            Fx(box.X) + Before(boxWidth - width, shareX),
-            Fx(box.Y) + Before(boxHeight - height, shareY),
-            width,
-            height,
-            box.Image,
-            box.Grayscale));
-    }
-
-    /// <summary>Puts a straight line on the page, with flat ends. A line that cannot be seen (it has no thickness or a fully transparent colour) is accepted and draws nothing.</summary>
-    /// <param name="x1">The x of the first end.</param>
-    /// <param name="y1">The y of the first end.</param>
-    /// <param name="x2">The x of the second end.</param>
-    /// <param name="y2">The y of the second end.</param>
-    /// <param name="thickness">The thickness; 0 or more.</param>
-    /// <param name="color">The colour.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="thickness"/> is negative.</exception>
-    public void AddLine(Length x1, Length y1, Length x2, Length y2, Length thickness, Color color)
-    {
-        if (!(thickness.Points >= 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(thickness), thickness, "The thickness of a line must not be negative.");
-        }
-
-        var thicknessFixed = Fx(thickness);
-        if (color.Alpha == 0 || thicknessFixed == 0)
-        {
-            return;
-        }
-
-        _entries.Add(new LineEntry(Fx(x1), Fx(y1), Fx(x2), Fx(y2), thicknessFixed, color));
-    }
-
-    /// <summary>
-    /// Puts a rectangle on the page. A rectangle that cannot be seen (no fill, and no outline or an outline that has no width) is accepted
-    /// and draws nothing. The outline is drawn inside the rectangle.
-    /// </summary>
-    /// <param name="rectangle">The rectangle.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="rectangle"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">The width, the height or the stroke width of the rectangle is negative.</exception>
-    public void AddRectangle(Rectangle rectangle)
-    {
-        ArgumentNullException.ThrowIfNull(rectangle);
-        if (!(rectangle.Width.Points >= 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(rectangle), rectangle.Width, "The width of a rectangle must not be negative.");
-        }
-
-        if (!(rectangle.Height.Points >= 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(rectangle), rectangle.Height, "The height of a rectangle must not be negative.");
-        }
-
-        if (!(rectangle.StrokeWidth.Points >= 0))
-        {
-            throw new ArgumentOutOfRangeException(nameof(rectangle), rectangle.StrokeWidth, "The stroke width of a rectangle must not be negative.");
-        }
-
-        var strokeWidth = Fx(rectangle.StrokeWidth);
-        var fillSeen = rectangle.Fill.Alpha > 0;
-        var strokeSeen = rectangle.Stroke.Alpha > 0 && strokeWidth > 0;
-        if (!fillSeen && !strokeSeen)
-        {
-            return;
-        }
-
-        _entries.Add(new RectEntry(
-            Fx(rectangle.X),
-            Fx(rectangle.Y),
-            Fx(rectangle.Width),
-            Fx(rectangle.Height),
-            fillSeen ? rectangle.Fill : Color.Transparent,
-            strokeSeen ? rectangle.Stroke : Color.Transparent,
-            strokeSeen ? strokeWidth : 0));
-    }
-
     /// <summary>What is drawn on the page: its items in the order in which they were added, with the margin added to every position.</summary>
     internal DisplayList BuildDisplayList()
     {
@@ -399,35 +268,6 @@ public sealed class Page
 
         static long Key(LineFragment fragment) => fragment.TextLength == 0 ? long.MaxValue : fragment.TextStart;
     }
-
-    // The largest size that keeps the proportions of the picture and is in the box: the side that the box limits is the side of the box, and the
-    // other is taken down. The products are of 128 bits, because a box of up to 4 x 10^12 units times a side of up to 10^8 pixels is more than a
-    // number of 64 bits holds.
-    private static (long Width, long Height) ImageSize(long boxWidth, long boxHeight, int pixelWidth, int pixelHeight)
-    {
-        long width;
-        long height;
-        if ((Int128)boxWidth * pixelHeight <= (Int128)boxHeight * pixelWidth)
-        {
-            width = boxWidth;
-            height = (long)((Int128)boxWidth * pixelHeight / pixelWidth);
-        }
-        else
-        {
-            height = boxHeight;
-            width = (long)((Int128)boxHeight * pixelWidth / pixelHeight);
-        }
-
-        return (Math.Max(width, 1), Math.Max(height, 1));
-    }
-
-    // What the box has over that is before the picture: none of it, half of it taken down, or all of it.
-    private static long Before(long over, int share) => share switch
-    {
-        0 => 0,
-        1 => over / 2,
-        _ => over,
-    };
 
     private int X(long contentX) => Saturate(contentX + _leftFixed);
 

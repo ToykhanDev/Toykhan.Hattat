@@ -446,6 +446,52 @@ public class NativeObjectTests
                 SkiaPdfWriter.WriteAsync(pages, new MemoryStream(), CancellationToken.None, progress: null).GetAwaiter().GetResult()));
     }
 
+    // ---- paths, groups, links and dashed lines ----------------------------------------------------------------------------------
+
+    // Pages that have each of the items that a page of the public API cannot have yet: a path with a fill and a dashed stroke, a clipped and faded
+    // group with a group in it, a dashed line, a faded picture, text and a link.
+    private static List<DisplayList> WithPathsAndGroups(FontCollection fonts, params DisplayItem[] more)
+    {
+        var text = ManyPages(fonts, 1).BuildDisplayLists()[0].Items;
+        var picture = TestImages.Load(TestImages.FourColours(8, 8));
+        var shape = new PathShape([PathVerb.Move, PathVerb.Line, PathVerb.Cubic, PathVerb.Close], [64, 64, 640, 64, 640, 320, 320, 640, 64, 640]);
+        var pen = new PathStroke(64, StrokeCap.Round, StrokeJoin.Round, 4, [128, 64], 32);
+        var path = new PathItem(shape, Color.Black, EvenOdd: true, Color.Black, pen);
+        var group = new GroupItem(64, 64, 6400, 6400, 128, [
+            path,
+            new GroupItem(null, 0, 0, 0, 100, [.. text, new ImageItem(picture, 64, 64, 640, 640, Grayscale: true, Alpha: 100), .. more]),
+        ]);
+        var line = new LineItem(64, 1280, 6400, 1280, 128, Color.Black, DashFixed: 384, GapFixed: 256);
+        return [new DisplayList(200 * 64, 200 * 64, [path, group, line, new LinkItem(64, 64, 640, 640, "https://example.com/")])];
+    }
+
+    [Fact]
+    public void An_output_with_paths_groups_dashes_and_links_leaves_no_native_object_alive()
+    {
+        using var fonts = TestFonts.Collection();
+        var pages = WithPathsAndGroups(fonts);
+        var strange = WithPathsAndGroups(fonts, new StrangeItem());
+        var size = new PageSize(Length.Pt(200), Length.Pt(200));
+
+        AssertNoneLeft("Write", () =>
+        {
+            using var stream = new MemoryStream();
+            SkiaPdfWriter.Write(pages, stream);
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("WriteAsync", () =>
+        {
+            using var stream = new MemoryStream();
+            SkiaPdfWriter.WriteAsync(pages, stream, CancellationToken.None, progress: null).GetAwaiter().GetResult();
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("RenderPng", () => Assert.True(SkiaImageRenderer.RenderPng(pages[0], size, 72).Length > 0));
+        AssertNoneLeft("Write: something in a group cannot be drawn", () =>
+            Assert.Throws<NotSupportedException>(() => SkiaPdfWriter.Write(strange, new MemoryStream())));
+        AssertNoneLeft("RenderPng: something in a group cannot be drawn", () =>
+            Assert.Throws<NotSupportedException>(() => SkiaImageRenderer.RenderPng(strange[0], size, 72)));
+    }
+
     [Fact]
     public void Loading_an_image_leaves_no_native_object_alive_whether_it_is_taken_or_refused()
     {
