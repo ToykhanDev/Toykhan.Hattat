@@ -440,6 +440,115 @@ public class SvgStylesTests
         }
     }
 
+    public static TheoryData<string, string> UnsupportedProperties => new()
+    {
+        { "rotate", "45deg" },
+        { "scale", "2" },
+        { "scale", "0" },
+        { "translate", "1px 2px" },
+        { "offset-path", "path('M0 0H1')" },
+        { "zoom", "2" },
+        { "clip", "rect(0,0,0,0)" },
+        { "mask-image", "url(#m)" },
+        { "mask-border", "url(x) 1" },
+        { "backdrop-filter", "blur(1px)" },
+        { "-webkit-mask", "url(#m)" },
+        { "-webkit-mask-image", "url(#m)" },
+        { "-webkit-clip-path", "url(#m)" },
+        { "-webkit-filter", "blur(1px)" },
+        { "-webkit-transform", "scale(2)" },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnsupportedProperties))]
+    public void An_unsupported_property_of_CSS_is_reported_and_the_shape_drawn(string name, string value)
+    {
+        foreach (var content in new[]
+        {
+            Path + $" style=\"{name}:{value}\"/>",
+            Style($".c{{{name}:{value}}}") + Path + " class=\"c\"/>",
+        })
+        {
+            var drawing = Body(content);
+
+            OrdinalAssert.Equal([name], Features(drawing));
+            OrdinalAssert.Equal([Outline + " fill=#000000 stroke=none"], Lines(drawing));
+        }
+    }
+
+    [Theory]
+    [InlineData("<style>rect{width:20px;height:20px;fill:red}</style><rect/>", "width in CSS|height in CSS")]
+    [InlineData("<style>.c{r:20px}</style><circle class=\"c\" r=\"5\"/>", "r in CSS")]
+    [InlineData("<circle cx=\"30\" cy=\"30\" style=\"r:20px;fill:red\"/>", "r in CSS")]
+    [InlineData("<style>rect{x:10px;y:10px;width:40px;height:40px}</style><rect/>", "x in CSS|y in CSS|width in CSS|height in CSS")]
+    [InlineData("<path style=\"d:path('M0 0H1V1')\"/>", "d in CSS")]
+    [InlineData("<rect width=\"40\" height=\"40\" style=\"rx:20px\"/>", "rx in CSS")]
+    [InlineData("<rect width=\"40\" height=\"40\" ry=\"2\" style=\"ry:3px\"/>", "ry in CSS")]
+    [InlineData("<rect width=\"40\" height=\"40\" ry=\"2\" style=\"rx:0\"/>", "rx in CSS")]
+    [InlineData("<ellipse style=\"cx:1px;cy:1px;rx:2px;ry:2px\"/>", "cx in CSS|cy in CSS|rx in CSS|ry in CSS")]
+    [InlineData("<rect width=\"50%\" height=\"4\" style=\"width:50px\"/>", "width in CSS")]
+    [InlineData("<rect x=\"5\" width=\"4\" height=\"4\" style=\"x:0\"/>", "x in CSS")]
+    [InlineData("<rect width=\"4\" height=\"4\" style=\"WIDTH:1em\"/>", "width in CSS")]
+    public void Geometry_that_CSS_gives_is_reported(string content, string features)
+    {
+        OrdinalAssert.Equal(features.Split('|'), Features(Body(content)));
+        Assert.Throws<HattatImageException>(() => Body(content, "viewBox=\"0 0 100 100\"", new SvgOptions { ThrowOnUnsupported = true }));
+    }
+
+    [Theory]
+    [InlineData("<rect x=\"1\" y=\"2\" width=\"10\" height=\"10\" style=\"x:1px;y:2;width:10px;height:7.5pt\"/>")]
+    [InlineData("<rect width=\"50%\" height=\"4\" style=\"width:50%\"/>")]
+    [InlineData("<rect width=\"4\" height=\"4\" style=\"x:0;y:0px;rx:auto;width:auto;height:inherit;ry:0\"/>")]
+    [InlineData("<rect width=\"4\" height=\"4\" style=\"r:3px;cx:3px;d:path('M0 0')\"/>")]
+    [InlineData("<path d=\"M0 0H1V1\" style=\"width:3px;x:2px;r:4px;d:none\"/>")]
+    [InlineData("<g style=\"width:3px;x:2px\"><line x2=\"1\"/></g>")]
+    [InlineData("<defs><rect style=\"width:3px\"/></defs>")]
+    public void Geometry_of_CSS_that_changes_nothing_is_not_reported(string content) => Assert.Empty(Body(content).Warnings);
+
+    [Theory]
+    [InlineData("style=\"width:40px;height:40px\"", "width in CSS|height in CSS")]
+    [InlineData("width=\"40\" height=\"40\" style=\"width:30px\"", "width in CSS")]
+    [InlineData("width=\"100%\" style=\"height:0\"", "height in CSS")]
+    public void A_size_that_CSS_gives_to_the_root_is_reported(string root, string features) =>
+        OrdinalAssert.Equal(features.Split('|'), Features(Body(string.Empty, root)));
+
+    [Theory]
+    [InlineData("width=\"40\" height=\"40\" style=\"width:40px;height:30pt\"")]
+    [InlineData("width=\"40\" style=\"width:100%;height:auto;max-width:100%\"")]
+    [InlineData("style=\"width:100%;height:100%;x:3px\"")]
+    public void A_size_of_the_root_that_CSS_does_not_change_is_not_reported(string root) => Assert.Empty(Body(string.Empty, root).Warnings);
+
+    [Theory]
+    [InlineData("requiredExtensions", "urn:x")]
+    [InlineData("systemLanguage", "xx")]
+    [InlineData("requiredFeatures", "")]
+    public void A_condition_on_an_element_is_reported_and_the_element_drawn(string name, string value)
+    {
+        foreach (var content in new[] { Path + $" {name}=\"{value}\"/>", $"<g {name}=\"{value}\">" + Path + "/></g>" })
+        {
+            var drawing = Body(content);
+
+            OrdinalAssert.Equal([name], Features(drawing));
+            OrdinalAssert.Equal([Outline + " fill=#000000 stroke=none"], Lines(drawing));
+        }
+    }
+
+    [Theory]
+    [InlineData("/* c */fill:#111111")]
+    [InlineData("fill/**/:#111111")]
+    [InlineData("fill:#111111/*x*/")]
+    [InlineData("stroke:none;/* fill:red; */fill:#111111;/* not closed")]
+    public void A_comment_in_a_style_attribute_is_passed_over(string style)
+    {
+        var content = Path + $" style=\"{style}\"/>";
+
+        Assert.Equal("#111111", Fill(content), StringComparer.Ordinal);
+        Assert.Empty(Body(content).Warnings);
+    }
+
+    [Fact]
+    public void A_collapsed_shape_is_not_drawn() => Assert.Empty(Body(Path + " visibility=\"collapse\"/>").Root.Children);
+
     [Fact]
     public void A_transform_property_of_a_style_is_reported()
     {
@@ -459,6 +568,9 @@ public class SvgStylesTests
     [InlineData("transform-origin:0 0")]
     [InlineData("transform-origin:0px 0px")]
     [InlineData("font-family:sans-serif;font-size:4px;-inkscape-font-specification:x;text-anchor:middle;line-height:1.2;enable-background:new")]
+    [InlineData("rotate:none;scale:none;translate:none;zoom:normal;clip:auto;mask-image:none;offset-path:none;backdrop-filter:none")]
+    [InlineData("rotate:0deg;scale:1;translate:0px;zoom:1;mask-border:none;-webkit-mask:none;-webkit-transform:none;-webkit-filter:none")]
+    [InlineData("rotate:0;scale:1 1;translate:0 0;zoom:100%;scale:100%")]
     [InlineData("shape-rendering:crispEdges;isolation:auto;--shade:red;clip-rule:evenodd;letter-spacing:0px;overflow:visible")]
     public void A_default_value_and_a_property_that_does_not_draw_are_not_reported(string style) =>
         Assert.Empty(Body(Path + $" style=\"{style}\"/>").Warnings);

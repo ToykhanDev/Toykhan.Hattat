@@ -24,6 +24,16 @@ public class SvgReaderTests
     public void Each_element_gives_its_outline(string content, string outline) => Draws(content, outline + Black);
 
     [Fact]
+    public void A_percentage_of_the_radius_down_is_a_part_of_the_height()
+    {
+        var shape = Assert.IsType<SvgShape>(Assert.Single(
+            Body("<rect width=\"40\" height=\"40\" ry=\"10%\"/>", "viewBox=\"0 0 100 200\"").Root.Children));
+
+        // 10% of 200 is 20, which is also the radius across: the two corners of a side fill it.
+        Assert.Equal(new SvgPoint(20, 0), shape.Points[0]);
+    }
+
+    [Fact]
     public void A_line_is_stroked_and_never_filled()
     {
         Draws(

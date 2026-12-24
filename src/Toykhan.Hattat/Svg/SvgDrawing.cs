@@ -23,6 +23,29 @@ internal readonly record struct SvgAspect(bool None, SvgAlignment X, SvgAlignmen
     public static SvgAspect Default => new(false, SvgAlignment.Mid, SvgAlignment.Mid, false);
 }
 
+/// <summary>
+/// What dashes that lie over each other cost: each is painted on every row of its line, so that wide lines with patterns far shorter than their width
+/// take time that the number of dashes does not tell. Both the reading and the placing count it.
+/// </summary>
+internal static class SvgDashStacks
+{
+    /// <summary>
+    /// The most dashes over each other that are counted as nothing: up to here they are limited by the length of the line and by the number of
+    /// dashes alone.
+    /// </summary>
+    public const double FreeOverlap = 128;
+
+    /// <summary>
+    /// The number of the dashes times the width of the line (no more than its length), as a part of <paramref name="side"/>, when more than
+    /// <paramref name="freeOverlap"/> patterns lie within that width; 0 otherwise. All are in the same unit.
+    /// </summary>
+    public static double Weight(double segments, double length, double pattern, double width, double side, double freeOverlap)
+    {
+        var across = Math.Min(width, length);
+        return across / pattern > freeOverlap ? segments * across / side : 0;
+    }
+}
+
 /// <summary>A part of a drawing: a shape or a group.</summary>
 internal abstract class SvgNode;
 

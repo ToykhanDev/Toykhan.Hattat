@@ -149,9 +149,14 @@ internal static class SvgCss
         return Math.Min(i, text.Length - 1);
     }
 
-    // Each comment becomes a space; a quote or a comment mark in a string is part of the string.
-    private static string WithoutComments(string text)
+    /// <summary>The text with each comment made a space; a quote or a comment mark in a string is part of the string.</summary>
+    public static string WithoutComments(string text)
     {
+        if (!text.Contains("/*", StringComparison.Ordinal))
+        {
+            return text;
+        }
+
         var result = new StringBuilder(text.Length);
         for (var i = 0; i < text.Length; i++)
         {

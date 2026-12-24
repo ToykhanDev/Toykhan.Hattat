@@ -360,6 +360,79 @@ public class SvgPageTests
         Assert.StartsWith("path fill=#363636FF rule=nonzero stroke=#B6B6B680 ", line, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(ImageAlign.TopLeft, 0, 0)]
+    [InlineData(ImageAlign.Top, 1, 0)]
+    [InlineData(ImageAlign.TopRight, 2, 0)]
+    [InlineData(ImageAlign.Left, 0, 1)]
+    [InlineData(ImageAlign.Center, 1, 1)]
+    [InlineData(ImageAlign.Right, 2, 1)]
+    [InlineData(ImageAlign.BottomLeft, 0, 2)]
+    [InlineData(ImageAlign.Bottom, 1, 2)]
+    [InlineData(ImageAlign.BottomRight, 2, 2)]
+    public void Each_alignment_places_a_drawing_along_both_directions(ImageAlign align, int shareX, int shareY)
+    {
+        var wide = Load(Full, Wide);
+        var tall = Load("<rect width=\"100\" height=\"200\" fill=\"#FF0000\"/>", "width=\"100\" height=\"200\"");
+        const string clip = "group clip=0,0,6400,6400 alpha=255";
+
+        // Contain leaves half of the box over along one direction.
+        OrdinalAssert.Equal([Rect(0, 1600 * shareY, 6400, 3200 + (1600 * shareY))], Lines(Box(wide) with { Align = align }));
+        OrdinalAssert.Equal([Rect(1600 * shareX, 0, 3200 + (1600 * shareX), 6400)], Lines(Box(tall) with { Align = align }));
+
+        // Cover has as much of the drawing over as the box is wide or high.
+        var (x, y) = (-3200 * shareX, -3200 * shareY);
+        OrdinalAssert.Equal([clip, Rect(x, 0, x + 12800, 6400), "end"], Lines(Box(wide) with { Align = align, Fit = ImageFit.Cover }));
+        OrdinalAssert.Equal([clip, Rect(0, y, 6400, y + 12800), "end"], Lines(Box(tall) with { Align = align, Fit = ImageFit.Cover }));
+    }
+
+    [Theory]
+    [InlineData("xMinYMax", 0, 3200)]
+    [InlineData("xMaxYMin", 0, 0)]
+    public void The_view_box_stands_where_each_of_its_two_alignments_says(string align, int left, int top)
+    {
+        var image = Load(Full, $"width=\"100\" height=\"100\" viewBox=\"0 0 200 100\" preserveAspectRatio=\"{align}\"");
+
+        OrdinalAssert.Equal([Rect(left, top, left + 6400, top + 3200)], Lines(Box(image)));
+    }
+
+    // Only the point of a miter corner, or only the square end of a slanted line, is beyond the drawing: without it nothing is cut off.
+    [Theory]
+    [InlineData("<path d=\"M20 80L50 4L80 80\" fill=\"none\" stroke=\"#000000\" stroke-width=\"6\"/>")]
+    [InlineData("<path d=\"M6 6L50 50\" stroke=\"#000000\" stroke-width=\"10\" stroke-linecap=\"square\" stroke-linejoin=\"round\"/>")]
+    public void A_point_or_a_square_end_of_a_stroke_beyond_the_drawing_is_cut_off(string content)
+    {
+        var lines = Lines(Box(Load(content)));
+
+        OrdinalAssert.Equal(["group clip=0,0,6400,6400 alpha=255"], lines[..1]);
+    }
+
+    [Theory]
+    [InlineData("M30 50h0", "M 1920 3200 L 1921 3200")]
+    [InlineData("M30 50z", "M 1920 3200 L 1921 3200")]
+    [InlineData("M30 50l.001 0", "M 1920 3200 L 1921 3200")]
+    [InlineData("M30 50C30 50 30 50 30 50", "M 1920 3200 L 1921 3200")]
+    [InlineData("M30 50h0M70 50z", "M 1920 3200 L 1921 3200 M 4480 3200 L 4481 3200")]
+    [InlineData("M30 50h0M40 50h9", "M 1920 3200 L 1921 3200 M 2560 3200 L 3136 3200")]
+    public void A_line_of_no_length_with_square_ends_has_a_length_of_one_unit_so_that_a_PDF_draws_it(string d, string expected)
+    {
+        var image = Load($"<path d=\"{d}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"4\" stroke-linecap=\"square\"/>");
+
+        var line = Assert.Single(Lines(Box(image)));
+
+        Assert.EndsWith($" d=\"{expected}\"", line, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("round")]
+    [InlineData("butt")]
+    public void A_line_of_no_length_with_other_ends_stays_as_it_is(string cap)
+    {
+        var image = Load($"<path d=\"M30 50z\" stroke=\"#000000\" stroke-width=\"4\" stroke-linecap=\"{cap}\" fill=\"none\"/>");
+
+        Assert.EndsWith(" d=\"M 1920 3200 Z\"", Assert.Single(Lines(Box(image))), StringComparison.Ordinal);
+    }
+
     // ---- what is not put on the page -------------------------------------------------------------------------------------------
 
     [Theory]
@@ -398,7 +471,7 @@ public class SvgPageTests
     }
 
     [Fact]
-    public void A_box_that_cannot_be_seen_adds_neither_the_drawing_nor_its_warnings()
+    public void A_box_that_cannot_be_seen_adds_no_drawing_and_still_its_warnings()
     {
         var image = Load("<text>a</text><rect width=\"10\" height=\"10\"/>");
         using var fonts = TestFonts.Collection();
@@ -406,7 +479,7 @@ public class SvgPageTests
         var document = Placed(fonts, Box(image) with { Opacity = 0.001 });
 
         Assert.Empty(Lines(document));
-        Assert.Empty(document.Warnings);
+        Assert.Equal(image.Warnings, document.Warnings);
     }
 
     // ---- the warnings -----------------------------------------------------------------------------------------------------------
@@ -489,6 +562,33 @@ public class SvgPageTests
         var image = Load("<path d=\"M0 50H49999\" stroke=\"#000000\" stroke-dasharray=\"0.5\"/>", "viewBox=\"0 0 49999 49999\"");
 
         Assert.NotEmpty(Lines(Box(image, 49999 * 2.98 / 64, 49999 * 2.98 / 64)));
+    }
+
+    // 1,500 of the 1,500 that are read; on an A4 page in a box of the width of the page, the same is counted in the box.
+    private const string DeepDashes =
+        "<path d=\"M0 500H1000\" stroke=\"#000000\" stroke-width=\"900\" stroke-dasharray=\"0.61\"/>";
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(3, false)]
+    public void Dashes_that_lie_over_each_other_are_counted_again_in_the_box(int scale, bool placed)
+    {
+        var image = Load(DeepDashes, "viewBox=\"0 0 1000 1000\"");
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Pt(0));
+        var box = Box(image, PageSize.A4.Width.Points * scale, PageSize.A4.Width.Points * scale);
+
+        if (!placed)
+        {
+            var failure = Assert.Throws<HattatImageException>(() => page.AddImage(box));
+            Assert.Contains("too many dashes", failure.Message, StringComparison.Ordinal);
+            Assert.Empty(document.BuildDisplayLists()[0].Items);
+            return;
+        }
+
+        page.AddImage(box);
+        Assert.NotEmpty(document.BuildDisplayLists()[0].Items);
     }
 
     // ---- the outputs ------------------------------------------------------------------------------------------------------------
@@ -710,6 +810,34 @@ public class SvgPageTimeTests
         }
 
         return Encoding.UTF8.GetBytes(text.Append("</svg>").ToString());
+    }
+
+    // The worst wide dashed lines that are still read: what is read is drawn in seconds, into a PDF file and into a picture of 300 dpi.
+    [Theory]
+    [InlineData(900, "butt", "0.61")]
+    [InlineData(900, "round", "0.61")]
+    [InlineData(100, "butt", "0.07")]
+    [InlineData(20, "butt", "0.021")]
+    public void A_drawing_at_the_limit_of_its_dashes_is_saved_and_drawn_in_time(int width, string cap, string dashes)
+    {
+        var file = string.Create(
+            CultureInfo.InvariantCulture,
+            $"<svg xmlns=\"{SvgTrees.Namespace}\" viewBox=\"0 0 1000 1000\"><path d=\"M0 500H1000\" stroke=\"#000000\" "
+            + $"stroke-width=\"{width}\" stroke-linecap=\"{cap}\" stroke-dasharray=\"{dashes}\"/></svg>");
+        using var fonts = TestFonts.Collection();
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(file));
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        document.AddPage(PageSize.A4, Length.Pt(0)).AddImage(
+            new ImageBox { Width = PageSize.A4.Width, Height = PageSize.A4.Width, Image = DocumentImage.LoadSvg(stream) });
+
+        var drawn = HangGuard.Run("wide dashes", () =>
+        {
+            using var pdf = new MemoryStream();
+            document.SavePdf(pdf);
+            return document.RenderPage(0, 300).Length;
+        });
+
+        Assert.True(drawn > 0);
     }
 
     [Fact]

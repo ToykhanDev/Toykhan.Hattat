@@ -34,7 +34,8 @@ public sealed partial class Page
     /// reaches beyond the box is cut off. What is over is shared in the middle by taking half of it down.
     /// </para>
     /// <para>
-    /// An image whose opacity comes to nothing (less than half of one of 255 parts) is not put on the page. If an exception is thrown nothing is added
+    /// An image whose opacity comes to nothing (less than half of one of 255 parts) is not put on the page, though the warnings of an SVG drawing are
+    /// still added to <see cref="Document.Warnings"/>. If an exception is thrown nothing is added
     /// to the page and no warning to the document. The box is read when this is called: a change of a copy of the box later does not change what is
     /// on the page.
     /// </para>
@@ -80,6 +81,8 @@ public sealed partial class Page
         var alpha = (byte)Math.Round(box.Opacity * 255, MidpointRounding.AwayFromZero);
         if (alpha == 0)
         {
+            // What the drawing has that is not drawn is said also of a box that cannot be seen.
+            _document.AddWarnings(box.Image.Warnings);
             return;
         }
 

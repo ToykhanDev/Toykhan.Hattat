@@ -39,6 +39,9 @@ out from `PixelWidth` and `PixelHeight`.
   selectors.
 - Not drawn: text, gradients, patterns, pictures, `use`, clipping paths, masks, filters and markers, among others. Each is named in a warning (in
   `DocumentImage.Warnings`, and in `Document.Warnings` once the drawing is on a page); with `SvgOptions.ThrowOnUnsupported` the loading fails.
+- The geometry of a shape is read from its attributes. A width, a radius, a `d` or another part of it that CSS gives with another value is named in a
+  warning, and so are CSS properties such as `rotate`, `scale` and `translate`. A condition (`requiredExtensions`, `systemLanguage` or
+  `requiredFeatures`) is not looked at: the element is drawn, and a warning names the condition.
 - The size of the drawing is its `width` and `height` in CSS pixels (96 to an inch); `PixelWidth` and `PixelHeight` are that size taken up to whole
   numbers. `Fit`, `Align`, `Opacity` and `Grayscale` mean what they mean for a picture. With `ImageFit.Stretch` the view box is stretched to the box,
   whatever `preserveAspectRatio` says.
@@ -47,7 +50,8 @@ out from `PixelWidth` and `PixelHeight`.
   the box) it is drawn with a width between the two, and a warning says so.
 - Nothing outside the file is opened and no script is run. A file of more than `SvgOptions.MaxBytes` bytes (10 million by default), with elements
   more than 64 deep, more than 50,000 elements, more than 1,000,000 path commands or with far too many dashes for the length of its lines is refused
-  with a `HattatImageException`. So is a box in which the dashes of the lines become far too many, by `Page.AddImage`.
+  with a `HattatImageException`. So is one with wide lines whose dash patterns are far shorter than their width, so that thousands of dashes lie over
+  each other, and, by `Page.AddImage`, a box in which the dashes of the lines become far too many.
 - Unlike a picture, a drawing is written into the PDF file every time it is put on a page. A logo of some twenty shapes adds a few
   kilobytes to each page; a large drawing on many pages makes a large file.
 

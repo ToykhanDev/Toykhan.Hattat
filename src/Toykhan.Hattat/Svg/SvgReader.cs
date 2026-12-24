@@ -182,5 +182,5 @@ internal static class SvgReader
         or "fill" or "fill-rule" or "fill-opacity" or "stroke" or "stroke-width" or "stroke-linecap" or "stroke-linejoin" or "stroke-miterlimit"
         or "stroke-dasharray" or "stroke-dashoffset" or "stroke-opacity" or "color" or "visibility" or "display" or "opacity"
         or "clip-path" or "mask" or "filter" or "marker" or "marker-start" or "marker-mid" or "marker-end" or "mix-blend-mode" or "vector-effect"
-        or "paint-order" or "transform-origin";
+        or "paint-order" or "transform-origin" or "requiredExtensions" or "systemLanguage" or "requiredFeatures";
 }

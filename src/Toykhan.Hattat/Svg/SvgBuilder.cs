@@ -14,12 +14,17 @@ internal sealed class SvgBuilder(SvgReport report)
     // Skia draws a line solid, without an error, after about 1,000,000 dashes, so the limit is taken while the drawing is read.
     private const double MaxDashes = 100_000;
 
+    // The dashes that lie over each other, weighted by the width as a part of the longer side of the view box. 1,500 of it is drawn in a few seconds
+    // at 300 dpi on a page of the size of A4.
+    private const double MaxStacked = 1_500;
+
     // The largest width or height of a drawing in CSS pixels; a number of pixels of it fits in an int.
     private const double MaxSize = 1e9;
 
     private SvgStyles _styles = null!;
     private int _verbs;
     private double _dashes;
+    private double _stacked;
 
     public SvgDrawing Drawing(SvgElement root, Dictionary<string, string> ids, List<SvgElement> sheets)
     {
@@ -207,7 +212,7 @@ internal sealed class SvgBuilder(SvgReport report)
 
             if (style.Dashes.Lengths.Count > 0)
             {
-                CountDashes(path, matrix, style.Dashes);
+                CountDashes(path, matrix, style.Dashes, style.StrokeWidth);
                 if (element["pathLength"] is not null)
                 {
                     report.Unsupported("pathLength");
@@ -403,7 +408,7 @@ internal sealed class SvgBuilder(SvgReport report)
     }
 
     // Each dash and gap of the pattern counts once at least for a shape that has it, so that what is made for every shape is limited too.
-    private void CountDashes(SvgPath path, SvgMatrix matrix, SvgDashes dashes)
+    private void CountDashes(SvgPath path, SvgMatrix matrix, SvgDashes dashes, double width)
     {
         var length = 0.0;
         var (start, at) = (default(SvgPoint), default(SvgPoint));
@@ -435,12 +440,20 @@ internal sealed class SvgBuilder(SvgReport report)
 
         // The pattern is in the units of the shape, and the length is that after the transform.
         var pattern = dashes.Sum * matrix.ScaleFactor;
-        _dashes += dashes.Lengths.Count * Math.Max(1, length / pattern);
+        var segments = dashes.Lengths.Count * Math.Max(1, length / pattern);
+        _dashes += segments;
 
         // A sum that is not a number is one too many as well.
         if (!(_dashes <= MaxDashes))
         {
             throw new HattatImageException("The SVG has too many dashes: the lines are far longer than their dash patterns.");
+        }
+
+        var side = Math.Max(_styles.ViewWidth, _styles.ViewHeight);
+        _stacked += SvgDashStacks.Weight(segments, length, pattern, width * matrix.ScaleFactor, side, SvgDashStacks.FreeOverlap);
+        if (!(_stacked <= MaxStacked))
+        {
+            throw new HattatImageException("The SVG has too many dashes over each other: the lines are far wider than their dash patterns.");
         }
     }
 

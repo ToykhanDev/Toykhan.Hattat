@@ -238,6 +238,43 @@ public class SvgSafetyTests
     public void Too_many_dashes_are_refused(string content) =>
         Assert.Contains("too many dashes", Refused(File(content)).Message, StringComparison.Ordinal);
 
+    // Wide lines with patterns far shorter than their width lay thousands of dashes over each other, and each is drawn on every row of the line: the
+    // product of the number of dashes and the width, as a part of the longer side of the view box, is at most 1,500.
+    [Theory]
+    [InlineData(900, "round", "0.0202")]
+    [InlineData(900, "butt", "0.55")]
+    [InlineData(900, "square", "0.55")]
+    [InlineData(100, "butt", "0.06")]
+    public void Too_many_dashes_that_lie_over_each_other_are_refused(int width, string cap, string dashes) =>
+        Assert.Contains("too many dashes", Refused(WideLine(width, cap, dashes)).Message, StringComparison.Ordinal);
+
+    [Theory]
+    [InlineData(900, "round", "0.65")]
+    [InlineData(900, "butt", "0.65")]
+    [InlineData(100, "butt", "0.07")]
+    [InlineData(20, "butt", "0.1")] // thin: at most as many dashes as any other line
+    [InlineData(10, "round", "0 16")] // dotted
+    [InlineData(50, "butt", "1 1")]
+    [InlineData(900, "butt", "8 8")]
+    public void Dashed_and_dotted_wide_lines_are_read(int width, string cap, string dashes) => Read(WideLine(width, cap, dashes));
+
+    [Fact]
+    public void The_dashes_over_each_other_of_all_shapes_count_together()
+    {
+        const string line = "<path d=\"M0 500H1000\" stroke=\"red\" stroke-width=\"900\" stroke-dasharray=\"1\"/>";
+        var root = "viewBox=\"0 0 1000 1000\"";
+
+        // 1,000 dashes and gaps of 900 of 1,000 units are 900 for each.
+        Read(File(line, root));
+        Assert.Contains("too many dashes", Refused(File(line + line, root)).Message, StringComparison.Ordinal);
+    }
+
+    private static string WideLine(int width, string cap, string dashes) => File(
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"<path d=\"M0 500H1000\" stroke=\"red\" stroke-width=\"{width}\" stroke-linecap=\"{cap}\" stroke-dasharray=\"{dashes}\"/>"),
+        "viewBox=\"0 0 1000 1000\"");
+
     [Fact]
     public void The_entries_of_a_dash_list_count_for_each_shape_that_has_it()
     {

@@ -22,6 +22,11 @@ internal sealed class SvgPlacer
     // line by up to a half, and a box with other proportions than the drawing may make it far shorter.
     private const double MaxDashes = 200_000;
 
+    // The dashes over each other are counted again in units, with the width of an A4 page as the measure: twice what the reader accepts, and
+    // twice the overlap that it counts as nothing, for the same reason as above.
+    private const double MaxStacked = 3_000;
+    private const double StackSide = 595 * 64;
+
     private readonly SvgMatrix _view;
     private readonly bool _grayscale;
 
@@ -33,6 +38,7 @@ internal sealed class SvgPlacer
     private bool _beyond;
     private bool _uneven;
     private double _dashes;
+    private double _stacked;
 
     private SvgPlacer(SvgMatrix view, bool grayscale, long left, long top, long right, long bottom)
     {
@@ -194,12 +200,72 @@ internal sealed class SvgPlacer
         }
 
         _beyond |= minX - reach < _left || maxX + reach > _right || minY - reach < _top || maxY + reach > _bottom;
+        var path = shape.Stroke is { Cap: StrokeCap.Square } ? WithoutPoints(shape.Verbs, points) : new PathShape(shape.Verbs, points);
         return new PathItem(
-            new PathShape(shape.Verbs, points),
+            path,
             Tone(shape.Fill),
             shape.EvenOdd,
             Tone(shape.StrokeColor),
             shape.Stroke is { } stroke ? Stroke(shape, stroke, matrix, width, scale) : null);
+    }
+
+    // A PDF paints nothing for a subpath of no length that has square ends (it does for round ones), while a picture shows a square: such a subpath,
+    // all of whose points are in one unit, is made a line of one unit.
+    private static PathShape WithoutPoints(IReadOnlyList<PathVerb> verbs, int[] points)
+    {
+        List<PathVerb>? newVerbs = null;
+        List<int>? newPoints = null;
+        var (verb, point) = (0, 0);
+        while (verb < verbs.Count)
+        {
+            // A subpath starts with a move and goes to the next one.
+            var (firstVerb, firstPoint) = (verb, point);
+            var degenerate = true;
+            do
+            {
+                var count = verbs[verb] switch
+                {
+                    PathVerb.Close => 0,
+                    PathVerb.Cubic => 3,
+                    _ => 1,
+                };
+                for (var i = 0; i < count; i++, point++)
+                {
+                    degenerate &= points[2 * point] == points[2 * firstPoint] && points[(2 * point) + 1] == points[(2 * firstPoint) + 1];
+                }
+
+                verb++;
+            }
+            while (verb < verbs.Count && verbs[verb] != PathVerb.Move);
+
+            if (degenerate && newVerbs is null)
+            {
+                newVerbs = [.. verbs.Take(firstVerb)];
+                newPoints = [.. points.Take(2 * firstPoint)];
+            }
+
+            if (degenerate)
+            {
+                var (x, y) = (points[2 * firstPoint], points[(2 * firstPoint) + 1]);
+                newVerbs!.Add(PathVerb.Move);
+                newVerbs.Add(PathVerb.Line);
+                newPoints!.AddRange([x, y, x == int.MaxValue ? x - 1 : x + 1, y]);
+            }
+            else if (newVerbs is not null)
+            {
+                for (var i = firstVerb; i < verb; i++)
+                {
+                    newVerbs.Add(verbs[i]);
+                }
+
+                for (var i = 2 * firstPoint; i < 2 * point; i++)
+                {
+                    newPoints!.Add(points[i]);
+                }
+            }
+        }
+
+        return newVerbs is null ? new PathShape(verbs, points) : new PathShape(newVerbs, newPoints!);
     }
 
     private PathStroke Stroke(SvgShape shape, SvgStroke stroke, SvgMatrix matrix, int width, double scale)
@@ -213,14 +279,14 @@ internal sealed class SvgPlacer
 
         if (dashes.Length > 0)
         {
-            CountDashes(shape, matrix, dashes);
+            CountDashes(shape, matrix, dashes, width);
         }
 
         return new PathStroke(width, stroke.Cap, stroke.Join, stroke.MiterLimit, dashes, (int)Unit(stroke.DashOffset * scale));
     }
 
     // Skia draws a line solid after about 1,000,000 dashes, and every dash costs: the count of the reader is made again with the lengths in the box.
-    private void CountDashes(SvgShape shape, SvgMatrix matrix, int[] dashes)
+    private void CountDashes(SvgShape shape, SvgMatrix matrix, int[] dashes, int width)
     {
         var length = 0.0;
         var (start, at) = (default(SvgPoint), default(SvgPoint));
@@ -256,10 +322,18 @@ internal sealed class SvgPlacer
             pattern += dash;
         }
 
-        _dashes += dashes.Length * Math.Max(1, length / pattern);
+        var segments = dashes.Length * Math.Max(1, length / pattern);
+        _dashes += segments;
         if (!(_dashes <= MaxDashes))
         {
             throw new HattatImageException("The SVG has too many dashes in this box: the lines are far longer than their dash patterns.");
+        }
+
+        _stacked += SvgDashStacks.Weight(segments, length, pattern, width, StackSide, 2 * SvgDashStacks.FreeOverlap);
+        if (!(_stacked <= MaxStacked))
+        {
+            throw new HattatImageException(
+                "The SVG has too many dashes over each other in this box: the lines are far wider than their dash patterns.");
         }
     }
 

@@ -14,8 +14,8 @@ internal static class SvgTrees
         SvgReader.Read(Encoding.UTF8.GetBytes(svg), options ?? new SvgOptions());
 
     /// <summary>A drawing of 100 by 100 units with the given content.</summary>
-    public static SvgDrawing Body(string content, string root = "viewBox=\"0 0 100 100\"") =>
-        Read($"<svg xmlns=\"{Namespace}\" {root}>{content}</svg>");
+    public static SvgDrawing Body(string content, string root = "viewBox=\"0 0 100 100\"", SvgOptions? options = null) =>
+        Read($"<svg xmlns=\"{Namespace}\" {root}>{content}</svg>", options);
 
     /// <summary>The parts of the root, a line for each, those of a group indented and closed with "end".</summary>
     public static string[] Lines(SvgDrawing drawing)
