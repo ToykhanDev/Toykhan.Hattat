@@ -16,6 +16,11 @@ internal sealed class SvgReport(bool throwOnUnsupported)
 
     public IReadOnlyList<HattatWarning> Warnings => _warnings.AsReadOnly();
 
+    /// <summary>The warning of a line that is drawn through a transform that stretches the plane unevenly; the placing may find one too.</summary>
+    public static HattatWarning UnevenStrokeWarning { get; } = new(
+        HattatWarningKind.SvgFeatureNotSupported,
+        $"The SVG feature '{UnevenStrokeName}' is not supported: the stroke is drawn with one width all along.");
+
     /// <summary>
     /// Says that a feature is not drawn. <paramref name="name"/> may come from the file: it is cut to 40 characters and shown without control and
     /// format characters. <paramref name="suffix"/> is ours, and is added after that.
@@ -27,8 +32,7 @@ internal sealed class SvgReport(bool throwOnUnsupported)
     }
 
     /// <summary>A line through a transform that stretches the plane unevenly is drawn, but with one width: it is not left out.</summary>
-    public void UnevenStroke() =>
-        Add(UnevenStrokeName, $"The SVG feature '{UnevenStrokeName}' is not supported: the stroke is drawn with one width all along.");
+    public void UnevenStroke() => Add(UnevenStrokeName, UnevenStrokeWarning.Message);
 
     private static string Shown(string name)
     {

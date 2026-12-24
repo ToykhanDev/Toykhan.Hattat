@@ -57,3 +57,5 @@ Toykhan.Hattat.SvgOptions.MaxBytes.get -> int
 Toykhan.Hattat.SvgOptions.MaxBytes.init -> void
 Toykhan.Hattat.SvgOptions.ThrowOnUnsupported.get -> bool
 Toykhan.Hattat.SvgOptions.ThrowOnUnsupported.init -> void
+static Toykhan.Hattat.DocumentImage.LoadSvg(System.IO.Stream! stream, Toykhan.Hattat.SvgOptions? options = null) -> Toykhan.Hattat.DocumentImage!
+Toykhan.Hattat.DocumentImage.Warnings.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.HattatWarning!>!

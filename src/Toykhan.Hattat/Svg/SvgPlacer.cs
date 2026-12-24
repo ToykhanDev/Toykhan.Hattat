@@ -1,0 +1,285 @@
+using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Text.Layout;
+
+namespace Toykhan.Hattat.Svg;
+
+/// <summary>
+/// Where a drawing is put: its box in 1/64 of a point on the page (the margin added), how it fits the box, where it stands in what the box has over
+/// (0, 1 or 2 halves of it before the drawing, along each direction), whether it is drawn in grey and how opaque it is.
+/// </summary>
+internal readonly record struct SvgPlacement(
+    long X, long Y, long Width, long Height, ImageFit Fit, int ShareX, int ShareY, bool Grayscale, byte Alpha);
+
+/// <summary>
+/// Turns a drawing into the items of a page. The whole chain of transforms is one matrix of <see cref="double"/>, and a point is rounded to 1/64 of
+/// a point (a half goes away from zero, and a number that an int cannot hold stops at its end) only at the end. What cannot be seen is not made: a
+/// shape whose points are not finite, one that lies beyond the part of the page that the drawing may draw in, and a group without parts. One object
+/// places one drawing once.
+/// </summary>
+internal sealed class SvgPlacer
+{
+    // Twice what the reader accepts: in the box the lengths of the dashes are rounded to units, which may make a dash pattern shorter against its
+    // line by up to a half, and a box with other proportions than the drawing may make it far shorter.
+    private const double MaxDashes = 200_000;
+
+    private readonly SvgMatrix _view;
+    private readonly bool _grayscale;
+
+    // The part of the page that the drawing may draw in, and whether something of it reaches beyond it.
+    private readonly long _left;
+    private readonly long _top;
+    private readonly long _right;
+    private readonly long _bottom;
+    private bool _beyond;
+    private bool _uneven;
+    private double _dashes;
+
+    private SvgPlacer(SvgMatrix view, bool grayscale, long left, long top, long right, long bottom)
+    {
+        _view = view;
+        _grayscale = grayscale;
+        _left = left;
+        _top = top;
+        _right = right;
+        _bottom = bottom;
+    }
+
+    /// <summary>
+    /// The items of the drawing in the box, in one group when it is faded or reaches beyond what it may draw in (the size of the drawing, and with
+    /// <see cref="ImageFit.Cover"/> only the part of it that is in the box); none when nothing can be seen.
+    /// </summary>
+    /// <returns>The items, and whether a line is drawn through a transform that stretches the plane unevenly.</returns>
+    /// <exception cref="HattatImageException">The lines of the drawing have too many dashes in this box.</exception>
+    public static (IReadOnlyList<DisplayItem> Items, bool UnevenStroke) Place(SvgDrawing drawing, in SvgPlacement at)
+    {
+        var alpha = (byte)Math.Round(drawing.Root.Alpha * at.Alpha / 255.0, MidpointRounding.AwayFromZero);
+        var (x, y, width, height) = Viewport(drawing, at);
+        if (alpha == 0 || !(double.IsFinite(x) && double.IsFinite(y) && double.IsFinite(width) && double.IsFinite(height)))
+        {
+            return ([], false);
+        }
+
+        var (left, top, right, bottom) = (Unit(x), Unit(y), Unit(x + width), Unit(y + height));
+        if (at.Fit == ImageFit.Cover)
+        {
+            (left, top) = (Math.Max(left, Saturate(at.X)), Math.Max(top, Saturate(at.Y)));
+            (right, bottom) = (Math.Min(right, Saturate(at.X + at.Width)), Math.Min(bottom, Saturate(at.Y + at.Height)));
+        }
+
+        if (right <= left || bottom <= top)
+        {
+            return ([], false);
+        }
+
+        var view = View(drawing, at.Fit == ImageFit.Stretch, x, y, width, height);
+        var placer = new SvgPlacer(view, at.Grayscale, left, top, right, bottom);
+        var items = placer.Items(drawing.Root.Children);
+        if (items.Count == 0)
+        {
+            return ([], false);
+        }
+
+        if (placer._beyond)
+        {
+            items = [new GroupItem((int)left, (int)top, Saturate(right - left), Saturate(bottom - top), alpha, items)];
+        }
+        else if (alpha < 255)
+        {
+            items = [new GroupItem(null, 0, 0, 0, alpha, items)];
+        }
+
+        return (items, placer._uneven);
+    }
+
+    // Where the size of the drawing is put: the whole box when it is stretched, and otherwise the largest (Contain) or smallest (Cover) size of its
+    // proportions that fits or fills the box, placed by the alignment. The side that the box limits is the side of the box, to the unit.
+    private static (double X, double Y, double Width, double Height) Viewport(SvgDrawing drawing, in SvgPlacement at)
+    {
+        double width = at.Width;
+        double height = at.Height;
+        if (at.Fit != ImageFit.Stretch)
+        {
+            var boxIsNarrower = at.Width * drawing.Height <= at.Height * drawing.Width;
+            if (boxIsNarrower == (at.Fit == ImageFit.Contain))
+            {
+                height = at.Width * drawing.Height / drawing.Width;
+            }
+            else
+            {
+                width = at.Height * drawing.Width / drawing.Height;
+            }
+        }
+
+        return (at.X + ((at.Width - width) * at.ShareX / 2), at.Y + ((at.Height - height) * at.ShareY / 2), width, height);
+    }
+
+    // From the units of the view box to those of the page. A box that is stretched takes the view box as it is, whatever preserveAspectRatio says.
+    private static SvgMatrix View(SvgDrawing drawing, bool stretched, double x, double y, double width, double height)
+    {
+        var box = drawing.ViewBox;
+        var aspect = drawing.Aspect;
+        var (across, down) = (width / box.Width, height / box.Height);
+        if (!stretched && !aspect.None)
+        {
+            across = down = aspect.Slice ? Math.Max(across, down) : Math.Min(across, down);
+            x += (width - (box.Width * across)) * (int)aspect.X / 2;
+            y += (height - (box.Height * down)) * (int)aspect.Y / 2;
+        }
+
+        return new SvgMatrix(across, 0, 0, down, x - (box.X * across), y - (box.Y * down));
+    }
+
+    private IReadOnlyList<DisplayItem> Items(IReadOnlyList<SvgNode> nodes)
+    {
+        var items = new List<DisplayItem>(nodes.Count);
+        foreach (var node in nodes)
+        {
+            if (node is SvgShape shape)
+            {
+                if (Item(shape) is { } path)
+                {
+                    items.Add(path);
+                }
+            }
+            else
+            {
+                var group = (SvgGroup)node;
+                var parts = Items(group.Children);
+                if (parts.Count > 0)
+                {
+                    items.Add(new GroupItem(null, 0, 0, 0, group.Alpha, parts));
+                }
+            }
+        }
+
+        return items;
+    }
+
+    // The path of a shape, or null when it cannot be seen.
+    private PathItem? Item(SvgShape shape)
+    {
+        var matrix = _view * shape.Transform;
+        var points = new int[2 * shape.Points.Count];
+        var (minX, minY, maxX, maxY) = (long.MaxValue, long.MaxValue, long.MinValue, long.MinValue);
+        for (var i = 0; i < shape.Points.Count; i++)
+        {
+            var point = matrix.Apply(shape.Points[i]);
+            if (!point.IsFinite)
+            {
+                return null;
+            }
+
+            var (x, y) = (Unit(point.X), Unit(point.Y));
+            (points[2 * i], points[(2 * i) + 1]) = ((int)x, (int)y);
+            (minX, minY, maxX, maxY) = (Math.Min(minX, x), Math.Min(minY, y), Math.Max(maxX, x), Math.Max(maxY, y));
+        }
+
+        var scale = matrix.ScaleFactor;
+        if (shape.Stroke is not null && !(scale > 0 && double.IsFinite(scale)))
+        {
+            return null;
+        }
+
+        var width = shape.Stroke is null ? 0 : Measure(shape.Stroke.Width * scale);
+
+        // What a stroke reaches beyond its outline: half of its width, more at a square end of a slanted line and at a miter corner (up to the miter
+        // limit times that). Curves are inside the hull of their points.
+        var reach = shape.Stroke is { } pen
+            ? width / 2.0 * Math.Max(
+                pen.Cap == StrokeCap.Square ? Math.Sqrt(2) : 1, pen.Join == StrokeJoin.Miter ? pen.MiterLimit : 1)
+            : 0;
+        if (maxX + reach <= _left || minX - reach >= _right || maxY + reach <= _top || minY - reach >= _bottom)
+        {
+            return null;
+        }
+
+        _beyond |= minX - reach < _left || maxX + reach > _right || minY - reach < _top || maxY + reach > _bottom;
+        return new PathItem(
+            new PathShape(shape.Verbs, points),
+            Tone(shape.Fill),
+            shape.EvenOdd,
+            Tone(shape.StrokeColor),
+            shape.Stroke is { } stroke ? Stroke(shape, stroke, matrix, width, scale) : null);
+    }
+
+    private PathStroke Stroke(SvgShape shape, SvgStroke stroke, SvgMatrix matrix, int width, double scale)
+    {
+        _uneven |= !matrix.IsUniformScale;
+        var dashes = new int[stroke.Dashes.Count];
+        for (var i = 0; i < dashes.Length; i++)
+        {
+            dashes[i] = Measure(stroke.Dashes[i] * scale);
+        }
+
+        if (dashes.Length > 0)
+        {
+            CountDashes(shape, matrix, dashes);
+        }
+
+        return new PathStroke(width, stroke.Cap, stroke.Join, stroke.MiterLimit, dashes, (int)Unit(stroke.DashOffset * scale));
+    }
+
+    // Skia draws a line solid after about 1,000,000 dashes, and every dash costs: the count of the reader is made again with the lengths in the box.
+    private void CountDashes(SvgShape shape, SvgMatrix matrix, int[] dashes)
+    {
+        var length = 0.0;
+        var (start, at) = (default(SvgPoint), default(SvgPoint));
+        var next = 0;
+        foreach (var verb in shape.Verbs)
+        {
+            if (verb == PathVerb.Close)
+            {
+                length += double.Hypot(start.X - at.X, start.Y - at.Y);
+                at = start;
+                continue;
+            }
+
+            for (var i = verb == PathVerb.Cubic ? 3 : 1; i > 0; i--)
+            {
+                var point = matrix.Apply(shape.Points[next++]);
+                if (verb == PathVerb.Move)
+                {
+                    start = point;
+                }
+                else
+                {
+                    length += double.Hypot(point.X - at.X, point.Y - at.Y);
+                }
+
+                at = point;
+            }
+        }
+
+        var pattern = 0L;
+        foreach (var dash in dashes)
+        {
+            pattern += dash;
+        }
+
+        _dashes += dashes.Length * Math.Max(1, length / pattern);
+        if (!(_dashes <= MaxDashes))
+        {
+            throw new HattatImageException("The SVG has too many dashes in this box: the lines are far longer than their dash patterns.");
+        }
+    }
+
+    private Color Tone(Color color)
+    {
+        if (!_grayscale)
+        {
+            return color;
+        }
+
+        var tone = GrayTone.Of(color.Red, color.Green, color.Blue);
+        return Color.FromRgb(tone, tone, tone, color.Alpha);
+    }
+
+    // A width or a length of a dash in units: one unit at least when it is above 0, so that a line of a small drawing is not lost.
+    private static int Measure(double units) => units > 0 ? Math.Max((int)Unit(units), 1) : 0;
+
+    // A number of units to the nearest, as far as an int goes.
+    private static long Unit(double value) =>
+        (long)Math.Clamp(Math.Round(value, MidpointRounding.AwayFromZero), int.MinValue, int.MaxValue);
+
+    private static int Saturate(long value) => (int)Math.Clamp(value, int.MinValue, int.MaxValue);
+}

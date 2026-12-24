@@ -31,15 +31,23 @@ internal static class SvgReader
     private const string SvgNamespace = "http://www.w3.org/2000/svg";
     private const int MaxDepth = 64;
     private const int MaxElements = 50_000;
-    public static SvgDrawing Read(byte[] bytes, SvgOptions options)
+
+    /// <summary>Refuses options that no file can be read with, before anything is read.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><see cref="SvgOptions.MaxBytes"/> is not above 0.</exception>
+    public static void Check(SvgOptions options)
     {
-        ArgumentNullException.ThrowIfNull(bytes);
         ArgumentNullException.ThrowIfNull(options);
         if (options.MaxBytes <= 0)
         {
             throw new ArgumentOutOfRangeException(nameof(options), options.MaxBytes, "The largest size of an SVG must be greater than 0.");
         }
+    }
 
+    public static SvgDrawing Read(byte[] bytes, SvgOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        Check(options);
         if (bytes.Length > options.MaxBytes)
         {
             throw new HattatImageException(string.Create(CultureInfo.InvariantCulture, $"The SVG is larger than {options.MaxBytes} bytes."));

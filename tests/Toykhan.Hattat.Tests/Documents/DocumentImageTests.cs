@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Toykhan.Hattat.Documents;
 using Toykhan.Hattat.Documents.Images;
+using Toykhan.Hattat.Svg;
 using Toykhan.Hattat.Tests.Support;
 
 namespace Toykhan.Hattat.Tests.Documents;
@@ -466,12 +467,21 @@ public class DocumentImageTests
     [Fact]
     public void An_image_keeps_the_bytes_of_the_file_its_size_its_format_and_a_hash_and_is_not_disposable()
     {
-        var fields = typeof(DocumentImage).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var fields = typeof(DocumentImage).GetFields(Fields);
 
         Assert.All(fields, field => Assert.True(
-            field.FieldType == typeof(byte[]) || field.FieldType == typeof(int) || field.FieldType == typeof(ImageFormat),
+            field.FieldType == typeof(byte[]) || field.FieldType == typeof(int) || field.FieldType == typeof(ImageFormat)
+            || field.FieldType == typeof(SvgDrawing),
             $"{field.Name} holds a {field.FieldType.Name}"));
         Assert.False(typeof(IDisposable).IsAssignableFrom(typeof(DocumentImage)));
+
+        // The drawing of an SVG is shapes and numbers: nothing in it is native or has to be disposed.
+        var drawing = typeof(SvgDrawing).Assembly.GetTypes()
+            .Where(type => type == typeof(SvgDrawing) || type == typeof(SvgStroke) || type.IsAssignableTo(typeof(SvgNode)));
+        Assert.All(drawing.SelectMany(type => type.GetFields(Fields)), field => Assert.False(
+            field.FieldType.IsAssignableTo(typeof(IDisposable)) || field.FieldType.Assembly == typeof(SkiaSharp.SKPaint).Assembly,
+            $"{field.DeclaringType!.Name}.{field.Name} holds a {field.FieldType.Name}"));
     }
 
     [Theory]

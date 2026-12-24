@@ -1,4 +1,5 @@
 using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Svg;
 
 namespace Toykhan.Hattat;
 
@@ -19,6 +20,7 @@ public sealed partial class Page
     /// The width or the height of the box is not above 0; its alignment or its fit is not one of the defined values; or its opacity is not a number
     /// from 0 to 1.
     /// </exception>
+    /// <exception cref="HattatImageException">The lines of an SVG drawing have too many dashes in this box.</exception>
     /// <remarks>
     /// <para>
     /// With <see cref="ImageFit.Contain"/> the image is printed at the largest size in the box that keeps its proportions (a small image is made
@@ -33,7 +35,13 @@ public sealed partial class Page
     /// </para>
     /// <para>
     /// An image whose opacity comes to nothing (less than half of one of 255 parts) is not put on the page. If an exception is thrown nothing is added
-    /// to the page. The box is read when this is called: a change of a copy of the box later does not change what is on the page.
+    /// to the page and no warning to the document. The box is read when this is called: a change of a copy of the box later does not change what is
+    /// on the page.
+    /// </para>
+    /// <para>
+    /// An SVG drawing is put on the page as paths: the fit applies to the size of the drawing, and its <c>preserveAspectRatio</c> places the view box
+    /// in that size (with <see cref="ImageFit.Stretch"/> the view box is stretched to the box). What reaches beyond the size of the drawing is cut
+    /// off. Its <see cref="DocumentImage.Warnings"/> are added to <see cref="Document.Warnings"/>.
     /// </para>
     /// </remarks>
     public void AddImage(ImageBox box)
@@ -80,12 +88,6 @@ public sealed partial class Page
         var boxY = Fx(box.Y);
         var boxWidth = Math.Max(Fx(box.Width), 1);
         var boxHeight = Math.Max(Fx(box.Height), 1);
-        var (width, height) = box.Fit switch
-        {
-            ImageFit.Contain => ContainedSize(boxWidth, boxHeight, box.Image.PixelWidth, box.Image.PixelHeight),
-            ImageFit.Cover => CoveringSize(boxWidth, boxHeight, box.Image.PixelWidth, box.Image.PixelHeight),
-            _ => (boxWidth, boxHeight),
-        };
         var (shareX, shareY) = box.Align switch
         {
             ImageAlign.TopLeft => (0, 0),
@@ -98,17 +100,55 @@ public sealed partial class Page
             ImageAlign.Bottom => (1, 2),
             _ => (2, 2),
         };
+        if (box.Image.Drawing is { } drawing)
+        {
+            AddDrawing(drawing, new SvgPlacement(
+                boxX + _leftFixed, boxY + _topFixed, boxWidth, boxHeight, box.Fit, shareX, shareY, box.Grayscale, alpha));
+            return;
+        }
+
+        var (width, height) = box.Fit switch
+        {
+            ImageFit.Contain => ContainedSize(boxWidth, boxHeight, box.Image.PixelWidth, box.Image.PixelHeight),
+            ImageFit.Cover => CoveringSize(boxWidth, boxHeight, box.Image.PixelWidth, box.Image.PixelHeight),
+            _ => (boxWidth, boxHeight),
+        };
 
         // What is over in the box is before the picture; what reaches beyond the box is before the box, so it is taken from its place.
         var x = width > boxWidth ? boxX - Before(width - boxWidth, shareX) : boxX + Before(boxWidth - width, shareX);
         var y = height > boxHeight ? boxY - Before(height - boxHeight, shareY) : boxY + Before(boxHeight - height, shareY);
         ImageClip? clip = width > boxWidth || height > boxHeight ? new ImageClip(boxX, boxY, boxWidth, boxHeight) : null;
-        _entries.Add(new ImageEntry(x, y, width, height, box.Image, box.Grayscale, alpha, clip));
+        _entries.Add(new RasterEntry(x, y, width, height, box.Image, box.Grayscale, alpha, clip));
     }
 
-    // The item of a picture, in a group that cuts it off at the box when it reaches beyond it.
-    private void AddImageItems(List<DisplayItem> items, ImageEntry entry)
+    // The items of a drawing are made here, so that what is wrong with it in this box is known before anything is added, and its warnings go to the
+    // document with it, also when it shows nothing.
+    private void AddDrawing(SvgDrawing drawing, SvgPlacement placement)
     {
+        var (items, unevenStroke) = SvgPlacer.Place(drawing, placement);
+        _document.AddWarnings(drawing.Warnings);
+        if (unevenStroke)
+        {
+            _document.AddWarnings([SvgReport.UnevenStrokeWarning]);
+        }
+
+        if (items.Count > 0)
+        {
+            _entries.Add(new DrawingEntry(items));
+        }
+    }
+
+    // The items of an image: those of a drawing, which are made already, or that of a picture, in a group that cuts it off at the box when it reaches
+    // beyond it.
+    private void AddImageItems(List<DisplayItem> items, ImageEntry image)
+    {
+        if (image is DrawingEntry drawing)
+        {
+            items.AddRange(drawing.Items);
+            return;
+        }
+
+        var entry = (RasterEntry)image;
         var picture = new ImageItem(
             entry.Image, X(entry.X), Y(entry.Y), Saturate(entry.Width), Saturate(entry.Height), entry.Grayscale, entry.Alpha);
         items.Add(entry.Clip is { } clip
@@ -161,6 +201,10 @@ public sealed partial class Page
 
     private readonly record struct ImageClip(long X, long Y, long Width, long Height);
 
-    private sealed record ImageEntry(
-        long X, long Y, long Width, long Height, DocumentImage Image, bool Grayscale, byte Alpha, ImageClip? Clip) : Entry;
+    private abstract record ImageEntry : Entry;
+
+    private sealed record RasterEntry(
+        long X, long Y, long Width, long Height, DocumentImage Image, bool Grayscale, byte Alpha, ImageClip? Clip) : ImageEntry;
+
+    private sealed record DrawingEntry(IReadOnlyList<DisplayItem> Items) : ImageEntry;
 }

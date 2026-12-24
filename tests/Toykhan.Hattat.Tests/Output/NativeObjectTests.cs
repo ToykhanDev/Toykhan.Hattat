@@ -631,4 +631,19 @@ public class NativeObjectTests
             Assert.Throws<HattatImageException>(() => TestImages.Load(TestImages.PngHeaderOnly(20_000, 20_000)));
         });
     }
+
+    [Fact]
+    public void An_output_with_a_drawing_leaves_no_native_object_alive()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SvgSample.Build(fonts).Document;
+
+        AssertNoneLeft("SavePdf", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdf(stream);
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("RenderPage", () => Assert.True(document.RenderPage(0, 72).Length > 0));
+    }
 }

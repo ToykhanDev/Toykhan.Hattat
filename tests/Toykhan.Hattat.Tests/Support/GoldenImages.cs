@@ -107,8 +107,15 @@ internal static class GoldenImages
     /// <summary>The parts of the pages of the orders: each of the five pages, as a whole.</summary>
     public static IReadOnlyList<string> OrderParts { get; } = Enumerable.Range(1, 5).Select(page => $"page {page} of the orders").ToArray();
 
-    /// <summary>Every part that is compared with a golden image: those of the sample pages, of the page of pictures and of the pages of the orders.</summary>
-    public static IReadOnlyList<string> AllParts { get; } = [.. Parts, .. PictureParts, .. OrderParts];
+    /// <summary>The parts of the page of drawings: each drawing, and the whole page.</summary>
+    public static IReadOnlyList<string> DrawingParts { get; } =
+        ["drawing", "drawing-grey-faded", "drawing-cover", "drawing-stretch", "page 1 of drawings"];
+
+    /// <summary>
+    /// Every part that is compared with a golden image: those of the sample pages, of the page of pictures, of the pages of the orders and of the
+    /// page of drawings.
+    /// </summary>
+    public static IReadOnlyList<string> AllParts { get; } = [.. Parts, .. PictureParts, .. OrderParts, .. DrawingParts];
 
     /// <summary>
     /// The kind of system for an operating system and a processor, or null where none of the kinds is it. Only Linux is told by the processor: the golden
@@ -210,6 +217,13 @@ internal static class GoldenImages
         ["faded"] = new(new(1.00000, 0.006, 57), new(0.99, 1.0, 100)),
         ["faded-grey"] = new(new(1.00000, 0.005, 62), new(0.99, 1.0, 100)),
         ["page 1 of pictures"] = new(new(1.00000, 0.006, 715), new(0.99, 1.0, 1100)),
+        // The page of drawings: not measured on this system yet. Each part has the numbers of the page of shapes that differs most on Linux arm64
+        // ("page 2 of the orders"), until a run of CI gives its own.
+        ["drawing"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["drawing-grey-faded"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["drawing-cover"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["drawing-stretch"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["page 1 of drawings"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
         // The five pages of the two orders.
         ["page 1 of the orders"] = new(new(1.00000, 0.031, 961), new(0.99, 1.0, 1450)),
         ["page 2 of the orders"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
@@ -244,6 +258,13 @@ internal static class GoldenImages
         ["faded"] = new(new(1.00000, 0.006, 57), new(0.99, 1.0, 100)),
         ["faded-grey"] = new(new(1.00000, 0.005, 62), new(0.99, 1.0, 100)),
         ["page 1 of pictures"] = new(new(1.00000, 0.006, 715), new(0.99, 1.0, 1100)),
+        // The page of drawings: not measured on this system yet. Each part has the numbers of the page of shapes that differs most on Linux arm64
+        // ("page 2 of the orders"), until a run of CI gives its own.
+        ["drawing"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["drawing-grey-faded"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["drawing-cover"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["drawing-stretch"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["page 1 of drawings"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
         // The five pages of the two orders.
         ["page 1 of the orders"] = new(new(0.98766, 2.861, 88952), new(0.9776, 4.0, 133450)),
         ["page 2 of the orders"] = new(new(0.99538, 1.551, 149159), new(0.9853, 2.0, 223750)),
@@ -278,6 +299,13 @@ internal static class GoldenImages
         ["faded"] = new(new(1.00000, 0.020, 199), new(0.99, 1.0, 300)),
         ["faded-grey"] = new(new(1.00000, 0.005, 62), new(0.99, 1.0, 100)),
         ["page 1 of pictures"] = new(new(1.00000, 0.010, 1198), new(0.99, 1.0, 1800)),
+        // The page of drawings: not measured on this system yet. Each part has the numbers of the page of shapes that differs most on Linux arm64
+        // ("page 2 of the orders"), until a run of CI gives its own.
+        ["drawing"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["drawing-grey-faded"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["drawing-cover"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["drawing-stretch"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        ["page 1 of drawings"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
         // The five pages of the two orders.
         ["page 1 of the orders"] = new(new(0.99952, 1.660, 51694), new(0.9895, 2.5, 77550)),
         ["page 2 of the orders"] = new(new(0.99975, 0.922, 88791), new(0.9897, 1.5, 133200)),

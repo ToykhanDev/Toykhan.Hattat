@@ -1,12 +1,14 @@
 # Images
 
-A picture is loaded once with `DocumentImage.Load` and put on as many pages as wanted with `Page.AddImage`, which takes an `ImageBox`.
+A picture is loaded once with `DocumentImage.Load` and put on as many pages as wanted with `Page.AddImage`, which takes an `ImageBox`. An SVG drawing
+is loaded with `DocumentImage.LoadSvg` and put on a page in the same way (see [SVG drawings](#svg-drawings)).
 
 ## Formats
 
 - PNG, JPEG and WebP. The format is told by the content of the file and not by its name. Of an animated WebP the first frame is drawn, and its size is
   the size of the canvas; the part of the canvas that the first frame does not cover is transparent.
-- Another format (GIF, SVG, BMP or TIFF, for example) is refused with a `HattatImageException` that gives its name.
+- Another format (GIF, BMP or TIFF, for example) is refused with a `HattatImageException` that gives its name. So is an SVG, with a message that
+  names `DocumentImage.LoadSvg`.
 - A file that is cut, or has a damaged header, is refused; no picture is ever drawn in part. So is a PNG with a block that fails its check sum. A JPEG
   and a WebP have no check sum, so damage to the coded data that leaves the file whole and readable is not found.
 - A picture of more than 100 million pixels is refused from its header, before it is decoded.
@@ -26,6 +28,28 @@ out from `PixelWidth` and `PixelHeight`.
   stays. It has no effect with `Stretch`.
 - `Opacity` is from 0 to 1 (the default). A picture that cannot be seen is not put on the page.
 - `Grayscale` draws the picture in grey tones. Its transparency is kept.
+
+## SVG drawings
+
+`DocumentImage.LoadSvg` reads an SVG file (not a compressed svgz). Its drawing is put on the page as vector paths, so it stays sharp at every size.
+
+- Drawn: `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon` and groups (`g`), with `viewBox`, `preserveAspectRatio` and
+  `transform`; fill and stroke colours, `currentColor`, the fill rule, the width, caps, joins, miter limit, dashes and dash offset of a stroke, the
+  opacities, `display` and `visibility`. They may be given as attributes, in `style` attributes or in `<style>` elements with element, class and id
+  selectors.
+- Not drawn: text, gradients, patterns, pictures, `use`, clipping paths, masks, filters and markers, among others. Each is named in a warning (in
+  `DocumentImage.Warnings`, and in `Document.Warnings` once the drawing is on a page); with `SvgOptions.ThrowOnUnsupported` the loading fails.
+- The size of the drawing is its `width` and `height` in CSS pixels (96 to an inch); `PixelWidth` and `PixelHeight` are that size taken up to whole
+  numbers. `Fit`, `Align`, `Opacity` and `Grayscale` mean what they mean for a picture. With `ImageFit.Stretch` the view box is stretched to the box,
+  whatever `preserveAspectRatio` says.
+- What reaches beyond the size of the drawing is cut off.
+- A stroke has one width along its whole length. In a shape that is stretched more along one direction than along the other (by its transforms or by
+  the box) it is drawn with a width between the two, and a warning says so.
+- Nothing outside the file is opened and no script is run. A file of more than `SvgOptions.MaxBytes` bytes (10 million by default), with elements
+  more than 64 deep, more than 50,000 elements, more than 1,000,000 path commands or with far too many dashes for the length of its lines is refused
+  with a `HattatImageException`. So is a box in which the dashes of the lines become far too many, by `Page.AddImage`.
+- Unlike a picture, a drawing is written into the PDF file every time it is put on a page. A logo of some twenty shapes adds a few
+  kilobytes to each page; a large drawing on many pages makes a large file.
 
 ## In the PDF file
 

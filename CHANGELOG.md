@@ -13,8 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   `Page.AddLine` and for `Rectangle.StrokePattern`. The corners of a dashed outline are always filled.
 - WebP pictures (of an animated one the first frame).
 - `ImageBox.Fit`: a picture can cover its box, with what reaches beyond it cut off, or be stretched to it. `ImageBox.Opacity` fades a picture.
-- `SvgOptions` and the warning kind `HattatWarningKind.SvgFeatureNotSupported`, for SVG drawings: the shapes, groups and styles of
-  a drawing are read, and what is not supported is named in a warning (or fails the reading, with `ThrowOnUnsupported`).
+- SVG drawings: `DocumentImage.LoadSvg` reads the shapes, groups and styles of a drawing, and `Page.AddImage` puts it on a page as vector paths.
+  What is not supported is named in a warning (`HattatWarningKind.SvgFeatureNotSupported`, `DocumentImage.Warnings`), or fails the reading with
+  `SvgOptions.ThrowOnUnsupported`.
 
 ### Changed
 

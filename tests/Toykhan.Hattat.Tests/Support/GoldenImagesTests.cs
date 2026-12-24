@@ -57,6 +57,15 @@ public class GoldenImagesTests
         return Enumerable.Range(1, pages).Select(page => $"page {page} of the orders").Order(StringComparer.Ordinal).ToArray();
     }
 
+    // The parts of the page of drawings: each region of the drawing sample, and the whole page.
+    private static string[] PartsOfTheDrawings()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = SvgSample.Build(fonts);
+        var pages = Enumerable.Range(1, document.Pages.Count).Select(page => $"page {page} of drawings");
+        return regions.Select(region => region.Name).Concat(pages).Order(StringComparer.Ordinal).ToArray();
+    }
+
     private static readonly ImageSystem[] OtherSystems = [ImageSystem.LinuxArm64, ImageSystem.Windows, ImageSystem.MacOS];
 
     // ---- the kinds of system -----------------------------------------------------------------------------------------------
@@ -110,11 +119,13 @@ public class GoldenImagesTests
         var sample = PartsOfTheSample();
         var pictures = PartsOfThePictures();
         var orders = PartsOfTheOrders();
-        var parts = sample.Concat(pictures).Concat(orders).Order(StringComparer.Ordinal).ToArray();
+        var drawings = PartsOfTheDrawings();
+        var parts = sample.Concat(pictures).Concat(orders).Concat(drawings).Order(StringComparer.Ordinal).ToArray();
 
         OrdinalAssert.Equal(sample, GoldenImages.Parts.Order(StringComparer.Ordinal).ToArray());
         OrdinalAssert.Equal(pictures, GoldenImages.PictureParts.Order(StringComparer.Ordinal).ToArray());
         OrdinalAssert.Equal(orders, GoldenImages.OrderParts.Order(StringComparer.Ordinal).ToArray());
+        OrdinalAssert.Equal(drawings, GoldenImages.DrawingParts.Order(StringComparer.Ordinal).ToArray());
         OrdinalAssert.Equal(parts, GoldenImages.AllParts.Order(StringComparer.Ordinal).ToArray());
         foreach (var system in Enum.GetValues<ImageSystem>())
         {
@@ -135,7 +146,7 @@ public class GoldenImagesTests
     public void A_part_is_in_one_list_of_parts_only()
     {
         // The parts of the sample document stay as they are (the test above holds it); those of the pictures and of the orders are in lists of their own.
-        var all = GoldenImages.Parts.Concat(GoldenImages.PictureParts).Concat(GoldenImages.OrderParts).ToArray();
+        var all = GoldenImages.Parts.Concat(GoldenImages.PictureParts).Concat(GoldenImages.OrderParts).Concat(GoldenImages.DrawingParts).ToArray();
 
         Assert.Equal(all.Length, all.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(all.Length, GoldenImages.AllParts.Count);

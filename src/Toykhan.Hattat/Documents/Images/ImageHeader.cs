@@ -276,7 +276,7 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
         return format switch
         {
             ImageFormat.Unknown => $"The format of the image is unknown; {Accepted}",
-            ImageFormat.Svg => $"The image is an SVG; {Accepted}",
+            ImageFormat.Svg => $"The image is an SVG: load it with DocumentImage.LoadSvg. Here {Accepted}",
             _ => $"The image is a {NameOf(format)}; {Accepted}",
         };
     }
