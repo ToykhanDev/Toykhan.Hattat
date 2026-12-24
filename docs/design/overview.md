@@ -5,9 +5,9 @@ as each part is built.
 
 ## Status
 
-The four layers below are built: text layout, the document model (text, lines, rectangles and PNG and JPEG pictures), the Skia backend with its PDF
+The four layers below are built: text layout, the document model (text, lines, rectangles and PNG, JPEG and WebP pictures), the Skia backend with its PDF
 and PNG output, and the report engine, which is a package of its own (`Toykhan.Hattat.Reports`). An SVG subset, links and document metadata are not
-built yet, and the parts of this page that tell of them (and of WebP images) say what is planned. What a version contains is described in the
+built yet, and the parts of this page that tell of them say what is planned. What a version contains is described in the
 [README](../../README.md) and in the [changelog](../../CHANGELOG.md).
 
 ## Goals
@@ -55,7 +55,7 @@ generates the tables again on every change and fails if the committed ones diffe
 
 ### Document model
 
-A document is a list of pages; a page holds positioned elements: text box, line, rectangle and image (PNG or JPEG; SVG and
+A document is a list of pages; a page holds positioned elements: text box, line, rectangle and image (PNG, JPEG or WebP; SVG and
 link areas are planned). Lengths are carried by a length type with millimetre and point helpers; the internal unit is the point
 (1/72 inch). Page size, orientation and margins are per page. Colours are sRGB. Elements overlap in drawing
 order.

@@ -71,3 +71,19 @@ Toykhan.Hattat.DocumentOptions.Title.get -> string?
 Toykhan.Hattat.DocumentOptions.Title.init -> void
 Toykhan.Hattat.DocumentOptions.Created.get -> System.DateTimeOffset?
 Toykhan.Hattat.DocumentOptions.Created.init -> void
+Toykhan.Hattat.ImageBox.Fit.get -> Toykhan.Hattat.ImageFit
+Toykhan.Hattat.ImageBox.Fit.init -> void
+Toykhan.Hattat.ImageBox.Opacity.get -> double
+Toykhan.Hattat.ImageBox.Opacity.init -> void
+Toykhan.Hattat.ImageFit
+Toykhan.Hattat.ImageFit.Contain = 0 -> Toykhan.Hattat.ImageFit
+Toykhan.Hattat.ImageFit.Cover = 1 -> Toykhan.Hattat.ImageFit
+Toykhan.Hattat.ImageFit.Stretch = 2 -> Toykhan.Hattat.ImageFit
+Toykhan.Hattat.HattatWarningKind.SvgFeatureNotSupported = 4 -> Toykhan.Hattat.HattatWarningKind
+Toykhan.Hattat.SvgOptions
+Toykhan.Hattat.SvgOptions.MaxBytes.get -> int
+Toykhan.Hattat.SvgOptions.MaxBytes.init -> void
+Toykhan.Hattat.SvgOptions.ThrowOnUnsupported.get -> bool
+Toykhan.Hattat.SvgOptions.ThrowOnUnsupported.init -> void
+static Toykhan.Hattat.DocumentImage.LoadSvg(System.IO.Stream! stream, Toykhan.Hattat.SvgOptions? options = null) -> Toykhan.Hattat.DocumentImage!
+Toykhan.Hattat.DocumentImage.Warnings.get -> System.Collections.Generic.IReadOnlyList<Toykhan.Hattat.HattatWarning!>!

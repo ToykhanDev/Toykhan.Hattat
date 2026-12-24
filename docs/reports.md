@@ -151,7 +151,7 @@ Each element has an `X` and a `Y`. `X` is the distance of its left edge from the
 | `PageNumberElement` | The page number and the number of pages, in `Pattern`. The default is `{page} / {pages}`. |
 | `LineElement` | A horizontal or a vertical line. |
 | `RectangleElement` | A rectangle, filled, outlined or both. |
-| `ImageElement` | A PNG or JPEG picture (see [Images](#images)). |
+| `ImageElement` | A PNG, JPEG or WebP picture (see [Images](#images)). |
 
 A text element is a box with a designed `Width` and `Height`, both above 0. It has a `Style`, and its lines are set by
 `Align`, `Direction`, `VerticalAlign` (`Top` by default, or `Middle`), `Background`, `CanGrow` and `MaxLines`. A page header,
@@ -681,7 +681,7 @@ goes on to a new page.
 
 ## Images
 
-An `ImageElement` is a box with a designed `Width` and `Height`. A PNG or a JPEG picture is drawn in it, at the largest
+An `ImageElement` is a box with a designed `Width` and `Height`. A PNG, JPEG or WebP picture is drawn in it, at the largest
 size that keeps its proportions and that the box allows. Where the picture stands in the box when the box has room over
 is given by `Align`. The default is the middle.
 
@@ -691,7 +691,7 @@ is given by `Align`. The default is the middle.
   the picture is written to the file once.
 - An empty value draws nothing and gives no warning. A key that has no image draws nothing and gives a `MissingImage` warning.
 - `Grayscale` draws the picture in grey tones. Its transparency is kept.
-- A picture that is cut, or has a damaged header, or that is not a PNG or a JPEG, is refused when it is loaded with `DocumentImage.Load`, which throws
+- A picture that is cut, or has a damaged header, or that is not a PNG, a JPEG or a WebP, is refused when it is loaded with `DocumentImage.Load`, which throws
   a `HattatImageException`. So is a PNG with a block of its pixels or of its palette that fails its check sum (a block of another kind, a comment for
   example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found; the picture is then wrong
   where the damage is.
@@ -967,7 +967,7 @@ The two errors of the template above are in one exception: the font family `Gara
 - A note that marks a document as cut.
 - A template that is read from a JSON file. A template is a C# object.
 - Averages, minimums and maximums. Only `Sum` and `Count` are available.
-- SVG, WebP, QR codes and bar codes. Only PNG and JPEG pictures are available.
+- SVG, QR codes and bar codes. Only PNG, JPEG and WebP pictures are available.
 - Dashed lines and underlined text.
 - Several copies of a report in one file, and page numbers that restart for each document in a file. `{page}` counts the
   pages of the report.

@@ -1,8 +1,10 @@
+using System.Buffers.Binary;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using Toykhan.Hattat.Documents;
 using Toykhan.Hattat.Documents.Images;
+using Toykhan.Hattat.Svg;
 using Toykhan.Hattat.Tests.Support;
 
 namespace Toykhan.Hattat.Tests.Documents;
@@ -315,7 +317,6 @@ public class DocumentImageTests
     public static TheoryData<string, string> OtherFormats => new()
     {
         { "GIF", "GIF" },
-        { "WebP", "WebP" },
         { "SVG", "SVG" },
         { "BMP", "BMP" },
         { "TIFF", "TIFF" },
@@ -325,7 +326,6 @@ public class DocumentImageTests
     private static byte[] OtherFile(string name) => name switch
     {
         "GIF" => TestImages.Gif(),
-        "WebP" => TestImages.WebP(),
         "SVG" => TestImages.Svg(),
         "BMP" => TestImages.Bmp(),
         "TIFF" => TestImages.Tiff(),
@@ -339,7 +339,7 @@ public class DocumentImageTests
         var failure = Assert.Throws<HattatImageException>(() => TestImages.Load(OtherFile(file)));
 
         Assert.Contains(named, failure.Message, StringComparison.Ordinal);
-        Assert.Contains("PNG and JPEG", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("PNG, JPEG and WebP", failure.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -467,12 +467,21 @@ public class DocumentImageTests
     [Fact]
     public void An_image_keeps_the_bytes_of_the_file_its_size_its_format_and_a_hash_and_is_not_disposable()
     {
-        var fields = typeof(DocumentImage).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        const BindingFlags Fields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var fields = typeof(DocumentImage).GetFields(Fields);
 
         Assert.All(fields, field => Assert.True(
-            field.FieldType == typeof(byte[]) || field.FieldType == typeof(int) || field.FieldType == typeof(ImageFormat),
+            field.FieldType == typeof(byte[]) || field.FieldType == typeof(int) || field.FieldType == typeof(ImageFormat)
+            || field.FieldType == typeof(SvgDrawing),
             $"{field.Name} holds a {field.FieldType.Name}"));
         Assert.False(typeof(IDisposable).IsAssignableFrom(typeof(DocumentImage)));
+
+        // The drawing of an SVG is shapes and numbers: nothing in it is native or has to be disposed.
+        var drawing = typeof(SvgDrawing).Assembly.GetTypes()
+            .Where(type => type == typeof(SvgDrawing) || type == typeof(SvgStroke) || type.IsAssignableTo(typeof(SvgNode)));
+        Assert.All(drawing.SelectMany(type => type.GetFields(Fields)), field => Assert.False(
+            field.FieldType.IsAssignableTo(typeof(IDisposable)) || field.FieldType.Assembly == typeof(SkiaSharp.SKPaint).Assembly,
+            $"{field.DeclaringType!.Name}.{field.Name} holds a {field.FieldType.Name}"));
     }
 
     [Theory]
@@ -890,6 +899,401 @@ public class DocumentImageTests
         var image = TestImages.Load(file);
 
         Assert.Equal(turns ? (4, 8) : (8, 4), (image.PixelWidth, image.PixelHeight));
+    }
+
+    // ---- WebP ------------------------------------------------------------------------------------------------------------------
+
+    private static SkiaSharp.SKColor Halves(int x, int width) => x < width / 2 ? SkiaSharp.SKColors.Red : SkiaSharp.SKColors.Blue;
+
+    // The three kinds of file, and the name of the first block of each.
+    private static byte[] WebPOfKind(string kind, int width = 16, int height = 8) => kind switch
+    {
+        "VP8 " => TestImages.WebP(width, height, (x, _) => Halves(x, width)),
+        "VP8L" => TestImages.WebP(width, height, (x, _) => Halves(x, width), lossless: true),
+        _ => TestImages.WebP(width, height, (x, _) => Halves(x, width).WithAlpha((byte)(x < width / 2 ? 128 : 255))),
+    };
+
+    [Theory]
+    [InlineData("VP8 ")]
+    [InlineData("VP8L")]
+    [InlineData("VP8X")]
+    public void The_size_of_a_WebP_is_read_from_its_first_block_and_the_file_is_loaded(string kind)
+    {
+        var file = WebPOfKind(kind, 301, 17);
+        Assert.Equal(kind, Encoding.ASCII.GetString(file, 12, 4));
+
+        var header = ImageHeader.Read(file);
+        var image = TestImages.Load(file);
+
+        Assert.Equal(new ImageHeader(ImageFormat.WebP, 301, 17), header);
+        Assert.Equal((301, 17), (image.PixelWidth, image.PixelHeight));
+        Assert.Equal(ImageFormat.WebP, image.Format);
+    }
+
+    [Theory]
+    [InlineData("VP8 ")]
+    [InlineData("VP8L")]
+    [InlineData("VP8X")]
+    public void The_size_of_a_WebP_is_read_from_the_header_alone_when_the_rest_of_the_file_is_not_there(string kind)
+    {
+        var header = kind switch
+        {
+            "VP8 " => TestImages.WebPLossyHeaderOnly(640, 480),
+            "VP8L" => TestImages.WebPLosslessHeaderOnly(640, 480),
+            _ => TestImages.WebPExtendedHeaderOnly(640, 480),
+        };
+
+        Assert.Equal(new ImageHeader(ImageFormat.WebP, 640, 480), ImageHeader.Read(header));
+    }
+
+    [Theory]
+    [InlineData("VP8X", 10_000, 10_000, true)]
+    [InlineData("VP8X", 10_001, 10_000, false)]
+    [InlineData("VP8X", 16_777_216, 16_777_216, false)]
+    [InlineData("VP8L", 16_384, 16_384, false)]
+    [InlineData("VP8L", 16_384, 6_103, true)]
+    [InlineData("VP8 ", 16_383, 16_383, false)]
+    public void A_WebP_of_more_than_a_hundred_million_pixels_is_refused_from_its_header(string kind, int width, int height, bool accepted)
+    {
+        var header = kind switch
+        {
+            "VP8 " => TestImages.WebPLossyHeaderOnly(width, height),
+            "VP8L" => TestImages.WebPLosslessHeaderOnly(width, height),
+            _ => TestImages.WebPExtendedHeaderOnly(width, height),
+        };
+
+        if (accepted)
+        {
+            Assert.Equal(new ImageHeader(ImageFormat.WebP, width, height), ImageHeader.Read(header));
+            return;
+        }
+
+        var read = Assert.Throws<HattatImageException>(() => ImageHeader.Read(header));
+        var load = Assert.Throws<HattatImageException>(() => TestImages.Load(header));
+        Assert.Contains("100 million", read.Message, StringComparison.Ordinal);
+        Assert.Contains("100 million", load.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("VP8 ")]
+    [InlineData("VP8L")]
+    [InlineData("VP8X")]
+    public void Half_a_WebP_and_a_WebP_that_is_one_byte_short_are_refused_as_not_complete(string kind)
+    {
+        // The decoder takes a file that is one byte short as whole; the size that the start of the file gives is what says it is not.
+        var file = WebPOfKind(kind);
+
+        foreach (var length in new[] { file.Length / 2, file.Length - 1, 31 })
+        {
+            var failure = Assert.Throws<HattatImageException>(() => TestImages.Load(file[..length]));
+            Assert.Contains("not complete", failure.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("VP8 ")]
+    [InlineData("VP8L")]
+    [InlineData("VP8X")]
+    public void A_WebP_that_is_cut_and_says_the_shorter_size_is_refused(string kind)
+    {
+        var file = TestImages.WebP(64, 64, (x, y) => new SkiaSharp.SKColor((byte)(x * 37), (byte)(y * 91), (byte)(x * y), (byte)(kind == "VP8X" ? 200 : 255)),
+            lossless: kind == "VP8L");
+        var cut = file[..(file.Length * 3 / 4 / 2 * 2)];
+        BinaryPrimitives.WriteInt32LittleEndian(cut.AsSpan(4), cut.Length - 8);
+
+        Assert.Throws<HattatImageException>(() => TestImages.Load(cut));
+    }
+
+    [Theory]
+    [InlineData("VP8 ")]
+    [InlineData("VP8L")]
+    public void A_WebP_whose_data_is_damaged_is_refused_as_damaged(string kind)
+    {
+        var file = WebPOfKind(kind);
+        file.AsSpan(file.Length / 2).Fill(0x55);
+
+        var failure = Assert.Throws<HattatImageException>(() => TestImages.Load(file));
+
+        Assert.Contains("WebP image is damaged", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_WebP_whose_start_is_not_that_of_a_picture_is_damaged_or_not_complete()
+    {
+        var noKeyFrame = TestImages.WebPLossyHeaderOnly(4, 4);
+        noKeyFrame[20] |= 1;
+        var noStartCode = TestImages.WebPLossyHeaderOnly(4, 4);
+        noStartCode[23] = 0;
+        var noSignature = TestImages.WebPLosslessHeaderOnly(4, 4);
+        noSignature[20] = 0;
+        var otherBlock = TestImages.Riff(TestImages.Block("JUNK", new byte[16]));
+        var noSize = TestImages.Riff(TestImages.Block("VP8 ", [0x10, 0, 0, 0x9D, 0x01, 0x2A, 0, 0, 4, 0]));
+
+        foreach (var file in new[] { noKeyFrame, noStartCode, noSignature, otherBlock, noSize })
+        {
+            var failure = Assert.Throws<HattatImageException>(() => ImageHeader.Read(file));
+            Assert.Contains("WebP image is damaged", failure.Message, StringComparison.Ordinal);
+        }
+
+        foreach (var length in new[] { 12, 19, 24 })
+        {
+            var failure = Assert.Throws<HattatImageException>(() => ImageHeader.Read(TestImages.WebPExtendedHeaderOnly(4, 4).AsSpan(0, length)));
+            Assert.Contains("WebP image is not complete", failure.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_WebP_whose_canvas_is_not_the_size_of_its_data_is_refused()
+    {
+        var file = TestImages.WebPWithExifOrientation(WebPOfKind("VP8L"), 32, 8, 1);
+
+        Assert.Throws<HattatImageException>(() => TestImages.Load(file));
+    }
+
+    [Fact]
+    public void A_WebP_that_has_bytes_after_its_end_is_loaded()
+    {
+        byte[] file = [.. WebPOfKind("VP8L"), 1, 2, 3, 4];
+
+        Assert.Equal((16, 8), (TestImages.Load(file).PixelWidth, TestImages.Load(file).PixelHeight));
+    }
+
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(4, false)]
+    [InlineData(5, true)]
+    [InlineData(6, true)]
+    [InlineData(7, true)]
+    [InlineData(8, true)]
+    public void The_size_of_a_WebP_is_that_of_the_turn_the_file_asks_for_applied(int orientation, bool turns)
+    {
+        var file = TestImages.WebPWithExifOrientation(WebPOfKind("VP8L"), 16, 8, orientation);
+
+        var image = TestImages.Load(file);
+
+        Assert.Equal(turns ? (8, 16) : (16, 8), (image.PixelWidth, image.PixelHeight));
+    }
+
+    [Fact]
+    public void The_size_of_an_animated_WebP_is_that_of_its_canvas()
+    {
+        var frame = WebPOfKind("VP8L");
+
+        var image = TestImages.Load(TestImages.AnimatedWebP(32, 20, 16, 8, frame, frame));
+
+        Assert.Equal((32, 20), (image.PixelWidth, image.PixelHeight));
+    }
+
+    [Fact]
+    public void An_animated_WebP_that_is_cut_is_refused()
+    {
+        var frame = WebPOfKind("VP8L");
+        var file = TestImages.AnimatedWebP(16, 8, 16, 8, frame, frame);
+
+        var failure = Assert.Throws<HattatImageException>(() => TestImages.Load(file[..^20]));
+
+        Assert.Contains("not complete", failure.Message, StringComparison.Ordinal);
+    }
+
+    // ---- fit and opacity -------------------------------------------------------------------------------------------------------
+
+    private static void Put(Document document, ImageBox box) => document.AddPage(PageSize.A4, Length.Zero).AddImage(box);
+
+    private static ImageBox Box(DocumentImage image, double width, double height, ImageFit fit, ImageAlign align = ImageAlign.Center) => new()
+    {
+        X = Length.Pt(10), Y = Length.Pt(20), Width = Length.Pt(width), Height = Length.Pt(height), Image = image, Fit = fit, Align = align,
+    };
+
+    private static IReadOnlyList<DisplayItem> ItemsOf(ImageBox box)
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        Put(document, box);
+        return document.BuildDisplayLists()[0].Items;
+    }
+
+    [Fact]
+    public void The_fit_is_contain_and_the_opacity_is_one_unless_they_are_given()
+    {
+        var image = TestImages.Load(Flat(4, 2));
+        var box = new ImageBox { Width = Length.Pt(10), Height = Length.Pt(10), Image = image };
+
+        Assert.Equal(ImageFit.Contain, box.Fit);
+        Assert.Equal(1.0, box.Opacity);
+        Assert.Equal(new ImageItem(image, 0, 160, 640, 320, Grayscale: false), Assert.Single(ItemsOf(box)));
+    }
+
+    [Theory]
+    [InlineData(ImageAlign.TopLeft)]
+    [InlineData(ImageAlign.Top)]
+    [InlineData(ImageAlign.TopRight)]
+    [InlineData(ImageAlign.Left)]
+    [InlineData(ImageAlign.Center)]
+    [InlineData(ImageAlign.Right)]
+    [InlineData(ImageAlign.BottomLeft)]
+    [InlineData(ImageAlign.Bottom)]
+    [InlineData(ImageAlign.BottomRight)]
+    public void A_picture_that_covers_its_box_keeps_the_part_that_the_alignment_names_and_is_clipped_to_the_box(ImageAlign align)
+    {
+        // A picture of 4 x 2 in a box of 50 x 100 pt is 200 x 100 pt, with 150 pt over across; in a box of 100 x 20 pt it is 100 x 50 pt, with
+        // 30 pt over down. The alignment says which part stays: the share of what is over that is left out before the box is 0, half or all of it.
+        var image = TestImages.Load(Flat(4, 2));
+        var (horizontal, vertical) = Share(align);
+
+        var tall = Assert.IsType<GroupItem>(Assert.Single(ItemsOf(Box(image, 50, 100, ImageFit.Cover, align))));
+        var wide = Assert.IsType<GroupItem>(Assert.Single(ItemsOf(Box(image, 100, 20, ImageFit.Cover, align))));
+
+        Assert.Equal((640, 1280, 3200, 6400, (byte)255), (tall.ClipXFixed!.Value, tall.ClipYFixed, tall.ClipWidthFixed, tall.ClipHeightFixed, tall.Alpha));
+        Assert.Equal(new ImageItem(image, 640 - (int)Before(9600, horizontal), 1280, 12800, 6400, Grayscale: false), Assert.Single(tall.Items));
+        Assert.Equal((640, 1280, 6400, 1280), (wide.ClipXFixed!.Value, wide.ClipYFixed, wide.ClipWidthFixed, wide.ClipHeightFixed));
+        Assert.Equal(new ImageItem(image, 640, 1280 - (int)Before(1920, vertical), 6400, 3200, Grayscale: false), Assert.Single(wide.Items));
+    }
+
+    [Theory]
+    [InlineData(3, 7, 10, 24, 0, -7)]
+    [InlineData(7, 3, 24, 10, -7, 0)]
+    [InlineData(23, 10, 23, 10, -6, 0)]
+    public void The_side_that_does_not_fit_exactly_is_taken_up_and_half_of_what_is_over_is_taken_down(
+        int pixelWidth, int pixelHeight, int width, int height, int x, int y)
+    {
+        // A box of 10 x 10 units (1/64 pt).
+        var box = new ImageBox
+        {
+            Width = Length.Pt(10.0 / 64), Height = Length.Pt(10.0 / 64), Image = TestImages.Load(Flat(pixelWidth, pixelHeight)), Fit = ImageFit.Cover,
+        };
+
+        var item = Assert.IsType<ImageItem>(Assert.Single(Assert.IsType<GroupItem>(Assert.Single(ItemsOf(box))).Items));
+
+        Assert.Equal((x, y, width, height), (item.XFixed, item.YFixed, item.WidthFixed, item.HeightFixed));
+    }
+
+    [Fact]
+    public void A_picture_that_covers_a_box_of_its_own_proportions_has_no_group()
+    {
+        var image = TestImages.Load(Flat(4, 2));
+
+        var covered = Assert.Single(ItemsOf(Box(image, 40, 20, ImageFit.Cover)));
+
+        Assert.Equal(new ImageItem(image, 640, 1280, 2560, 1280, Grayscale: false), covered);
+    }
+
+    [Fact]
+    public void The_margin_is_added_to_the_clip_of_a_picture_that_covers_its_box()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A4, Length.Pt(5)).AddImage(Box(TestImages.Load(Flat(4, 2)), 50, 100, ImageFit.Cover, ImageAlign.TopLeft));
+
+        var group = Assert.IsType<GroupItem>(Assert.Single(document.BuildDisplayLists()[0].Items));
+
+        Assert.Equal((960, 1600), (group.ClipXFixed!.Value, group.ClipYFixed));
+        Assert.Equal((960, 1600), (((ImageItem)group.Items[0]).XFixed, ((ImageItem)group.Items[0]).YFixed));
+    }
+
+    [Theory]
+    [InlineData(1, 100)]
+    [InlineData(100, 1)]
+    public void A_side_that_covers_more_than_a_number_of_32_bits_stops_at_the_largest_number(int pixelWidth, int pixelHeight)
+    {
+        var image = TestImages.Load(Flat(pixelWidth, pixelHeight));
+        var (width, height) = pixelWidth < pixelHeight ? (1e300, 1.0) : (1.0, 1e300);
+
+        foreach (var align in Enum.GetValues<ImageAlign>())
+        {
+            var box = new ImageBox { Width = Length.Pt(width), Height = Length.Pt(height), Image = image, Fit = ImageFit.Cover, Align = align };
+            var group = Assert.IsType<GroupItem>(Assert.Single(ItemsOf(box)));
+            var item = Assert.IsType<ImageItem>(Assert.Single(group.Items));
+            Assert.Equal(int.MaxValue, pixelWidth < pixelHeight ? item.HeightFixed : item.WidthFixed);
+        }
+    }
+
+    [Theory]
+    [InlineData(ImageAlign.TopLeft)]
+    [InlineData(ImageAlign.Center)]
+    [InlineData(ImageAlign.BottomRight)]
+    public void A_stretched_picture_is_the_box_whatever_the_alignment(ImageAlign align)
+    {
+        var image = TestImages.Load(Flat(4, 2));
+
+        var item = Assert.Single(ItemsOf(Box(image, 50, 100, ImageFit.Stretch, align)));
+
+        Assert.Equal(new ImageItem(image, 640, 1280, 3200, 6400, Grayscale: false), item);
+    }
+
+    [Theory]
+    [InlineData(1.0, 255)]
+    [InlineData(0.999, 255)]
+    [InlineData(0.5, 128)]
+    [InlineData(0.25, 64)]
+    [InlineData(0.002, 1)]
+    public void The_alpha_of_an_item_is_the_opacity_of_the_box_in_255_parts(double opacity, int alpha)
+    {
+        var box = Box(TestImages.Load(Flat(4, 2)), 40, 20, ImageFit.Contain) with { Opacity = opacity };
+
+        Assert.Equal(alpha, Assert.IsType<ImageItem>(Assert.Single(ItemsOf(box))).Alpha);
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.0019)]
+    public void A_picture_that_cannot_be_seen_is_not_put_on_the_page(double opacity)
+    {
+        foreach (var fit in Enum.GetValues<ImageFit>())
+        {
+            Assert.Empty(ItemsOf(Box(TestImages.Load(Flat(4, 2)), 50, 100, fit) with { Opacity = opacity }));
+        }
+    }
+
+    [Theory]
+    [InlineData(-0.001)]
+    [InlineData(1.001)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void An_opacity_that_is_not_from_nothing_to_one_is_refused_and_nothing_is_added(double opacity)
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Zero);
+        var box = Box(TestImages.Load(Flat(4, 2)), 40, 20, ImageFit.Contain) with { Opacity = opacity };
+
+        var failure = Assert.Throws<ArgumentOutOfRangeException>(() => page.AddImage(box));
+
+        Assert.Equal("box", failure.ParamName);
+        Assert.Equal(0, ItemCount(document));
+    }
+
+    [Fact]
+    public void A_fit_that_is_not_one_of_the_three_is_refused_even_for_a_picture_that_cannot_be_seen()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Zero);
+        var image = TestImages.Load(Flat(4, 2));
+
+        foreach (var fit in new[] { (ImageFit)3, (ImageFit)(-1) })
+        {
+            var box = Box(image, 40, 20, fit) with { Opacity = 0 };
+            Assert.Equal("box", Assert.Throws<ArgumentOutOfRangeException>(() => page.AddImage(box)).ParamName);
+        }
+
+        Assert.Equal(0, ItemCount(document));
+    }
+
+    [Fact]
+    public void A_covered_and_faded_picture_is_a_group_in_the_display_list_and_the_alpha_is_on_its_line()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        Put(document, Box(TestImages.Load(Flat(4, 2)), 50, 100, ImageFit.Cover) with { Opacity = 0.5, Grayscale = true });
+
+        var text = DisplayListWriter.Write(document.BuildDisplayLists());
+
+        Assert.Contains("group clip=640,1280,3200,6400 alpha=255\n", text, StringComparison.Ordinal);
+        Assert.Contains("image x=-4160 y=1280 width=12800 height=6400 pixels=4x2 gray=1 sha256=", text, StringComparison.Ordinal);
+        Assert.Contains(" alpha=128\n", text, StringComparison.Ordinal);
     }
 
     // ---- what a page does with a picture -------------------------------------------------------------------------------------

@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace Toykhan.Hattat.Documents.Images;
 
-/// <summary>The formats of image files that the library knows by their first bytes: the two it draws, and the ones it refuses by name.</summary>
+/// <summary>The formats of image files that the library knows by their first bytes: the three it draws, and the ones it refuses by name.</summary>
 internal enum ImageFormat
 {
     /// <summary>The bytes are none of the formats that are known.</summary>
@@ -32,8 +32,8 @@ internal enum ImageFormat
 }
 
 /// <summary>
-/// What the start of an image file says: its format and, for PNG and JPEG, its size in pixels as it is stored (before a turn that the file asks for).
-/// The size is read from the bytes alone, so that a file that has too many pixels is refused before anything is decoded.
+/// What the start of an image file says: its format and, for PNG, JPEG and WebP, its size in pixels as it is stored (before a turn that the file asks
+/// for; for an animated WebP the size of its canvas). The size is read from the bytes alone, so that a file that has too many pixels is refused before anything is decoded.
 /// </summary>
 internal readonly record struct ImageHeader(ImageFormat Format, int Width, int Height)
 {
@@ -50,6 +50,10 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
     // the size.
     private const int PngSizeEnd = 8 + 4 + 4 + 8;
 
+    // The shortest start of a WebP that has the size: the header of the file (12 bytes), the header of its first block (8), and the data that has the
+    // size of each kind of block: 10 bytes of "VP8 " and "VP8X", 5 of "VP8L".
+    private const int WebPFirstBlock = 12 + 8;
+
     // How far into a file the tag of an SVG may be: a text that has an XML declaration, a comment and a doctype before it is still found.
     private const int SvgSearch = 4096;
 
@@ -59,17 +63,17 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
     private static ReadOnlySpan<byte> Utf8Mark => [0xEF, 0xBB, 0xBF];
 
     /// <summary>Reads the start of a file.</summary>
-    /// <param name="bytes">The file, or the start of it (a PNG needs its first 24 bytes, a JPEG the bytes up to its frame).</param>
+    /// <param name="bytes">The file, or the start of it (a PNG needs its first 24 bytes, a JPEG the bytes up to its frame, a WebP its first 30).</param>
     /// <returns>The format and the size.</returns>
     /// <exception cref="HattatImageException">
-    /// The file has no bytes; its format is not PNG or JPEG (the message gives a known format by its name); the start of the file is cut off or does
+    /// The file has no bytes; its format is not PNG, JPEG or WebP (the message gives a known format by its name); the start of the file is cut off or does
     /// not make sense; the picture has more than <see cref="MaxPixels"/> pixels; or a PNG has a side of more than <see cref="MaxPngSide"/>.
     /// </exception>
     public static ImageHeader Read(ReadOnlySpan<byte> bytes)
     {
         if (bytes.IsEmpty)
         {
-            throw new HattatImageException("The stream has no bytes; an image of PNG or JPEG is expected.");
+            throw new HattatImageException("The stream has no bytes; an image of PNG, JPEG or WebP is expected.");
         }
 
         var format = FormatOf(bytes);
@@ -77,6 +81,7 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
         {
             ImageFormat.Png => ReadPng(bytes),
             ImageFormat.Jpeg => ReadJpeg(bytes),
+            ImageFormat.WebP => ReadWebP(bytes),
             _ => throw new HattatImageException(Refusal(format)),
         };
 
@@ -161,6 +166,33 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
         }
     }
 
+    /// <summary>
+    /// Refuses a WebP that is shorter than its start says: the header of the file gives the number of bytes that follow it. The decoder of Skia takes a
+    /// file that is a byte short as whole, so the number is looked at here. Bytes that come after it are not read.
+    /// </summary>
+    /// <param name="bytes">The whole file, whose first 8 bytes <see cref="Read"/> has seen.</param>
+    /// <exception cref="HattatImageException">The file ends before the number of bytes that its header gives.</exception>
+    public static void RequireWholeWebP(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length - 8L < BinaryPrimitives.ReadUInt32LittleEndian(bytes[4..]))
+        {
+            throw new HattatImageException("The WebP image is not complete: the file ends before all of it was read.");
+        }
+    }
+
+    /// <summary>The name of a format as a message gives it.</summary>
+    public static string NameOf(ImageFormat format) => format switch
+    {
+        ImageFormat.Png => "PNG",
+        ImageFormat.Jpeg => "JPEG",
+        ImageFormat.Gif => "GIF",
+        ImageFormat.WebP => "WebP",
+        ImageFormat.Svg => "SVG",
+        ImageFormat.Bmp => "BMP",
+        ImageFormat.Tiff => "TIFF",
+        _ => "unknown",
+    };
+
     private static HattatImageException NotWhole() =>
         new("The JPEG image is not complete: the file ends before all of it was read.");
 
@@ -238,15 +270,91 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
             && text[..Math.Min(text.Length, SvgSearch)].IndexOf("<svg"u8) >= 0;
     }
 
-    private static string Refusal(ImageFormat format) => format switch
+    private static string Refusal(ImageFormat format)
     {
-        ImageFormat.Gif => "The image is a GIF; only PNG and JPEG images are accepted.",
-        ImageFormat.WebP => "The image is a WebP; only PNG and JPEG images are accepted.",
-        ImageFormat.Svg => "The image is an SVG; only PNG and JPEG images are accepted.",
-        ImageFormat.Bmp => "The image is a BMP; only PNG and JPEG images are accepted.",
-        ImageFormat.Tiff => "The image is a TIFF; only PNG and JPEG images are accepted.",
-        _ => "The format of the image is unknown; only PNG and JPEG images are accepted.",
-    };
+        const string Accepted = "only PNG, JPEG and WebP images are accepted.";
+        return format switch
+        {
+            ImageFormat.Unknown => $"The format of the image is unknown; {Accepted}",
+            ImageFormat.Svg => $"The image is an SVG: load it with DocumentImage.LoadSvg. Here {Accepted}",
+            _ => $"The image is a {NameOf(format)}; {Accepted}",
+        };
+    }
+
+    // The size is in the first block of a WebP: "VP8 " (a lossy frame), "VP8L" (a lossless one) or "VP8X" (the canvas of a file that has blocks of its
+    // own for transparency, EXIF or animation).
+    private static ImageHeader ReadWebP(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length < WebPFirstBlock)
+        {
+            throw CutWebP();
+        }
+
+        var block = bytes.Slice(12, 4);
+        var data = bytes[WebPFirstBlock..];
+        int width;
+        int height;
+        if (block.SequenceEqual("VP8X"u8))
+        {
+            // The flags (4 bytes), then the width and the height of the canvas minus 1, 3 bytes each.
+            if (data.Length < 10)
+            {
+                throw CutWebP();
+            }
+
+            width = 1 + Number24(data[4..]);
+            height = 1 + Number24(data[7..]);
+        }
+        else if (block.SequenceEqual("VP8L"u8))
+        {
+            // The signature (1 byte), then 14 bits of the width minus 1 and 14 of the height minus 1.
+            if (data.Length < 5)
+            {
+                throw CutWebP();
+            }
+
+            if (data[0] != 0x2F)
+            {
+                throw DamagedWebP();
+            }
+
+            var bits = BinaryPrimitives.ReadUInt32LittleEndian(data[1..]);
+            width = 1 + (int)(bits & 0x3FFF);
+            height = 1 + (int)((bits >> 14) & 0x3FFF);
+        }
+        else if (block.SequenceEqual("VP8 "u8))
+        {
+            // The tag of the frame (3 bytes, whose lowest bit is 0 for a key frame), the start code, and 14 bits each of the width and the height.
+            if (data.Length < 10)
+            {
+                throw CutWebP();
+            }
+
+            if ((data[0] & 1) != 0 || !data.Slice(3, 3).SequenceEqual((ReadOnlySpan<byte>)[0x9D, 0x01, 0x2A]))
+            {
+                throw DamagedWebP();
+            }
+
+            width = BinaryPrimitives.ReadUInt16LittleEndian(data[6..]) & 0x3FFF;
+            height = BinaryPrimitives.ReadUInt16LittleEndian(data[8..]) & 0x3FFF;
+            if (width == 0 || height == 0)
+            {
+                throw DamagedWebP();
+            }
+        }
+        else
+        {
+            throw DamagedWebP();
+        }
+
+        return new ImageHeader(ImageFormat.WebP, width, height);
+    }
+
+    private static int Number24(ReadOnlySpan<byte> bytes) => bytes[0] | (bytes[1] << 8) | (bytes[2] << 16);
+
+    private static HattatImageException CutWebP() => new("The WebP image is not complete: the file ends inside its header.");
+
+    private static HattatImageException DamagedWebP() => new("The WebP image is damaged: its header is not what it is to be.");
 
     // The size is in the first block of a PNG (after the signature: 4 bytes of length, "IHDR", then the width and the height as 4 bytes each).
     private static ImageHeader ReadPng(ReadOnlySpan<byte> bytes)

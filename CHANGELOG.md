@@ -17,6 +17,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   ASCII are percent encoded, and a server name is written in punycode.
 - Document information in the PDF: `DocumentOptions.Title`, `Author`, `Subject`, `Keywords`, `Creator` and `Created`. A field that is not given is
   not written, and the date is written in UTC, so that the file does not depend on the time zone of the machine.
+- WebP pictures (of an animated one the first frame).
+- `ImageBox.Fit`: a picture can cover its box, with what reaches beyond it cut off, or be stretched to it. `ImageBox.Opacity` fades a picture.
+- SVG drawings: `DocumentImage.LoadSvg` reads the shapes, groups and styles of a drawing, and `Page.AddImage` puts it on a page as vector paths.
+  What is not supported is named in a warning (`HattatWarningKind.SvgFeatureNotSupported`, `DocumentImage.Warnings`), or fails the reading with
+  `SvgOptions.ThrowOnUnsupported`.
+
+### Changed
+
+- Two pictures that were loaded from the same bytes are written into a PDF file once.
 
 ### Fixed
 

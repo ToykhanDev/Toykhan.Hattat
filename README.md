@@ -12,7 +12,7 @@ template and rows of data into a paginated document, is in the package `Toykhan.
 **Version 0.3, a first preview. The API may still change before 1.0.**
 
 This version lays out multilingual text itself, builds documents in code (pages with text boxes, lines, rectangles and
-PNG or JPEG pictures) and writes them as PDF files and PNG page images. The text layout is measured against the Unicode
+PNG, JPEG or WebP pictures) and writes them as PDF files and PNG page images. The text layout is measured against the Unicode
 conformance files, and the same input gives the same lines on every supported system. What is in this version and what
 is not is listed below.
 
@@ -102,8 +102,8 @@ In this version:
   of lines or a height with an ellipsis, and measurement. Unicode 17.0.0. See [docs/text-layout.md](docs/text-layout.md).
 - A document model in code: pages of any size with margins, text boxes, lines, rectangles and pictures. Lengths in millimetres
   or points.
-- PNG and JPEG pictures, placed in a box at the largest size that keeps their proportions, and drawn in grey tones if asked.
-  See [docs/output.md](docs/output.md).
+- PNG, JPEG and WebP pictures, fitted into a box (contained, covering it or stretched), and faded or drawn in grey tones if asked.
+  See [docs/images.md](docs/images.md).
 - The banded report engine, in the package `Toykhan.Hattat.Reports`: a template of sections and elements, and rows of data,
   become a paginated document. See [docs/reports.md](docs/reports.md).
 - PDF output with real text (it can be selected, searched and copied; fonts are embedded as subsets), and PNG output of any page at 1

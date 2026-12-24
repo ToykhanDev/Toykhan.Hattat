@@ -352,8 +352,86 @@ internal static class TestImages
     /// <summary>The start of a GIF file.</summary>
     public static byte[] Gif() => Encoding.ASCII.GetBytes("GIF89a\u0001\0\u0001\0\0\0\0;");
 
-    /// <summary>The start of a WebP file.</summary>
-    public static byte[] WebP() => [.. "RIFF"u8, 0x1A, 0, 0, 0, .. "WEBPVP8L"u8, 0x0D, 0, 0, 0, 0x2F, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    /// <summary>
+    /// A WebP made by the encoder of Skia. A lossless one is a file with a "VP8L" block, a lossy one that has no transparency a file with a "VP8 "
+    /// block, and a lossy one with transparency a file with a "VP8X" block. The bytes are those of the version of Skia.
+    /// </summary>
+    public static byte[] WebP(int width, int height, Func<int, int, SKColor> pixel, bool lossless = false, float quality = 95)
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                bitmap.SetPixel(x, y, pixel(x, y));
+            }
+        }
+
+        using var pixels = bitmap.PeekPixels();
+        var compression = lossless ? SKWebpEncoderCompression.Lossless : SKWebpEncoderCompression.Lossy;
+        using var data = pixels.Encode(new SKWebpEncoderOptions(compression, lossless ? 100 : quality))
+            ?? throw new InvalidOperationException("The WebP could not be written.");
+        return data.ToArray();
+    }
+
+    /// <summary>The same WebP (of a "VP8 " or a "VP8L" block) with a "VP8X" block and a block of EXIF that holds the orientation.</summary>
+    public static byte[] WebPWithExifOrientation(byte[] webp, int width, int height, int orientation)
+    {
+        byte[] exif =
+        [
+            (byte)'M', (byte)'M', 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08,
+            0x00, 0x01,
+            0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, (byte)orientation, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00,
+        ];
+        return Riff(Block("VP8X", ExtendedData(0x08, width, height)), webp[12..], Block("EXIF", exif));
+    }
+
+    /// <summary>An animated WebP of a canvas, with one frame for each of the files (each of a "VP8 " or a "VP8L" block) at the top left.</summary>
+    public static byte[] AnimatedWebP(int canvasWidth, int canvasHeight, int frameWidth, int frameHeight, params byte[][] frames)
+    {
+        var blocks = new List<byte[]> { Block("VP8X", ExtendedData(0x02, canvasWidth, canvasHeight)), Block("ANIM", new byte[6]) };
+        blocks.AddRange(frames.Select(frame => Block(
+            "ANMF", [0, 0, 0, 0, 0, 0, .. Number24(frameWidth - 1), .. Number24(frameHeight - 1), .. Number24(100), 0, .. frame.AsSpan(12)])));
+        return Riff([.. blocks]);
+    }
+
+    /// <summary>A WebP that has a "VP8X" block with the size of its canvas and nothing after it.</summary>
+    public static byte[] WebPExtendedHeaderOnly(int width, int height) => Riff(Block("VP8X", ExtendedData(0, width, height)));
+
+    /// <summary>A WebP that has a lossless block with the size and nothing after it.</summary>
+    public static byte[] WebPLosslessHeaderOnly(int width, int height)
+    {
+        var data = new byte[5];
+        data[0] = 0x2F;
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(1), (uint)(width - 1) | ((uint)(height - 1) << 14));
+        return Riff(Block("VP8L", data));
+    }
+
+    /// <summary>A WebP that has the start of a lossy frame with the size and nothing after it.</summary>
+    public static byte[] WebPLossyHeaderOnly(int width, int height) => Riff(Block(
+        "VP8 ", [0x10, 0x00, 0x00, 0x9D, 0x01, 0x2A, (byte)width, (byte)(width >> 8), (byte)height, (byte)(height >> 8)]));
+
+    /// <summary>A RIFF file of the blocks of a WebP (or of the bytes that already are blocks), with the size of the file in its start.</summary>
+    public static byte[] Riff(params byte[][] blocks)
+    {
+        var body = blocks.SelectMany(block => block).ToArray();
+        var size = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(size, body.Length + 4);
+        return [.. "RIFF"u8, .. size, .. "WEBP"u8, .. body];
+    }
+
+    /// <summary>A block of a WebP: its name, its length and its data, with a byte of padding when the length is odd.</summary>
+    public static byte[] Block(string name, byte[] data)
+    {
+        var length = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(length, data.Length);
+        return [.. Encoding.ASCII.GetBytes(name), .. length, .. data, .. new byte[data.Length & 1]];
+    }
+
+    private static byte[] ExtendedData(byte flags, int width, int height) => [flags, 0, 0, 0, .. Number24(width - 1), .. Number24(height - 1)];
+
+    private static byte[] Number24(int value) => [(byte)value, (byte)(value >> 8), (byte)(value >> 16)];
 
     /// <summary>A small SVG file.</summary>
     public static byte[] Svg() => Encoding.UTF8.GetBytes(

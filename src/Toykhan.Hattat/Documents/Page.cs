@@ -171,13 +171,7 @@ public sealed partial class Page
                     AddRectangleItems(items, rect);
                     break;
                 case ImageEntry image:
-                    items.Add(new ImageItem(
-                        image.Image,
-                        X(image.X),
-                        Y(image.Y),
-                        Saturate(image.Width),
-                        Saturate(image.Height),
-                        image.Grayscale));
+                    AddImageItems(items, image);
                     break;
                 case LinkEntry link:
                     items.Add(new LinkItem(X(link.X), Y(link.Y), Saturate(link.Width), Saturate(link.Height), link.Address));
@@ -304,6 +298,4 @@ public sealed partial class Page
 
     private sealed record RectEntry(long X, long Y, long Width, long Height, Color Fill, Color Stroke, long StrokeWidth, long Dash, long Gap)
         : Entry;
-
-    private sealed record ImageEntry(long X, long Y, long Width, long Height, DocumentImage Image, bool Grayscale) : Entry;
 }
