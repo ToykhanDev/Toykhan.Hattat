@@ -8,7 +8,8 @@ using UglyToad.PdfPig.Annotations;
 
 namespace Toykhan.Hattat.Tests.Docs;
 
-/// <summary>The invoice that the sample program makes (<c>samples/HelloHattat</c>): the code is the file of the program, compiled into the tests.</summary>
+/// <summary>The invoice that the sample program makes (<c>samples/HelloHattat</c>): the code is the file of the program, compiled into the
+/// tests.</summary>
 public class SampleInvoiceTests
 {
     private static string Root { get; } = FindRepositoryRoot();

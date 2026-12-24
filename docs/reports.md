@@ -186,6 +186,9 @@ A line may not be made of more than 100,000 dashes, and the check of the templat
 `Length`. A vertical line and the sides of an outline can grow with their section, so they are tried at the height of the page of the template, and
 a line or an outline of a pattern is not drawn longer than that: what is below is off the page.
 
+A dotted or finely dashed outline around every row has a price: the outline is written into the file dash by dash, so a long report takes
+noticeably more time and its PDF is many times larger than with a solid outline. Both grow with the number of rows.
+
 **A rule that runs through several sections.** A vertical line in each of several sections that lie one under the other is one rule to the
 reader, such as the line between the columns of a table. Drawn as separate lines, the place where one ends and the next begins is rarely on a
 pixel of the page, and the row of pixels there is paler than the rest, so such lines are drawn as one. An opaque vertical line goes on from an
@@ -851,7 +854,13 @@ var template = new ReportTemplate
             Height = Length.Mm(7),
             Elements =
             [
-                new ColumnElement { Column = "title", Width = Length.Mm(80), Height = Length.Mm(6), Style = new TextStyle { FontFamily = "Noto Sans" } },
+                new ColumnElement
+                {
+                    Column = "title",
+                    Width = Length.Mm(80),
+                    Height = Length.Mm(6),
+                    Style = new TextStyle { FontFamily = "Noto Sans" },
+                },
             ],
         },
     ],
@@ -879,8 +888,8 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "information.pdf")))
 
 ## Warnings and errors
 
-`ReportResult.Warnings` says what the report has to say about its data and its template. What the fonts need is said by
-`Document.Warnings`. A warning is given once for each kind of warning and element, with the number of times it happened.
+`ReportResult.Warnings` says what the report has to say about its data and its template. What the fonts need, and which features of the SVG
+drawings are not drawn, is said by `Document.Warnings`. A warning is given once for each kind of warning and element, with the number of times it happened.
 The exceptions are `MissingColumn` and `MissingParameter`: each is given once for each name, however many elements use that name, and its
 place is the first one that met it. A warning never contains a value of a row. A warning does not stop the report.
 
@@ -940,7 +949,7 @@ foreach (var warning in result.Warnings)
     Console.WriteLine($"{warning.Kind} at {warning.Path} ({warning.Count}): {warning.Message}");
 }
 
-// What the fonts have to say (a character that no font has, for example) is in the warnings of the document.
+// What the fonts and the drawings have to say (a character that no font has, for example) is in the warnings of the document.
 foreach (var warning in result.Document.Warnings)
 {
     Console.WriteLine($"{warning.Kind}: {warning.Message}");
@@ -1043,6 +1052,7 @@ The two errors of the template above are in one exception: the font family `Gara
 - Striped rows (a different colour for every other row).
 - A note that marks a document as cut.
 - A template that is read from a JSON file. A template is a C# object.
+- A link element in a template. A link is added after `Report.Render`, with `Page.AddLink` on a page of `ReportResult.Document.Pages`.
 - Averages, minimums and maximums. Only `Sum` and `Count` are available.
 - QR codes and bar codes.
 - Several copies of a report in one file, and page numbers that restart for each document in a file. `{page}` counts the

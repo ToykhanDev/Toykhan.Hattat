@@ -20,7 +20,8 @@ namespace Toykhan.Hattat;
 /// <b>Drawing order.</b> What is added to a page is drawn in the order in which it was added; the later lies over the earlier.
 /// </para>
 /// <para>
-/// <b>Warnings.</b> What the library has to say about the fonts of the texts of all pages is in <see cref="Warnings"/>, each once.
+/// <b>Warnings.</b> What the library has to say about the fonts of the texts of all pages,
+/// and about the parts of the SVG drawings on them that are not drawn, is in <see cref="Warnings"/>, each once.
 /// </para>
 /// <para>
 /// <b>Threads.</b> A document is set up by one thread: adding pages, and text, lines and rectangles to them, is not supported on two threads at

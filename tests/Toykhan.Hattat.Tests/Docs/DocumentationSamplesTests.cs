@@ -599,7 +599,8 @@ public sealed partial class DocumentationSamplesTests
     {
         // The folders of a person on Linux, on macOS and on Windows (tools/check-package.sh looks for the same in the libraries of a package).
         var places = new[] { "/home/", "/Users/", "C:\\Users" };
-        foreach (var path in MarkdownDocumentsUnder(RepositoryRoot).Concat(["samples/HelloHattat/Program.cs", "samples/HelloHattat/Invoice.cs", "samples/HelloHattat/logo.svg"]))
+        string[] sample = ["samples/HelloHattat/Program.cs", "samples/HelloHattat/Invoice.cs", "samples/HelloHattat/logo.svg"];
+        foreach (var path in MarkdownDocumentsUnder(RepositoryRoot).Concat(sample))
         {
             var text = File.ReadAllText(Path.Combine(RepositoryRoot, path.Replace('/', Path.DirectorySeparatorChar)));
             foreach (var place in places)
@@ -628,7 +629,8 @@ public sealed partial class DocumentationSamplesTests
     [Fact]
     public void The_sample_program_says_that_its_texts_are_invented()
     {
-        Assert.True(Words("samples/HelloHattat/Invoice.cs").Contains("The texts are invented.", StringComparison.Ordinal), "The sample program does not say that its texts are invented.");
+        var says = Words("samples/HelloHattat/Invoice.cs").Contains("The texts are invented.", StringComparison.Ordinal);
+        Assert.True(says, "The sample program does not say that its texts are invented.");
     }
 
     // The Turkish words of the sample program are those of no place (it says that its texts are invented, and the name of a city is not), and they show the letters that only
@@ -661,6 +663,8 @@ public sealed partial class DocumentationSamplesTests
     [InlineData("docs/design/overview.md", "are planned")]
     [InlineData("docs/design/overview.md", "Metadata, links and a creation time are not written yet")]
     [InlineData("docs/output.md", "Another format (GIF, SVG,")]
+    [InlineData("docs/reports.md", "Dashed lines and underlined text")]
+    [InlineData("docs/reports.md", "SVG, QR codes and bar codes. Only PNG, JPEG and WebP pictures are available")]
     public void The_pages_do_not_say_what_the_code_no_longer_does(string path, string sentence)
     {
         Assert.False(Words(path).Contains(sentence, StringComparison.Ordinal), $"{path} still says '{sentence}'.");
@@ -680,7 +684,25 @@ public sealed partial class DocumentationSamplesTests
     [InlineData("docs/reports.md", "`Underline` and `Strikethrough` of a `Style` draw a line under the text or through it")]
     [InlineData("docs/reports.md", "has parts that are not drawn, or not as the file says")]
     [InlineData("docs/reports.md", "is told only by `Document.Warnings`")]
+    [InlineData("docs/reports.md", "A link element in a template. A link is added after `Report.Render`, with `Page.AddLink`")]
+    [InlineData("docs/reports.md", "What the fonts need, and which features of the SVG drawings are not drawn, is said by `Document.Warnings`")]
+    [InlineData("docs/reports.md", "A dotted or finely dashed outline around every row has a price")]
+    [InlineData("src/Toykhan.Hattat.Reports/ReportResult.cs", "about fonts and about the parts of SVG drawings")]
+    [InlineData("src/Toykhan.Hattat/Documents/Document.cs", "and about the parts of the SVG drawings on them that are not drawn, is in")]
+    [InlineData("samples/HelloHattat/Program.cs", "text in three languages")]
     public void The_pages_say_what_the_code_does(string path, string sentence) => AssertSays(path, sentence);
+
+    // What the page on images says about a style sheet is about the drawings, not about the pictures in the PDF file.
+    [Fact]
+    public void The_style_sheet_of_a_drawing_is_told_with_the_drawings()
+    {
+        var page = Words("docs/images.md");
+        var from = page.IndexOf("## SVG drawings", StringComparison.Ordinal);
+        var to = page.IndexOf("## In the PDF file", StringComparison.Ordinal);
+        var told = page.IndexOf("<?xml-stylesheet?>", StringComparison.Ordinal);
+
+        Assert.InRange(told, from, to);
+    }
 
     // What is read back from the file is the source text with two exceptions (U+0000 is not written, and a surrogate that has no pair is read back as U+FFFD), as docs/output.md
     // says (The_pages_say_what_the_code_does locks that page). The comment of SavePdf, which is what a program shows of the method, said that U+0000 was the one exception and
@@ -2160,7 +2182,13 @@ public sealed partial class DocumentationSamplesTests
                     Height = Length.Mm(7),
                     Elements =
                     [
-                        new ColumnElement { Column = "title", Width = Length.Mm(80), Height = Length.Mm(6), Style = new TextStyle { FontFamily = "Noto Sans" } },
+                        new ColumnElement
+                        {
+                            Column = "title",
+                            Width = Length.Mm(80),
+                            Height = Length.Mm(6),
+                            Style = new TextStyle { FontFamily = "Noto Sans" },
+                        },
                     ],
                 },
             ],
@@ -2236,7 +2264,7 @@ public sealed partial class DocumentationSamplesTests
             Console.WriteLine($"{warning.Kind} at {warning.Path} ({warning.Count}): {warning.Message}");
         }
 
-        // What the fonts have to say (a character that no font has, for example) is in the warnings of the document.
+        // What the fonts and the drawings have to say (a character that no font has, for example) is in the warnings of the document.
         foreach (var warning in result.Document.Warnings)
         {
             Console.WriteLine($"{warning.Kind}: {warning.Message}");

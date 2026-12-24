@@ -1,7 +1,7 @@
 using HelloHattat;
 
 // The invoice of a bookshop that does not exist (Invoice.cs): a drawing as the logo, underlined text, dashed lines, a link, the information of the
-// document and text in three scripts. The files are written to the "out" folder at the root of the repository.
+// document and text in three languages. The files are written to the "out" folder at the root of the repository.
 var root = FindRepositoryRoot();
 var sample = Path.Combine(root, "samples", "HelloHattat");
 var outputFolder = Path.Combine(root, "out");

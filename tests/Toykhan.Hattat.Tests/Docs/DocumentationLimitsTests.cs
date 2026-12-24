@@ -20,13 +20,16 @@ public sealed partial class DocumentationSamplesTests
         AssertSays("docs/lines-and-links.md", $"dashes of {Number(dash / 64)} widths of the line with gaps of {Number(gap / 64)} widths");
         AssertSays("docs/lines-and-links.md", $"dashes of {Number(dot / 64)} width with gaps of {Number(dotGap / 64)} width");
         AssertSays("docs/lines-and-links.md", $"more than {Grouped(Constant(typeof(Page), "MostDashes"))} dashes");
+        AssertSays("docs/reports.md", $"more than {Grouped(Constant(typeof(Page), "MostDashes"))} dashes");
 
         AssertSays("docs/lines-and-links.md", $"at most {Grouped(Constant(typeof(LinkAddress), "LongestAddress"))} characters");
-        AssertSays("docs/lines-and-links.md", $"at most {Number(Constant(typeof(LinkAddress), "LongestLabel"))} characters and the whole name at most {Number(Constant(typeof(LinkAddress), "LongestName"))}");
+        var label = Number(Constant(typeof(LinkAddress), "LongestLabel"));
+        AssertSays("docs/lines-and-links.md", $"at most {label} characters and the whole name at most {Number(Constant(typeof(LinkAddress), "LongestName"))}");
 
         // In thousandths of the size of the text.
         AssertSays("docs/lines-and-links.md", $"a thickness of {Percent(Constant(typeof(FontLineMetrics), "DefaultThickness"))}");
-        AssertSays("docs/lines-and-links.md", $"top {Percent(-Constant(typeof(FontLineMetrics), "DefaultUnderlineTop"))} of the size under the baseline");
+        var underlineTop = Percent(-Constant(typeof(FontLineMetrics), "DefaultUnderlineTop"));
+        AssertSays("docs/lines-and-links.md", $"top {underlineTop} of the size under the baseline");
         AssertSays("docs/lines-and-links.md", $"{Percent(Constant(typeof(FontLineMetrics), "DefaultStrikeoutTop"))} of the size above it");
         AssertSays("docs/lines-and-links.md", $"above a fifth ({Percent(1000 / Constant(typeof(FontLineMetrics), "ThickestPerEm"))}) of the size");
 

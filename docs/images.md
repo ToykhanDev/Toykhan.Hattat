@@ -39,6 +39,7 @@ out from `PixelWidth` and `PixelHeight`.
   selectors.
 - Not drawn: text, gradients, patterns, pictures, `use`, clipping paths, masks, filters and markers, among others. Each is named in a warning (in
   `DocumentImage.Warnings`, and in `Document.Warnings` once the drawing is on a page); with `SvgOptions.ThrowOnUnsupported` the loading fails.
+- A style sheet that is named by `<?xml-stylesheet?>` is not read, and no warning says so: a drawing that needs one is drawn without it.
 - The geometry of a shape is read from its attributes. A width, a radius, a `d` or another part of it that CSS gives with another value is named in a
   warning, and so are CSS properties such as `rotate`, `scale` and `translate`. A condition (`requiredExtensions`, `systemLanguage` or
   `requiredFeatures`) is not looked at: the element is drawn, and a warning names the condition.
@@ -67,6 +68,5 @@ out from `PixelWidth` and `PixelHeight`.
 - A CMYK JPEG is accepted, converted to RGB and written without loss; the file has no CMYK colours.
 - An EXIF block can say where a photograph was taken. To keep that out of a PDF that others will read, remove the EXIF block from the file before it
   is loaded.
-- A style sheet that is named by `<?xml-stylesheet?>` is not read, and no warning says so: a drawing that needs one is drawn without it.
 
 More about how the outputs draw pictures, their colour profiles and their memory is in [output.md](output.md#pictures).
