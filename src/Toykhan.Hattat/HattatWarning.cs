@@ -1,6 +1,6 @@
 namespace Toykhan.Hattat;
 
-/// <summary>The kind of a warning the library reports about a font choice or a missing character.</summary>
+/// <summary>The kind of a warning the library reports: a font choice, a missing character, or a part of an SVG drawing that is not drawn.</summary>
 public enum HattatWarningKind
 {
     /// <summary>A character has no glyph in the chosen font.</summary>
@@ -21,9 +21,18 @@ public enum HattatWarningKind
 
     /// <summary>No font of the requested family was registered.</summary>
     FontFamilyNotFound,
+
+    /// <summary>
+    /// An SVG drawing has something that the library does not support, which is left out or, where the message says so, drawn in a simpler way. It is
+    /// reported once for each feature of a drawing, and the message names the feature.
+    /// </summary>
+    SvgFeatureNotSupported,
 }
 
-/// <summary>A warning about a font choice or a missing character. It never changes the output silently: the application decides what to do with it.</summary>
+/// <summary>
+/// A warning about a font choice, a missing character or a part of an SVG drawing that is not drawn. It never changes the output silently: the
+/// application decides what to do with it.
+/// </summary>
 /// <param name="Kind">What the warning is about.</param>
 /// <param name="Message">A readable description in English.</param>
 public sealed record HattatWarning(HattatWarningKind Kind, string Message);

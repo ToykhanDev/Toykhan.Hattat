@@ -51,3 +51,9 @@ Toykhan.Hattat.ImageFit
 Toykhan.Hattat.ImageFit.Contain = 0 -> Toykhan.Hattat.ImageFit
 Toykhan.Hattat.ImageFit.Cover = 1 -> Toykhan.Hattat.ImageFit
 Toykhan.Hattat.ImageFit.Stretch = 2 -> Toykhan.Hattat.ImageFit
+Toykhan.Hattat.HattatWarningKind.SvgFeatureNotSupported = 4 -> Toykhan.Hattat.HattatWarningKind
+Toykhan.Hattat.SvgOptions
+Toykhan.Hattat.SvgOptions.MaxBytes.get -> int
+Toykhan.Hattat.SvgOptions.MaxBytes.init -> void
+Toykhan.Hattat.SvgOptions.ThrowOnUnsupported.get -> bool
+Toykhan.Hattat.SvgOptions.ThrowOnUnsupported.init -> void

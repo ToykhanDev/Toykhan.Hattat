@@ -16,6 +16,9 @@ internal ref struct SvgScanner(ReadOnlySpan<char> text)
     /// <summary>The character at the place; U+0000 at the end.</summary>
     public readonly char Current => At(_at);
 
+    /// <summary>What has not been read.</summary>
+    public readonly ReadOnlySpan<char> Rest => _text[_at..];
+
     public void Advance() => _at++;
 
     /// <summary>The white space of SVG: space, tab, line feed, form feed and carriage return.</summary>
