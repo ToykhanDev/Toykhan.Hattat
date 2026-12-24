@@ -458,6 +458,40 @@ public sealed class ReportNewElementsTests
         Assert.Contains("too many dashes", error.Message, StringComparison.Ordinal);
     }
 
+    // The sides of an outline lie between its corners, two stroke widths shorter than the rectangle. A side that stretches is cut at the height of
+    // the page, so the check tries it that long, and a top or bottom side as long as it is. With 1/64 pt of dash and of gap a side of 3125 pt has
+    // as many dashes as it may have: at 1/64 pt more the check refuses it, so Render never fails for it.
+    [Theory]
+    [InlineData("height", 0, true)]
+    [InlineData("height", 1, false)]
+    [InlineData("width", 0, true)]
+    [InlineData("width", 1, false)]
+    public void A_side_of_an_outline_is_tried_as_long_as_it_is_drawn(string measure, int over, bool right)
+    {
+        var side = Length.Pt(3125 + (over / 64.0));
+        var tall = measure == "height";
+        var element = new RectangleElement
+        {
+            Width = tall ? Length.Pt(100) : Length.Pt(side.Points + 2), Height = tall ? Length.Pt(5_000) : Length.Pt(10),
+            Stroke = Color.Black, StrokeWidth = Length.Pt(1), StrokePattern = Fine(1, 1),
+        };
+        var template = Template(Detail(tall ? 5_000 : 20, element)) with
+        {
+            PageSize = new PageSize(Length.Pt(4_000), tall ? side : PageSize.A4.Height),
+        };
+
+        if (right)
+        {
+            using var fonts = TestFonts.Collection();
+            Assert.Single(Drawn.Lists(Render(fonts, template, Rows(1)))[0].Items.OfType<PathItem>());
+            return;
+        }
+
+        var error = Assert.Single(Errors(template));
+        Assert.Equal("Sections[0].Elements[0]", error.Path);
+        Assert.Contains("pattern of the outline makes too many dashes", error.Message, StringComparison.Ordinal);
+    }
+
     // A pattern is tried only on measures that are right: a wrong one has its own error, and no other that would come from trying it.
     [Theory]
     [InlineData("vertical length", "length of the line")]
