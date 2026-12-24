@@ -19,12 +19,16 @@ Toykhan.Hattat.Reports.ImageElement.Align.get -> Toykhan.Hattat.ImageAlign
 Toykhan.Hattat.Reports.ImageElement.Align.init -> void
 Toykhan.Hattat.Reports.ImageElement.Column.get -> string?
 Toykhan.Hattat.Reports.ImageElement.Column.init -> void
+Toykhan.Hattat.Reports.ImageElement.Fit.get -> Toykhan.Hattat.ImageFit
+Toykhan.Hattat.Reports.ImageElement.Fit.init -> void
 Toykhan.Hattat.Reports.ImageElement.Grayscale.get -> bool
 Toykhan.Hattat.Reports.ImageElement.Grayscale.init -> void
 Toykhan.Hattat.Reports.ImageElement.Height.get -> Toykhan.Hattat.Length
 Toykhan.Hattat.Reports.ImageElement.Height.init -> void
 Toykhan.Hattat.Reports.ImageElement.Key.get -> string?
 Toykhan.Hattat.Reports.ImageElement.Key.init -> void
+Toykhan.Hattat.Reports.ImageElement.Opacity.get -> double
+Toykhan.Hattat.Reports.ImageElement.Opacity.init -> void
 Toykhan.Hattat.Reports.ImageElement.Width.get -> Toykhan.Hattat.Length
 Toykhan.Hattat.Reports.ImageElement.Width.init -> void
 Toykhan.Hattat.Reports.LineElement
@@ -34,6 +38,8 @@ Toykhan.Hattat.Reports.LineElement.Length.get -> Toykhan.Hattat.Length
 Toykhan.Hattat.Reports.LineElement.Length.init -> void
 Toykhan.Hattat.Reports.LineElement.Orientation.get -> Toykhan.Hattat.Reports.LineOrientation
 Toykhan.Hattat.Reports.LineElement.Orientation.init -> void
+Toykhan.Hattat.Reports.LineElement.Pattern.get -> Toykhan.Hattat.LinePattern!
+Toykhan.Hattat.Reports.LineElement.Pattern.init -> void
 Toykhan.Hattat.Reports.LineElement.StretchToSection.get -> bool
 Toykhan.Hattat.Reports.LineElement.StretchToSection.init -> void
 Toykhan.Hattat.Reports.LineElement.Thickness.get -> Toykhan.Hattat.Length
@@ -58,11 +64,14 @@ Toykhan.Hattat.Reports.RectangleElement.StretchToSection.get -> bool
 Toykhan.Hattat.Reports.RectangleElement.StretchToSection.init -> void
 Toykhan.Hattat.Reports.RectangleElement.Stroke.get -> Toykhan.Hattat.Color
 Toykhan.Hattat.Reports.RectangleElement.Stroke.init -> void
+Toykhan.Hattat.Reports.RectangleElement.StrokePattern.get -> Toykhan.Hattat.LinePattern!
+Toykhan.Hattat.Reports.RectangleElement.StrokePattern.init -> void
 Toykhan.Hattat.Reports.RectangleElement.StrokeWidth.get -> Toykhan.Hattat.Length
 Toykhan.Hattat.Reports.RectangleElement.StrokeWidth.init -> void
 Toykhan.Hattat.Reports.RectangleElement.Width.get -> Toykhan.Hattat.Length
 Toykhan.Hattat.Reports.RectangleElement.Width.init -> void
 Toykhan.Hattat.Reports.Report
+Toykhan.Hattat.Reports.ReportWarningKind.ImagePartNotDrawn = 7 -> Toykhan.Hattat.Reports.ReportWarningKind
 static Toykhan.Hattat.Reports.Report.Render(Toykhan.Hattat.Reports.ReportTemplate! template, Toykhan.Hattat.Reports.ReportData! data, Toykhan.Hattat.Reports.ReportOptions! options, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Toykhan.Hattat.Reports.ReportResult!
 Toykhan.Hattat.Reports.ReportData
 Toykhan.Hattat.Reports.ReportData.Columns.get -> System.Collections.Generic.IReadOnlyList<string!>!

@@ -269,15 +269,22 @@ internal sealed class ReportRenderer
                     DrawLine(page, line, element, y);
                     break;
                 case RectangleElement rectangle:
+                    // A dashed outline that is higher than a page can be is cut: its sides end 14,400 pt below its top, and its bottom side lies
+                    // below that, off the page.
+                    var stroke = ReportUnits.Of(rectangle.StrokeWidth);
+                    var height = rectangle.StrokePattern == LinePattern.Solid
+                        ? element.Height
+                        : Math.Min(element.Height, ReportUnits.LongestPageSide + stroke);
                     page.AddRectangle(new Rectangle
                     {
                         X = ReportUnits.ToLength(ReportUnits.Of(rectangle.X)),
                         Y = ReportUnits.ToLength(y),
                         Width = ReportUnits.ToLength(ReportUnits.Of(rectangle.Width)),
-                        Height = ReportUnits.ToLength(element.Height),
+                        Height = ReportUnits.ToLength(height),
                         Fill = rectangle.Fill,
                         Stroke = rectangle.Stroke,
-                        StrokeWidth = ReportUnits.ToLength(ReportUnits.Of(rectangle.StrokeWidth)),
+                        StrokeWidth = ReportUnits.ToLength(stroke),
+                        StrokePattern = rectangle.StrokePattern,
                     });
                     break;
                 case ImageElement image:
@@ -293,6 +300,8 @@ internal sealed class ReportRenderer
                             Image = picture,
                             Align = image.Align,
                             Grayscale = image.Grayscale,
+                            Fit = image.Fit,
+                            Opacity = image.Opacity,
                         });
                     }
 
@@ -338,7 +347,7 @@ internal sealed class ReportRenderer
         var thickness = ReportUnits.Of(line.Thickness);
         if (line.Orientation == LineOrientation.Vertical)
         {
-            DrawRun(page, new RunLine(left, thickness, line.Color, top, top + element.Height, 0));
+            DrawRun(page, new RunLine(left, thickness, line.Color, line.Pattern, top, top + element.Height, 0));
             return;
         }
 
@@ -349,19 +358,23 @@ internal sealed class ReportRenderer
             ReportUnits.ToLength(left + ReportUnits.Of(line.Length)),
             middle,
             ReportUnits.ToLength(thickness),
-            line.Color);
+            line.Color,
+            line.Pattern);
     }
 
-    // A vertical line, which is a piece of a rule as it is, or the one line of a run of pieces.
+    // A vertical line, which is a piece of a rule as it is, or the one line of a run of pieces. A line of a pattern that is longer than a page can be
+    // is cut: what is below is on no page.
     private static void DrawRun(Page page, RunLine line)
     {
+        var bottom = line.Pattern == LinePattern.Solid ? line.Bottom : Math.Min(line.Bottom, line.Top + ReportUnits.LongestPageSide);
         var centre = ReportUnits.ToLength(line.Left + (line.Thickness / 2));
         page.AddLine(
             centre,
             ReportUnits.ToLength(line.Top),
             centre,
-            ReportUnits.ToLength(line.Bottom),
+            ReportUnits.ToLength(bottom),
             ReportUnits.ToLength(line.Thickness),
-            line.Color);
+            line.Color,
+            line.Pattern);
     }
 }

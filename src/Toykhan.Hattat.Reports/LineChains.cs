@@ -5,10 +5,10 @@ namespace Toykhan.Hattat.Reports;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A piece goes on from another when the other comes before it in the order of drawing, they have the same left edge, the same thickness and the
-/// same color, and the piece begins where the other ends, or one unit (1/65,536 pt) below it. The unit is the rounding of a length that was written
-/// as the sum of two (the top of a line and its length) against the height of a section that was written whole: a gap of that size is not one that
-/// a page can show, and an overlap of one unit, which is a mistake of the other kind, is not forgiven.
+/// A piece goes on from another when the other comes before it in the order of drawing, they have the same left edge, the same thickness, the same
+/// color and the same pattern, and the piece begins where the other ends, or one unit (1/65,536 pt) below it. The unit is the rounding of a length
+/// that was written as the sum of two (the top of a line and its length) against the height of a section that was written whole: a gap of that size
+/// is not one that a page can show, and an overlap of one unit, which is a mistake of the other kind, is not forgiven.
 /// </para>
 /// <para>
 /// A piece goes on from one piece at most, and one piece is gone on from by one piece at most, so the pieces form chains and never a tree. Where
@@ -21,7 +21,7 @@ namespace Toykhan.Hattat.Reports;
 internal sealed class LineChains
 {
     // What a waiting piece is found by: the rule that it belongs to, and where it ends.
-    private readonly record struct Place(long Left, long Thickness, Color Color, long Bottom);
+    private readonly record struct Place(long Left, long Thickness, Color Color, LinePattern Pattern, long Bottom);
 
     // The first and the last piece that wait at a place, in the order of drawing.
     private readonly record struct Waiting(int First, int Last);
@@ -49,7 +49,7 @@ internal sealed class LineChains
             following[i] = -1;
 
             // The earliest-drawn of the pieces that wait where this one begins and one unit above that.
-            var level = new Place(piece.Left, piece.Thickness, piece.Color, piece.Top);
+            var level = new Place(piece.Left, piece.Thickness, piece.Color, piece.Pattern, piece.Top);
             var above = level with { Bottom = piece.Top - 1 };
             var hasLevel = waiting.TryGetValue(level, out var atLevel);
             var hasAbove = waiting.TryGetValue(above, out var atAbove);

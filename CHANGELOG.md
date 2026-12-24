@@ -22,6 +22,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - SVG drawings: `DocumentImage.LoadSvg` reads the shapes, groups and styles of a drawing, and `Page.AddImage` puts it on a page as vector paths.
   What is not supported is named in a warning (`HattatWarningKind.SvgFeatureNotSupported`, `DocumentImage.Warnings`), or fails the reading with
   `SvgOptions.ThrowOnUnsupported`.
+- In a report template, `LineElement.Pattern`, `RectangleElement.StrokePattern`, `ImageElement.Fit` and `ImageElement.Opacity`. An SVG drawing with
+  parts that are not drawn is a `ReportWarningKind.ImagePartNotDrawn` warning of the report.
 
 ### Changed
 

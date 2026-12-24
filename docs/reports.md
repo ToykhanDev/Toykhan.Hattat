@@ -151,7 +151,7 @@ Each element has an `X` and a `Y`. `X` is the distance of its left edge from the
 | `PageNumberElement` | The page number and the number of pages, in `Pattern`. The default is `{page} / {pages}`. |
 | `LineElement` | A horizontal or a vertical line. |
 | `RectangleElement` | A rectangle, filled, outlined or both. |
-| `ImageElement` | A PNG, JPEG or WebP picture (see [Images](#images)). |
+| `ImageElement` | A PNG, JPEG or WebP picture, or an SVG drawing (see [Images](#images)). |
 
 A text element is a box with a designed `Width` and `Height`, both above 0. It has a `Style`, and its lines are set by
 `Align`, `Direction`, `VerticalAlign` (`Top` by default, or `Middle`), `Background`, `CanGrow` and `MaxLines`. A page header,
@@ -176,12 +176,21 @@ the rectangle, and it is 0 by default, so a `Stroke` alone prints nothing either
 with a `StrokeWidth` above 0, or both. The example [below](#a-report-of-orders) has a grey rectangle behind the head of an
 order, and a vertical line between its labels and its values, and both stretch with the head.
 
+**Dashed and dotted.** `LineElement.Pattern` and `RectangleElement.StrokePattern` are `LinePattern.Solid` by default; `LinePattern.Dashed`,
+`LinePattern.Dotted` and `LinePattern.Custom` make dashed and dotted lines and outlines, as on a page of a document. A horizontal line starts its
+pattern at its left end, a vertical one at its top. A dashed outline has its corners filled, and each side starts and ends with a gap.
+
+A line may not be made of more than 100,000 dashes, and the check of the template says so before any row is read. A horizontal line is tried at its
+`Length`. A vertical line and the sides of an outline can grow with their section, so they are tried at 14,400 pt, the longest side of a page, and a
+line or an outline of a pattern is not drawn longer than that.
+
 **A rule that runs through several sections.** A vertical line in each of several sections that lie one under the other is one rule to the
 reader, such as the line between the columns of a table. Drawn as separate lines, the place where one ends and the next begins is rarely on a
 pixel of the page, and the row of pixels there is paler than the rest, so such lines are drawn as one. An opaque vertical line goes on from an
-earlier one of the same page that has the same `X`, `Thickness` and `Color`, when it begins where the earlier one ends or one unit (1/65,536 pt)
-below it: the rounding of a design in millimetres can leave that gap. A larger gap, or any overlap, is not a join, and lines of different pages
-never join. A line that is not opaque is drawn as it is.
+earlier one of the same page that has the same `X`, `Thickness`, `Color` and `Pattern`, when it begins where the earlier one ends or one unit
+(1/65,536 pt) below it: the rounding of a design in millimetres can leave that gap. A larger gap, or any overlap, is not a join, and lines of
+different pages never join. A line that is not opaque is drawn as it is. The pattern of a rule that is drawn as one line starts once, at its top;
+each part of a rule that is cut, and the line of each page, starts it again.
 
 Only the line is moved: every other element is drawn where the template puts it. In its own section, what lies under each line stays under it and
 what lies over it stays over it: a fill, text background or picture that crosses it or lies wholly inside it, a line or an outline that overlaps it
@@ -681,10 +690,13 @@ goes on to a new page.
 
 ## Images
 
-An `ImageElement` is a box with a designed `Width` and `Height`. A PNG, JPEG or WebP picture is drawn in it, at the largest
-size that keeps its proportions and that the box allows. Where the picture stands in the box when the box has room over
+An `ImageElement` is a box with a designed `Width` and `Height`. A PNG, JPEG or WebP picture, or an SVG drawing, is drawn in it, by default at
+the largest size that keeps its proportions and that the box allows. Where the image stands in the box when the box has room over
 is given by `Align`. The default is the middle.
 
+- `Fit` is `ImageFit.Contain` by default, which keeps the proportions and shows all of the image. `ImageFit.Cover` keeps the proportions and fills
+  the box, and what reaches beyond it is cut off (`Align` says which part is kept). `ImageFit.Stretch` gives the image the size of the box.
+- `Opacity` fades the image, from 0 (it is not seen) to 1 (the default). A value outside that range is an error of the template.
 - `Key` names an image that is the same in every row. `Column` names a column whose value is the key of the image. Give
   exactly one of them.
 - `ReportOptions.Images` gives the image for a key, or null when there is none. A key is asked for once in a report, and
@@ -695,6 +707,10 @@ is given by `Align`. The default is the middle.
   a `HattatImageException`. So is a PNG with a block of its pixels or of its palette that fails its check sum (a block of another kind, a comment for
   example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found; the picture is then wrong
   where the damage is.
+- An SVG drawing is loaded with `DocumentImage.LoadSvg` and is given by `ReportOptions.Images` as a picture is, a logo in a page header for
+  example. It is drawn as vector paths. What is not supported in it is not drawn: the report gives an `ImagePartNotDrawn` warning for the element,
+  and `Document.Warnings` says which feature it is. A drawing whose lines would have too many dashes in the box of an element stops the report with
+  a `HattatImageException`.
 
 <!-- sample: report-pictures -->
 ```csharp
@@ -816,6 +832,7 @@ place is the first one that met it. A warning never contains a value of a row. A
 | `MissingParameter` | A parameter that the template uses is not given. Its value is empty. |
 | `NotANumber` | A value that is summed is not a finite number. It is left out of the sum. |
 | `MissingImage` | The images have no image for a key. Nothing is drawn. |
+| `ImagePartNotDrawn` | An image has parts that are not drawn (an SVG drawing). The rest is drawn, and `Document.Warnings` says which. |
 | `TextCut` | A text is cut with an ellipsis, because it is wider than its box or has more lines than can be printed. Blank lines are not a cut. |
 | `SectionTooTall` | A section is taller than the body of a page. It is printed on an empty page anyway, and may go beyond the body. |
 | `RepeatedHeaderDropped` | A repeated header is left off a page, because it does not fit there. |
@@ -891,6 +908,7 @@ The errors that stop a report are these:
   right.
 - `OperationCanceledException`: the `CancellationToken` that `Report.Render` was given was cancelled. It is looked at between rows and between
   pages.
+- `HattatImageException`: the lines of an SVG drawing would have too many dashes in the box of an image element.
 - `HattatFontException`: a character of a text has no glyph in any font, and `ReportOptions.MissingGlyphs` is `ThrowException`. The
   exception names the character. With the default (`WarnAndUsePlaceholder`), the placeholder is drawn and a warning is put in
   `Document.Warnings`; `UsePlaceholderSilently` draws it and says nothing.
@@ -967,8 +985,7 @@ The two errors of the template above are in one exception: the font family `Gara
 - A note that marks a document as cut.
 - A template that is read from a JSON file. A template is a C# object.
 - Averages, minimums and maximums. Only `Sum` and `Count` are available.
-- SVG, QR codes and bar codes. Only PNG, JPEG and WebP pictures are available.
-- Dashed lines and underlined text.
+- QR codes and bar codes.
 - Several copies of a report in one file, and page numbers that restart for each document in a file. `{page}` counts the
   pages of the report.
 - Conditional printing. A section is printed or not with its `Print` property.

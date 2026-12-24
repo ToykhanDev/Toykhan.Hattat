@@ -70,12 +70,17 @@ internal static class TemplateValidator
         // The result of the trial of a style, which is made once for each style.
         private readonly Dictionary<TextStyle, IReadOnlyList<string>> _styles = [];
 
+        // A page of a document that is thrown away, which the dashes of the patterns are tried on, so that the check refuses what the drawing would.
+        private Page? _trial;
+
         // The width and the height of the content area of the page in points, or null when the page and the margins do not make one. They are
         // found apart: a side that is wrong does not hide the other.
         private double? _contentWidth;
         private double? _contentHeight;
 
         public IReadOnlyList<ReportTemplateError> Errors => _errors;
+
+        private Page Trial => _trial ??= new Document(new DocumentOptions { Fonts = fonts }).AddPage(PageSize.A4, Length.Zero);
 
         public void Check()
         {
@@ -559,6 +564,15 @@ internal static class TemplateValidator
                 Add(path, "A horizontal line cannot be stretched to the section.");
             }
 
+            if (line.Pattern is null)
+            {
+                Add(path, "The pattern of the line is null; a solid line is meant by LinePattern.Solid.");
+            }
+            else if (orientationIsRight && lengthIsRight && thicknessIsRight)
+            {
+                CheckLineDashes(line, line.Pattern, path);
+            }
+
             // The length is the width of a horizontal line and the height of a vertical one, and the thickness is the other; when the orientation is
             // not one of the defined values the line has no size to place, only where it begins.
             var horizontal = line.Orientation == LineOrientation.Horizontal;
@@ -586,7 +600,72 @@ internal static class TemplateValidator
                 Add(path, "The width of the outline is below 0.");
             }
 
+            if (rectangle.StrokePattern is null)
+            {
+                Add(path, "The pattern of the outline is null; a solid outline is meant by LinePattern.Solid.");
+            }
+            else if (widthIsRight && rectangle.StrokeWidth.Points >= 0)
+            {
+                CheckOutlineDashes(rectangle, rectangle.StrokePattern, path);
+            }
+
             CheckPlace(section, rectangle, path, rectangle.Width, widthIsRight, rectangle.Height, heightIsRight);
+        }
+
+        // A horizontal line is tried at its length, and a vertical one at the longest side of a page: it can grow with its section, and is cut there
+        // when it is drawn. The same numbers go to the page as when the report is drawn.
+        private void CheckLineDashes(LineElement line, LinePattern pattern, string path)
+        {
+            if (pattern == LinePattern.Solid)
+            {
+                return;
+            }
+
+            var horizontal = line.Orientation == LineOrientation.Horizontal;
+            var from = horizontal ? ReportUnits.ToLength(Units(line.X)) : Length.Zero;
+            var to = ReportUnits.ToLength(horizontal ? Units(line.X) + Units(line.Length) : ReportUnits.LongestPageSide);
+            var thickness = ReportUnits.ToLength(Units(line.Thickness));
+            TryDashes(
+                () => Trial.AddLine(
+                    from, Length.Zero, horizontal ? to : from, horizontal ? Length.Zero : to, thickness, line.Color, pattern),
+                "line",
+                !horizontal,
+                path);
+        }
+
+        // The top and bottom sides are tried at the width of the rectangle and the other two at the longest side of a page, which they can reach when
+        // the section grows: the rectangle that is tried is as much higher as its two corners are.
+        private void CheckOutlineDashes(RectangleElement rectangle, LinePattern pattern, string path)
+        {
+            if (pattern == LinePattern.Solid)
+            {
+                return;
+            }
+
+            var stroke = Units(rectangle.StrokeWidth);
+            var tried = new Rectangle
+            {
+                Width = ReportUnits.ToLength(Units(rectangle.Width)),
+                Height = ReportUnits.ToLength(ReportUnits.LongestPageSide + (2 * stroke)),
+                Stroke = rectangle.Stroke,
+                StrokeWidth = ReportUnits.ToLength(stroke),
+                StrokePattern = pattern,
+            };
+            TryDashes(() => Trial.AddRectangle(tried), "outline", true, path);
+        }
+
+        // The page refuses a line or a side that would be made of too many dashes; nothing else of what is tried can be refused.
+        private void TryDashes(Action draw, string what, bool longest, string path)
+        {
+            try
+            {
+                draw();
+            }
+            catch (ArgumentException exception)
+            {
+                var note = longest ? " A vertical line or side is tried at 14400 pt, the longest side of a page." : string.Empty;
+                Add(path, $"The pattern of the {what} makes too many dashes: {Plain(exception.Message)}{note}");
+            }
         }
 
         private void CheckImage(ReportSection section, ImageElement image, string path)
@@ -610,6 +689,16 @@ internal static class TemplateValidator
             if (!Enum.IsDefined(image.Align))
             {
                 Add(path, "The alignment of the image is not one of the defined values.");
+            }
+
+            if (!Enum.IsDefined(image.Fit))
+            {
+                Add(path, "The fit of the image is not one of the defined values.");
+            }
+
+            if (!(image.Opacity is >= 0 and <= 1))
+            {
+                Add(path, "The opacity of the image is not a number from 0 to 1.");
             }
 
             CheckPlace(section, image, path, image.Width, widthIsRight, image.Height, heightIsRight);

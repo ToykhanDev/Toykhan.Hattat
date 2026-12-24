@@ -156,9 +156,11 @@ public sealed record PageNumberElement : ReportTextElement
 /// A straight line, horizontal or vertical.
 /// </summary>
 /// <remarks>
-/// An opaque vertical line goes on from an earlier one of the same page that has the same <see cref="ReportElement.X"/>, <see cref="Thickness"/>
-/// and <see cref="Color"/>, when it begins where the earlier one ends or one unit (1/65,536 pt) below it, and lines that go on from one another
-/// are drawn as one line, so that a rule that runs through several sections has no pale row of pixels where two of them meet. Only that line is
+/// An opaque vertical line goes on from an earlier one of the same page that has the same <see cref="ReportElement.X"/>, <see cref="Thickness"/>,
+/// <see cref="Color"/> and <see cref="Pattern"/>, when it begins where the earlier one ends or one unit (1/65,536 pt) below it, and lines that go
+/// on from one another are drawn as one line, so that a rule that runs through several sections has no pale row of pixels where two of them meet.
+/// The pattern of such a line starts once, at its top; where the rule is cut into more than one line, or goes on to a new page, each line starts the
+/// pattern again at its own top. Only that line is
 /// moved: it is drawn at one place in the order of drawing, and what lies over or under each of its pieces in its own section stays over or under
 /// it, including the letters of a text that has no background. The line is drawn right after what only reaches its sides, as the cells of a
 /// table do (up to a point away, or over it by no more than half its thickness or a point, whichever is less), so it is the same in every row.
@@ -183,6 +185,15 @@ public sealed record LineElement : ReportElement
     /// <summary>The colour of the line. The default is black.</summary>
     public Color Color { get; init; } = Color.Black;
 
+    /// <summary>
+    /// How the line is made. The default is <see cref="LinePattern.Solid"/>. The pattern starts at the left end of a horizontal line and at the top
+    /// of a vertical one, and the last dash ends at the other end, where it may be cut. The lengths of <see cref="LinePattern.Dashed"/> and
+    /// <see cref="LinePattern.Dotted"/> are widths of the line (<see cref="Thickness"/>). A pattern that would make more than 100,000 dashes is an
+    /// error of the template: a horizontal line is tried at its length, a vertical one at 14,400 pt, the longest side of a page, which it may
+    /// become when its section grows. A vertical line of a pattern is cut 14,400 pt below its top; what is below that is on no page.
+    /// </summary>
+    public LinePattern Pattern { get; init; } = LinePattern.Solid;
+
     /// <summary>Whether the bottom end of a vertical line goes down by as much as the section grows, when the section is higher than it is designed:
     /// the end keeps its designed distance from the bottom of the section. A horizontal line cannot have it.</summary>
     public bool StretchToSection { get; init; }
@@ -206,12 +217,27 @@ public sealed record RectangleElement : ReportElement
     /// <summary>The width of the outline, drawn inside the rectangle; 0 or more.</summary>
     public Length StrokeWidth { get; init; }
 
+    /// <summary>
+    /// How the outline is made. The default is <see cref="LinePattern.Solid"/>. With another pattern the four corners, squares of the width of the
+    /// outline, are filled, and each side between them starts and ends with a gap; the dashes keep their length and the gaps are made equal (to
+    /// 1/64 pt) so that whole dashes fit. The lengths of <see cref="LinePattern.Dashed"/> and <see cref="LinePattern.Dotted"/> are widths of the
+    /// outline. A rectangle whose width or height is not above twice the width of the outline is all outline and is drawn solid. A pattern that
+    /// would make more than 100,000 dashes in a side is an error of the template: the top and bottom sides are tried at the width of the rectangle,
+    /// the left and right ones at 14,400 pt, the longest side of a page, which they may become when the section grows. A rectangle of a pattern that
+    /// is higher than that is cut: its sides end 14,400 pt below its top, and its bottom edge lies below that, off the page.
+    /// </summary>
+    public LinePattern StrokePattern { get; init; } = LinePattern.Solid;
+
     /// <summary>Whether the bottom edge of the rectangle goes down by as much as the section grows, when the section is higher than it is designed:
     /// the edge keeps its designed distance from the bottom of the section.</summary>
     public bool StretchToSection { get; init; }
 }
 
-/// <summary>An image in a box. It keeps its proportions and is as large as the box allows.</summary>
+/// <summary>
+/// An image in a box. How it fits the box is told by <see cref="Fit"/>: by default it keeps its proportions and is as large as the box allows. The
+/// image may be a picture or an SVG drawing (<see cref="DocumentImage.LoadSvg"/>); the parts of a drawing that are not drawn are told by a
+/// <see cref="ReportWarningKind.ImagePartNotDrawn"/> warning.
+/// </summary>
 public sealed record ImageElement : ReportElement
 {
     /// <summary>The width of the box; above 0.</summary>
@@ -233,8 +259,23 @@ public sealed record ImageElement : ReportElement
     /// </summary>
     public string? Column { get; init; }
 
-    /// <summary>Where the image stands in the box. The default is the middle.</summary>
+    /// <summary>
+    /// Where the image stands in the box when the box has room over in one direction (it is wider or higher than the image), and, with
+    /// <see cref="ImageFit.Cover"/>, which part of what reaches beyond the box is kept. It has no effect with <see cref="ImageFit.Stretch"/>. The
+    /// default is the middle.
+    /// </summary>
     public ImageAlign Align { get; init; } = ImageAlign.Center;
+
+    /// <summary>
+    /// How the image is made to fit the box. The default is <see cref="ImageFit.Contain"/>: the image keeps its proportions and all of it is seen.
+    /// </summary>
+    public ImageFit Fit { get; init; } = ImageFit.Contain;
+
+    /// <summary>
+    /// How opaque the image is, from 0 (it cannot be seen, and nothing is drawn) to 1 (as it is, the default). The transparency that the file has is
+    /// kept, and the image is faded by this.
+    /// </summary>
+    public double Opacity { get; init; } = 1.0;
 
     /// <summary>Whether the image is drawn in shades of grey.</summary>
     public bool Grayscale { get; init; }

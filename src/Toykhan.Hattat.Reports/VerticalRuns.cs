@@ -4,10 +4,11 @@ namespace Toykhan.Hattat.Reports;
 /// <param name="Left">The left edge, in units.</param>
 /// <param name="Thickness">The thickness, in units.</param>
 /// <param name="Color">The color.</param>
+/// <param name="Pattern">The pattern, which starts at the top of the line.</param>
 /// <param name="Top">Where the line begins, in units from the top of the content area.</param>
 /// <param name="Bottom">Where the line ends, in the same units.</param>
 /// <param name="Rank">Which of the lines that are drawn at the same place is drawn first: the lower.</param>
-internal readonly record struct RunLine(long Left, long Thickness, Color Color, long Top, long Bottom, long Rank);
+internal readonly record struct RunLine(long Left, long Thickness, Color Color, LinePattern Pattern, long Top, long Bottom, long Rank);
 
 /// <summary>
 /// Which pieces of the vertical lines of a page are drawn as one line. A column rule of a report is a vertical line in each of the sections that
@@ -112,6 +113,7 @@ internal sealed class VerticalRuns
                         ReportUnits.Of(line.X),
                         ReportUnits.Of(line.Thickness),
                         line.Color,
+                        line.Pattern,
                         top,
                         top + element.Height));
                 }
@@ -212,7 +214,7 @@ internal sealed class VerticalRuns
         }
 
         var first = pieces[run.First];
-        var line = new RunLine(first.Left, first.Thickness, first.Color, first.Top, pieces[run.Last].Bottom, run.Anchor);
+        var line = new RunLine(first.Left, first.Thickness, first.Color, first.Pattern, first.Top, pieces[run.Last].Bottom, run.Anchor);
         if (!lines.TryGetValue(place, out var here))
         {
             lines[place] = here = [];

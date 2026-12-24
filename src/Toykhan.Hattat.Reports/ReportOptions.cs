@@ -65,7 +65,7 @@ public sealed record ReportOptions
 
     /// <summary>
     /// Gives the image for a key (<see cref="ImageElement.Key"/>, or the value of <see cref="ImageElement.Column"/>), or null when there is none. A
-    /// key is asked for once.
+    /// key is asked for once. An image is a picture (<see cref="DocumentImage.Load"/>) or an SVG drawing (<see cref="DocumentImage.LoadSvg"/>).
     /// </summary>
     public Func<string, DocumentImage?>? Images { get; init; }
 

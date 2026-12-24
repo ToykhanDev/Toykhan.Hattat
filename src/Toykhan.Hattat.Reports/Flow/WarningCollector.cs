@@ -44,8 +44,8 @@ internal sealed class WarningCollector
     /// the sorting. For a missing column and a missing parameter, the place that met it; only the first place that does is kept.</param>
     /// <param name="name">The column, the parameter or the key that it is about. It has to be given for <see cref="ReportWarningKind.MissingColumn"/>
     /// and <see cref="ReportWarningKind.MissingParameter"/>; it may be null for the others.</param>
-    /// <param name="nameIsColumn">Whether the name is the column that a key is read from, and not a key; only the message of
-    /// <see cref="ReportWarningKind.MissingImage"/> tells the two apart.</param>
+    /// <param name="nameIsColumn">Whether the name is the column that a key is read from, and not a key; only the messages of
+    /// <see cref="ReportWarningKind.MissingImage"/> and <see cref="ReportWarningKind.ImagePartNotDrawn"/> tell the two apart.</param>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null, or the name is null for a kind that needs it.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is not one of the kinds.</exception>
     internal void Add(ReportWarningKind kind, string path, string? name, bool nameIsColumn = false)
@@ -96,6 +96,10 @@ internal sealed class WarningCollector
         ReportWarningKind.MissingImage when name is null => "No image was found; nothing is drawn.",
         ReportWarningKind.MissingImage when nameIsColumn => $"No image was found for a key of the column \"{name}\"; nothing is drawn.",
         ReportWarningKind.MissingImage => $"No image was found for \"{name}\"; nothing is drawn.",
+        ReportWarningKind.ImagePartNotDrawn when name is null => "An image has parts that are not drawn; the warnings of the document say which.",
+        ReportWarningKind.ImagePartNotDrawn when nameIsColumn =>
+            $"An image of the column \"{name}\" has parts that are not drawn; the warnings of the document say which.",
+        ReportWarningKind.ImagePartNotDrawn => $"The image \"{name}\" has parts that are not drawn; the warnings of the document say which.",
         ReportWarningKind.TextCut => "A text is cut with an ellipsis, because it is wider than its box or has more lines than may be printed.",
         ReportWarningKind.SectionTooTall =>
             "A section is higher than the body of a page; it is printed anyway and may go beyond the body of the page.",
