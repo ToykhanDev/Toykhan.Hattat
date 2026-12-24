@@ -437,6 +437,27 @@ public class PathOutputTests
         }
     }
 
+    // A miter limit that no float holds makes the reach of the stroke infinite, or not a number for a stroke of no width (0 times infinity), and a
+    // layer with such bounds is empty: the group has to get a layer of the whole page, or the fill of the path is lost with the stroke.
+    [Theory]
+    [InlineData(0, 1e39)]
+    [InlineData(0, double.PositiveInfinity)]
+    [InlineData(5, 1e39)]
+    [InlineData(5, double.PositiveInfinity)]
+    public void A_miter_limit_beyond_a_float_loses_nothing_of_a_faded_group(double width, double miter)
+    {
+        // A run of text has no bounds that are known, so a group with one gets a layer of the whole page; with a transparent colour it draws nothing.
+        using var face = TestFonts.Latin();
+        var unbounded = new GlyphRunItem(HarfBuzzShaper.Shape(face, "a", 4, RunDirection.LeftToRight), F(1), F(5), Color.Transparent);
+        var path = Stroked(Box(30, 30, 50, 50), width, miter: miter) with { Fill = Red };
+
+        using var expected = Raster(Page(new GroupItem(null, 0, 0, 0, 254, [path, unbounded])));
+        using var actual = Raster(Page(new GroupItem(null, 0, 0, 0, 254, [path])));
+
+        Assert.NotEqual(White, Pixel(actual, 40, 40));
+        Assert.Equal(expected.Pixels, actual.Pixels);
+    }
+
     // The boxes of the forms of a file, which are the layers of the groups: their width and height.
     private static List<(double Width, double Height)> FormBoxes(byte[] pdf) =>
         Regex.Matches(Encoding.Latin1.GetString(pdf), @"/BBox \[([-\d. ]+)\]")
