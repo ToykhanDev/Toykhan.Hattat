@@ -493,6 +493,28 @@ public class NativeObjectTests
     }
 
     [Fact]
+    public void An_output_with_dashed_lines_and_outlines_leaves_no_native_object_alive()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(10));
+        page.AddLine(Length.Zero, Length.Zero, Length.Pt(200), Length.Zero, Length.Pt(2), Color.Black, LinePattern.Dashed);
+        page.AddRectangle(new Rectangle
+        {
+            Width = Length.Pt(100), Height = Length.Pt(50), Fill = Color.White, Stroke = Color.Black, StrokeWidth = Length.Pt(2),
+            StrokePattern = LinePattern.Dotted,
+        });
+
+        AssertNoneLeft("SavePdf", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdf(stream);
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("RenderPage", () => Assert.True(document.RenderPage(0, 72).Length > 0));
+    }
+
+    [Fact]
     public void Loading_an_image_leaves_no_native_object_alive_whether_it_is_taken_or_refused()
     {
         var png = TestImages.Png(40, 40, (x, y) => ((byte)(x * 6), (byte)(y * 6), (byte)(x + y), 255));

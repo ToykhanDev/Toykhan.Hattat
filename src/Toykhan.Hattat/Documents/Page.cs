@@ -160,17 +160,12 @@ public sealed partial class Page
                         X(line.X2),
                         Y(line.Y2),
                         Saturate(line.Thickness),
-                        line.Color));
+                        line.Color,
+                        Saturate(line.Dash),
+                        Saturate(line.Gap)));
                     break;
                 case RectEntry rect:
-                    items.Add(new RectItem(
-                        X(rect.X),
-                        Y(rect.Y),
-                        Saturate(rect.Width),
-                        Saturate(rect.Height),
-                        rect.Fill,
-                        rect.Stroke,
-                        Saturate(rect.StrokeWidth)));
+                    AddRectangleItems(items, rect);
                     break;
                 case ImageEntry image:
                     items.Add(new ImageItem(
@@ -276,15 +271,17 @@ public sealed partial class Page
     private static int Saturate(long value) => (int)Math.Clamp(value, int.MinValue, int.MaxValue);
 
     // A length as a whole number of 1/64 of a point, to the nearest (a half goes away from zero), and no further from zero than the limit.
-    private static long Fx(Length length) => (long)Math.Clamp(Math.Round(length.Points * Fixed.One, MidpointRounding.AwayFromZero), -Limit, Limit);
+    internal static long Fx(Length length) => (long)Math.Clamp(Math.Round(length.Points * Fixed.One, MidpointRounding.AwayFromZero), -Limit, Limit);
 
     private abstract record Entry;
 
     private sealed record TextEntry(long X, long Y, TextLayout Layout, Color Color) : Entry;
 
-    private sealed record LineEntry(long X1, long Y1, long X2, long Y2, long Thickness, Color Color) : Entry;
+    // Dash and Gap are 0 for a solid line or outline.
+    private sealed record LineEntry(long X1, long Y1, long X2, long Y2, long Thickness, Color Color, long Dash, long Gap) : Entry;
 
-    private sealed record RectEntry(long X, long Y, long Width, long Height, Color Fill, Color Stroke, long StrokeWidth) : Entry;
+    private sealed record RectEntry(long X, long Y, long Width, long Height, Color Fill, Color Stroke, long StrokeWidth, long Dash, long Gap)
+        : Entry;
 
     private sealed record ImageEntry(long X, long Y, long Width, long Height, DocumentImage Image, bool Grayscale) : Entry;
 }

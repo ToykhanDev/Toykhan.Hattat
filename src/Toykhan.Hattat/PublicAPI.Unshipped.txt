@@ -35,3 +35,11 @@ Toykhan.Hattat.Page.AddImage(Toykhan.Hattat.ImageBox! box) -> void
 Toykhan.Hattat.Page.AddText(Toykhan.Hattat.TextLayout! layout, Toykhan.Hattat.Length x, Toykhan.Hattat.Length y, Toykhan.Hattat.Color color) -> void
 Toykhan.Hattat.TextLine.InkBottom.get -> Toykhan.Hattat.Length
 Toykhan.Hattat.TextLine.InkTop.get -> Toykhan.Hattat.Length
+Toykhan.Hattat.LinePattern
+Toykhan.Hattat.Page.AddLine(Toykhan.Hattat.Length x1, Toykhan.Hattat.Length y1, Toykhan.Hattat.Length x2, Toykhan.Hattat.Length y2, Toykhan.Hattat.Length thickness, Toykhan.Hattat.Color color, Toykhan.Hattat.LinePattern! pattern) -> void
+Toykhan.Hattat.Rectangle.StrokePattern.get -> Toykhan.Hattat.LinePattern!
+Toykhan.Hattat.Rectangle.StrokePattern.init -> void
+static Toykhan.Hattat.LinePattern.Custom(Toykhan.Hattat.Length dash, Toykhan.Hattat.Length gap) -> Toykhan.Hattat.LinePattern!
+static Toykhan.Hattat.LinePattern.Dashed.get -> Toykhan.Hattat.LinePattern!
+static Toykhan.Hattat.LinePattern.Dotted.get -> Toykhan.Hattat.LinePattern!
+static Toykhan.Hattat.LinePattern.Solid.get -> Toykhan.Hattat.LinePattern!
