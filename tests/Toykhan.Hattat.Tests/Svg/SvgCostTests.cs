@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Toykhan.Hattat.Documents;
 using Toykhan.Hattat.Documents.Images;
@@ -193,6 +194,145 @@ public class SvgCostTests
     [Fact]
     public void Nothing_is_counted_for_a_paint_that_cannot_be_seen() =>
         Assert.InRange(Work(Times(1000, "<rect width=\"1000\" height=\"1414\" fill-opacity=\"0\"/>")), 0, 1);
+
+    // ---- what a line reaches beyond its segments ------------------------------------------------------------------------------
+
+    // Lines below the page, of which only a miter corner or a square end comes into it.
+    private const string Spike =
+        "<path d=\"M499.5 2130L500 2100L500.5 2130\" fill=\"none\" stroke=\"#f00\" stroke-opacity=\".5\" stroke-width=\"1000\""
+        + " stroke-miterlimit=\"10000\"/>";
+
+    private const string SquareEnd =
+        "<path d=\"M500 7414l-10 10\" fill=\"none\" stroke=\"#f00\" stroke-opacity=\".5\" stroke-width=\"10000\""
+        + " stroke-linecap=\"square\" stroke-linejoin=\"bevel\"/>";
+
+    // One path of many parts, each at another place across the page.
+    private static string OnePath(int count, string attributes, Func<double, FormattableString> part) =>
+        $"<path fill=\"none\" stroke=\"#000\" {attributes} d=\"" + Each(count, i => part(10 + (i * 37 % 9800 / 10.0))) + "\"/>";
+
+    [Theory]
+    [InlineData(Spike, 208.91, 400)]
+    [InlineData(SquareEnd, 158.23, 600)]
+    public void Lines_outside_the_page_whose_corner_or_end_comes_into_it_are_counted(string line, double ofTwoHundred, int refused)
+    {
+        Assert.Equal(ofTwoHundred, Work(Times(200, line)), 0.01);
+        TooMuch(() => Work(Times(refused, line)));
+    }
+
+    [Theory]
+    [InlineData(1450, 12_000)]
+    [InlineData(1300, 8000)]
+    public void Many_sharp_miter_corners_in_one_path_cross_the_rows_that_their_tips_reach(int tip, int count)
+    {
+        var corners = OnePath(count, "stroke-width=\"40\" stroke-miterlimit=\"10000\"", x => $"M{x - .5} {tip + 30}L{x} {tip}L{x + .5} {tip + 30}");
+
+        TooMuch(() => Work(corners));
+    }
+
+    // The sharp corner is at the middle point, at the start of a closed part, at the end of its closing line, where the line comes back to the
+    // start before it is closed, and at the start and the end of a curve. {3} and {4} are far to the left and to the right of it.
+    [Theory]
+    [InlineData("M{0} 2130L{1} 2100L{2} 2130")]
+    [InlineData("M{2} 2130L{1} 2100L{0} 2130")]
+    [InlineData("M{1} 2100L{2} 2130L{0} 2130Z")]
+    [InlineData("M{2} 2130L{0} 2130L{1} 2100Z")]
+    [InlineData("M{1} 2100L{2} 2130L{0} 2130L{1} 2100Z")]
+    [InlineData("M{0} 2130L{1} 2100C{2} 2130 {4} 2130 {4} 2130")]
+    [InlineData("M{0} 2130L{1} 2100C{1} 2100 {2} 2130 {4} 2130")]
+    [InlineData("M{3} 2130C{3} 2130 {0} 2130 {1} 2100L{2} 2130")]
+    [InlineData("M{3} 2130C{0} 2130 {1} 2100 {1} 2100L{2} 2130")]
+    [InlineData("M{0} 2130L{1} 2100L{1} 2100L{2} 2130")]
+    public void Every_sharp_corner_of_a_line_counts_the_rows_up_to_its_tip(string part)
+    {
+        var corners = OnePath(4000, "stroke-width=\"40\" stroke-miterlimit=\"10000\"", x => Part(part, x - .5, x, x + .5, x - 10, x + 10));
+
+        Assert.InRange(Work(corners), 120, 125);
+    }
+
+    // The renderer draws a curve that is all but a straight line as lines, whose directions its handles do not tell. These curves leave the corner
+    // the way they came in, by their handles, and the renderer draws a corner that reaches the top of the page.
+    [Fact]
+    public void A_curve_that_is_all_but_straight_counts_its_corners_up_to_the_miter_limit()
+    {
+        var corners = OnePath(
+            4000, "stroke-width=\"40\" stroke-miterlimit=\"10000\"",
+            x => $"M{x - .828} 1480L{x} 1450C{x - .024} 1450.054 {x + 21.298} 1453.116 {x + 21.417} 1453.08");
+
+        TooMuch(() => Work(corners));
+    }
+
+    [Theory]
+    [InlineData("stroke-miterlimit=\"50\"")]
+    [InlineData("stroke-linejoin=\"round\" stroke-miterlimit=\"10000\"")]
+    [InlineData("stroke-linejoin=\"bevel\" stroke-miterlimit=\"10000\"")]
+    public void A_corner_that_is_cut_off_or_round_has_no_tip(string attributes)
+    {
+        // The corners turn so far that their tips are 60 times half the width away.
+        var corners = OnePath(4000, "stroke-width=\"40\" " + attributes, x => $"M{x - .5} 2130L{x} 2100L{x + .5} 2130");
+
+        Assert.InRange(Work(corners), 0, 5);
+    }
+
+    // Square ends make the renderer look at the directions of a line; they do not give a bevel corner a tip.
+    [Fact]
+    public void Square_ends_give_no_tip_to_a_corner_that_is_cut_off()
+    {
+        string Corners(string cap) => OnePath(
+            1000, "stroke-width=\"40\" stroke-linejoin=\"bevel\" stroke-miterlimit=\"10000\" stroke-linecap=\"" + cap + "\"",
+            x => $"M{x - .5} 1330L{x} 1300L{x + .5} 1330");
+
+        Assert.Equal(Work(Corners("butt")), Work(Corners("square")), 1.0);
+    }
+
+    // A curve has a corner at its ends only, however sharply its control points turn; and a closed part has no square ends.
+    [Theory]
+    [InlineData("stroke-width=\"40\" stroke-miterlimit=\"10000\"", "M{3} 2130C{0} 2130 {1} 2100 {2} 2130")]
+    [InlineData("stroke-width=\"10000\" stroke-linecap=\"square\" stroke-linejoin=\"bevel\"", "M{1} 7414L{3} 7424Z")]
+    public void There_is_no_tip_within_a_curve_and_no_square_end_of_a_closed_part(string attributes, string part)
+    {
+        var lines = OnePath(4000, attributes, x => Part(part, x - .5, x, x + .5, x - 10));
+
+        Assert.InRange(Work(lines), 0, 10);
+    }
+
+    // The curve leaves the corner in the first and arrives at it in the second: either end of it counts.
+    [Theory]
+    [InlineData("M{0} 1480L{1} 1450C{2} 1450.054 {3} 1453.116 {4} 1453.08")]
+    [InlineData("M{4} 1453.08C{3} 1453.116 {2} 1450.054 {1} 1450L{0} 1480")]
+    public void Each_end_of_a_curve_that_is_all_but_straight_counts_up_to_the_miter_limit(string part)
+    {
+        var corners = OnePath(
+            1000, "stroke-width=\"40\" stroke-miterlimit=\"10000\"", x => Part(part, x - .828, x, x - .024, x + 21.298, x + 21.417));
+
+        Assert.InRange(Work(corners), 130, 135);
+    }
+
+    [Fact]
+    public void A_sharp_corner_far_beside_the_page_is_not_counted()
+    {
+        var corners = "<path fill=\"none\" stroke=\"#000\" stroke-width=\"40\" stroke-miterlimit=\"100\" d=\"M0 0L10 10"
+            + Each(4000, _ => $"M-9000 1450L-9000.5 1420L-9001 1450") + "\"/>";
+
+        Assert.InRange(Work(corners), 0, 5);
+    }
+
+    // A square end of a slanted line reaches the square root of 2 times half the width: at its start, at its end and, on a dashed line, at the ends
+    // of the dashes in a closed part.
+    [Theory]
+    [InlineData("M{1} 7414L{0} 7424", "")]
+    [InlineData("M{0} 7424L{1} 7414", "")]
+    [InlineData("M{1} 7414L{1} 7414L{0} 7424L{0} 7424", "")]
+    [InlineData("M{1} 7414L{0} 7424Z", "stroke-dasharray=\"100000\"")]
+    public void A_square_end_counts_the_rows_up_to_its_corner(string part, string dashes)
+    {
+        var attributes = "stroke-width=\"10000\" stroke-linecap=\"square\" stroke-linejoin=\"bevel\" " + dashes;
+        var ends = OnePath(20_000, attributes, x => Part(part, x - 10, x));
+
+        TooMuch(() => Work(ends));
+    }
+
+    private static FormattableString Part(string form, params double[] at) =>
+        FormattableStringFactory.Create(form, [.. at.Cast<object>()]);
 
     // ---- real drawings take a third of the limit at most ----------------------------------------------------------------------
 

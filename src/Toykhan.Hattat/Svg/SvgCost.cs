@@ -28,11 +28,12 @@ internal readonly record struct SvgBox(double Left, double Top, double Right, do
 /// The work of drawing what one drawing puts on a page, estimated while its shapes are placed, so that a drawing that would keep a page image busy
 /// for minutes is refused. A unit is what a paint that is seen through, over an A4 page, takes in an image of 300 dots to the inch; at most
 /// <see cref="Limit"/> of them are accepted. Only what is on the page is counted, and against the larger of the visible part of the drawing and an A4
-/// page. The weights are fitted to what the renderer takes, so that the worst drawing that is accepted takes about a minute at 300 dots to the inch.
+/// page. The weights are fitted to what the renderer takes, so that on an A4 page the worst drawing that is accepted takes about a minute at 300 dots
+/// to the inch; on a larger page it takes longer, about in proportion to the area.
 /// </summary>
 /// <remarks>
-/// Every number is a finite one that is not below 0: the points of the items are whole numbers, the heights that are divided by are those of an A4
-/// page or more, and nothing is divided by a sum that is 0.
+/// What is added up is finite and not below 0: the points of the items are whole numbers, the tip of a corner that has no end is cut to the visible
+/// part with the rows, the heights that are divided by are those of an A4 page or more, and nothing is divided by a sum that is 0.
 /// </remarks>
 internal sealed class SvgCost
 {
@@ -62,6 +63,10 @@ internal sealed class SvgCost
     // it takes what a band of this width would.
     private const double Hairline = 48;
     private const double HairlineBand = 128;
+
+    // A curve whose points are all this near to one line, as a share of the distance between the two that are farthest apart, is taken as one that
+    // may be drawn as lines: the renderer does so within about a third of it.
+    private const double Straight = 0.01;
 
     // The pixels around a layer of an image of 300 dots to the inch, in units.
     private const double LayerMargin = 32;
@@ -113,7 +118,7 @@ internal sealed class SvgCost
         var lineBox = outline.Grow(reach);
         if (stroke is not null)
         {
-            Line(item.Shape, stroke, item.StrokeColor.Alpha, lineBox.Intersect(_visible));
+            Line(item.Shape, stroke, item.StrokeColor.Alpha, reach, lineBox.Intersect(_visible));
         }
 
         return lineBox;
@@ -179,8 +184,10 @@ internal sealed class SvgCost
     }
 
     // What a line covers is at most its length and its width, with a square of the width for the ends and the corner of each segment (more at a miter
-    // corner, up to the limit), and at most its box.
-    private void Line(PathShape shape, PathStroke stroke, byte alpha, in SvgBox box)
+    // corner, up to the limit), and at most its box. A segment counts when it comes as near to the visible part as the line reaches beyond it. In the
+    // rows, its two sides are as much taller than it as the line is wide, and go on to the tips of its miter corners and to the corners of its square
+    // ends.
+    private void Line(PathShape shape, PathStroke stroke, byte alpha, double reach, in SvgBox box)
     {
         if (box.Right < box.Left || box.Bottom < box.Top)
         {
@@ -188,10 +195,17 @@ internal sealed class SvgCost
         }
 
         double width = stroke.WidthFixed;
-        var near = _visible.Grow(width / 2);
-        var corner = width * (stroke.Join == StrokeJoin.Miter ? Math.Max(stroke.MiterLimit, 1) : 1);
+        var half = width / 2;
+        var near = _visible.Grow(reach);
+        var miter = stroke.Join == StrokeJoin.Miter;
+        var square = stroke.Cap == StrokeCap.Square;
+        var dashed = stroke.DashesFixed.Count > 0;
+        var corner = width * (miter ? Math.Max(stroke.MiterLimit, 1) : 1);
         var points = shape.Points;
         var (start, at) = ((X: 0.0, Y: 0.0), (X: 0.0, Y: 0.0));
+        // The directions of the first and the last segment of the subpath that have a length.
+        (double X, double Y)? first = null;
+        (double X, double Y)? last = null;
         var length = 0.0;
         var covered = 0.0;
         var next = 0;
@@ -199,12 +213,28 @@ internal sealed class SvgCost
         {
             if (verb == PathVerb.Move)
             {
+                Ends(start, first, at, last);
+                (first, last) = (null, null);
                 start = at = (points[next], points[next + 1]);
                 next += 2;
                 continue;
             }
 
             var count = verb == PathVerb.Cubic ? 3 : 1;
+            // The renderer draws a curve that is all but a straight line as lines, whose directions its points do not tell: the corners at its ends
+            // may reach as far as the miter limit lets any corner.
+            if (miter && verb == PathVerb.Cubic && AllButStraight(at, points, next))
+            {
+                var far = half * Math.Max(stroke.MiterLimit, 1);
+                (double X, double Y) end = (points[next + 4], points[next + 5]);
+                Tip(at, -far);
+                Tip(at, far);
+                Tip(end, -far);
+                Tip(end, far);
+            }
+
+            // The line turns a corner where a verb starts, not within a curve.
+            var joined = false;
             for (var i = 0; i < count; i++)
             {
                 var to = start;
@@ -214,18 +244,52 @@ internal sealed class SvgCost
                     next += 2;
                 }
 
+                if ((miter || square) && to != at)
+                {
+                    var (across, down) = (to.X - at.X, to.Y - at.Y);
+                    var size = double.Hypot(across, down);
+                    var direction = (X: across / size, Y: down / size);
+                    if (!joined)
+                    {
+                        Corner(at, last, direction);
+                        joined = true;
+                    }
+
+                    // Each dash has its own ends.
+                    if (square && dashed)
+                    {
+                        End(at, (-direction.X, -direction.Y));
+                        End(to, direction);
+                    }
+
+                    first ??= direction;
+                    last = direction;
+                }
+
                 if (Shown(at, to, near) is { } shown)
                 {
                     length += shown;
                     covered += (shown + corner) * width;
                     // The outline of a segment has two sides, and is as much taller than the segment as the line is wide.
-                    _rows.Add(Math.Min(at.Y, to.Y) - (width / 2), Math.Max(at.Y, to.Y) + (width / 2), 2);
+                    _rows.Add(Math.Min(at.Y, to.Y) - half, Math.Max(at.Y, to.Y) + half, 2);
                 }
 
                 at = to;
             }
+
+            if (verb == PathVerb.Close)
+            {
+                // A closed subpath has a corner at its start and no ends.
+                if (first is { } direction)
+                {
+                    Corner(start, last, direction);
+                }
+
+                (first, last) = (null, null);
+            }
         }
 
+        Ends(start, first, at, last);
         var paint = (alpha == 255 ? Opaque : Translucent) * Math.Min(covered, box.Area) / _area;
         if (width < Hairline)
         {
@@ -233,6 +297,80 @@ internal sealed class SvgCost
         }
 
         Add(paint + Edges(PerLineEdge, LineCrowding) + (PerLineCommand * shape.Verbs.Count));
+
+        // The tip of a miter corner is half of the width over the cosine of half the turn away from the corner; beyond the miter limit the corner
+        // is cut off. The two outer sides of the line go up to the tip.
+        void Corner((double X, double Y) point, (double X, double Y)? from, (double X, double Y) to)
+        {
+            if (!miter || from is not { } came)
+            {
+                return;
+            }
+
+            // 1 + the cosine of the turn is twice the square of the cosine of half of it.
+            var turn = 1 + (came.X * to.X) + (came.Y * to.Y);
+            if (turn * stroke.MiterLimit * stroke.MiterLimit >= 2)
+            {
+                var side = Math.Sign((came.X * to.Y) - (came.Y * to.X));
+                Tip(point, -half * side * (came.X + to.X) / turn);
+            }
+        }
+
+        // The corners of a square end, which reach farther than half of the width when the line is slanted.
+        void End((double X, double Y) point, (double X, double Y) outwards) =>
+            Tip(point, Math.CopySign(half * (Math.Abs(outwards.X) + Math.Abs(outwards.Y)), outwards.Y));
+
+        // The open ends of a subpath; those of the dashes have been counted with their segments.
+        void Ends((double X, double Y) from, (double X, double Y)? leaving, (double X, double Y) to, (double X, double Y)? arriving)
+        {
+            if (square && !dashed && leaving is { } begin && arriving is { } end)
+            {
+                End(from, (-begin.X, -begin.Y));
+                End(to, end);
+            }
+        }
+
+        // What two sides of the outline reach above or below a point beyond the half width that the rows of the segments have already.
+        void Tip((double X, double Y) point, double by)
+        {
+            if (Math.Abs(by) > half && point.X >= near.Left && point.X <= near.Right && point.Y >= near.Top && point.Y <= near.Bottom)
+            {
+                _rows.Add(point.Y + Math.CopySign(half, by), point.Y + by, 2);
+            }
+        }
+    }
+
+    // Whether the points of the curve that starts at "from" are all near to the line through the two of them that are farthest apart.
+    private static bool AllButStraight((double X, double Y) from, IReadOnlyList<int> points, int next)
+    {
+        ReadOnlySpan<(double X, double Y)> curve =
+        [
+            from, (points[next], points[next + 1]), (points[next + 2], points[next + 3]), (points[next + 4], points[next + 5]),
+        ];
+        var (one, other, span) = (curve[0], curve[0], 0.0);
+        for (var i = 0; i < curve.Length; i++)
+        {
+            for (var j = i + 1; j < curve.Length; j++)
+            {
+                var size = double.Hypot(curve[j].X - curve[i].X, curve[j].Y - curve[i].Y);
+                if (size > span)
+                {
+                    (one, other, span) = (curve[i], curve[j], size);
+                }
+            }
+        }
+
+        foreach (var point in curve)
+        {
+            // The area of the parallelogram is the distance from the line times the span.
+            var area = ((point.X - one.X) * (other.Y - one.Y)) - ((point.Y - one.Y) * (other.X - one.X));
+            if (Math.Abs(area) > Straight * span * span)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The units of the edges that the rows hold, which are then empty again. The sum of their heights over the height of the page is the edges in a
