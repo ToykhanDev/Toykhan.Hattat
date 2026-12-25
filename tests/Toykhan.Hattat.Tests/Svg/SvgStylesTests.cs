@@ -503,6 +503,7 @@ public class SvgStylesTests
     [InlineData("<style>rect{ry:2px}</style><rect width=\"4\" height=\"4\" rx=\"2\" ry=\"2\" style=\"rx:auto\"/>", "rx in CSS")]
     [InlineData("<ellipse rx=\"10%\" ry=\"10%\" style=\"rx:auto\"/>", "rx in CSS")]
     [InlineData("<rect width=\"4\" height=\"4\" rx=\"10%\" ry=\"10\" style=\"ry:auto\"/>", "ry in CSS")]
+    [InlineData("<rect width=\"4\" height=\"4\" rx=\"10%\" ry=\"10\" style=\"rx:auto\"/>", "rx in CSS")]
     [InlineData("<rect width=\"4\" height=\"4\" rx=\"10\" ry=\"10%\" style=\"rx:auto\"/>", "rx in CSS")]
     // "inherit" takes the value of the parent, which is not looked up: it is said for every element but the root.
     [InlineData("<rect style=\"width:inherit;height:inherit;fill:red\"/>", "width in CSS|height in CSS")]

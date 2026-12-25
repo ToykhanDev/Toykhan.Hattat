@@ -514,6 +514,17 @@ public class SvgPageTests
         Assert.Empty(document.Warnings);
     }
 
+    // Sliced, the view box fills the width, and reaches below the drawing by as much as the drawing is made higher than its proportions say.
+    [Fact]
+    public void A_sliced_drawing_thinner_than_a_unit_is_stretched_to_the_unit_with_its_view_box()
+    {
+        var image = Load(Full, "width=\"100000\" height=\"1\" viewBox=\"0 0 100 100\" preserveAspectRatio=\"xMinYMin slice\"");
+
+        var path = Assert.Single(Lines(Box(image)), item => item.StartsWith("path", StringComparison.Ordinal));
+
+        Assert.Contains("M 0 3200 L 12800 3200 L 12800 103200", path, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_box_that_cannot_be_seen_adds_no_drawing_and_still_its_warnings()
     {

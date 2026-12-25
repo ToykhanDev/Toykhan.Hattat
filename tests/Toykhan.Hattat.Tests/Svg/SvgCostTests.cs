@@ -30,13 +30,15 @@ public class SvgCostTests
         return DocumentImage.LoadSvg(stream);
     }
 
-    // The units of a drawing in a box of the page; a box is the whole page unless given, in 1/64 pt.
+    // The units of a drawing in a box of a page; a box is the whole page unless given, in 1/64 pt, and the page is A4.
     private static double Work(
-        string content, string root = Sheet, (long X, long Y, long Width, long Height)? box = null, ImageFit fit = ImageFit.Contain)
+        string content, string root = Sheet, (long X, long Y, long Width, long Height)? box = null, ImageFit fit = ImageFit.Contain,
+        (int Width, int Height)? page = null)
     {
-        var (x, y, width, height) = box ?? (0, 0, PageWidth, PageHeight);
+        var sheet = page ?? (PageWidth, PageHeight);
+        var (x, y, width, height) = box ?? (0, 0, sheet.Width, sheet.Height);
         var drawing = Load(content, root).Drawing!;
-        return SvgPlacer.Place(drawing, new SvgPlacement(x, y, width, height, fit, 1, 1, false, 255, PageWidth, PageHeight)).Cost;
+        return SvgPlacer.Place(drawing, new SvgPlacement(x, y, width, height, fit, 1, 1, false, 255, sheet.Width, sheet.Height)).Cost;
     }
 
     private static string Times(int count, string content) => string.Concat(Enumerable.Repeat(content, count));
@@ -194,6 +196,117 @@ public class SvgCostTests
     [Fact]
     public void Nothing_is_counted_for_a_paint_that_cannot_be_seen() =>
         Assert.InRange(Work(Times(1000, "<rect width=\"1000\" height=\"1414\" fill-opacity=\"0\"/>")), 0, 1);
+
+    // ---- the terms of the sum -------------------------------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(Full)]
+    [InlineData("<path d=\"M0 0L300 1414L600 0L900 1414L1000 0\"/>")]
+    public void On_a_page_larger_than_A4_the_work_is_measured_against_what_is_seen(string shape)
+    {
+        var a0 = (Fixed.FromPoints(Length.Mm(841).Points), Fixed.FromPoints(Length.Mm(1189).Points));
+        var shapes = Times(100, shape);
+
+        Assert.Equal(Work(shapes), Work(shapes, page: a0), 0.5);
+    }
+
+    [Fact]
+    public void A_drawing_that_is_faded_as_a_whole_has_a_layer()
+    {
+        Assert.Equal(Work(Full) + 2, Work(Full, Sheet + " opacity=\".5\""), 0.01);
+    }
+
+    // Each sliver covers a two hundredth of the box around it.
+    [Fact]
+    public void A_fill_covers_at_most_the_triangles_from_its_start() =>
+        Assert.Equal(8.53, Work(Times(100, "<path fill-opacity=\".5\" d=\"M0 0L1000 1414L990 1414z\"/>")), 0.05);
+
+    [Theory]
+    [InlineData("", 9.45)]
+    [InlineData("stroke-opacity=\".5\"", 104.43)]
+    public void A_line_that_hides_what_is_under_it_takes_far_less_than_one_that_is_seen_through(string attributes, double units) =>
+        Assert.Equal(units, Work(Times(100, $"<path d=\"M0 707H1000\" fill=\"none\" stroke=\"#000\" stroke-width=\"1414\" {attributes}/>")), 0.05);
+
+    [Fact]
+    public void Nothing_is_counted_for_a_line_that_cannot_be_seen()
+    {
+        const string Line = "<path d=\"M0 0L1000 1414L0 1414\" fill=\"#F00\" stroke=\"#000\" stroke-width=\"500\" stroke-opacity=\"0\"/>";
+        var filled = Line.Replace(" stroke=\"#000\" stroke-width=\"500\" stroke-opacity=\"0\"", "", StringComparison.Ordinal);
+
+        Assert.Equal(Work(Times(100, filled)), Work(Times(100, Line)), 0.01);
+    }
+
+    // A short line that is wide covers its length and its width, and a square of the width: as many times that square at a miter corner as the limit
+    // says.
+    [Theory]
+    [InlineData("stroke-linejoin=\"bevel\"", 1.14)]
+    [InlineData("stroke-miterlimit=\"4\"", 3.26)]
+    public void The_corner_of_each_segment_of_a_line_is_covered_too(string attributes, double units) =>
+        Assert.Equal(
+            units,
+            Work(Times(100, $"<path d=\"M500 700h10\" fill=\"none\" stroke=\"#000\" stroke-width=\"100\" stroke-opacity=\".5\" {attributes}/>")),
+            0.05);
+
+    [Fact]
+    public void A_hairline_takes_what_a_band_as_wide_as_a_pixel_would() =>
+        Assert.Equal(2.88, Work(Times(1000, "<path d=\"M0 707H1000\" fill=\"none\" stroke=\"#000\" stroke-width=\".1\"/>")), 0.05);
+
+    // The line has no height, so all that its layer covers is what it reaches beyond its points.
+    [Fact]
+    public void The_layer_of_a_group_holds_what_its_lines_reach() =>
+        Assert.Equal(2.07, Work("<g opacity=\".5\"><path d=\"M0 707H1000\" fill=\"none\" stroke=\"#000\" stroke-width=\"700\"/></g>"), 0.05);
+
+    [Fact]
+    public void The_layer_of_a_group_has_pixels_around_it() =>
+        Assert.Equal(1.78, Work(Times(1000, "<g opacity=\".5\"><rect width=\"1000\" height=\".03\"/></g>")), 0.05);
+
+    [Fact]
+    public void A_layer_costs_something_however_small_it_is() =>
+        Assert.Equal(6.12, Work(Times(10_000, "<g opacity=\".5\"><rect width=\"1\" height=\"1\"/></g>")), 0.05);
+
+    [Fact]
+    public void Each_command_of_a_fill_takes_something()
+    {
+        var level = "<path d=\"M0 700" + Each(100_000, i => $"H{i % 2 * 1000}") + "\"/>";
+
+        Assert.Equal(7.0, Work(level), 0.05);
+    }
+
+    [Fact]
+    public void The_edges_of_a_curve_are_counted()
+    {
+        // The same lines, written as curves whose control points are on them.
+        var lines = Sweeps(1000, "");
+        var next = Numbers();
+        var from = (X: 0.0, Y: 0.0);
+        var curves = "<path d=\"M0 0" + Each(1000, i =>
+        {
+            var to = (X: next() * 1000, Y: i % 2 == 0 ? 1414.0 : 0);
+            var (dx, dy) = ((to.X - from.X) / 3, (to.Y - from.Y) / 3);
+            FormattableString curve = $"C{from.X + dx:0.###} {from.Y + dy:0.###} {to.X - dx:0.###} {to.Y - dy:0.###} {to.X:0.##} {to.Y}";
+            from = to;
+            return curve;
+        }) + "\"/>";
+
+        Assert.InRange(Work(lines), 40, 200);
+        Assert.Equal(Work(lines), Work(curves), 0.5);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("fill=\"none\" stroke=\"#000\" stroke-linejoin=\"round\"")]
+    public void The_line_that_closes_a_part_is_counted(string attributes)
+    {
+        string Parts(Func<int, FormattableString> part) => $"<path {attributes} d=\"" + Each(500, part) + "\"/>";
+        var drawn = Parts(i => $"M{i} 0h10V1414L{i} 0");
+
+        Assert.Equal(Work(drawn), Work(Parts(i => $"M{i} 0h10V1414Z")), 0.1);
+        if (attributes.Length == 0)
+        {
+            // A fill closes a part that is left open, at its end and before the next one.
+            Assert.Equal(Work(drawn), Work(Parts(i => $"M{i} 0h10V1414")), 0.1);
+        }
+    }
 
     // ---- what a line reaches beyond its segments ------------------------------------------------------------------------------
 

@@ -105,7 +105,8 @@ internal sealed class SvgCost
             outline = outline.Union(new SvgBox(points[i], points[i + 1], points[i], points[i + 1]));
         }
 
-        var stroke = item.StrokeColor.Alpha > 0 && item.Stroke is { WidthFixed: > 0 } pen ? pen : null;
+        // A line that cannot be seen has no pen.
+        var stroke = item.Stroke is { WidthFixed: > 0 } pen ? pen : null;
         var reach = stroke is null
             ? 0
             : stroke.WidthFixed / 2.0 * Math.Max(Math.Sqrt(2), stroke.Join == StrokeJoin.Miter ? stroke.MiterLimit : 0);
@@ -157,21 +158,17 @@ internal sealed class SvgCost
                 continue;
             }
 
-            var count = verb switch
+            // The edge that closes a subpath is added where the subpath ends, whether it says so or not.
+            if (verb == PathVerb.Close)
             {
-                PathVerb.Close => 1,
-                PathVerb.Cubic => 3,
-                _ => 1,
-            };
+                continue;
+            }
+
+            var count = verb == PathVerb.Cubic ? 3 : 1;
             for (var i = 0; i < count; i++)
             {
-                var to = start;
-                if (verb != PathVerb.Close)
-                {
-                    to = (points[next], points[next + 1]);
-                    next += 2;
-                }
-
+                (double X, double Y) to = (points[next], points[next + 1]);
+                next += 2;
                 fan += Math.Abs(((at.X - start.X) * (to.Y - start.Y)) - ((to.X - start.X) * (at.Y - start.Y))) / 2;
                 _rows.Add(at.Y, to.Y, 1);
                 at = to;
@@ -426,7 +423,7 @@ internal sealed class SvgCost
     {
         Used += units;
 
-        // A sum that is not a number is one too many as well.
+        // No drawing makes the sum anything but a number (see the remarks); written so that one that did would be refused, not let through.
         if (!(Used <= Limit))
         {
             throw new HattatImageException(
