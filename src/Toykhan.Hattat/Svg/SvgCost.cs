@@ -68,6 +68,10 @@ internal sealed class SvgCost
     // may be drawn as lines: the renderer does so within about a third of it.
     private const double Straight = 0.01;
 
+    // The outline of a curve is made of curves of the renderer's own, which may go a little beyond half of the width from the points of the curve (up
+    // to 1.06 times half of the width has been measured, at a curve that starts with a very short handle).
+    private const double CurveSide = 1.1;
+
     // The pixels around a layer of an image of 300 dots to the inch, in units.
     private const double LayerMargin = 32;
 
@@ -90,6 +94,9 @@ internal sealed class SvgCost
 
     /// <summary>The units that have been counted.</summary>
     public double Used { get; private set; }
+
+    /// <summary>The highest and the lowest row that the edges of the paths have been counted in (<see cref="SvgRows.Reached"/>).</summary>
+    public (double Top, double Bottom) Reached => _rows.Reached;
 
     /// <summary>
     /// Counts the paints of a shape, and gives the box that a layer is made around for it: that of its points with what a line may reach beyond
@@ -218,11 +225,14 @@ internal sealed class SvgCost
             }
 
             var count = verb == PathVerb.Cubic ? 3 : 1;
-            // The renderer draws a curve that is all but a straight line as lines, whose directions its points do not tell: the corners at its ends
-            // may reach as far as the miter limit lets any corner.
-            if (miter && verb == PathVerb.Cubic && AllButStraight(at, points, next))
+            // How far above and below its points a side of the outline goes. A dash may end anywhere within a curve, and a square end there reaches
+            // as far as the square root of 2 times half of the width.
+            var sideReach = half * (verb != PathVerb.Cubic ? 1 : square && dashed ? Math.Sqrt(2) : CurveSide);
+            // The renderer draws a curve that is all but a straight line as lines, and so does a piece of a curve that a dash cuts off: their
+            // directions are not told by the points of the curve. The corners and ends at its two ends may reach as far as any of the line may.
+            if ((miter || square) && verb == PathVerb.Cubic && (dashed || AllButStraight(at, points, next)))
             {
-                var far = half * Math.Max(stroke.MiterLimit, 1);
+                var far = reach;
                 (double X, double Y) end = (points[next + 4], points[next + 5]);
                 Tip(at, -far);
                 Tip(at, far);
@@ -267,8 +277,8 @@ internal sealed class SvgCost
                 {
                     length += shown;
                     covered += (shown + corner) * width;
-                    // The outline of a segment has two sides, and is as much taller than the segment as the line is wide.
-                    _rows.Add(Math.Min(at.Y, to.Y) - half, Math.Max(at.Y, to.Y) + half, 2);
+                    // The outline of a segment has two sides, and is as much taller than the segment as the line is wide (more for a curve).
+                    _rows.Add(Math.Min(at.Y, to.Y) - sideReach, Math.Max(at.Y, to.Y) + sideReach, 2);
                 }
 
                 at = to;
@@ -306,7 +316,9 @@ internal sealed class SvgCost
 
             // 1 + the cosine of the turn is twice the square of the cosine of half of it.
             var turn = 1 + (came.X * to.X) + (came.Y * to.Y);
-            if (turn * stroke.MiterLimit * stroke.MiterLimit >= 2)
+            // The renderer makes this comparison with float numbers: a corner a hair beyond the limit may still have its tip. With the margin every
+            // corner that it may draw is counted.
+            if (turn * stroke.MiterLimit * stroke.MiterLimit >= 1.98)
             {
                 var side = Math.Sign((came.X * to.Y) - (came.Y * to.X));
                 Tip(point, -half * side * (came.X + to.X) / turn);

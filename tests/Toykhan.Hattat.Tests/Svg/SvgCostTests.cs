@@ -24,6 +24,10 @@ public class SvgCostTests
     private static readonly int PageWidth = Fixed.FromPoints(PageSize.A4.Width.Points);
     private static readonly int PageHeight = Fixed.FromPoints(PageSize.A4.Height.Points);
 
+    // A drawing whose unit is the unit of the page (1/64 pt), on an A4 page.
+    private static readonly string InUnits = string.Create(
+        CultureInfo.InvariantCulture, $"width=\"{PageWidth}\" height=\"{PageHeight}\" viewBox=\"0 0 {PageWidth} {PageHeight}\"");
+
     private static DocumentImage Load(string content, string root = Sheet)
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes($"<svg xmlns=\"{SvgTrees.Namespace}\" {root}>{content}</svg>"));
@@ -442,6 +446,74 @@ public class SvgCostTests
         var ends = OnePath(20_000, attributes, x => Part(part, x - 10, x));
 
         TooMuch(() => Work(ends));
+    }
+
+    // ---- where the renderer goes further than the points of a line say ------------------------------------------------------
+
+    // Corners below the page whose tips need a miter limit of 42.11187: the renderer compares with float numbers, so it may draw a tip under a limit
+    // that is a hair lower. The margin ends 0.5% below.
+    private static string CornersAtTheLimit(int count, string limit)
+    {
+        var next = Numbers();
+        return $"<path fill=\"none\" stroke=\"#000\" stroke-width=\"2700\" stroke-miterlimit=\"{limit}\" d=\"" + Each(count, _ =>
+        {
+            var (x, y) = (200 + (int)(next() * 37_700), 55_400 + (int)(next() * 300));
+            return $"M{x - 10} {y + 421}L{x} {y}L{x + 10} {y + 421}";
+        }) + "\"/>";
+    }
+
+    [Theory]
+    [InlineData("42.15", 300, 330)]
+    [InlineData("42.11174847421988", 300, 330)]
+    [InlineData("41.7", 0, 5)]
+    public void A_corner_counts_up_to_its_tip_unless_the_miter_limit_surely_cuts_it_off(string limit, double least, double most) =>
+        Assert.InRange(Work(CornersAtTheLimit(4000, limit), InUnits), least, most);
+
+    [Fact]
+    public void Many_corners_a_hair_beyond_the_miter_limit_are_refused() =>
+        TooMuch(() => Work(CornersAtTheLimit(30_000, "42.11174847421988"), InUnits));
+
+    // Lines that are wider than the page is high, below it: half of the width is 190 000. What the renderer draws of them in the page is not told by
+    // their points: the square end of a curve that is all but straight, and of a dash that ends within a curve.
+    private static string WideCurvesBelow(int count, int top, string attributes, Func<int, int, FormattableString> curve)
+    {
+        var next = Numbers();
+        return $"<path fill=\"none\" stroke=\"#000\" stroke-width=\"380000\" stroke-linecap=\"square\" stroke-linejoin=\"bevel\" {attributes} d=\""
+            + Each(count, _ => curve(100 + (int)(next() * 37_900), top + (int)(next() * 300))) + "\"/>";
+    }
+
+    [Fact]
+    public void Square_ends_of_curves_that_are_all_but_straight_are_counted_where_they_may_reach() =>
+        TooMuch(() => Work(
+            WideCurvesBelow(4000, PageHeight + 230_000, "", (x, y) => $"M{x} {y}C{x + 3} {y} {x + 1000} {y + 1000} {x + 2000} {y + 2000}"), InUnits));
+
+    // The dash is as long as the curve up to where it slants by 45 degrees; its handles are along the axes, so no point of it tells that slant.
+    [Fact]
+    public void Square_ends_of_dashes_within_a_curve_are_counted_where_they_may_reach()
+    {
+        const int Side = 78_660;
+        var curves = WideCurvesBelow(
+            4000, PageHeight + 300_000, "stroke-dasharray=\"60327 100000000\"",
+            (x, y) => $"M{x} {y}C{x} {y - Side} {x + Side} {y - Side} {x + Side} {y}");
+
+        TooMuch(() => Work(curves, InUnits));
+    }
+
+    // A dash that ends within a curve that is not straight: the piece of it before the end is all but straight, and the renderer draws its corner
+    // with the line before it in a direction that the handles do not tell.
+    [Fact]
+    public void Corners_of_dashes_that_end_within_a_curve_count_up_to_the_miter_limit()
+    {
+        var next = Numbers();
+        var corners = "<path fill=\"none\" stroke=\"#000\" stroke-width=\"2700\" stroke-miterlimit=\"10000\" stroke-dasharray=\"5147 90000\" d=\""
+            + Each(30_000, _ =>
+            {
+                var (x, y) = ((int)(next() * 37_700) - 19_800, (int)(next() * 300));
+                var (start, turn) = ($"M{19_948 + x} {60_400 + y}", $"L{20_000 + x} {55_400 + y}");
+                return $"{start}{turn}C{19_997 + x} {55_400 + y} {20_240 + x} {62_226 + y} {20_400 + x} {61_491 + y}";
+            }) + "\"/>";
+
+        TooMuch(() => Work(corners, InUnits));
     }
 
     private static FormattableString Part(string form, params double[] at) =>

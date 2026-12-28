@@ -36,6 +36,12 @@ internal sealed class SvgRows
         _whole = new double[count];
     }
 
+    /// <summary>
+    /// The highest and the lowest height that has been added, within the visible part; the largest and the smallest number when none has. The tests
+    /// hold them against what the renderer draws.
+    /// </summary>
+    public (double Top, double Bottom) Reached { get; private set; } = (double.MaxValue, double.MinValue);
+
     /// <summary>Adds what of an edge between two heights is in the visible part, as many times as said.</summary>
     public void Add(double from, double to, double times)
     {
@@ -46,6 +52,7 @@ internal sealed class SvgRows
             return;
         }
 
+        Reached = (Math.Min(Reached.Top, upper + _top), Math.Max(Reached.Bottom, lower + _top));
         var (start, end) = ((int)(upper / _band), (int)(lower / _band));
         _first = Math.Min(_first, start);
         _last = Math.Max(_last, end);
