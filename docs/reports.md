@@ -709,10 +709,10 @@ is given by `Align`. The default is the middle.
   the picture is written to the file once.
 - An empty value draws nothing and gives no warning. A key that has no image draws nothing and gives a `MissingImage` warning.
 - `Grayscale` draws the picture in grey tones. Its transparency is kept.
-- A picture that is cut, or has a damaged header, or that is not a PNG, a JPEG or a WebP, is refused when it is loaded with `DocumentImage.Load`, which throws
-  a `HattatImageException`. So is a PNG with a block of its pixels or of its palette that fails its check sum (a block of another kind, a comment for
-  example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found; the picture is then wrong
-  where the damage is.
+- A picture that is cut, or has a damaged header, or that is not a PNG, a JPEG or a WebP, is refused when it is loaded with `DocumentImage.Load`,
+  which throws a `HattatImageException`. So is a PNG with a block of its pixels or of its palette that fails its check sum (a block of another kind, a
+  comment for example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found; the picture is
+  then wrong where the damage is.
 - An SVG drawing is loaded with `DocumentImage.LoadSvg` and is given by `ReportOptions.Images` as a picture is, a logo in a page header for
   example. It is drawn as vector paths. What is not supported in it is left out or drawn in a simpler way: the report gives an
   `ImagePartNotDrawn` warning for the element (it has parts that are not drawn, or not as the file says), and `Document.Warnings` says which
@@ -890,7 +890,8 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "information.pdf")))
 ## Warnings and errors
 
 `ReportResult.Warnings` says what the report has to say about its data and its template. What the fonts need, and which features of the SVG
-drawings are not drawn, is said by `Document.Warnings`. A warning is given once for each kind of warning and element, with the number of times it happened.
+drawings are not drawn, is said by `Document.Warnings`. A warning is given once for each kind of warning and element, with the
+number of times it happened.
 The exceptions are `MissingColumn` and `MissingParameter`: each is given once for each name, however many elements use that name, and its
 place is the first one that met it. A warning never contains a value of a row. A warning does not stop the report.
 

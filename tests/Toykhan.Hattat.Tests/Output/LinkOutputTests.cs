@@ -55,7 +55,8 @@ public class LinkOutputTests
     {
         var page = Page(out var document);
 
-        var error = Assert.Throws<ArgumentOutOfRangeException>(() => page.AddLink(Area() with { Width = Length.Pt(width), Height = Length.Pt(height) }));
+        var area = Area() with { Width = Length.Pt(width), Height = Length.Pt(height) };
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => page.AddLink(area));
 
         Assert.Equal("area", error.ParamName);
         Assert.Empty(page.BuildDisplayList().Items);

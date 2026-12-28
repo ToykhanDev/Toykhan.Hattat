@@ -67,7 +67,8 @@ public class FontLineMetricsTests
     [InlineData(0, -154, 102, 530, 102)]
     [InlineData(11, -154, 102, 530, 102)] // the thickness is cut in half
     [InlineData(12, -130, 90, 530, 102)] // the last byte that is read is there
-    public void A_short_post_table_gets_the_default_underline(int length, int underlineTop, int underlineThickness, int strikeoutTop, int strikeoutThickness)
+    public void A_short_post_table_gets_the_default_underline(
+        int length, int underlineTop, int underlineThickness, int strikeoutTop, int strikeoutThickness)
     {
         var font = TestFonts.Bytes(DejaVu);
         SetLength(font, "post", length);

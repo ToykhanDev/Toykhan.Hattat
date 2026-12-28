@@ -133,9 +133,9 @@ document.SavePdf(pdf);
 - The library makes the punycode form itself, so that the same address gives the same file on every system. It does not map letters (no lower
   casing of letters outside ASCII and no normalization), so it takes only server names whose letters outside ASCII are lower case (or have no case)
   and composed, from a fixed list: small Latin letters of the western, central and northern European languages, of Turkish, Romanian and Vietnamese;
-  small Greek, Cyrillic and Armenian letters; Hebrew letters; the letters and digits of Arabic, Persian and Urdu; Japanese kana; Chinese characters and
-  Korean syllables. A name with a capital letter outside ASCII (a capital `İ`, say), or with a letter of a script or an alphabet that is not in the
-  list, is refused. In a part of a name that has a letter outside ASCII, the letters `A` to `Z` are written in lower case.
+  small Greek, Cyrillic and Armenian letters; Hebrew letters; the letters and digits of Arabic, Persian and Urdu; Japanese kana; Chinese characters
+  and Korean syllables. A name with a capital letter outside ASCII (a capital `İ`, say), or with a letter of a script or an alphabet that is not in
+  the list, is refused. In a part of a name that has a letter outside ASCII, the letters `A` to `Z` are written in lower case.
 - For a name that is refused for a capital letter, write the name in lower case, or in its ASCII form. Write any other refused server name in its
   ASCII form, which begins with `xn--` in each part that has a letter outside ASCII. An address that mixes `xn--`
   and a letter outside ASCII in one part is refused.

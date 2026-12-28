@@ -48,7 +48,8 @@ public class SampleInvoiceTests
         Assert.True(items.OfType<RectItem>().Count() >= 2, "The underlines of the title and of the address are filled rectangles.");
     }
 
-    // The Arabic title is in a font with other measures than the numbers beside it: the cells of a row are placed by their baselines, not by their tops.
+    // The Arabic title is in a font with other measures than the numbers beside it: the cells of a row are placed by their baselines, not by their
+    // tops.
     [Fact]
     public void The_cells_of_each_row_of_the_table_stand_on_one_baseline()
     {

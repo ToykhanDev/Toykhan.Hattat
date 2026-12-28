@@ -11,7 +11,10 @@ public sealed partial class Page
     // give.
     private const long MostDashes = 100_000;
 
-    /// <summary>Puts a straight line on the page, with flat ends. A line that cannot be seen (it has no thickness or a fully transparent colour) is accepted and draws nothing.</summary>
+    /// <summary>
+    /// Puts a straight line on the page, with flat ends. A line that cannot be seen (it has no thickness or a fully transparent colour) is accepted
+    /// and draws nothing.
+    /// </summary>
     /// <param name="x1">The x of the first end.</param>
     /// <param name="y1">The y of the first end.</param>
     /// <param name="x2">The x of the second end.</param>

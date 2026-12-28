@@ -24,7 +24,8 @@ public sealed partial class DocumentationSamplesTests
 
         AssertSays("docs/lines-and-links.md", $"at most {Grouped(Constant(typeof(LinkAddress), "LongestAddress"))} characters");
         var label = Number(Constant(typeof(LinkAddress), "LongestLabel"));
-        AssertSays("docs/lines-and-links.md", $"at most {label} characters and the whole name at most {Number(Constant(typeof(LinkAddress), "LongestName"))}");
+        var name = Number(Constant(typeof(LinkAddress), "LongestName"));
+        AssertSays("docs/lines-and-links.md", $"at most {label} characters and the whole name at most {name}");
 
         // In thousandths of the size of the text.
         AssertSays("docs/lines-and-links.md", $"a thickness of {Percent(Constant(typeof(FontLineMetrics), "DefaultThickness"))}");

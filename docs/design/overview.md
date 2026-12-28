@@ -5,8 +5,8 @@ as each part is built.
 
 ## Status
 
-The four layers below are built: text layout, the document model (text, lines, rectangles and PNG, JPEG and WebP pictures), the Skia backend with its PDF
-and PNG output, and the report engine, which is a package of its own (`Toykhan.Hattat.Reports`). An SVG subset, links and document information
+The four layers below are built: text layout, the document model (text, lines, rectangles and PNG, JPEG and WebP pictures), the Skia backend with its
+PDF and PNG output, and the report engine, which is a package of its own (`Toykhan.Hattat.Reports`). An SVG subset, links and document information
 are built on top of them. What a version contains is described in the
 [README](../../README.md) and in the [changelog](../../CHANGELOG.md).
 

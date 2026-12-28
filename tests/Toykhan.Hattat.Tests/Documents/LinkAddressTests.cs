@@ -475,7 +475,10 @@ public class LinkAddressTests
 
         Assert.NotEmpty(calls);
         Assert.DoesNotContain(calls, call => call.StartsWith("System.Globalization.", StringComparison.Ordinal));
-        foreach (var name in new[] { "Normalize", "IsNormalized", "ToLower", "ToUpper", "ToLowerInvariant", "ToUpperInvariant", "IsLetter", "IsLower", "GetUnicodeCategory" })
+        foreach (var name in new[]
+        {
+            "Normalize", "IsNormalized", "ToLower", "ToUpper", "ToLowerInvariant", "ToUpperInvariant", "IsLetter", "IsLower", "GetUnicodeCategory",
+        })
         {
             Assert.DoesNotContain(calls, call => call.EndsWith("." + name, StringComparison.Ordinal));
         }
