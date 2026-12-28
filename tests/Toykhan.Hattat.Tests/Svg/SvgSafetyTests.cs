@@ -24,6 +24,34 @@ public class SvgSafetyTests
 
     private static HattatImageException Refused(byte[] bytes) => Assert.Throws<HattatImageException>(() => SvgReader.Read(bytes, new SvgOptions()));
 
+    // A file may say the same unsupported thing a million times over: nothing is built for what has been said, or once no more warnings are taken.
+    [Theory]
+    [InlineData(1)]
+    [InlineData(150)]
+    public void A_feature_that_has_been_reported_costs_nothing_more(int features)
+    {
+        var report = new SvgReport(false);
+        var names = Enumerable.Range(0, features).Select(i => $"a-feature-with-a-name-that-is-longer-than-forty-characters-{i}").ToArray();
+        void SayAll()
+        {
+            foreach (var name in names)
+            {
+                report.Unsupported(name, " value");
+                report.Unsupported("linearGradient");
+            }
+        }
+
+        SayAll();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 1_000; i++)
+        {
+            SayAll();
+        }
+
+        // Far less than the 100 bytes and more that building one message takes, 2,000 times over at least.
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 10_000);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not xml at all")]
@@ -224,6 +252,8 @@ public class SvgSafetyTests
         + "<path d=\"M0 0 H50000\" stroke=\"red\" stroke-dasharray=\"1\"/>")]
     [InlineData("<path d=\"M0 0 H25000\" fill=\"none\" stroke=\"red\" stroke-dasharray=\"1\" transform=\"scale(4)\"/>")]
     [InlineData("<path d=\"M0 0 H100 V100 H0 Z\" fill=\"none\" stroke=\"red\" stroke-dasharray=\".004\"/>")]
+    // The line that closes a path counts in its length: there and back, 97,532 dashes and gaps.
+    [InlineData("<path d=\"M0 0 L1000 1000 Z\" fill=\"none\" stroke=\"red\" stroke-dasharray=\".029\"/>")]
     public void A_drawing_with_100000_dashes_is_read(string content) => Read(File(content));
 
     [Theory]
@@ -235,6 +265,8 @@ public class SvgSafetyTests
     [InlineData("<path d=\"M-1e308 0 H1e308\" stroke=\"red\" stroke-dasharray=\"1e308\"/>")]
     [InlineData("<path d=\"M0 0 H1 V1\" stroke=\"red\" stroke-dasharray=\"1e-300\" transform=\"scale(1e-100)\"/>")]
     [InlineData("<g stroke=\"red\" stroke-dasharray=\".00009\"><line x2=\"10\"/></g>")]
+    // 101,015 with the line that closes the path, half of them without it.
+    [InlineData("<path d=\"M0 0 L1000 1000 Z\" fill=\"none\" stroke=\"red\" stroke-dasharray=\".028\"/>")]
     public void Too_many_dashes_are_refused(string content) =>
         Assert.Contains("too many dashes", Refused(File(content)).Message, StringComparison.Ordinal);
 

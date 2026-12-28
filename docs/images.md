@@ -12,7 +12,8 @@ is loaded with `DocumentImage.LoadSvg` and put on a page in the same way (see [S
 - A file that is cut, or has a damaged header, is refused; no picture is ever drawn in part. So is a PNG with a block that fails its check sum. A JPEG
   and a WebP have no check sum, so damage to the coded data that leaves the file whole and readable is not found.
 - A picture of more than 100 million pixels is refused from its header, before it is decoded.
-- A JPEG or a WebP whose EXIF block asks for a turn is turned in both outputs (and `PixelWidth` and `PixelHeight` are those of the turned picture). The
+- A JPEG or a WebP whose EXIF block asks for a turn is turned in both outputs (and `PixelWidth` and `PixelHeight` are those of the turned picture).
+  An EXIF block of a WebP that starts with the `Exif` and two zero bytes of a JPEG block is not read, so that such a picture is not turned. The
   orientation that a PNG may hold is not applied.
 
 ## The box
@@ -54,6 +55,10 @@ out from `PixelWidth` and `PixelHeight`.
   with a `HattatImageException`. So is one with wide lines whose dash patterns are far shorter than their width, so that thousands of dashes lie over
   each other, one whose wide dashed lines are together too much work to draw (round caps count for more than flat ones), and, by `Page.AddImage`, a
   box in which the dashes of the lines become far too many.
+- `Page.AddImage` also refuses a drawing that is too much work to draw in its box, one that would keep a page image of an A4 page busy for about
+  a minute or more: hundreds of shapes that are seen through lying over each other across a whole page, or thousands of edges that cross the same
+  rows of one path. A smaller box, or a drawing with fewer of them, is accepted. On a larger page the drawings that are accepted may take longer,
+  about in proportion to its area.
 - Unlike a picture, a drawing is written into the PDF file every time it is put on a page. A logo of some twenty shapes adds a few
   kilobytes to each page; a large drawing on many pages makes a large file.
 

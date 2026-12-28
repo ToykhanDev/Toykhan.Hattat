@@ -21,7 +21,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - `ImageBox.Fit`: a picture can cover its box, with what reaches beyond it cut off, or be stretched to it. `ImageBox.Opacity` fades a picture.
 - SVG drawings: `DocumentImage.LoadSvg` reads the shapes, groups and styles of a drawing, and `Page.AddImage` puts it on a page as vector paths.
   What is not supported is named in a warning (`HattatWarningKind.SvgFeatureNotSupported`, `DocumentImage.Warnings`), or fails the reading with
-  `SvgOptions.ThrowOnUnsupported`.
+  `SvgOptions.ThrowOnUnsupported`. A drawing that is too much work to draw in its box (about a minute or more for a page image of an A4 page,
+  longer on a larger page) is refused with a `HattatImageException`.
 - The sample program (`samples/HelloHattat`) makes the invoice of an invented bookshop, with an SVG logo, underlined and dashed lines, a link and
   document information.
 - In a report template, `LineElement.Pattern`, `RectangleElement.StrokePattern`, `ImageElement.Fit` and `ImageElement.Opacity`. An SVG drawing with

@@ -23,33 +23,98 @@ internal readonly record struct SvgAspect(bool None, SvgAlignment X, SvgAlignmen
     public static SvgAspect Default => new(false, SvgAlignment.Mid, SvgAlignment.Mid, false);
 }
 
+/// <summary>Which limit of the dashes of a drawing has been passed.</summary>
+internal enum SvgDashLimit : byte
+{
+    None,
+
+    /// <summary>There are too many dashes.</summary>
+    Number,
+
+    /// <summary>Too many dashes of wide lines lie over each other.</summary>
+    Overlap,
+}
+
 /// <summary>
-/// What the dashes of wide lines cost: each dash is painted on every row of its line, so that wide dashed lines take time that the number of dashes
-/// does not tell, and more so when their patterns are far shorter than their width. Both the reading and the placing count it.
+/// The dashes of the lines of a drawing that have been counted, against three limits: their number, and what the dashes of wide lines cost. Each dash
+/// is painted on every row of its line, so that wide dashed lines take time that the number of dashes does not tell, and more so when their patterns
+/// are far shorter than their width. Both the reading and the placing count them, each with its own lengths and limits.
 /// </summary>
-internal static class SvgDashStacks
+internal sealed class SvgDashCount(double maxNumber, double maxStacked, double maxCost, double freeOverlap)
 {
     /// <summary>
-    /// The most dashes over each other that the tighter of the two limits counts as nothing: up to here they count in the wider one only.
+    /// The most dashes over each other that the tighter of the two limits of wide lines counts as nothing: up to here they count in the wider one
+    /// only.
     /// </summary>
     public const double FreeOverlap = 128;
 
     // A round end is two curves, which are several times as much work to fill as the flat end of a dash.
     private const double RoundCost = 4;
 
-    /// <summary>
-    /// The number of the dashes times the width of the line, as a part of <paramref name="side"/>, and four times that for round ends. A dash is
-    /// painted over the whole width however short the line is. All lengths are in the same unit.
-    /// </summary>
-    public static double Cost(double segments, double width, double side, StrokeCap cap) =>
-        segments * width / side * (cap == StrokeCap.Round ? RoundCost : 1);
+    private double _number;
+    private double _stacked;
+    private double _cost;
 
     /// <summary>
-    /// The number of the dashes times the width of the line, as a part of <paramref name="side"/>, when more than <paramref name="freeOverlap"/>
-    /// patterns of the line lie within its width (no more than its length); 0 otherwise. All are in the same unit.
+    /// The length of an outline after a transform, along the control points of its curves. A closed subpath has the line back to its start.
     /// </summary>
-    public static double Weight(double segments, double length, double pattern, double width, double side, double freeOverlap) =>
-        Math.Min(width, length) / pattern > freeOverlap ? segments * width / side : 0;
+    public static double Length(IReadOnlyList<PathVerb> verbs, IReadOnlyList<SvgPoint> points, SvgMatrix matrix)
+    {
+        var length = 0.0;
+        var (start, at) = (default(SvgPoint), default(SvgPoint));
+        var next = 0;
+        foreach (var verb in verbs)
+        {
+            if (verb == PathVerb.Close)
+            {
+                length += Distance(at, start);
+                at = start;
+                continue;
+            }
+
+            for (var i = verb == PathVerb.Cubic ? 3 : 1; i > 0; i--)
+            {
+                var point = matrix.Apply(points[next++]);
+                if (verb == PathVerb.Move)
+                {
+                    start = point;
+                }
+                else
+                {
+                    length += Distance(at, point);
+                }
+
+                at = point;
+            }
+        }
+
+        return length;
+    }
+
+    /// <summary>
+    /// Counts the dashes of one line. Each dash and gap of the pattern counts once at least for a shape that has it, so that what is made for every
+    /// shape is limited too. The overlap counts the number of the dashes times the width of the line, as a part of <paramref name="side"/>, when more
+    /// patterns than are free lie within the width of the line (no more than its length); the cost counts it for every line, four times for round
+    /// ends: a dash is painted over the whole width however short the line is. All lengths are in the same unit.
+    /// </summary>
+    /// <returns>The limit that is passed now, or <see cref="SvgDashLimit.None"/>.</returns>
+    public SvgDashLimit Add(int lengths, double length, double pattern, double width, double side, StrokeCap cap)
+    {
+        var segments = lengths * Math.Max(1, length / pattern);
+        _number += segments;
+
+        // A sum that is not a number is one too many as well.
+        if (!(_number <= maxNumber))
+        {
+            return SvgDashLimit.Number;
+        }
+
+        _stacked += Math.Min(width, length) / pattern > freeOverlap ? segments * width / side : 0;
+        _cost += segments * width / side * (cap == StrokeCap.Round ? RoundCost : 1);
+        return _stacked <= maxStacked && _cost <= maxCost ? SvgDashLimit.None : SvgDashLimit.Overlap;
+    }
+
+    private static double Distance(SvgPoint from, SvgPoint to) => double.Hypot(to.X - from.X, to.Y - from.Y);
 }
 
 /// <summary>A part of a drawing: a shape or a group.</summary>

@@ -26,9 +26,7 @@ internal sealed class SvgBuilder(SvgReport report)
 
     private SvgStyles _styles = null!;
     private int _verbs;
-    private double _dashes;
-    private double _stacked;
-    private double _cost;
+    private readonly SvgDashCount _dashes = new(MaxDashes, MaxStacked, MaxCost, SvgDashCount.FreeOverlap);
 
     public SvgDrawing Drawing(SvgElement root, Dictionary<string, string> ids, List<SvgElement> sheets)
     {
@@ -73,6 +71,7 @@ internal sealed class SvgBuilder(SvgReport report)
         var style = _styles.Compute(root, SvgStyle.Initial, problems);
         if (!style.Displayed)
         {
+            ReportDisplay(problems);
             return 255;
         }
 
@@ -100,7 +99,7 @@ internal sealed class SvgBuilder(SvgReport report)
     // Adds what an element draws to the parts of its group. Nothing is added when "drawn" is false, but what is not supported is still reported.
     private void Element(SvgElement element, SvgStyle parent, SvgMatrix matrix, List<SvgNode> into, bool drawn)
     {
-        if (element.Name is "title" or "desc" or "metadata" or "defs" or "style")
+        if (DrawsNothing(element.Name))
         {
             return;
         }
@@ -109,6 +108,7 @@ internal sealed class SvgBuilder(SvgReport report)
         var style = _styles.Compute(element, parent, problems);
         if (!style.Displayed)
         {
+            ReportDisplay(problems);
             return;
         }
 
@@ -126,7 +126,7 @@ internal sealed class SvgBuilder(SvgReport report)
             // An animation in a shape is reported; the shape is drawn as it stands.
             foreach (var child in element.Children)
             {
-                if (child.Name is not ("title" or "desc" or "metadata" or "defs" or "style"))
+                if (!DrawsNothing(child.Name))
                 {
                     report.Unsupported(child.Name);
                 }
@@ -152,6 +152,9 @@ internal sealed class SvgBuilder(SvgReport report)
             into.Add(new SvgGroup(alpha, parts));
         }
     }
+
+    // The elements that are passed over without a word: they draw nothing where they stand.
+    private static bool DrawsNothing(string name) => name is "title" or "desc" or "metadata" or "defs" or "style";
 
     private void Shape(SvgElement element, SvgStyle style, SvgMatrix matrix, List<SvgNode> into)
     {
@@ -414,56 +417,28 @@ internal sealed class SvgBuilder(SvgReport report)
     // Each dash and gap of the pattern counts once at least for a shape that has it, so that what is made for every shape is limited too.
     private void CountDashes(SvgPath path, SvgMatrix matrix, SvgDashes dashes, double width, StrokeCap cap)
     {
-        var length = 0.0;
-        var (start, at) = (default(SvgPoint), default(SvgPoint));
-        var next = 0;
-        foreach (var verb in path.Verbs)
-        {
-            if (verb == PathVerb.Close)
-            {
-                length += Distance(at, start);
-                at = start;
-                continue;
-            }
-
-            for (var i = verb == PathVerb.Cubic ? 3 : 1; i > 0; i--)
-            {
-                var point = matrix.Apply(path.Points[next++]);
-                if (verb == PathVerb.Move)
-                {
-                    start = point;
-                }
-                else
-                {
-                    length += Distance(at, point);
-                }
-
-                at = point;
-            }
-        }
+        var length = SvgDashCount.Length(path.Verbs, path.Points, matrix);
 
         // The pattern is in the units of the shape, and the length is that after the transform.
-        var pattern = dashes.Sum * matrix.ScaleFactor;
-        var segments = dashes.Lengths.Count * Math.Max(1, length / pattern);
-        _dashes += segments;
-
-        // A sum that is not a number is one too many as well.
-        if (!(_dashes <= MaxDashes))
-        {
-            throw new HattatImageException("The SVG has too many dashes: the lines are far longer than their dash patterns.");
-        }
-
+        var scale = matrix.ScaleFactor;
         var side = Math.Max(_styles.ViewWidth, _styles.ViewHeight);
-        var across = width * matrix.ScaleFactor;
-        _stacked += SvgDashStacks.Weight(segments, length, pattern, across, side, SvgDashStacks.FreeOverlap);
-        _cost += SvgDashStacks.Cost(segments, across, side, cap);
-        if (!(_stacked <= MaxStacked && _cost <= MaxCost))
+        switch (_dashes.Add(dashes.Lengths.Count, length, dashes.Sum * scale, width * scale, side, cap))
         {
-            throw new HattatImageException("The SVG has too many dashes over each other: the lines are far wider than their dash patterns.");
+            case SvgDashLimit.Number:
+                throw new HattatImageException("The SVG has too many dashes: the lines are far longer than their dash patterns.");
+            case SvgDashLimit.Overlap:
+                throw new HattatImageException("The SVG has too many dashes over each other: the lines are far wider than their dash patterns.");
         }
     }
 
-    private static double Distance(SvgPoint from, SvgPoint to) => double.Hypot(to.X - from.X, to.Y - from.Y);
+    // Of what is not shown, nothing is said but a word of "display" that cannot be read: a browser that knows the word would show the element.
+    private void ReportDisplay(List<(string Name, string Suffix)> problems)
+    {
+        if (problems.Contains(("display", " value")))
+        {
+            report.Unsupported("display", " value");
+        }
+    }
 
     private void Report(List<(string Name, string Suffix)> problems)
     {

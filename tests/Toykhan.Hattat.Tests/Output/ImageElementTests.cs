@@ -333,7 +333,8 @@ public class ImageElementTests
     // ---- cover, stretch and opacity -----------------------------------------------------------------------------------------
 
     // A picture of 8 x 4 whose left half is red and right half blue, in a box of 40 x 40 pt at (10, 10) on a page of A5.
-    private static Document Boxed(FontCollection fonts, ImageFit fit, ImageAlign align = ImageAlign.Center, double opacity = 1, DocumentImage? image = null,
+    private static Document Boxed(
+        FontCollection fonts, ImageFit fit, ImageAlign align = ImageAlign.Center, double opacity = 1, DocumentImage? image = null,
         bool gray = false)
     {
         var document = NewDocument(fonts);
@@ -341,7 +342,8 @@ public class ImageElementTests
         {
             X = Length.Pt(10), Y = Length.Pt(10), Width = Length.Pt(40), Height = Length.Pt(40), Fit = fit, Align = align, Opacity = opacity,
             Grayscale = gray,
-            Image = image ?? TestImages.Load(TestImages.Png(8, 4, (x, _) => x < 4 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)0, (byte)255, (byte)255))),
+            Image = image ?? TestImages.Load(
+                TestImages.Png(8, 4, (x, _) => x < 4 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)0, (byte)255, (byte)255))),
         });
         return document;
     }
@@ -488,6 +490,19 @@ public class ImageElementTests
         Assert.Equal((18, 18, 18, 255), Pixel(raster, 45, 30));
     }
 
+    // Neither output turns a picture whose EXIF block is not read: both are those of the same picture without the block.
+    [Fact]
+    public void A_WebP_whose_EXIF_block_starts_as_that_of_a_JPEG_is_turned_in_neither_output()
+    {
+        using var fonts = TestFonts.Collection();
+        var halves = TestImages.WebP(32, 16, (x, _) => x < 16 ? new SKColor(255, 0, 0) : new SKColor(0, 0, 255), lossless: true);
+        var plain = Pages(fonts, TestImages.Load(halves), width: 80, height: 80);
+        var marked = Pages(fonts, TestImages.Load(TestImages.WebPWithExifOrientation(halves, 32, 16, 6, jpegPrefix: true)), width: 80, height: 80);
+
+        Assert.Equal(plain.RenderPage(0), marked.RenderPage(0));
+        Assert.Equal(Pdf(plain), Pdf(marked));
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -529,7 +544,8 @@ public class ImageElementTests
                 var offset = ((((seenRow * 2) + 1) * height / 4 * width) + (((seenColumn * 2) + 1) * width / 4)) * 3;
                 var span = samples.Span;
                 Assert.True(Is(colour, at.R, at.G, at.B), $"{orientation}: {colour} at ({seenColumn}, {seenRow}) of the page image: {at}");
-                Assert.True(Is(colour, span[offset], span[offset + 1], span[offset + 2]), $"{orientation}: {colour} at ({seenColumn}, {seenRow}) of the pdf");
+                Assert.True(
+                    Is(colour, span[offset], span[offset + 1], span[offset + 2]), $"{orientation}: {colour} at ({seenColumn}, {seenRow}) of the pdf");
             }
         }
     }

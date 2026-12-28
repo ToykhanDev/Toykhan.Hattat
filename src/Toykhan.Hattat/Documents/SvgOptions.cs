@@ -4,8 +4,9 @@ namespace Toykhan.Hattat;
 public sealed record SvgOptions
 {
     /// <summary>
-    /// Whether something in the file that is not supported, and so is not drawn, fails the reading with <see cref="HattatImageException"/>. When it is
-    /// false (the default) it is left out and reported with a warning of <see cref="HattatWarningKind.SvgFeatureNotSupported"/>, once for each feature.
+    /// Whether something in the file that is not supported, and so is not drawn, fails the reading with <see cref="HattatImageException"/>. When it
+    /// is false (the default) it is left out and reported with a warning of <see cref="HattatWarningKind.SvgFeatureNotSupported"/>, once for each
+    /// feature.
     /// </summary>
     public bool ThrowOnUnsupported { get; init; }
 

@@ -20,7 +20,10 @@ public sealed partial class Page
     /// The width or the height of the box is not above 0; its alignment or its fit is not one of the defined values; or its opacity is not a number
     /// from 0 to 1.
     /// </exception>
-    /// <exception cref="HattatImageException">The lines of an SVG drawing have too many dashes in this box.</exception>
+    /// <exception cref="HattatImageException">
+    /// The lines of an SVG drawing have too many dashes in this box, or the drawing is too much work to draw in it: too many shapes lie over each
+    /// other, or too many of their edges cross the same rows.
+    /// </exception>
     /// <remarks>
     /// <para>
     /// With <see cref="ImageFit.Contain"/> the image is printed at the largest size in the box that keeps its proportions (a small image is made
@@ -106,7 +109,8 @@ public sealed partial class Page
         if (box.Image.Drawing is { } drawing)
         {
             AddDrawing(drawing, new SvgPlacement(
-                boxX + _leftFixed, boxY + _topFixed, boxWidth, boxHeight, box.Fit, shareX, shareY, box.Grayscale, alpha));
+                boxX + _leftFixed, boxY + _topFixed, boxWidth, boxHeight, box.Fit, shareX, shareY, box.Grayscale, alpha,
+                _widthFixed, _heightFixed));
             return;
         }
 
@@ -128,7 +132,7 @@ public sealed partial class Page
     // document with it, also when it shows nothing.
     private void AddDrawing(SvgDrawing drawing, SvgPlacement placement)
     {
-        var (items, unevenStroke) = SvgPlacer.Place(drawing, placement);
+        var (items, unevenStroke, _) = SvgPlacer.Place(drawing, placement);
         _document.AddWarnings(drawing.Warnings);
         if (unevenStroke)
         {
@@ -180,8 +184,8 @@ public sealed partial class Page
         return (Math.Max(width, 1), Math.Max(height, 1));
     }
 
-    // The smallest size that keeps the proportions of the picture and fills the box: the side that needs more of the picture is the side of the box, and
-    // the other is taken up, so that no line of the box is left empty.
+    // The smallest size that keeps the proportions of the picture and fills the box: the side that needs more of the picture is the side of the box,
+    // and the other is taken up, so that no line of the box is left empty.
     private static (long Width, long Height) CoveringSize(long boxWidth, long boxHeight, int pixelWidth, int pixelHeight)
     {
         if ((Int128)boxWidth * pixelHeight >= (Int128)boxHeight * pixelWidth)

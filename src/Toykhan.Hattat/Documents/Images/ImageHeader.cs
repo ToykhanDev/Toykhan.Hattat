@@ -33,7 +33,8 @@ internal enum ImageFormat
 
 /// <summary>
 /// What the start of an image file says: its format and, for PNG, JPEG and WebP, its size in pixels as it is stored (before a turn that the file asks
-/// for; for an animated WebP the size of its canvas). The size is read from the bytes alone, so that a file that has too many pixels is refused before anything is decoded.
+/// for; for an animated WebP the size of its canvas). The size is read from the bytes alone, so that a file that has too many pixels is refused
+/// before anything is decoded.
 /// </summary>
 internal readonly record struct ImageHeader(ImageFormat Format, int Width, int Height)
 {
@@ -63,11 +64,13 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
     private static ReadOnlySpan<byte> Utf8Mark => [0xEF, 0xBB, 0xBF];
 
     /// <summary>Reads the start of a file.</summary>
-    /// <param name="bytes">The file, or the start of it (a PNG needs its first 24 bytes, a JPEG the bytes up to its frame, a WebP its first 30).</param>
+    /// <param name="bytes">
+    /// The file, or the start of it (a PNG needs its first 24 bytes, a JPEG the bytes up to its frame, a WebP its first 30).
+    /// </param>
     /// <returns>The format and the size.</returns>
     /// <exception cref="HattatImageException">
-    /// The file has no bytes; its format is not PNG, JPEG or WebP (the message gives a known format by its name); the start of the file is cut off or does
-    /// not make sense; the picture has more than <see cref="MaxPixels"/> pixels; or a PNG has a side of more than <see cref="MaxPngSide"/>.
+    /// The file has no bytes; its format is not PNG, JPEG or WebP (the message gives a known format by its name); the start of the file is cut off or
+    /// does not make sense; the picture has more than <see cref="MaxPixels"/> pixels; or a PNG has a side of more than <see cref="MaxPngSide"/>.
     /// </exception>
     public static ImageHeader Read(ReadOnlySpan<byte> bytes)
     {
@@ -167,8 +170,8 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
     }
 
     /// <summary>
-    /// Refuses a WebP that is shorter than its start says: the header of the file gives the number of bytes that follow it. The decoder of Skia takes a
-    /// file that is a byte short as whole, so the number is looked at here. Bytes that come after it are not read.
+    /// Refuses a WebP that is shorter than its start says: the header of the file gives the number of bytes that follow it. The decoder of Skia takes
+    /// a file that is a byte short as whole, so the number is looked at here. Bytes that come after it are not read.
     /// </summary>
     /// <param name="bytes">The whole file, whose first 8 bytes <see cref="Read"/> has seen.</param>
     /// <exception cref="HattatImageException">The file ends before the number of bytes that its header gives.</exception>
@@ -281,8 +284,8 @@ internal readonly record struct ImageHeader(ImageFormat Format, int Width, int H
         };
     }
 
-    // The size is in the first block of a WebP: "VP8 " (a lossy frame), "VP8L" (a lossless one) or "VP8X" (the canvas of a file that has blocks of its
-    // own for transparency, EXIF or animation).
+    // The size is in the first block of a WebP: "VP8 " (a lossy frame), "VP8L" (a lossless one) or "VP8X" (the canvas of a file that has blocks of
+    // its own for transparency, EXIF or animation).
     private static ImageHeader ReadWebP(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < WebPFirstBlock)
