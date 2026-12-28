@@ -231,15 +231,15 @@ internal sealed class SvgCost
             // as far as the square root of 2 times half of the width.
             var sideReach = half * (verb != PathVerb.Cubic ? 1 : square && dashed ? Math.Sqrt(2) : CurveSide);
             // The renderer draws a curve that is all but a straight line as lines, and so does a piece of a curve that a dash cuts off: their
-            // directions are not told by the points of the curve. The corners and ends at its two ends may reach as far as any of the line may.
-            if ((miter || square) && verb == PathVerb.Cubic && (dashed || AllButStraight(at, points, next)))
+            // directions are not told by the points of the curve. A dash may also end a hair past the point where two verbs meet, and the direction
+            // of so short a piece is rounded. The corners and ends at the two ends of the verb may then reach as far as any of the line may.
+            if ((miter || square) && (dashed || (verb == PathVerb.Cubic && AllButStraight(at, points, next))))
             {
-                var far = reach;
-                (double X, double Y) end = (points[next + 4], points[next + 5]);
-                Tip(at, -far);
-                Tip(at, far);
-                Tip(end, -far);
-                Tip(end, far);
+                (double X, double Y) end = verb == PathVerb.Close ? start : (points[next + (2 * count) - 2], points[next + (2 * count) - 1]);
+                Tip(at, -reach);
+                Tip(at, reach);
+                Tip(end, -reach);
+                Tip(end, reach);
             }
 
             var crosses = verb == PathVerb.Cubic && MayCross(at, points, next, near);

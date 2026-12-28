@@ -550,6 +550,22 @@ public class SvgCostTests
         TooMuch(() => Work(curves, InUnits));
     }
 
+    // A dash that ends a hair past the corner of two straight lines, below the page: what is past the corner is a step or two of a float number
+    // long, so its direction is rounded and the tip of the corner goes up into the page, far from where the two lines would put it.
+    [Fact]
+    public void Corners_of_dashes_that_end_a_hair_past_a_straight_corner_count_up_to_the_miter_limit()
+    {
+        var next = Numbers();
+        var corners = "<path fill=\"none\" stroke=\"#000\" stroke-width=\"2700\" stroke-miterlimit=\"10000\" stroke-dasharray=\"4908 100000\" d=\""
+            + Each(4000, _ =>
+            {
+                var (x, y) = (33_000 + (int)(next() * 5000), 60_200 + (int)(next() * 300));
+                return $"M{x - 140} {y + 4906}L{x} {y}L{x + 2400} {y + 4390}";
+            }) + "\"/>";
+
+        TooMuch(() => Work(corners, InUnits));
+    }
+
     private static FormattableString Part(string form, params double[] at) =>
         FormattableStringFactory.Create(form, [.. at.Cast<object>()]);
 

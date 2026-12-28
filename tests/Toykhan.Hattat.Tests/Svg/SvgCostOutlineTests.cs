@@ -74,6 +74,13 @@ public class SvgCostOutlineTests
         CheckOnAPage(3000, () => CurveAroundThePage(next, dashed: true));
     }
 
+    [Fact]
+    public void Dashed_straight_lines_around_a_page_are_counted_on_it()
+    {
+        var next = Numbers(8);
+        CheckOnAPage(3000, () => DashedLines(next));
+    }
+
     // Numbers from 0 to below 1, the same in every run.
     private static Func<double> Numbers(ulong seed)
     {
@@ -249,6 +256,34 @@ public class SvgCostOutlineTests
         }
 
         return new Line(verbs, points, Pen(next, Round(Scattered(next, 1, 5)), dashed ? Dashes(next, size) : []));
+    }
+
+    // Two dashed straight lines with a corner on the page or around it. Half of them come to the corner almost along an axis, and the first dash
+    // ends a hair past it: the direction of what is past the corner is then rounded.
+    private static Line DashedLines(Func<double> next)
+    {
+        var (x, y) = (Round(((next() * 1.4) - 0.2) * PageWidth), Round(((next() * 1.4) - 0.2) * PageHeight));
+        List<PathVerb> verbs = [PathVerb.Move, PathVerb.Line, PathVerb.Line];
+        var size = Scattered(next, 3, 4);
+        var (ex, ey) = (x + Round((next() - 0.5) * 2 * size), y + Round((next() - 0.5) * 2 * size));
+        if (Among(next, 2) == 0)
+        {
+            var (a, b) = (Round((next() - 0.5) * 0.1 * size), Round(size));
+            while (Math.Ceiling(double.Hypot(a, b)) - double.Hypot(a, b) is not (> 0 and < 0.008))
+            {
+                (a, b) = (Round((next() - 0.5) * 0.1 * size), Round(size * (0.9 + (next() * 0.2))));
+            }
+
+            // The first line goes up or down, or left or right.
+            var way = Among(next, 4);
+            var (dx, dy) = way switch { 0 => (a, b), 1 => (a, -b), 2 => (b, a), _ => (-b, a) };
+            var pen = Pen(next, Round(Scattered(next, 2, 4)), [(int)Math.Ceiling(double.Hypot(a, b)), 100_000]);
+            return new Line(verbs, [x + dx, y + dy, x, y, ex, ey], pen);
+        }
+
+        return new Line(
+            verbs, [x + Round((next() - 0.5) * 2 * size), y + Round((next() - 0.5) * 2 * size), x, y, ex, ey],
+            Pen(next, Round(Scattered(next, 1, 4)), Dashes(next, size)));
     }
 
     private static int[] Dashes(Func<double> next, double size) =>
