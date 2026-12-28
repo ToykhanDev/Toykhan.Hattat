@@ -13,14 +13,16 @@ public static class Report
     /// <returns>The document and the warnings.</returns>
     /// <exception cref="ArgumentNullException">An argument is null, or <see cref="ReportOptions.Fonts"/>, <see cref="ReportOptions.Parameters"/> or
     /// <see cref="ReportOptions.DefaultFormat"/> is.</exception>
-    /// <exception cref="ArgumentException">The default format is not a right format, or <see cref="ReportOptions.MissingGlyphs"/> is not one of the
-    /// defined values.</exception>
+    /// <exception cref="ArgumentException">The default format is not a right format, <see cref="ReportOptions.MissingGlyphs"/> is not one of the
+    /// defined values, or a text of the information of the document (<see cref="ReportOptions.Title"/> and the fields like it) has a surrogate that
+    /// has no pair.</exception>
     /// <exception cref="ReportTemplateException">The template is not right. It tells every error.</exception>
     /// <exception cref="ReportDataException">A row does not have a value for each column, or a value cannot be worked with.</exception>
     /// <exception cref="HattatFontException">A text has a character that no font has, and <see cref="ReportOptions.MissingGlyphs"/> is
     /// <see cref="MissingGlyphBehavior.ThrowException"/>.</exception>
-    /// <exception cref="HattatImageException">The lines of an SVG drawing have too many dashes in the box of an image element; the message
-    /// begins with the path of the element.</exception>
+    /// <exception cref="HattatImageException">The lines of an SVG drawing have too many dashes in the box of an image element, or the drawing is too
+    /// much work to draw in it: too many shapes lie over each other, or too many of their edges cross the same rows. The message begins with the path
+    /// of the element.</exception>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public static ReportResult Render(ReportTemplate template, ReportData data, ReportOptions options, CancellationToken cancellationToken = default)
     {

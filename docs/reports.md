@@ -183,8 +183,9 @@ order, and a vertical line between its labels and its values, and both stretch w
 pattern at its left end, a vertical one at its top. A dashed outline has its corners filled, and each side starts and ends with a gap.
 
 A line may not be made of more than 100,000 dashes, and the check of the template says so before any row is read. A horizontal line is tried at its
-`Length`. A vertical line and the sides of an outline can grow with their section, so they are tried at the height of the page of the template, and
-a line or an outline of a pattern is not drawn longer than that: what is below is off the page.
+`Length`, and the top and bottom sides of an outline at the width of the rectangle. A vertical line and the left and right sides of an outline can
+grow with their section, so they are tried at the height of the page of the template, and a vertical line or side of a pattern is not drawn longer
+than that: what is below is off the page.
 
 A dotted or finely dashed outline around every row has a price: the outline is written into the file dash by dash, so a long report takes
 noticeably more time and its PDF is many times larger than with a solid outline. Both grow with the number of rows.
@@ -716,8 +717,8 @@ is given by `Align`. The default is the middle.
   example. It is drawn as vector paths. What is not supported in it is left out or drawn in a simpler way: the report gives an
   `ImagePartNotDrawn` warning for the element (it has parts that are not drawn, or not as the file says), and `Document.Warnings` says which
   feature it is. A line that only the box stretches unevenly (`ImageFit.Stretch`) is drawn with one width, and that is told only by
-  `Document.Warnings`: the report has no warning for it. A drawing whose lines would have too many dashes in the box of an element stops the
-  report with a `HattatImageException`.
+  `Document.Warnings`: the report has no warning for it. A drawing whose lines would have too many dashes in the box of an element, or that is
+  too much work to draw in it, stops the report with a `HattatImageException` (see [SVG drawings](images.md#svg-drawings)).
 
 <!-- sample: report-pictures -->
 ```csharp
@@ -972,11 +973,12 @@ The errors that stop a report are these:
   is null when the error is not about one row. `Column` is the name of the column, and it is null when there is none. The message never
   gives a value.
 - `ArgumentException` (and the exceptions derived from it, such as `ArgumentNullException`): an argument or an option is missing or is not
-  right.
+  right. So is a text of the information of the document (`ReportOptions.Title` and the fields like it) that has a surrogate that has no pair.
 - `OperationCanceledException`: the `CancellationToken` that `Report.Render` was given was cancelled. It is looked at between rows and between
   pages.
-- `HattatImageException`: the lines of an SVG drawing would have too many dashes in the box of an image element. The message begins with the
-  path of the element.
+- `HattatImageException`: the lines of an SVG drawing would have too many dashes in the box of an image element, or the drawing is too much
+  work to draw in it: too many shapes lie over each other, or too many of their edges cross the same rows (see
+  [SVG drawings](images.md#svg-drawings)). The message begins with the path of the element.
 - `HattatFontException`: a character of a text has no glyph in any font, and `ReportOptions.MissingGlyphs` is `ThrowException`. The
   exception names the character. With the default (`WarnAndUsePlaceholder`), the placeholder is drawn and a warning is put in
   `Document.Warnings`; `UsePlaceholderSilently` draws it and says nothing.

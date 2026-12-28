@@ -63,7 +63,7 @@ public sealed class ReportDocumentInformationTests
         Assert.Equal("D:20260304063000+00'00'", read.Information.CreationDate, StringComparer.Ordinal);
     }
 
-    // The same bytes as those of a document of the core that is made of the same text and is given no information.
+    // None of the keys of the information is in the file, not that of a date either, so the file is the same when it is saved again.
     [Fact]
     public void Options_that_give_none_of_them_write_no_information_and_read_no_clock()
     {
@@ -85,6 +85,34 @@ public sealed class ReportDocumentInformationTests
         }
 
         Assert.Equal(file, Save(options));
+    }
+
+    // The value is built here: an attribute of a test cannot hold half of a surrogate pair. The message names the field and never its text.
+    [Theory]
+    [InlineData(nameof(ReportOptions.Title))]
+    [InlineData(nameof(ReportOptions.Author))]
+    [InlineData(nameof(ReportOptions.Subject))]
+    [InlineData(nameof(ReportOptions.Keywords))]
+    [InlineData(nameof(ReportOptions.Creator))]
+    public void A_text_with_a_surrogate_that_has_no_pair_is_refused_and_is_not_in_the_message(string field)
+    {
+        using var fonts = TestFonts.Collection();
+        var text = "Marigold" + (char)0xD800;
+        var options = new ReportOptions { Fonts = fonts };
+        options = field switch
+        {
+            nameof(ReportOptions.Title) => options with { Title = text },
+            nameof(ReportOptions.Author) => options with { Author = text },
+            nameof(ReportOptions.Subject) => options with { Subject = text },
+            nameof(ReportOptions.Keywords) => options with { Keywords = text },
+            _ => options with { Creator = text },
+        };
+
+        var error = Assert.Throws<ArgumentException>(() => Report.Render(Template, Data, options));
+
+        Assert.Equal("options", error.ParamName);
+        Assert.Contains($"The {field} of the document has a surrogate that has no pair", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Marigold", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

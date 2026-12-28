@@ -594,6 +594,30 @@ public sealed class ReportNewElementsTests
         Assert.DoesNotContain("Row 01", failure.Message, StringComparison.Ordinal);
     }
 
+    // The other thing that the page refuses a drawing for: too much work to draw in its box. The same drawing in a small box is drawn.
+    [Fact]
+    public void A_drawing_that_is_too_much_work_in_its_box_is_refused_with_the_path_of_the_element()
+    {
+        using var fonts = TestFonts.Collection();
+        const string Layer = "<rect width=\"1000\" height=\"1414\" fill=\"#A83232\" fill-opacity=\".5\"/>";
+        var drawing = Svg(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 1414\">" + string.Concat(Enumerable.Repeat(Layer, 1_000)) + "</svg>");
+        var large = new ImageElement { Width = Length.Pt(500), Height = Length.Pt(700), Column = "title" };
+        var line = new LineElement { Length = Length.Pt(10), Thickness = Length.Pt(1) };
+
+        var failure = Assert.Throws<HattatImageException>(() => Render(fonts, Template(Detail(700, line, large)), Rows(1), _ => drawing));
+
+        Assert.StartsWith("Sections[0].Elements[1]: ", failure.Message, StringComparison.Ordinal);
+        var cause = Assert.IsType<HattatImageException>(failure.InnerException);
+        Assert.Contains("too much work to draw in this box", cause.Message, StringComparison.Ordinal);
+        Assert.EndsWith(cause.Message, failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Row 01", failure.Message, StringComparison.Ordinal);
+
+        var small = large with { Width = Length.Pt(50), Height = Length.Pt(70) };
+        var result = Render(fonts, Template(Detail(700, small)), Rows(1), _ => drawing);
+        Assert.NotEmpty(Drawn.Lists(result)[0].Items);
+    }
+
     // What the functions of the application throw comes out as it is.
     [Fact]
     public void An_exception_of_the_function_of_the_images_is_not_wrapped()
