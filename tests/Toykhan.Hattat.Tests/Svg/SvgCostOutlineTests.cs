@@ -177,6 +177,40 @@ public class SvgCostOutlineTests
             CultureInfo.InvariantCulture, $"{beyond} of {drawn} lines have more edges than are counted, at worst by {worst:0} units: {at}"));
     }
 
+    // The renderer starts one side of the outline of a closed line at the corner where the line starts, at the tip of it for a miter corner. Beyond
+    // the left side of the page the edges up to that start and those from it are kept apart, so the tip does not take itself away as the tips of the
+    // other corners there do. A sharp corner of a wide line reaches over much of the page.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_sharp_corner_beyond_the_left_side_that_starts_a_closed_line_counts_its_tip(bool curved)
+    {
+        const int Far = 60_000;
+        (int X, int Y)[] corners = [(-Far - 25, 41_001), (20, 41_001), (20, 41_000), (-Far + 25, 41_000)];
+        List<int> points = [-Far, 40_000];
+        foreach (var (x, y) in corners)
+        {
+            points.AddRange([x, y]);
+        }
+
+        List<PathVerb> verbs = [PathVerb.Move, PathVerb.Line, PathVerb.Line, PathVerb.Line, PathVerb.Line, PathVerb.Close];
+        if (curved)
+        {
+            // The same first side as a curve: its control points are on it.
+            verbs[1] = PathVerb.Cubic;
+            points.InsertRange(2, [-Far - 8, 40_333, -Far - 17, 40_667]);
+        }
+
+        var line = new Line(verbs, points, new PathStroke(1346, StrokeCap.Butt, StrokeJoin.Miter, 80, [], 0));
+        using var outline = Outline(line);
+        var real = Kept(outline!);
+        var counted = OnAPage(new PathItem(new PathShape(line.Verbs, line.Points), Color.Transparent, false, Seen, line.Pen)).Heights;
+
+        // The tip is half of the width over the sine of half of the angle of the corner above it: about 27 000 units.
+        Assert.InRange(real, 50_000, 80_000);
+        Assert.True(counted >= real - Rounding, string.Create(CultureInfo.InvariantCulture, $"drawn {real:0}, counted {counted:0}"));
+    }
+
     // Numbers from 0 to below 1, the same in every run.
     private static Func<double> Numbers(ulong seed)
     {

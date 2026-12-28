@@ -622,6 +622,16 @@ public class SvgCostTests
         Assert.InRange(Work(path, InUnits), 0, 15);
     }
 
+    // A closed part that starts beyond the left side has a corner there, but if it never comes near the page the renderer keeps no edge of it.
+    [Fact]
+    public void A_closed_part_that_never_comes_near_the_page_counts_nothing_for_the_corner_where_it_starts()
+    {
+        var path = "<path fill=\"none\" stroke=\"#000\" stroke-width=\"4000\" d=\"M100 100L200 200"
+            + Times(5_000, "M-60000 26000L-70000 53000L-70000 100Z") + "\"/>";
+
+        Assert.InRange(Work(path, InUnits), 0, 15);
+    }
+
     // Up beyond the left side, onto the page with a curve and back with one, down, and the same again.
     private const string CurvedPass = "L-6000 100C20 100 20 100 20 100C20 2000 -6000 2000 -6000 2000"
         + "L-6000 53000C20 53000 20 53000 20 53000C20 51000 -6000 51000 -6000 51000";

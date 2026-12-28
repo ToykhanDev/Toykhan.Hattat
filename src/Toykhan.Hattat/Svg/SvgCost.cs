@@ -328,6 +328,13 @@ internal sealed class SvgCost
                     Corner(start, last, direction);
                 }
 
+                // The renderer starts a side of the outline at this corner. Beyond the left side the edges up to the start and those from it are
+                // kept apart, so the tip of the corner does not take itself away there.
+                if (!wholly && start.X < near.Left)
+                {
+                    _rows.Add(start.Y - reach, start.Y + reach, 2);
+                }
+
                 Leave();
                 (first, last) = (null, null);
             }
