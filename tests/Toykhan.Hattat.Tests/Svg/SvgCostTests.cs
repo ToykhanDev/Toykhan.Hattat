@@ -575,6 +575,70 @@ public class SvgCostTests
         TooMuch(() => Work(petals, InUnits));
     }
 
+    // The renderer keeps what is beyond the left side of the page as edges along that side. A line that keeps coming onto the page for a moment and
+    // leaves it again for another height leaves two edges over the height of the page each time, however little of it is on the page. The line may
+    // go far out before it changes its height, or be slanted on the way out and back; it may come onto the page with curves; each of its parts may
+    // be one that starts beyond the left side; and it may pass the left side above the page, going on far to the right or coming from there.
+    [Theory]
+    [InlineData("upright")]
+    [InlineData("slanted")]
+    [InlineData("curved")]
+    [InlineData("parts")]
+    [InlineData("around")]
+    [InlineData("back around")]
+    public void Lines_that_keep_leaving_the_page_to_the_left_for_another_height_are_refused(string form) =>
+        TooMuch(() => Work(LeftOfThePage(form, 8_000), InUnits));
+
+    [Theory]
+    [InlineData("upright")]
+    [InlineData("slanted")]
+    [InlineData("curved")]
+    [InlineData("parts")]
+    [InlineData("around")]
+    [InlineData("back around")]
+    public void Each_time_that_a_line_leaves_the_page_to_the_left_for_another_height_counts_two_edges(string form) =>
+        Assert.InRange(Work(LeftOfThePage(form, 3_000), InUnits), 170, 260);
+
+    // One wide line whose way along the left side, up and down, is between its two visits to the page: the renderer makes one edge of it.
+    [Fact]
+    public void What_a_line_does_beyond_the_left_side_between_two_visits_counts_as_one_edge()
+    {
+        var path = "<path fill=\"none\" stroke=\"#000\" stroke-width=\"100\" d=\"M100 100L-6000 100"
+            + Times(20_000, "L-6000 53000L-6000 100") + "L100 100\"/>";
+
+        Assert.InRange(Work(path, InUnits), 0, 15);
+    }
+
+    // A part that is never on the page leaves no edge: the two sides of its outline take each other away.
+    [Fact]
+    public void Parts_of_a_line_that_never_come_near_the_page_count_no_edges()
+    {
+        var path = "<path fill=\"none\" stroke=\"#000\" stroke-width=\"100\" d=\"M100 100L200 200"
+            + Times(20_000, "M-6000 100L-6000 53000") + "M-6000 100L-9000 53000Z\"/>";
+
+        Assert.InRange(Work(path, InUnits), 0, 15);
+    }
+
+    // One line in the units of the page that leaves it to the left "passes" times, each time from another height than the one it comes back at.
+    private static string LeftOfThePage(string form, int passes)
+    {
+        var (start, part) = form switch
+        {
+            "upright" => ("M20 100", (Func<int, int, FormattableString>)((a, _) => $"L-6000 {a}L20 {a + 1}L-6000 {a + 2}")),
+            "slanted" => ("M20 100", (a, _) => $"L-100000 26940L20 {a}"),
+            "curved" => ("M-6000 53000", (_, _) =>
+                $"L-6000 100C20 100 20 100 20 100C20 2000 -6000 2000 -6000 2000L-6000 53000C20 53000 20 53000 20 53000C20 51000 -6000 51000 -6000 51000"),
+            "parts" => ("M0 0", (_, _) => $"M-100000 100L20 53000"),
+            "around" => ("M20 53000", (_, _) => $"L-6000 53000L-6000 -30000L1000000 53000L20 53000"),
+            _ => ("M20 53000", (_, _) => $"L1000000 53000L-6000 -30000L-6000 53000L20 53000"),
+        };
+
+        // A curved pass goes up and comes down again: it leaves the page twice.
+        var count = form == "curved" ? passes / 2 : passes;
+        return $"<path fill=\"none\" stroke=\"#000\" stroke-width=\"100\" d=\"{start}" + Each(count, i => part(i % 2 == 0 ? 53_000 : 100, i))
+            + "\"/>";
+    }
+
     private static FormattableString Part(string form, params double[] at) =>
         FormattableStringFactory.Create(form, [.. at.Cast<object>()]);
 

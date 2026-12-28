@@ -28,9 +28,9 @@ internal readonly record struct SvgBox(double Left, double Top, double Right, do
 /// The work of drawing what one drawing puts on a page, estimated while its shapes are placed, so that a drawing that would keep a page image busy
 /// for minutes is refused. A unit is what a paint that is seen through, over an A4 page, takes in an image of 300 dots to the inch; at most
 /// <see cref="Limit"/> of them are accepted. Only what may be on the page is counted (of a curve, its whole control polygon when the box of its
-/// points comes onto the page), and against the larger of the visible part of the drawing and an A4 page. The weights are fitted to what the
-/// renderer takes, so that on an A4 page the worst drawing that is accepted takes about a minute at 300 dots to the inch; on a larger page it takes
-/// longer, about in proportion to the area.
+/// points comes onto the page), together with what a line does beyond the left side, which the renderer keeps as edges along that side; and against
+/// the larger of the visible part of the drawing and an A4 page. The weights are fitted to what the renderer takes, so that on an A4 page the worst
+/// drawing that is accepted takes about a minute at 300 dots to the inch; on a larger page it takes longer, about in proportion to the area.
 /// </summary>
 /// <remarks>
 /// What is added up is finite and not below 0: the points of the items are whole numbers, the tip of a corner that has no end is cut to the visible
@@ -98,6 +98,9 @@ internal sealed class SvgCost
 
     /// <summary>The highest and the lowest row that the edges of the paths have been counted in (<see cref="SvgRows.Reached"/>).</summary>
     public (double Top, double Bottom) Reached => _rows.Reached;
+
+    /// <summary>The heights of the edges that have been counted for the paths, added up, in units; the tests hold them against the renderer.</summary>
+    public double Heights { get; private set; }
 
     /// <summary>
     /// Counts the paints of a shape, and gives the box that a layer is made around for it: that of its points with what a line may reach beyond
@@ -207,6 +210,11 @@ internal sealed class SvgCost
     // curve goes anywhere within the box of its points, far from the sides of its control polygon, so all three sides count in full when that box
     // comes that near. In the rows, the two sides of the line are as much taller than a segment as the line is wide, and go on to the tips of its
     // miter corners and to the corners of its square ends.
+    //
+    // The renderer drops what is above, below or to the right of the visible part, but keeps what is beyond its left side, as edges along that side;
+    // those that follow each other are one. So each stretch of a subpath that does not come near and is beyond that side counts in the rows too, as
+    // two sides from the height where it starts to the height where it ends. A subpath that stays there as a whole leaves no edge: the two sides of
+    // its outline take each other away.
     private void Line(PathShape shape, PathStroke stroke, byte alpha, double reach, in SvgBox box)
     {
         if (box.Right < box.Left || box.Bottom < box.Top)
@@ -226,6 +234,9 @@ internal sealed class SvgCost
         // The directions of the first and the last segment of the subpath that have a length.
         (double X, double Y)? first = null;
         (double X, double Y)? last = null;
+        // The heights where the stretch beyond the left side that is being followed starts and ends, and whether the whole subpath has stayed there.
+        (double From, double To)? aside = null;
+        var wholly = true;
         var length = 0.0;
         var covered = 0.0;
         var next = 0;
@@ -234,6 +245,7 @@ internal sealed class SvgCost
             if (verb == PathVerb.Move)
             {
                 Ends(start, first, at, last);
+                Leave();
                 (first, last) = (null, null);
                 start = at = (points[next], points[next + 1]);
                 next += 2;
@@ -296,6 +308,13 @@ internal sealed class SvgCost
                     covered += (shown + corner) * width;
                     // The outline of a segment has two sides, and is as much taller than the segment as the line is wide (more for a curve).
                     _rows.Add(Math.Min(at.Y, to.Y) - sideReach, Math.Max(at.Y, to.Y) + sideReach, 2);
+
+                    // A segment that counts, as every side of a curve that may cross does, counts as a whole, also what it has beyond the left side.
+                    Back();
+                }
+                else
+                {
+                    Beside(at, to);
                 }
 
                 at = to;
@@ -309,11 +328,13 @@ internal sealed class SvgCost
                     Corner(start, last, direction);
                 }
 
+                Leave();
                 (first, last) = (null, null);
             }
         }
 
         Ends(start, first, at, last);
+        Leave();
         var paint = (alpha == 255 ? Opaque : Translucent) * Math.Min(covered, box.Area) / _area;
         if (width < Hairline)
         {
@@ -340,6 +361,50 @@ internal sealed class SvgCost
                 var side = Math.Sign((came.X * to.Y) - (came.Y * to.X));
                 Tip(point, -half * side * (came.X + to.X) / turn);
             }
+        }
+
+        // What of a segment that does not come near is beyond the left side goes on with the stretch there; the rest of it leaves no edge.
+        void Beside((double X, double Y) from, (double X, double Y) to)
+        {
+            var (before, after) = (from.X < near.Left, to.X < near.Left);
+            if (!before)
+            {
+                Back();
+                if (!after)
+                {
+                    return;
+                }
+            }
+
+            // The height where the segment passes from one side to the other; unused when it does not.
+            var passes = before == after ? 0 : from.Y + ((near.Left - from.X) / (to.X - from.X) * (to.Y - from.Y));
+            aside = (aside?.From ?? (before ? from.Y : passes), after ? to.Y : passes);
+            if (!after)
+            {
+                Back();
+            }
+        }
+
+        // The line is not beyond the left side: the stretch there, if there is one, is over.
+        void Back()
+        {
+            wholly = false;
+            if (aside is { } stretch)
+            {
+                _rows.Add(Math.Min(stretch.From, stretch.To) - half, Math.Max(stretch.From, stretch.To) + half, 2);
+                aside = null;
+            }
+        }
+
+        // The subpath is over, and with it its last stretch.
+        void Leave()
+        {
+            if (!wholly)
+            {
+                Back();
+            }
+
+            (aside, wholly) = (null, true);
         }
 
         // The corners of a square end, which reach farther than half of the width when the line is slanted.
@@ -417,6 +482,7 @@ internal sealed class SvgCost
     private double Edges(double each, double crowding)
     {
         var (sum, square) = _rows.Take();
+        Heights += sum;
         if (sum <= 0)
         {
             return 0;

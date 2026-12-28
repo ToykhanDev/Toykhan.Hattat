@@ -11,7 +11,8 @@ namespace Toykhan.Hattat.Tests.Svg;
 /// Skia itself makes of the same line (<see cref="SKPaint.GetFillPath(SKPath, float)"/>), for a few thousand lines that are the same in every run:
 /// an outline that goes beyond the counted rows is work that the budget does not see. The lines of one set of tests have no page around them; those
 /// of the other are on an A4 page, of which the budget counts only what is near it, and there the share of the page that is covered is held
-/// against what is counted too.
+/// against what is counted too. For lines that go beyond the left side of the page, the heights of all edges are added up and held against what is
+/// counted, since the renderer keeps what is there as edges along that side.
 /// </summary>
 public class SvgCostOutlineTests
 {
@@ -108,6 +109,43 @@ public class SvgCostOutlineTests
         }
 
         found.AssertNone(drawn, 3000);
+    }
+
+    // What is beyond the left side of the page is kept by the renderer as edges along that side, so it is in no row that the line is not already in,
+    // but it is more edges in them. Here the heights of all edges are added up: what is counted must not be less than what the renderer keeps.
+    [Fact]
+    public void Lines_that_leave_a_page_to_the_left_count_the_edges_that_the_renderer_keeps()
+    {
+        var next = Numbers(10);
+        var (drawn, beyond, worst, at) = (0, 0, 0.0, "");
+        for (var i = 0; i < 3000; i++)
+        {
+            var line = LineBesideThePage(next);
+            using var outline = Outline(line);
+            if (outline is null || Kept(outline) is not (> 0 and var real))
+            {
+                continue;
+            }
+
+            drawn++;
+            var counted = OnAPage(new PathItem(new PathShape(line.Verbs, line.Points), Color.Transparent, false, Seen, line.Pen)).Heights;
+            if (real - counted > Rounding)
+            {
+                beyond++;
+                if (real - counted > worst)
+                {
+                    worst = real - counted;
+                    at = string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"width {line.Pen.WidthFixed} {line.Pen.Cap} {line.Pen.Join} limit {line.Pen.MiterLimit:R} "
+                        + $"verbs {string.Join(' ', line.Verbs)} points {string.Join(' ', line.Points)}: drawn {real:0}, counted {counted:0}");
+                }
+            }
+        }
+
+        Assert.InRange(drawn, 1000, 3000);
+        Assert.True(beyond == 0, string.Create(
+            CultureInfo.InvariantCulture, $"{beyond} of {drawn} lines have more edges than are counted, at worst by {worst:0} units: {at}"));
     }
 
     // Numbers from 0 to below 1, the same in every run.
@@ -313,6 +351,47 @@ public class SvgCostOutlineTests
         return new Line(
             verbs, [x + Round((next() - 0.5) * 2 * size), y + Round((next() - 0.5) * 2 * size), x, y, ex, ey],
             Pen(next, Round(Scattered(next, 1, 4)), Dashes(next, size)));
+    }
+
+    // Lines and curves whose points are mostly far beyond the left side of the page and now and then on it or just beside it, in one or two parts.
+    private static Line LineBesideThePage(Func<double> next)
+    {
+        var far = Scattered(next, 3.3, 5.3);
+        var width = Round(Scattered(next, 1, 3));
+        int X() => Among(next, 8) switch
+        {
+            0 or 1 => Round(next() * PageWidth),
+            2 => Round((next() - 0.7) * 4 * width),
+            3 => Round(PageWidth + (next() * far)),
+            _ => Round(-next() * far),
+        };
+        int Y() => Round(((next() * 1.4) - 0.2) * PageHeight);
+        List<PathVerb> verbs = [];
+        List<int> points = [];
+        for (var parts = 1 + Among(next, 2); parts > 0; parts--)
+        {
+            verbs.Add(PathVerb.Move);
+            points.AddRange([X(), Y()]);
+            for (var segments = 2 + Among(next, 7); segments > 0; segments--)
+            {
+                if (Among(next, 4) != 0)
+                {
+                    verbs.Add(PathVerb.Line);
+                    points.AddRange([X(), Y()]);
+                    continue;
+                }
+
+                verbs.Add(PathVerb.Cubic);
+                points.AddRange([X(), Y(), X(), Y(), X(), Y()]);
+            }
+
+            if (Among(next, 3) == 0)
+            {
+                verbs.Add(PathVerb.Close);
+            }
+        }
+
+        return new Line(verbs, points, Pen(next, width, []));
     }
 
     private static int[] Dashes(Func<double> next, double size) =>
@@ -613,6 +692,89 @@ public class SvgCostOutlineTests
             {
                 top = Math.Min(top, Math.Min(y + (first * down), y + (last * down)));
                 bottom = Math.Max(bottom, Math.Max(y + (first * down), y + (last * down)));
+            }
+        }
+    }
+
+    // How tall the edges of a filled outline are together as the renderer keeps them for an A4 page, in units: those on the page, and, of those
+    // beyond its left side, which become edges along that side, what is left once those that follow each other are one. What is above, below or to
+    // the right of the page is dropped.
+    private static double Kept(SKPath path)
+    {
+        var sum = 0.0;
+        (double From, double To)? side = null;
+        using var edges = path.CreateIterator(true);
+        var points = new SKPoint[4];
+        SKPathVerb verb;
+        while ((verb = edges.Next(points)) != SKPathVerb.Done)
+        {
+            if (verb == SKPathVerb.Move)
+            {
+                Flush();
+            }
+            else if (verb == SKPathVerb.Line)
+            {
+                Segment(points[0], points[1]);
+            }
+            else if (verb is SKPathVerb.Quad or SKPathVerb.Conic or SKPathVerb.Cubic)
+            {
+                var weight = verb == SKPathVerb.Conic ? edges.ConicWeight() : 1;
+                var last = points[0];
+                for (var step = 1; step <= 24; step++)
+                {
+                    var at = At(verb, points, weight, step / 24f);
+                    Segment(last, at);
+                    last = at;
+                }
+            }
+        }
+
+        Flush();
+        return sum;
+
+        void Flush()
+        {
+            sum += side is { } run ? Math.Abs(run.To - run.From) : 0;
+            side = null;
+        }
+
+        void Segment(SKPoint from, SKPoint to)
+        {
+            var (x, y, across, down) = (from.X * 64.0, from.Y * 64.0, (to.X - from.X) * 64.0, (to.Y - from.Y) * 64.0);
+
+            // The part of the segment that is in the rows of the page; what has no height there is no edge.
+            var (top, bottom) = (Math.Clamp(y, 0, PageHeight), Math.Clamp(y + down, 0, PageHeight));
+            if (top == bottom)
+            {
+                return;
+            }
+
+            var (first, last) = ((top - y) / down, (bottom - y) / down);
+            var sides = new List<double> { first, last };
+            foreach (var edge in (double[])[0, PageWidth])
+            {
+                if (across != 0 && (edge - x) / across is var cut && cut > first && cut < last)
+                {
+                    sides.Add(cut);
+                }
+            }
+
+            sides.Sort();
+            for (var i = 1; i < sides.Count; i++)
+            {
+                var middle = x + ((sides[i - 1] + sides[i]) / 2 * across);
+                var (one, other) = (y + (sides[i - 1] * down), y + (sides[i] * down));
+                if (middle < 0)
+                {
+                    side = (side?.From ?? one, other);
+                    continue;
+                }
+
+                Flush();
+                if (middle <= PageWidth)
+                {
+                    sum += Math.Abs(other - one);
+                }
             }
         }
     }
