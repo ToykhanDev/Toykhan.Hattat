@@ -319,6 +319,12 @@ public class SvgCostTests
         "<path d=\"M499.5 2130L500 2100L500.5 2130\" fill=\"none\" stroke=\"#f00\" stroke-opacity=\".5\" stroke-width=\"1000\""
         + " stroke-miterlimit=\"10000\"/>";
 
+    // The same spike farther below: its segments are farther from the page than half of the width or a square end reaches, so only the miter limit
+    // says that they may come into it.
+    private const string FarSpike =
+        "<path d=\"M499.5 2430L500 2400L500.5 2430\" fill=\"none\" stroke=\"#f00\" stroke-opacity=\".5\" stroke-width=\"1000\""
+        + " stroke-miterlimit=\"10000\"/>";
+
     private const string SquareEnd =
         "<path d=\"M500 7414l-10 10\" fill=\"none\" stroke=\"#f00\" stroke-opacity=\".5\" stroke-width=\"10000\""
         + " stroke-linecap=\"square\" stroke-linejoin=\"bevel\"/>";
@@ -329,6 +335,7 @@ public class SvgCostTests
 
     [Theory]
     [InlineData(Spike, 208.91, 400)]
+    [InlineData(FarSpike, 208.91, 400)]
     [InlineData(SquareEnd, 158.23, 600)]
     public void Lines_outside_the_page_whose_corner_or_end_comes_into_it_are_counted(string line, double ofTwoHundred, int refused)
     {
@@ -434,12 +441,14 @@ public class SvgCostTests
     }
 
     // A square end of a slanted line reaches the square root of 2 times half the width: at its start, at its end and, on a dashed line, at the ends
-    // of the dashes in a closed part.
+    // of the dashes in a closed part and at either end of a dash of an open one, only one of which is towards the page.
     [Theory]
     [InlineData("M{1} 7414L{0} 7424", "")]
     [InlineData("M{0} 7424L{1} 7414", "")]
     [InlineData("M{1} 7414L{1} 7414L{0} 7424L{0} 7424", "")]
     [InlineData("M{1} 7414L{0} 7424Z", "stroke-dasharray=\"100000\"")]
+    [InlineData("M{1} 7414L{0} 7424", "stroke-dasharray=\"100000\"")]
+    [InlineData("M{0} 7424L{1} 7414", "stroke-dasharray=\"100000\"")]
     public void A_square_end_counts_the_rows_up_to_its_corner(string part, string dashes)
     {
         var attributes = "stroke-width=\"10000\" stroke-linecap=\"square\" stroke-linejoin=\"bevel\" " + dashes;
