@@ -99,7 +99,7 @@ internal sealed class SvgCost
     /// <summary>The highest and the lowest row that the edges of the paths have been counted in (<see cref="SvgRows.Reached"/>).</summary>
     public (double Top, double Bottom) Reached => _rows.Reached;
 
-    /// <summary>The heights of the edges that have been counted for the paths, added up, in units; the tests hold them against the renderer.</summary>
+    /// <summary>The heights of the edges that have been counted for the paths, added up, in units.</summary>
     public double Heights { get; private set; }
 
     /// <summary>

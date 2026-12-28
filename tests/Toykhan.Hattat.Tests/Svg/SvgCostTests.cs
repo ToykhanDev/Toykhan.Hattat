@@ -578,8 +578,8 @@ public class SvgCostTests
     // The renderer keeps what is beyond the left side of the page as edges along that side. A line that keeps coming onto the page for a moment and
     // leaves it again for another height leaves two edges over the height of the page each time, however little of it is on the page. The line may
     // go far out before it changes its height, or be slanted on the way out and back; it may come onto the page with curves; each of its parts may
-    // be one that starts beyond the left side; it may pass the left side above the page, going on far to the right or coming from there; and a dash of
-    // it may start in the middle of its way out there, at a height that neither end of that way has.
+    // be one that starts beyond the left side; it may pass the left side above the page, going on far to the right or coming from there; and a dash
+    // of it may start in the middle of its way out there, at a height that neither end of that way has.
     [Theory]
     [InlineData("upright")]
     [InlineData("slanted")]
@@ -622,6 +622,10 @@ public class SvgCostTests
         Assert.InRange(Work(path, InUnits), 0, 15);
     }
 
+    // Up beyond the left side, onto the page with a curve and back with one, down, and the same again.
+    private const string CurvedPass = "L-6000 100C20 100 20 100 20 100C20 2000 -6000 2000 -6000 2000"
+        + "L-6000 53000C20 53000 20 53000 20 53000C20 51000 -6000 51000 -6000 51000";
+
     // One line in the units of the page that leaves it to the left "passes" times, each time from another height than the one it comes back at.
     private static string LeftOfThePage(string form, int passes)
     {
@@ -629,8 +633,7 @@ public class SvgCostTests
         {
             "upright" => ("M20 100", (Func<int, int, FormattableString>)((a, _) => $"L-6000 {a}L20 {a + 1}L-6000 {a + 2}")),
             "slanted" => ("M20 100", (a, _) => $"L-100000 26940L20 {a}"),
-            "curved" => ("M-6000 53000", (_, _) =>
-                $"L-6000 100C20 100 20 100 20 100C20 2000 -6000 2000 -6000 2000L-6000 53000C20 53000 20 53000 20 53000C20 51000 -6000 51000 -6000 51000"),
+            "curved" => ("M-6000 53000", (_, _) => $"{CurvedPass}"),
             "parts" => ("M0 0", (_, _) => $"M-100000 100L20 53000"),
             "around" => ("M20 53000", (_, _) => $"L-6000 53000L-6000 -30000L1000000 53000L20 53000"),
             "back around" => ("M20 53000", (_, _) => $"L1000000 53000L-6000 -30000L-6000 53000L20 53000"),
