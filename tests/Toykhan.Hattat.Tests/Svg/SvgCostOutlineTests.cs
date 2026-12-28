@@ -98,7 +98,7 @@ public class SvgCostOutlineTests
             string Said() => string.Create(
                 CultureInfo.InvariantCulture, $"even-odd {evenOdd} verbs {string.Join(' ', shape.Verbs)} points {string.Join(' ', shape.Points)}");
 
-            if (Shown(path) is { } real)
+            if (Shown(path, level: false) is { } real)
             {
                 drawn++;
                 found.Rows(real, seen.Reached, Said);
@@ -416,7 +416,7 @@ public class SvgCostOutlineTests
         {
             var line = make();
             using var outline = Outline(line);
-            if (outline is null || Shown(outline) is not { } real)
+            if (outline is null || Shown(outline, level: true) is not { } real)
             {
                 continue;
             }
@@ -555,8 +555,9 @@ public class SvgCostOutlineTests
         return cost;
     }
 
-    // The highest and the lowest height of the edges of a path where they are on an A4 page, in units; null when none of them is.
-    private static (double Top, double Bottom)? Shown(SKPath path)
+    // The highest and the lowest height of the edges of a path where they are on an A4 page, in units; null when none of them is. "level" says
+    // whether an edge that has no height is one of them: it is in no row, and in a fill it may be all that there is of a part.
+    private static (double Top, double Bottom)? Shown(SKPath path, bool level)
     {
         var (top, bottom) = (double.MaxValue, double.MinValue);
         using var edges = path.CreateIterator(true);
@@ -607,7 +608,8 @@ public class SvgCostOutlineTests
                 }
             }
 
-            if (first <= last)
+            // The points of a flat curve may differ by the rounding of float numbers: that is no height, which is taken as below a hundredth of a unit.
+            if (first <= last && (level || Math.Abs(down) > 0.01))
             {
                 top = Math.Min(top, Math.Min(y + (first * down), y + (last * down)));
                 bottom = Math.Max(bottom, Math.Max(y + (first * down), y + (last * down)));
