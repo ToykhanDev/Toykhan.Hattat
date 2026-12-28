@@ -608,7 +608,7 @@ public class SvgCostOutlineTests
                 }
             }
 
-            // The points of a flat curve may differ by the rounding of float numbers: that is no height, which is taken as below a hundredth of a unit.
+            // The points of a flat curve may differ by the rounding of float numbers: a height below a hundredth of a unit is none.
             if (first <= last && (level || Math.Abs(down) > 0.01))
             {
                 top = Math.Min(top, Math.Min(y + (first * down), y + (last * down)));
