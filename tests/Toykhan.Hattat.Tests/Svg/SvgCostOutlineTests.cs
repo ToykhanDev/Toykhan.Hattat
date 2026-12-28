@@ -16,9 +16,10 @@ public class SvgCostOutlineTests
     // Page images of 300 dots to the inch: the renderer flattens curves for this scale.
     private const float Scale = 300f / 72;
 
-    // What an outline may go beyond the counted rows, in units (1/64 pt), because it is made with float numbers: up to 6 units have been seen, at the
-    // tip of a miter corner that is 85 half widths long. It is not a share of the width, so it cannot hide what a wide line draws.
-    private const double Rounding = 8;
+    // What an outline may go beyond the counted rows, in units (1/64 pt), because it is made with float numbers. Up to 6 units are seen in these
+    // lines, and 31 in sixty times as many, at the far tips of miter corners; other processors round a little differently. It is less than a row of
+    // pixels of an image of 96 dots to the inch (48 units), and not a share of the width, so it cannot hide what a wide line draws.
+    private const double Rounding = 32;
 
     private sealed record Line(IReadOnlyList<PathVerb> Verbs, IReadOnlyList<int> Points, PathStroke Pen);
 
