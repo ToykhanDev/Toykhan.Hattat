@@ -211,10 +211,10 @@ internal sealed class SvgCost
     // comes that near. In the rows, the two sides of the line are as much taller than a segment as the line is wide, and go on to the tips of its
     // miter corners and to the corners of its square ends.
     //
-    // The renderer drops what is above, below or to the right of the visible part, but keeps what is beyond its left side, as edges along that side;
-    // those that follow each other are one. So each stretch of a subpath that does not come near and is beyond that side counts in the rows too, as
-    // two sides from the height where it starts to the height where it ends. A subpath that stays there as a whole leaves no edge: the two sides of
-    // its outline take each other away.
+    // The renderer drops what is above, below or to the right of the visible part, but keeps what is beyond its left side, as edges along that side.
+    // So each stretch of a subpath that does not come near and is beyond that side counts in the rows too, as two sides over all the heights that it
+    // reaches there: edges that follow each other are one, but a dash may start anywhere within the stretch, and then what is kept of it goes from
+    // there to where the stretch ends. A subpath that stays there as a whole leaves no edge: the two sides of its outline take each other away.
     private void Line(PathShape shape, PathStroke stroke, byte alpha, double reach, in SvgBox box)
     {
         if (box.Right < box.Left || box.Bottom < box.Top)
@@ -234,8 +234,8 @@ internal sealed class SvgCost
         // The directions of the first and the last segment of the subpath that have a length.
         (double X, double Y)? first = null;
         (double X, double Y)? last = null;
-        // The heights where the stretch beyond the left side that is being followed starts and ends, and whether the whole subpath has stayed there.
-        (double From, double To)? aside = null;
+        // The heights that the stretch beyond the left side that is being followed reaches, and whether the whole subpath has stayed there.
+        (double Top, double Bottom)? aside = null;
         var wholly = true;
         var length = 0.0;
         var covered = 0.0;
@@ -378,7 +378,9 @@ internal sealed class SvgCost
 
             // The height where the segment passes from one side to the other; unused when it does not.
             var passes = before == after ? 0 : from.Y + ((near.Left - from.X) / (to.X - from.X) * (to.Y - from.Y));
-            aside = (aside?.From ?? (before ? from.Y : passes), after ? to.Y : passes);
+            var (one, other) = (before ? from.Y : passes, after ? to.Y : passes);
+            var (top, bottom) = aside ?? (one, one);
+            aside = (Math.Min(top, Math.Min(one, other)), Math.Max(bottom, Math.Max(one, other)));
             if (!after)
             {
                 Back();
@@ -391,7 +393,7 @@ internal sealed class SvgCost
             wholly = false;
             if (aside is { } stretch)
             {
-                _rows.Add(Math.Min(stretch.From, stretch.To) - half, Math.Max(stretch.From, stretch.To) + half, 2);
+                _rows.Add(stretch.Top - half, stretch.Bottom + half, 2);
                 aside = null;
             }
         }

@@ -578,7 +578,8 @@ public class SvgCostTests
     // The renderer keeps what is beyond the left side of the page as edges along that side. A line that keeps coming onto the page for a moment and
     // leaves it again for another height leaves two edges over the height of the page each time, however little of it is on the page. The line may
     // go far out before it changes its height, or be slanted on the way out and back; it may come onto the page with curves; each of its parts may
-    // be one that starts beyond the left side; and it may pass the left side above the page, going on far to the right or coming from there.
+    // be one that starts beyond the left side; it may pass the left side above the page, going on far to the right or coming from there; and a dash of
+    // it may start in the middle of its way out there, at a height that neither end of that way has.
     [Theory]
     [InlineData("upright")]
     [InlineData("slanted")]
@@ -586,6 +587,7 @@ public class SvgCostTests
     [InlineData("parts")]
     [InlineData("around")]
     [InlineData("back around")]
+    [InlineData("dashed")]
     public void Lines_that_keep_leaving_the_page_to_the_left_for_another_height_are_refused(string form) =>
         TooMuch(() => Work(LeftOfThePage(form, 8_000), InUnits));
 
@@ -596,6 +598,7 @@ public class SvgCostTests
     [InlineData("parts")]
     [InlineData("around")]
     [InlineData("back around")]
+    [InlineData("dashed")]
     public void Each_time_that_a_line_leaves_the_page_to_the_left_for_another_height_counts_two_edges(string form) =>
         Assert.InRange(Work(LeftOfThePage(form, 3_000), InUnits), 170, 260);
 
@@ -630,12 +633,16 @@ public class SvgCostTests
                 $"L-6000 100C20 100 20 100 20 100C20 2000 -6000 2000 -6000 2000L-6000 53000C20 53000 20 53000 20 53000C20 51000 -6000 51000 -6000 51000"),
             "parts" => ("M0 0", (_, _) => $"M-100000 100L20 53000"),
             "around" => ("M20 53000", (_, _) => $"L-6000 53000L-6000 -30000L1000000 53000L20 53000"),
-            _ => ("M20 53000", (_, _) => $"L1000000 53000L-6000 -30000L-6000 53000L20 53000"),
+            "back around" => ("M20 53000", (_, _) => $"L1000000 53000L-6000 -30000L-6000 53000L20 53000"),
+            _ => ("M0 0", (_, i) => i % 2 == 0 ? (FormattableString)$"M-6000 100L-6000 53000L-6000 100L20 100"
+                : $"M-6000 2000L-6000 52000L-6000 2000L20 2000"),
         };
 
         // A curved pass goes up and comes down again: it leaves the page twice.
         var count = form == "curved" ? passes / 2 : passes;
-        return $"<path fill=\"none\" stroke=\"#000\" stroke-width=\"100\" d=\"{start}" + Each(count, i => part(i % 2 == 0 ? 53_000 : 100, i))
+        // The first dash of each part of the last form starts in the middle of the first way down, and comes back up to the page from there.
+        var dashes = form == "dashed" ? "stroke-dasharray=\"200000 30000\" stroke-dashoffset=\"200000\" " : "";
+        return $"<path fill=\"none\" stroke=\"#000\" stroke-width=\"100\" {dashes}d=\"{start}" + Each(count, i => part(i % 2 == 0 ? 53_000 : 100, i))
             + "\"/>";
     }
 

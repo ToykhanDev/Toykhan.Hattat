@@ -136,16 +136,19 @@ public class SvgCostOutlineTests
         found.AssertNone(drawn, 3000);
     }
 
-    // What is beyond the left side of the page is kept by the renderer as edges along that side, so it is in no row that the line is not already in,
-    // but it is more edges in them. Here the heights of all edges are added up: what is counted must not be less than what the renderer keeps.
-    [Fact]
-    public void Lines_that_leave_a_page_to_the_left_count_the_edges_that_the_renderer_keeps()
+    // What is beyond the left side of the page is kept by the renderer as edges along that side. It need not be in any row that the line is not
+    // already in: it is more edges in those rows. So here the heights of all edges are added up, and what is counted must not be less than what the
+    // renderer keeps. A dashed line has one gap, which ends somewhere along it: the dash after it may start far beyond the left side.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Lines_that_leave_a_page_to_the_left_count_the_edges_that_the_renderer_keeps(bool dashed)
     {
-        var next = Numbers(10);
+        var next = Numbers(dashed ? 11UL : 10);
         var (drawn, beyond, worst, at) = (0, 0, 0.0, "");
         for (var i = 0; i < 3000; i++)
         {
-            var line = LineBesideThePage(next);
+            var line = LineBesideThePage(next, dashed);
             using var outline = Outline(line);
             if (outline is null || Kept(outline) is not (> 0 and var real))
             {
@@ -163,7 +166,8 @@ public class SvgCostOutlineTests
                     at = string.Create(
                         CultureInfo.InvariantCulture,
                         $"width {line.Pen.WidthFixed} {line.Pen.Cap} {line.Pen.Join} limit {line.Pen.MiterLimit:R} "
-                        + $"verbs {string.Join(' ', line.Verbs)} points {string.Join(' ', line.Points)}: drawn {real:0}, counted {counted:0}");
+                        + $"dashes {string.Join(' ', line.Pen.DashesFixed)} verbs {string.Join(' ', line.Verbs)} "
+                        + $"points {string.Join(' ', line.Points)}: drawn {real:0}, counted {counted:0}");
                 }
             }
         }
@@ -379,7 +383,7 @@ public class SvgCostOutlineTests
     }
 
     // Lines and curves whose points are mostly far beyond the left side of the page and now and then on it or just beside it, in one or two parts.
-    private static Line LineBesideThePage(Func<double> next)
+    private static Line LineBesideThePage(Func<double> next, bool dashed)
     {
         var far = Scattered(next, 3.3, 5.3);
         var width = Round(Scattered(next, 1, 3));
@@ -416,7 +420,16 @@ public class SvgCostOutlineTests
             }
         }
 
-        return new Line(verbs, points, Pen(next, width, []));
+        if (!dashed)
+        {
+            return new Line(verbs, points, Pen(next, width, []));
+        }
+
+        // The offset is the length of the dash, so the line starts with the gap, and the next dash is longer than the line.
+        const int Endless = 100_000_000;
+        var pen = Pen(next, width, []);
+        return new Line(
+            verbs, points, new PathStroke(pen.WidthFixed, pen.Cap, pen.Join, pen.MiterLimit, [Endless, Round(Scattered(next, 3, 5.3))], Endless));
     }
 
     private static int[] Dashes(Func<double> next, double size) =>
