@@ -81,6 +81,35 @@ public class SvgCostOutlineTests
         CheckOnAPage(3000, () => DashedLines(next));
     }
 
+    [Fact]
+    public void Fills_around_a_page_are_counted_on_it()
+    {
+        var next = Numbers(9);
+        using var page = new Raster();
+        var found = new Findings();
+        var drawn = 0;
+        for (var i = 0; i < 3000; i++)
+        {
+            var (shape, evenOdd) = Filled(next);
+            using var path = PathOf(shape.Verbs, shape.Points);
+            path.FillType = evenOdd ? SKPathFillType.EvenOdd : SKPathFillType.Winding;
+            var seen = OnAPage(new PathItem(shape, Seen, evenOdd, Color.Transparent, null));
+            var hiding = OnAPage(new PathItem(shape, Color.Black, evenOdd, Color.Transparent, null));
+            string Said() => string.Create(
+                CultureInfo.InvariantCulture, $"even-odd {evenOdd} verbs {string.Join(' ', shape.Verbs)} points {string.Join(' ', shape.Points)}");
+
+            if (Shown(path) is { } real)
+            {
+                drawn++;
+                found.Rows(real, seen.Reached, Said);
+            }
+
+            found.Area(page.Share(path), seen.Used - hiding.Used, Said);
+        }
+
+        found.AssertNone(drawn, 3000);
+    }
+
     // Numbers from 0 to below 1, the same in every run.
     private static Func<double> Numbers(ulong seed)
     {
@@ -334,21 +363,55 @@ public class SvgCostOutlineTests
             CultureInfo.InvariantCulture, $"{beyond} of {drawn} lines go beyond the counted rows, at worst by {worst:0.0} units: {at}"));
     }
 
+    // One or two parts of lines and curves, whose points may be far around the page. A handle is often at an end of its curve, where the sides of
+    // the control polygon enclose less than the curve does.
+    private static (PathShape Shape, bool EvenOdd) Filled(Func<double> next)
+    {
+        var size = Scattered(next, 3, 5.3);
+        int X() => Round((PageWidth / 2.0) + ((next() - 0.5) * 2 * size));
+        int Y() => Round((PageHeight / 2.0) + ((next() - 0.5) * 2 * size));
+        List<PathVerb> verbs = [];
+        List<int> points = [];
+        for (var parts = 1 + Among(next, 2); parts > 0; parts--)
+        {
+            var (sx, sy) = (X(), Y());
+            verbs.Add(PathVerb.Move);
+            points.AddRange([sx, sy]);
+            for (var segments = 1 + Among(next, 3); segments > 0; segments--)
+            {
+                if (Among(next, 3) == 0)
+                {
+                    verbs.Add(PathVerb.Line);
+                    points.AddRange([X(), Y()]);
+                    continue;
+                }
+
+                var (ax, ay) = (points[^2], points[^1]);
+                var (ex, ey) = (X(), Y());
+                verbs.Add(PathVerb.Cubic);
+                for (var handle = 0; handle < 2; handle++)
+                {
+                    var (hx, hy) = Among(next, 8) switch { 0 => (ax, ay), 1 => (ex, ey), 2 => (sx, sy), _ => (X(), Y()) };
+                    points.AddRange([hx, hy]);
+                }
+
+                points.AddRange([ex, ey]);
+            }
+
+            if (Among(next, 2) == 0)
+            {
+                verbs.Add(PathVerb.Close);
+            }
+        }
+
+        return (new PathShape(verbs, points), Among(next, 2) == 0);
+    }
+
     private static void CheckOnAPage(int count, Func<Line> make)
     {
-        // What a paint over the whole page takes more when it is seen through than when it hides what is under it: the difference of the two is
-        // the share of the page that is counted as covered.
-        var whole = new PathShape(
-            [PathVerb.Move, PathVerb.Line, PathVerb.Line, PathVerb.Line],
-            [0, 0, PageWidth, 0, PageWidth, PageHeight, 0, PageHeight]);
-        var perPage = OnAPage(new PathItem(whole, Seen, false, Color.Black, null)).Used
-            - OnAPage(new PathItem(whole, Color.Black, false, Color.Black, null)).Used;
-
-        using var bitmap = new SKBitmap(new SKImageInfo(60, 84, SKColorType.Alpha8));
-        using var canvas = new SKCanvas(bitmap);
-        canvas.Scale(bitmap.Width / Fixed.ToPoints(PageWidth), bitmap.Height / Fixed.ToPoints(PageHeight));
-
-        var (drawn, rows, areas, worstRows, worstArea, rowsAt, areaAt) = (0, 0, 0, 0.0, 0.0, "", "");
+        using var page = new Raster();
+        var found = new Findings();
+        var drawn = 0;
         for (var i = 0; i < count; i++)
         {
             var line = make();
@@ -361,42 +424,128 @@ public class SvgCostOutlineTests
             drawn++;
             var shape = new PathShape(line.Verbs, line.Points);
             var seen = OnAPage(new PathItem(shape, Color.Transparent, false, Seen, line.Pen));
-            var (top, bottom) = seen.Reached;
-            var over = top > bottom ? real.Bottom - real.Top : Math.Max(top - real.Top, real.Bottom - bottom);
-            if (over > Rounding)
-            {
-                rows++;
-                if (over > worstRows)
-                {
-                    worstRows = over;
-                    rowsAt = Said(line, real, top, bottom);
-                }
-            }
+            string Said() => string.Create(
+                CultureInfo.InvariantCulture,
+                $"width {line.Pen.WidthFixed} {line.Pen.Cap} {line.Pen.Join} limit {line.Pen.MiterLimit:R} "
+                + $"dashes {string.Join(' ', line.Pen.DashesFixed)} verbs {string.Join(' ', line.Verbs)} points {string.Join(' ', line.Points)}");
 
-            // A hairline is counted by its length, which the difference does not tell.
-            if (line.Pen.WidthFixed < 48)
-            {
-                continue;
-            }
+            found.Rows(real, seen.Reached, Said);
 
-            var hiding = OnAPage(new PathItem(shape, Color.Transparent, false, Color.Black, line.Pen));
-            var gap = Share(canvas, bitmap, outline) - ((seen.Used - hiding.Used) / perPage);
-            if (gap > Pixels)
+            // A hairline is counted by its length, which the difference below does not tell.
+            if (line.Pen.WidthFixed >= 48)
             {
-                areas++;
-                if (gap > worstArea)
-                {
-                    worstArea = gap;
-                    areaAt = Said(line, real, top, bottom);
-                }
+                var hiding = OnAPage(new PathItem(shape, Color.Transparent, false, Color.Black, line.Pen));
+                found.Area(page.Share(outline), seen.Used - hiding.Used, Said);
             }
         }
 
-        Assert.InRange(drawn, count / 3, count);
-        Assert.True(rows == 0 && areas == 0, string.Create(
-            CultureInfo.InvariantCulture,
-            $"of {drawn} lines, {rows} go beyond the counted rows, at worst by {worstRows:0.0} units: {rowsAt}; "
-            + $"{areas} cover more than is counted, at worst by {worstArea:0.00} of the page: {areaAt}"));
+        found.AssertNone(drawn, count);
+    }
+
+    // A picture of an A4 page, of a tenth of an inch to the pixel.
+    private sealed class Raster : IDisposable
+    {
+        private readonly SKBitmap _bitmap = new(new SKImageInfo(60, 84, SKColorType.Alpha8));
+        private readonly SKCanvas _canvas;
+
+        public Raster()
+        {
+            _canvas = new SKCanvas(_bitmap);
+            _canvas.Scale(_bitmap.Width / Fixed.ToPoints(PageWidth), _bitmap.Height / Fixed.ToPoints(PageHeight));
+        }
+
+        // The share of the page that is covered by what is filled.
+        public double Share(SKPath path)
+        {
+            _bitmap.Erase(SKColors.Transparent);
+            using var paint = new SKPaint { Color = SKColors.Black };
+            _canvas.DrawPath(path, paint);
+            _canvas.Flush();
+            var covered = 0;
+            foreach (var pixel in _bitmap.GetPixelSpan())
+            {
+                if (pixel > 127)
+                {
+                    covered++;
+                }
+            }
+
+            return (double)covered / (_bitmap.Width * _bitmap.Height);
+        }
+
+        public void Dispose()
+        {
+            _canvas.Dispose();
+            _bitmap.Dispose();
+        }
+    }
+
+    // Where the renderer goes beyond what is counted on a page.
+    private sealed class Findings
+    {
+        // What a paint over the whole page takes more when it is seen through than when it hides what is under it: the difference of the two for
+        // a shape is the share of the page that is counted as covered.
+        private readonly double _perPage;
+
+        private int _rows;
+        private int _areas;
+        private double _worstRows;
+        private double _worstArea;
+        private string _rowsAt = "";
+        private string _areaAt = "";
+
+        public Findings()
+        {
+            var whole = new PathShape(
+                [PathVerb.Move, PathVerb.Line, PathVerb.Line, PathVerb.Line],
+                [0, 0, PageWidth, 0, PageWidth, PageHeight, 0, PageHeight]);
+            _perPage = OnAPage(new PathItem(whole, Seen, false, Color.Transparent, null)).Used
+                - OnAPage(new PathItem(whole, Color.Black, false, Color.Transparent, null)).Used;
+        }
+
+        public void Rows((double Top, double Bottom) real, (double Top, double Bottom) counted, Func<string> said)
+        {
+            var (top, bottom) = counted;
+            var over = top > bottom ? real.Bottom - real.Top : Math.Max(top - real.Top, real.Bottom - bottom);
+            if (over <= Rounding)
+            {
+                return;
+            }
+
+            _rows++;
+            if (over > _worstRows)
+            {
+                _worstRows = over;
+                var range = top > bottom ? "none" : string.Create(CultureInfo.InvariantCulture, $"{top:0}..{bottom:0}");
+                _rowsAt = string.Create(CultureInfo.InvariantCulture, $"{said()}: drawn {real.Top:0}..{real.Bottom:0}, counted {range}");
+            }
+        }
+
+        // "difference" is what the shape takes more when it is seen through than when it hides.
+        public void Area(double drawn, double difference, Func<string> said)
+        {
+            var gap = drawn - (difference / _perPage);
+            if (gap <= Pixels)
+            {
+                return;
+            }
+
+            _areas++;
+            if (gap > _worstArea)
+            {
+                _worstArea = gap;
+                _areaAt = said();
+            }
+        }
+
+        public void AssertNone(int drawn, int tried)
+        {
+            Assert.InRange(drawn, tried / 3, tried);
+            Assert.True(_rows == 0 && _areas == 0, string.Create(
+                CultureInfo.InvariantCulture,
+                $"of {drawn} shapes, {_rows} go beyond the counted rows, at worst by {_worstRows:0.0} units: {_rowsAt}; "
+                + $"{_areas} cover more than is counted, at worst by {_worstArea:0.00} of the page: {_areaAt}"));
+        }
     }
 
     private static SvgCost OnAPage(PathItem item)
@@ -404,31 +553,6 @@ public class SvgCostOutlineTests
         var cost = new SvgCost(new SvgBox(0, 0, PageWidth, PageHeight));
         cost.Shape(item);
         return cost;
-    }
-
-    private static string Said(Line line, (double Top, double Bottom) real, double top, double bottom) => string.Create(
-        CultureInfo.InvariantCulture,
-        $"width {line.Pen.WidthFixed} {line.Pen.Cap} {line.Pen.Join} limit {line.Pen.MiterLimit:R} "
-        + $"dashes {string.Join(' ', line.Pen.DashesFixed)} verbs {string.Join(' ', line.Verbs)} "
-        + $"points {string.Join(' ', line.Points)}: drawn {real.Top:0}..{real.Bottom:0}, counted {(top > bottom ? "none" : $"{top:0}..{bottom:0}")}");
-
-    // The share of the page that is covered by what is filled.
-    private static double Share(SKCanvas canvas, SKBitmap bitmap, SKPath path)
-    {
-        bitmap.Erase(SKColors.Transparent);
-        using var paint = new SKPaint { Color = SKColors.Black };
-        canvas.DrawPath(path, paint);
-        canvas.Flush();
-        var covered = 0;
-        foreach (var pixel in bitmap.GetPixelSpan())
-        {
-            if (pixel > 127)
-            {
-                covered++;
-            }
-        }
-
-        return (double)covered / (bitmap.Width * bitmap.Height);
     }
 
     // The highest and the lowest height of the edges of a path where they are on an A4 page, in units; null when none of them is.
@@ -518,14 +642,14 @@ public class SvgCostOutlineTests
         return (box.Top * 64.0, box.Bottom * 64.0);
     }
 
-    // The outline that the renderer fills for a line; null when there is none.
-    private static SKPath? Outline(Line line)
+    // The path of the verbs and points of a shape, as the renderer makes it.
+    private static SKPath PathOf(IReadOnlyList<PathVerb> verbs, IReadOnlyList<int> points)
     {
         var next = 0;
-        float Number() => Fixed.ToPoints(line.Points[next++]);
+        float Number() => Fixed.ToPoints(points[next++]);
         SKPoint Point() => new(Number(), Number());
         using var builder = new SKPathBuilder();
-        foreach (var verb in line.Verbs)
+        foreach (var verb in verbs)
         {
             switch (verb)
             {
@@ -544,7 +668,13 @@ public class SvgCostOutlineTests
             }
         }
 
-        using var path = builder.Detach();
+        return builder.Detach();
+    }
+
+    // The outline that the renderer fills for a line; null when there is none.
+    private static SKPath? Outline(Line line)
+    {
+        using var path = PathOf(line.Verbs, line.Points);
         var pen = line.Pen;
         using var dashes = pen.DashesFixed.Count > 0
             ? SKPathEffect.CreateDash(pen.DashesFixed.Select(Fixed.ToPoints).ToArray(), Fixed.ToPoints(pen.DashOffsetFixed))

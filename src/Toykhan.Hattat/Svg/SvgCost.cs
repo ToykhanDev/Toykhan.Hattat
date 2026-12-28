@@ -144,7 +144,9 @@ internal sealed class SvgCost
         }
     }
 
-    // A fill closes every subpath. What it covers is at most the triangles that fan out from the start of each subpath, and at most its box.
+    // A fill closes every subpath. A curve does not leave the hull of its four points, so what a fill covers is at most, for each segment, the
+    // triangle from the start of its subpath to the two ends of the segment and, for a curve, that hull; and at most its box. The sides of the
+    // control polygon do not bound it: with a handle at an end of the curve they may enclose nothing.
     private void Fill(PathShape shape, byte alpha, in SvgBox box)
     {
         if (box.Right < box.Left || box.Bottom < box.Top)
@@ -173,11 +175,20 @@ internal sealed class SvgCost
             }
 
             var count = verb == PathVerb.Cubic ? 3 : 1;
+            (double X, double Y) end = (points[next + (2 * count) - 2], points[next + (2 * count) - 1]);
+            fan += Triangle(start, at, end);
+            if (verb == PathVerb.Cubic)
+            {
+                // Each point of the hull of four points is in two of the four triangles that three of them make.
+                (double X, double Y) one = (points[next], points[next + 1]);
+                (double X, double Y) two = (points[next + 2], points[next + 3]);
+                fan += (Triangle(at, one, two) + Triangle(at, one, end) + Triangle(at, two, end) + Triangle(one, two, end)) / 2;
+            }
+
             for (var i = 0; i < count; i++)
             {
                 (double X, double Y) to = (points[next], points[next + 1]);
                 next += 2;
-                fan += Math.Abs(((at.X - start.X) * (to.Y - start.Y)) - ((to.X - start.X) * (at.Y - start.Y))) / 2;
                 _rows.Add(at.Y, to.Y, 1);
                 at = to;
             }
@@ -187,6 +198,9 @@ internal sealed class SvgCost
         var paint = (alpha == 255 ? Opaque : Translucent) * Math.Min(fan, box.Area) / _area;
         Add(paint + Edges(PerFillEdge, FillCrowding) + (PerFillCommand * shape.Verbs.Count));
     }
+
+    private static double Triangle((double X, double Y) a, (double X, double Y) b, (double X, double Y) c) =>
+        Math.Abs(((b.X - a.X) * (c.Y - a.Y)) - ((c.X - a.X) * (b.Y - a.Y))) / 2;
 
     // What a line covers is at most its length and its width, with a square of the width for the ends and the corner of each segment (more at a miter
     // corner, up to the limit), and at most its box. A segment counts when it comes as near to the visible part as the line reaches beyond it. A

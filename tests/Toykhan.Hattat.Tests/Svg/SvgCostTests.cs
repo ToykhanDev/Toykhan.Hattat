@@ -566,6 +566,15 @@ public class SvgCostTests
         TooMuch(() => Work(corners, InUnits));
     }
 
+    // The second handle of each curve is at its start: the sides of its control polygon enclose nothing, and the curve covers the page.
+    [Fact]
+    public void Curves_that_cover_more_than_the_sides_of_their_control_polygon_enclose_are_refused()
+    {
+        var petals = Times(1000, "<path fill-opacity=\".5\" d=\"M0 0C400000 0 0 0 0 500000Z\"/>");
+
+        TooMuch(() => Work(petals, InUnits));
+    }
+
     private static FormattableString Part(string form, params double[] at) =>
         FormattableStringFactory.Create(form, [.. at.Cast<object>()]);
 
