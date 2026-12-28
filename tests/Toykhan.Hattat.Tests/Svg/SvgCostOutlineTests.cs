@@ -211,6 +211,37 @@ public class SvgCostOutlineTests
         Assert.True(counted >= real - Rounding, string.Create(CultureInfo.InvariantCulture, $"drawn {real:0}, counted {counted:0}"));
     }
 
+    // The corner at which a closed line starts is counted below it as well as above it: here the square end and the sharp corner there point down.
+    [Fact]
+    public void A_closed_line_that_starts_beyond_the_left_side_counts_what_reaches_below_its_start()
+    {
+        List<PathVerb> verbs = [PathVerb.Move, PathVerb.Line, PathVerb.Line, PathVerb.Line, PathVerb.Line, PathVerb.Line, PathVerb.Close];
+        List<int> points = [-72_959, 1_307, -73_038, 1_027, 1_106, 4_005, 536, -2_413, 1_781, -6_810, -73_074, 1_027];
+
+        CountsWhatIsKept(new Line(verbs, points, new PathStroke(1_605, StrokeCap.Square, StrokeJoin.Miter, 45.68, [], 0)));
+    }
+
+    // A stretch beyond the left side reaches half of the width above and below the heights of its points.
+    [Fact]
+    public void A_stretch_beyond_the_left_side_counts_half_of_the_width_at_its_ends()
+    {
+        List<PathVerb> verbs = [PathVerb.Move, PathVerb.Line, PathVerb.Line];
+        List<int> points = [-15_680, 52_440, 35_215, 93_356, 21_253, 53_841];
+
+        CountsWhatIsKept(new Line(verbs, points, new PathStroke(5_021, StrokeCap.Square, StrokeJoin.Bevel, 4, [], 0)));
+    }
+
+    private static void CountsWhatIsKept(Line line)
+    {
+        using var outline = Outline(line);
+        var real = Kept(outline!);
+
+        var counted = OnAPage(new PathItem(new PathShape(line.Verbs, line.Points), Color.Transparent, false, Seen, line.Pen)).Heights;
+
+        Assert.True(real > 0);
+        Assert.True(counted >= real - Rounding, string.Create(CultureInfo.InvariantCulture, $"drawn {real:0}, counted {counted:0}"));
+    }
+
     // Numbers from 0 to below 1, the same in every run.
     private static Func<double> Numbers(ulong seed)
     {
