@@ -27,9 +27,10 @@ internal readonly record struct SvgBox(double Left, double Top, double Right, do
 /// <summary>
 /// The work of drawing what one drawing puts on a page, estimated while its shapes are placed, so that a drawing that would keep a page image busy
 /// for minutes is refused. A unit is what a paint that is seen through, over an A4 page, takes in an image of 300 dots to the inch; at most
-/// <see cref="Limit"/> of them are accepted. Only what is on the page is counted, and against the larger of the visible part of the drawing and an A4
-/// page. The weights are fitted to what the renderer takes, so that on an A4 page the worst drawing that is accepted takes about a minute at 300 dots
-/// to the inch; on a larger page it takes longer, about in proportion to the area.
+/// <see cref="Limit"/> of them are accepted. Only what may be on the page is counted (of a curve, its whole control polygon when the box of its
+/// points comes onto the page), and against the larger of the visible part of the drawing and an A4 page. The weights are fitted to what the
+/// renderer takes, so that on an A4 page the worst drawing that is accepted takes about a minute at 300 dots to the inch; on a larger page it takes
+/// longer, about in proportion to the area.
 /// </summary>
 /// <remarks>
 /// What is added up is finite and not below 0: the points of the items are whole numbers, the tip of a corner that has no end is cut to the visible
@@ -188,9 +189,10 @@ internal sealed class SvgCost
     }
 
     // What a line covers is at most its length and its width, with a square of the width for the ends and the corner of each segment (more at a miter
-    // corner, up to the limit), and at most its box. A segment counts when it comes as near to the visible part as the line reaches beyond it. In the
-    // rows, its two sides are as much taller than it as the line is wide, and go on to the tips of its miter corners and to the corners of its square
-    // ends.
+    // corner, up to the limit), and at most its box. A segment counts when it comes as near to the visible part as the line reaches beyond it. A
+    // curve goes anywhere within the box of its points, far from the sides of its control polygon, so all three sides count in full when that box
+    // comes that near. In the rows, the two sides of the line are as much taller than a segment as the line is wide, and go on to the tips of its
+    // miter corners and to the corners of its square ends.
     private void Line(PathShape shape, PathStroke stroke, byte alpha, double reach, in SvgBox box)
     {
         if (box.Right < box.Left || box.Bottom < box.Top)
@@ -240,6 +242,7 @@ internal sealed class SvgCost
                 Tip(end, far);
             }
 
+            var crosses = verb == PathVerb.Cubic && MayCross(at, points, next, near);
             // The line turns a corner where a verb starts, not within a curve.
             var joined = false;
             for (var i = 0; i < count; i++)
@@ -273,7 +276,7 @@ internal sealed class SvgCost
                     last = direction;
                 }
 
-                if (Shown(at, to, near) is { } shown)
+                if ((crosses ? double.Hypot(to.X - at.X, to.Y - at.Y) : Shown(at, to, near)) is { } shown)
                 {
                     length += shown;
                     covered += (shown + corner) * width;
@@ -347,6 +350,19 @@ internal sealed class SvgCost
                 _rows.Add(point.Y + Math.CopySign(half, by), point.Y + by, 2);
             }
         }
+    }
+
+    // Whether the box of the points of the curve that starts at "from" comes into the given one: the curve does not leave the box of its points.
+    private static bool MayCross((double X, double Y) from, IReadOnlyList<int> points, int next, in SvgBox box)
+    {
+        var (left, top, right, bottom) = (from.X, from.Y, from.X, from.Y);
+        for (var i = next; i < next + 6; i += 2)
+        {
+            (left, right) = (Math.Min(left, points[i]), Math.Max(right, points[i]));
+            (top, bottom) = (Math.Min(top, points[i + 1]), Math.Max(bottom, points[i + 1]));
+        }
+
+        return left <= box.Right && right >= box.Left && top <= box.Bottom && bottom >= box.Top;
     }
 
     // Whether the points of the curve that starts at "from" are all near to the line through the two of them that are farthest apart.

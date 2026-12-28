@@ -525,6 +525,31 @@ public class SvgCostTests
         TooMuch(() => Work(corners, InUnits));
     }
 
+    // A curve goes anywhere within the box of its points, so it may cross the page while the three sides of its control polygon pass left of the
+    // page, above it and right of it.
+    [Fact]
+    public void Curves_that_cross_the_page_inside_a_control_polygon_around_it_are_refused()
+    {
+        var next = Numbers();
+        var curves = "<path fill=\"none\" stroke=\"#000\" stroke-width=\"100\" d=\"" + Each(4000, _ =>
+        {
+            var (left, right) = (-5000 - (int)(next() * 3000), 43_098 + (int)(next() * 3000));
+            return $"M{left} 60000C{left} -20000 {right} -20000 {right} 60000";
+        }) + "\"/>";
+
+        TooMuch(() => Work(curves, InUnits));
+    }
+
+    // The same for what such curves cover: each is wide and seen through, and takes what a paint over most of the page takes.
+    [Fact]
+    public void Wide_curves_that_cover_the_page_from_a_control_polygon_around_it_are_refused()
+    {
+        var curves = "<g fill=\"none\" stroke=\"#000\" stroke-opacity=\".5\" stroke-width=\"16000\" stroke-linejoin=\"bevel\">"
+            + Each(1000, i => $"<path d=\"M-15000 {90_000 + (i % 50)}C-15000 -30000 53098 -30000 53098 {90_000 + (i % 50)}\"/>") + "</g>";
+
+        TooMuch(() => Work(curves, InUnits));
+    }
+
     private static FormattableString Part(string form, params double[] at) =>
         FormattableStringFactory.Create(form, [.. at.Cast<object>()]);
 

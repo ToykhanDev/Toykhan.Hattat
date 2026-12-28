@@ -9,7 +9,9 @@ namespace Toykhan.Hattat.Tests.Svg;
 /// <summary>
 /// The budget of a drawing says in advance in which rows the renderer will draw the outline of a line. These tests hold that against the outline that
 /// Skia itself makes of the same line (<see cref="SKPaint.GetFillPath(SKPath, float)"/>), for a few thousand lines that are the same in every run:
-/// an outline that goes beyond the counted rows is work that the budget does not see.
+/// an outline that goes beyond the counted rows is work that the budget does not see. The lines of one set of tests have no page around them; those
+/// of the other are on an A4 page, of which the budget counts only what is near it, and there the share of the page that is covered is held
+/// against what is counted too.
 /// </summary>
 public class SvgCostOutlineTests
 {
@@ -20,6 +22,13 @@ public class SvgCostOutlineTests
     // lines, and 31 in sixty times as many, at the far tips of miter corners; other processors round a little differently. It is less than a row of
     // pixels of an image of 96 dots to the inch (48 units), and not a share of the width, so it cannot hide what a wide line draws.
     private const double Rounding = 32;
+
+    // What the share of an A4 page that is drawn may be above the counted one: the drawn one is measured in pixels of a tenth of an inch.
+    private const double Pixels = 0.03;
+
+    private static readonly int PageWidth = Fixed.FromPoints(PageSize.A4.Width.Points);
+    private static readonly int PageHeight = Fixed.FromPoints(PageSize.A4.Height.Points);
+    private static readonly Color Seen = Color.FromRgb(0, 0, 0, 128);
 
     private sealed record Line(IReadOnlyList<PathVerb> Verbs, IReadOnlyList<int> Points, PathStroke Pen);
 
@@ -49,6 +58,20 @@ public class SvgCostOutlineTests
     {
         var next = Numbers(5);
         Check(4000, () => AnyLine(next));
+    }
+
+    [Fact]
+    public void Curves_around_a_page_are_counted_on_it()
+    {
+        var next = Numbers(6);
+        CheckOnAPage(3000, () => CurveAroundThePage(next, dashed: false));
+    }
+
+    [Fact]
+    public void Dashed_curves_around_a_page_are_counted_on_it()
+    {
+        var next = Numbers(7);
+        CheckOnAPage(3000, () => CurveAroundThePage(next, dashed: true));
     }
 
     // Numbers from 0 to below 1, the same in every run.
@@ -203,6 +226,31 @@ public class SvgCostOutlineTests
         return new Line(verbs, points, Pen(next, Round(Scattered(next, 1, 4)), Among(next, 3) == 0 ? Dashes(next, size) : []));
     }
 
+    // A curve, perhaps after a line, whose points may be far around the page: the sides of its control polygon may all pass outside the page while
+    // the curve crosses it.
+    private static Line CurveAroundThePage(Func<double> next, bool dashed)
+    {
+        var size = Scattered(next, 3, 5.3);
+        int X() => Round((PageWidth / 2.0) + ((next() - 0.5) * 2 * size));
+        int Y() => Round((PageHeight / 2.0) + ((next() - 0.5) * 2 * size));
+        List<PathVerb> verbs = [PathVerb.Move];
+        List<int> points = [X(), Y()];
+        if (Among(next, 3) == 0)
+        {
+            verbs.Add(PathVerb.Line);
+            points.AddRange([X(), Y()]);
+        }
+
+        verbs.Add(PathVerb.Cubic);
+        points.AddRange([X(), Y(), X(), Y(), X(), Y()]);
+        if (Among(next, 4) == 0)
+        {
+            verbs.Add(PathVerb.Close);
+        }
+
+        return new Line(verbs, points, Pen(next, Round(Scattered(next, 1, 5)), dashed ? Dashes(next, size) : []));
+    }
+
     private static int[] Dashes(Func<double> next, double size) =>
         [1 + Round(size * (0.05 + (next() * 2))), 1 + (Among(next, 2) == 0 ? Round(size * next()) : 100_000)];
 
@@ -251,8 +299,192 @@ public class SvgCostOutlineTests
             CultureInfo.InvariantCulture, $"{beyond} of {drawn} lines go beyond the counted rows, at worst by {worst:0.0} units: {at}"));
     }
 
+    private static void CheckOnAPage(int count, Func<Line> make)
+    {
+        // What a paint over the whole page takes more when it is seen through than when it hides what is under it: the difference of the two is
+        // the share of the page that is counted as covered.
+        var whole = new PathShape(
+            [PathVerb.Move, PathVerb.Line, PathVerb.Line, PathVerb.Line],
+            [0, 0, PageWidth, 0, PageWidth, PageHeight, 0, PageHeight]);
+        var perPage = OnAPage(new PathItem(whole, Seen, false, Color.Black, null)).Used
+            - OnAPage(new PathItem(whole, Color.Black, false, Color.Black, null)).Used;
+
+        using var bitmap = new SKBitmap(new SKImageInfo(60, 84, SKColorType.Alpha8));
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Scale(bitmap.Width / Fixed.ToPoints(PageWidth), bitmap.Height / Fixed.ToPoints(PageHeight));
+
+        var (drawn, rows, areas, worstRows, worstArea, rowsAt, areaAt) = (0, 0, 0, 0.0, 0.0, "", "");
+        for (var i = 0; i < count; i++)
+        {
+            var line = make();
+            using var outline = Outline(line);
+            if (outline is null || Shown(outline) is not { } real)
+            {
+                continue;
+            }
+
+            drawn++;
+            var shape = new PathShape(line.Verbs, line.Points);
+            var seen = OnAPage(new PathItem(shape, Color.Transparent, false, Seen, line.Pen));
+            var (top, bottom) = seen.Reached;
+            var over = top > bottom ? real.Bottom - real.Top : Math.Max(top - real.Top, real.Bottom - bottom);
+            if (over > Rounding)
+            {
+                rows++;
+                if (over > worstRows)
+                {
+                    worstRows = over;
+                    rowsAt = Said(line, real, top, bottom);
+                }
+            }
+
+            // A hairline is counted by its length, which the difference does not tell.
+            if (line.Pen.WidthFixed < 48)
+            {
+                continue;
+            }
+
+            var hiding = OnAPage(new PathItem(shape, Color.Transparent, false, Color.Black, line.Pen));
+            var gap = Share(canvas, bitmap, outline) - ((seen.Used - hiding.Used) / perPage);
+            if (gap > Pixels)
+            {
+                areas++;
+                if (gap > worstArea)
+                {
+                    worstArea = gap;
+                    areaAt = Said(line, real, top, bottom);
+                }
+            }
+        }
+
+        Assert.InRange(drawn, count / 3, count);
+        Assert.True(rows == 0 && areas == 0, string.Create(
+            CultureInfo.InvariantCulture,
+            $"of {drawn} lines, {rows} go beyond the counted rows, at worst by {worstRows:0.0} units: {rowsAt}; "
+            + $"{areas} cover more than is counted, at worst by {worstArea:0.00} of the page: {areaAt}"));
+    }
+
+    private static SvgCost OnAPage(PathItem item)
+    {
+        var cost = new SvgCost(new SvgBox(0, 0, PageWidth, PageHeight));
+        cost.Shape(item);
+        return cost;
+    }
+
+    private static string Said(Line line, (double Top, double Bottom) real, double top, double bottom) => string.Create(
+        CultureInfo.InvariantCulture,
+        $"width {line.Pen.WidthFixed} {line.Pen.Cap} {line.Pen.Join} limit {line.Pen.MiterLimit:R} "
+        + $"dashes {string.Join(' ', line.Pen.DashesFixed)} verbs {string.Join(' ', line.Verbs)} "
+        + $"points {string.Join(' ', line.Points)}: drawn {real.Top:0}..{real.Bottom:0}, counted {(top > bottom ? "none" : $"{top:0}..{bottom:0}")}");
+
+    // The share of the page that is covered by what is filled.
+    private static double Share(SKCanvas canvas, SKBitmap bitmap, SKPath path)
+    {
+        bitmap.Erase(SKColors.Transparent);
+        using var paint = new SKPaint { Color = SKColors.Black };
+        canvas.DrawPath(path, paint);
+        canvas.Flush();
+        var covered = 0;
+        foreach (var pixel in bitmap.GetPixelSpan())
+        {
+            if (pixel > 127)
+            {
+                covered++;
+            }
+        }
+
+        return (double)covered / (bitmap.Width * bitmap.Height);
+    }
+
+    // The highest and the lowest height of the edges of a path where they are on an A4 page, in units; null when none of them is.
+    private static (double Top, double Bottom)? Shown(SKPath path)
+    {
+        var (top, bottom) = (double.MaxValue, double.MinValue);
+        using var edges = path.CreateIterator(true);
+        var points = new SKPoint[4];
+        SKPathVerb verb;
+        while ((verb = edges.Next(points)) != SKPathVerb.Done)
+        {
+            if (verb == SKPathVerb.Line)
+            {
+                Segment(points[0], points[1]);
+            }
+            else if (verb is SKPathVerb.Quad or SKPathVerb.Conic or SKPathVerb.Cubic)
+            {
+                // A curve is taken as lines between points of it, which go no higher or lower than it does.
+                var weight = verb == SKPathVerb.Conic ? edges.ConicWeight() : 1;
+                var last = points[0];
+                for (var step = 1; step <= 24; step++)
+                {
+                    var at = At(verb, points, weight, step / 24f);
+                    Segment(last, at);
+                    last = at;
+                }
+            }
+        }
+
+        return top <= bottom ? (top, bottom) : null;
+
+        void Segment(SKPoint from, SKPoint to)
+        {
+            var (x, y, across, down) = (from.X * 64.0, from.Y * 64.0, (to.X - from.X) * 64.0, (to.Y - from.Y) * 64.0);
+            var (first, last) = (0.0, 1.0);
+            foreach (var (towards, room) in ((double, double)[])[(-across, x), (across, PageWidth - x), (-down, y), (down, PageHeight - y)])
+            {
+                if (towards == 0)
+                {
+                    if (room < 0)
+                    {
+                        return;
+                    }
+                }
+                else if (towards < 0)
+                {
+                    first = Math.Max(first, room / towards);
+                }
+                else
+                {
+                    last = Math.Min(last, room / towards);
+                }
+            }
+
+            if (first <= last)
+            {
+                top = Math.Min(top, Math.Min(y + (first * down), y + (last * down)));
+                bottom = Math.Max(bottom, Math.Max(y + (first * down), y + (last * down)));
+            }
+        }
+    }
+
+    private static SKPoint At(SKPathVerb verb, SKPoint[] points, float weight, float t)
+    {
+        var u = 1 - t;
+        var (a, b, c, d) = verb switch
+        {
+            SKPathVerb.Cubic => (u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t),
+            _ => (u * u, 2 * u * t * weight, t * t, 0f),
+        };
+        var sum = a + b + c + d;
+        return new SKPoint(
+            ((a * points[0].X) + (b * points[1].X) + (c * points[2].X) + (d * points[3].X)) / sum,
+            ((a * points[0].Y) + (b * points[1].Y) + (c * points[2].Y) + (d * points[3].Y)) / sum);
+    }
+
     // The highest and the lowest point of the outline that the renderer draws, in units; null when it draws nothing.
     private static (double Top, double Bottom)? Drawn(Line line)
+    {
+        using var outline = Outline(line);
+        if (outline is null)
+        {
+            return null;
+        }
+
+        var box = outline.TightBounds;
+        return (box.Top * 64.0, box.Bottom * 64.0);
+    }
+
+    // The outline that the renderer fills for a line; null when there is none.
+    private static SKPath? Outline(Line line)
     {
         var next = 0;
         float Number() => Fixed.ToPoints(line.Points[next++]);
@@ -291,13 +523,13 @@ public class SvgCostOutlineTests
             StrokeMiter = (float)pen.MiterLimit,
             PathEffect = dashes,
         };
-        using var outline = paint.GetFillPath(path, Scale);
-        if (outline is null || outline.IsEmpty)
+        var outline = paint.GetFillPath(path, Scale);
+        if (outline is { IsEmpty: false })
         {
-            return null;
+            return outline;
         }
 
-        var box = outline.TightBounds;
-        return (box.Top * 64.0, box.Bottom * 64.0);
+        outline?.Dispose();
+        return null;
     }
 }
