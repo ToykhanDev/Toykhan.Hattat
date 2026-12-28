@@ -61,6 +61,31 @@ public class SvgCostOutlineTests
         Check(4000, () => AnyLine(next));
     }
 
+    // A wide curve that runs beside the page paints into it, though no point of it is on the page. Its rows and its area are counted: the box of its
+    // points is held against the part of the page with what a line reaches beyond it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_wide_curve_beside_the_page_is_counted_in_the_rows_that_it_paints(bool right)
+    {
+        var (near, far) = right ? (PageWidth + 1, PageWidth + 11_400) : (-1, -11_400);
+        var line = new Line(
+            [PathVerb.Move, PathVerb.Cubic], [near, -11_400, far, -11_400, far, 65_300, near, 65_300],
+            new PathStroke(16_000, StrokeCap.Butt, StrokeJoin.Bevel, 4, [], 0));
+        using var outline = Outline(line);
+        var painted = Shown(outline!, level: false)!.Value;
+
+        var cost = OnAPage(new PathItem(new PathShape(line.Verbs, line.Points), Color.Transparent, false, Seen, line.Pen));
+
+        var (top, bottom) = cost.Reached;
+        Assert.InRange(painted.Bottom - painted.Top, PageHeight / 3.0, PageHeight);
+        Assert.InRange(top, 0, painted.Top + Rounding);
+        Assert.InRange(bottom, painted.Bottom - Rounding, PageHeight);
+
+        // The band of the line beside the page is a good part of it; the edges and the command alone take less than a tenth of a unit.
+        Assert.InRange(cost.Used, 0.3, 0.4);
+    }
+
     [Fact]
     public void Curves_around_a_page_are_counted_on_it()
     {
