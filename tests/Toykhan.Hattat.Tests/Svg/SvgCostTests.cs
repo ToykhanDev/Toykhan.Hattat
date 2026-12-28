@@ -419,10 +419,13 @@ public class SvgCostTests
         Assert.InRange(Work(lines), 0, 10);
     }
 
-    // The curve leaves the corner in the first and arrives at it in the second: either end of it counts.
+    // The curve leaves the corner in the first and arrives at it in the second: either end of it counts. The last two are the first two mirrored
+    // about the middle of the page, so that the tip points down into it from above.
     [Theory]
     [InlineData("M{0} 1480L{1} 1450C{2} 1450.054 {3} 1453.116 {4} 1453.08")]
     [InlineData("M{4} 1453.08C{3} 1453.116 {2} 1450.054 {1} 1450L{0} 1480")]
+    [InlineData("M{0} -66L{1} -36C{2} -36.054 {3} -39.116 {4} -39.08")]
+    [InlineData("M{4} -39.08C{3} -39.116 {2} -36.054 {1} -36L{0} -66")]
     public void Each_end_of_a_curve_that_is_all_but_straight_counts_up_to_the_miter_limit(string part)
     {
         var corners = OnePath(

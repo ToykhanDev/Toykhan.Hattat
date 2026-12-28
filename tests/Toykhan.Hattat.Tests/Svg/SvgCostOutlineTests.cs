@@ -231,6 +231,16 @@ public class SvgCostOutlineTests
         CountsWhatIsKept(new Line(verbs, points, new PathStroke(5_021, StrokeCap.Square, StrokeJoin.Bevel, 4, [], 0)));
     }
 
+    // The same below the lowest point of a stretch: without that half of the width the line here is counted lower than it is drawn.
+    [Fact]
+    public void A_stretch_beyond_the_left_side_counts_half_of_the_width_below_its_lowest_point()
+    {
+        List<PathVerb> verbs = [PathVerb.Move, PathVerb.Line, PathVerb.Line, PathVerb.Line];
+        List<int> points = [-10_024, 35_923, -43_972, 32_822, -8_490, -48_166, 25_764, 43_226];
+
+        CountsWhatIsKept(new Line(verbs, points, new PathStroke(6_130, StrokeCap.Square, StrokeJoin.Bevel, 4, [], 0)));
+    }
+
     private static void CountsWhatIsKept(Line line)
     {
         using var outline = Outline(line);
