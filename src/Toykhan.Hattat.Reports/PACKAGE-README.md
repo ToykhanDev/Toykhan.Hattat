@@ -3,7 +3,7 @@
 A banded report engine for [Toykhan.Hattat](https://www.nuget.org/packages/Toykhan.Hattat): a template of sections and elements,
 and rows of data, become a paginated PDF document.
 
-**Version 0.3, a first preview. The API may still change before 1.0.**
+**Version 0.3, a preview. The API may still change before 1.0.**
 
 ## Install
 

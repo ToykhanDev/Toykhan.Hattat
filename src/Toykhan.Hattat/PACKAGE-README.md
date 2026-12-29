@@ -5,7 +5,7 @@ images. Latin, Arabic, Hebrew, Chinese and other scripts can share a line, and t
 supported system. A banded report engine is in the package [Toykhan.Hattat.Reports](https://www.nuget.org/packages/Toykhan.Hattat.Reports),
 of the same version.
 
-**Version 0.3, a first preview. The API may still change before 1.0.**
+**Version 0.3, a preview. The API may still change before 1.0.**
 
 ## Install
 

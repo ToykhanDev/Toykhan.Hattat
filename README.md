@@ -9,7 +9,7 @@ template and rows of data into a paginated document, is in the package `Toykhan.
 
 ## Status
 
-**Version 0.3, a first preview. The API may still change before 1.0.**
+**Version 0.3, a preview. The API may still change before 1.0.**
 
 This version lays out multilingual text itself, builds documents in code (pages with text boxes, lines, rectangles,
 PNG, JPEG or WebP pictures, SVG drawings and links) and writes them as PDF files and PNG page images. The text layout is measured against the Unicode
@@ -139,8 +139,8 @@ change is tested on all of them.
 | --- | --- |
 | First gate (done) | Proof of the four technical criteria on every supported platform. No release. |
 | 0.1 | Text layout that passes the Unicode conformance tests, documents built in code, PDF and image output |
-| 0.2 | An SVG subset, links, document metadata (part of the next preview) |
-| 0.3 (first preview) | Banded report engine with templates built in C#, PNG and JPEG pictures |
+| 0.2 | An SVG subset, links, document metadata (released as a part of 0.3) |
+| 0.3 (preview) | Banded report engine with templates built in C#, PNG and JPEG pictures |
 | Later | Reading a template from a JSON file |
 | 1.0 | Stable API |
 

@@ -12,7 +12,7 @@ version is a preview, the install needs `--prerelease`:
 dotnet add package Toykhan.Hattat.Reports --prerelease
 ```
 
-**Version 0.3, a first preview. The API may still change before 1.0.**
+**Version 0.3, a preview. The API may still change before 1.0.**
 
 The shop, the names and the figures in the examples are invented. The examples need `using Toykhan.Hattat;` and
 `using Toykhan.Hattat.Reports;` (the one on [formats](#values-and-formats) also needs `using System.Globalization;`), and they read
