@@ -285,7 +285,8 @@ public class LinearTimeTests
     [InlineData(10.01, 5, 2, false)]
     [InlineData(26.0, 25, 5, true)]
     [InlineData(26.0, 25, 6, false)]
-    public void A_ratio_is_measured_again_up_to_twice_its_limit_and_six_measurements(double lowestRatio, double maxRatio, int measurements, bool again)
+    public void A_ratio_is_measured_again_up_to_twice_its_limit_and_six_measurements(
+        double lowestRatio, double maxRatio, int measurements, bool again)
     {
         Assert.Equal(again, LinearTime.MeasuresAgain(lowestRatio, maxRatio, measurements));
     }

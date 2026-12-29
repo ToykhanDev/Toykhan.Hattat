@@ -38,22 +38,19 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, L
 }
 
 /// <summary>
-/// Shows that work grows in step with its input, which a wall clock limit on one input cannot: a shared build machine may
-/// be five times slower than the one the limit was chosen on, and a limit loose enough for it would let a quadratic
-/// algorithm through. What is measured here is how the time grows. The work is run on an input of size n and on one of
-/// size 10n (the inputs are made before the clock starts, and the work has run once beforehand so that compilation is not
-/// measured); the best of three runs of each is kept, the runs of the two sizes taking turns, and the time for 10n may be at
-/// most <see cref="MaxRatio"/> times the time for n. If the ratio is higher than that, the three runs of each are made a second
-/// time; and as long as the lowest ratio is still above the limit, but not above <see cref="FarAbove"/> times the limit, they are
-/// made again, <see cref="MaxRounds"/> measurements in all at the most. The lowest ratio counts: only work that is too slow in
-/// every measurement fails (see below). The time of a run is that of the work
-/// without the pauses of the garbage collector (see below). The tests that use it are in the
-/// collection <see cref="LinearTimeCollection"/>, which runs apart from all other tests. Linear work gives a ratio near 10, quadratic
-/// work one near 100. A limit of <see cref="HangLimit"/> on every single run remains, for work that does not end at all.
-/// <see cref="AssertConstant"/> is the same measurement for work that is not to depend on the size of its input (a box of text that a height cuts does
-/// not go through the text that it cuts off): the large input is 100 times the small one, as a text of a million characters is to one of 10,000, and the
-/// time of the large run may be at most <see cref="MaxConstantRatio"/> times that of the small run (which is held up to the noise floor, as it is for
-/// <see cref="AssertLinear"/>).
+/// Shows that work grows in step with its input, which a wall clock limit on one input cannot: a shared build machine may be five times slower than
+/// the one the limit was chosen on, and a limit loose enough for it would let a quadratic algorithm through. What is measured here is how the time
+/// grows. The work is run on an input of size n and on one of size 10n (the inputs are made before the clock starts, and the work has run once
+/// beforehand so that compilation is not measured); the best of three runs of each is kept, the runs of the two sizes taking turns, and the time for
+/// 10n may be at most <see cref="MaxRatio"/> times the time for n. If the ratio is higher than that, the three runs of each are made a second time;
+/// and as long as the lowest ratio is still above the limit, but not above <see cref="FarAbove"/> times the limit, they are made again,
+/// <see cref="MaxRounds"/> measurements in all at the most. The lowest ratio counts: only work that is too slow in every measurement fails (see
+/// below). The time of a run is that of the work without the pauses of the garbage collector (see below). The tests that use it are in the collection
+/// <see cref="LinearTimeCollection"/>, which runs apart from all other tests. Linear work gives a ratio near 10, quadratic work one near 100. A limit
+/// of <see cref="HangLimit"/> on every single run remains, for work that does not end at all. <see cref="AssertConstant"/> is the same measurement
+/// for work that is not to depend on the size of its input (a box of text that a height cuts does not go through the text that it cuts off): the
+/// large input is 100 times the small one, as a text of a million characters is to one of 10,000, and the time of the large run may be at most
+/// <see cref="MaxConstantRatio"/> times that of the small run (which is held up to the noise floor, as it is for <see cref="AssertLinear"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -77,12 +74,15 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, L
 /// paragraphs, the same code on the same input, gave ratios from 7.0 to 25.2 in nine runs (16.3 on average, on .NET 8 always more
 /// than on .NET 10 in the same run), and a run failed at 25.2; in the last three of those runs it was between 8 and about 12 on the
 /// other systems. Only work that allocates much was that unsteady: the large input of the paragraphs allocates 255 MB, a report of
-/// many rows (4,100 MB, a small input of more than 400 ms) reached 21.4, the classes of an SVG file (230 MB) 19.7 and the layout of
+/// many rows (4,200 MB, a small input of more than 400 ms) reached 21.4, the classes of an SVG file (230 MB) 19.7 and the layout of
 /// paragraphs (150 MB) 19.5, while work that allocates less than 100 MB stayed at 16 or below. So a larger input is no remedy. Work
 /// that is quadratic gave more than 90 there in every run. The cause is not known. Hence a ratio that is above the limit and not far
 /// above it is measured up to <see cref="MaxRounds"/> times, and one that is still more than <see cref="FarAbove"/> times the limit
 /// after the second measurement is not measured again: the work clearly grows too fast. A later measurement that happens to be far
-/// above the limit does not end the measuring, as the lowest ratio is the one that is looked at.
+/// above the limit does not end the measuring, as the lowest ratio is the one that is looked at. The price is that growth a little
+/// above the limit is not caught reliably. Work that grows as n^1.5 has a theoretical ratio of about 32; on a quiet development machine,
+/// a real loop of that kind passed all 25 times it was tried, and 19 of them would also have passed with two measurements. Work that
+/// grows as n^1.6 or faster failed every time it was tried.
 /// </para>
 /// <para>
 /// <b>Choosing the size.</b> A small input that takes between the noise floor and some 40 ms leaves the ratio open to a machine that
@@ -202,7 +202,8 @@ internal static class LinearTime
 
         // Something other than the work may have held up the large runs: all three at once is what a burst of load on the machine
         // does, and on some machines it stays for several measurements. So a ratio above the limit is measured a second time in any
-        // case, and more often only while the lowest is not far above the limit. Work that really grows too fast does so every time.
+        // case, and more often only while the lowest is not far above the limit. Quadratic work is far above the limit in every measurement;
+        // work whose ratio is only a little above the limit may pass with its lowest one (see the remarks of the class).
         while (MeasuresAgain(best.Ratio, maxRatio, ratios.Count))
         {
             var next = Round(work, small, smallSize, large, size, limit, pauses, taker);
