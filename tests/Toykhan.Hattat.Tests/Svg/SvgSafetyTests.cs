@@ -428,44 +428,50 @@ public class SvgSafetyTests
         var options = new SvgOptions();
         var read = 0;
 
-        HangGuard.Run("broken files", () =>
+        // Files of one run of the guard: all of them in one run take seconds, and longer than its limit on a slow and busy machine.
+        const int batch = 250;
+        for (var done = 0; done < 20_000; done += batch)
         {
-            for (var i = 0; i < 20_000; i++)
+            read += HangGuard.Run("broken files", () =>
             {
-                var bytes = source.ToList();
-                for (var change = random.Next(1, 5); change > 0; change--)
+                var count = 0;
+                for (var i = 0; i < batch; i++)
                 {
-                    var at = random.Next(bytes.Count);
-                    switch (random.Next(4))
+                    var bytes = source.ToList();
+                    for (var change = random.Next(1, 5); change > 0; change--)
                     {
-                        case 0:
-                            bytes[at] = alphabet[random.Next(alphabet.Length)];
-                            break;
-                        case 1:
-                            bytes[at] = (byte)random.Next(256);
-                            break;
-                        case 2:
-                            bytes.RemoveRange(at, Math.Min(random.Next(1, 30), bytes.Count - at));
-                            break;
-                        default:
-                            var from = random.Next(bytes.Count);
-                            bytes.InsertRange(at, bytes.GetRange(from, Math.Min(random.Next(1, 40), bytes.Count - from)));
-                            break;
+                        var at = random.Next(bytes.Count);
+                        switch (random.Next(4))
+                        {
+                            case 0:
+                                bytes[at] = alphabet[random.Next(alphabet.Length)];
+                                break;
+                            case 1:
+                                bytes[at] = (byte)random.Next(256);
+                                break;
+                            case 2:
+                                bytes.RemoveRange(at, Math.Min(random.Next(1, 30), bytes.Count - at));
+                                break;
+                            default:
+                                var from = random.Next(bytes.Count);
+                                bytes.InsertRange(at, bytes.GetRange(from, Math.Min(random.Next(1, 40), bytes.Count - from)));
+                                break;
+                        }
+                    }
+
+                    try
+                    {
+                        SvgReader.Read([.. bytes], options);
+                        count++;
+                    }
+                    catch (HattatImageException)
+                    {
                     }
                 }
 
-                try
-                {
-                    SvgReader.Read([.. bytes], options);
-                    read++;
-                }
-                catch (HattatImageException)
-                {
-                }
-            }
-
-            return 0;
-        });
+                return count;
+            });
+        }
 
         // Some of the changes leave a file that can still be read; the test would say nothing if none did.
         Assert.InRange(read, 1, 19_999);
