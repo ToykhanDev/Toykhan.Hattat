@@ -197,7 +197,8 @@ public class GoldenImagesTests
     [InlineData((int)ImageSystem.MacOS, "drawing-cover", 0.99881, 0.196, 2138)]
     [InlineData((int)ImageSystem.MacOS, "drawing-stretch", 0.99992, 0.148, 3899)]
     [InlineData((int)ImageSystem.MacOS, "page 1 of drawings", 0.99987, 0.261, 26690)]
-    public void The_rows_of_the_drawings_are_what_CI_measured_and_let_it_through(int system, string part, double inkRatio, double meanAbs, long difference)
+    public void The_rows_of_the_drawings_are_what_CI_measured_and_let_it_through(
+        int system, string part, double inkRatio, double meanAbs, long difference)
     {
         // What the jobs of the run of GoldenImages.DrawingCalibrationRun measured at worst on the systems of each kind.
         var kind = (ImageSystem)system;
