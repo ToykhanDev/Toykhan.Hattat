@@ -90,6 +90,11 @@ internal static class GoldenImages
     /// <summary>The GitHub Actions run whose measurements the limits of the other kinds of system are set from for the page of pictures and the pages of the orders (the commit 2664fcb).</summary>
     public const string PageCalibrationRun = "49947866559";
 
+    /// <summary>
+    /// The GitHub Actions run whose measurements the limits of the other kinds of system are set from for the page of drawings (the commit f9eacfc).
+    /// </summary>
+    public const string DrawingCalibrationRun = "52462793168";
+
     /// <summary>The limits of Linux x64, for every part: the ink ratio at least 0.995, the mean difference at most 1 and the total difference at most <see cref="StrictMaxDifference"/>.</summary>
     public static ImageLimits Strict => new(0.995, 1.0, StrictMaxDifference);
 
@@ -191,8 +196,9 @@ internal static class GoldenImages
 
     // One set of golden images (made on Linux x64), and for each other kind of system limits for each part of the pages, set from what
     // the part measured on it in CI with a margin (see LimitsFor). The numbers of the parts of the sample pages are those of GitHub Actions run 49761430836
-    // (commit f1dfcd1), and those of the page of pictures and the pages of the orders (the rows at the top of each table) those of run 49947866559
-    // (commit 2664fcb), from the lines of the log of the golden images (the step "Gate measurements" of each job prints it under "image diff"). A row reads
+    // (commit f1dfcd1), those of the page of pictures and the pages of the orders (the rows at the top of each table) those of run 49947866559
+    // (commit 2664fcb), and those of the page of drawings those of run 52462793168 (commit f9eacfc), from the lines of the log of the golden images
+    // (the step "Gate measurements" of each job prints it under "image diff"). A row reads
     //
     //     ["part"] = new(new(ink ratio, mean difference, total difference), new(least ink ratio, greatest mean difference, greatest total difference)),
     //
@@ -217,13 +223,12 @@ internal static class GoldenImages
         ["faded"] = new(new(1.00000, 0.006, 57), new(0.99, 1.0, 100)),
         ["faded-grey"] = new(new(1.00000, 0.005, 62), new(0.99, 1.0, 100)),
         ["page 1 of pictures"] = new(new(1.00000, 0.006, 715), new(0.99, 1.0, 1100)),
-        // The page of drawings: not measured on this system yet. Each part has the numbers of the page of shapes that differs most on Linux arm64
-        // ("page 2 of the orders"), until a run of CI gives its own.
-        ["drawing"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["drawing-grey-faded"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["drawing-cover"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["drawing-stretch"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["page 1 of drawings"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        // The page of drawings: each drawing and the whole page.
+        ["drawing"] = new(new(0.99996, 0.016, 817), new(0.9899, 1.0, 1250)),
+        ["drawing-grey-faded"] = new(new(0.99985, 0.180, 2386), new(0.9898, 1.0, 3600)),
+        ["drawing-cover"] = new(new(0.99908, 0.024, 260), new(0.989, 1.0, 400)),
+        ["drawing-stretch"] = new(new(1.00000, 0.023, 607), new(0.99, 1.0, 950)),
+        ["page 1 of drawings"] = new(new(0.99990, 0.040, 4070), new(0.9899, 1.0, 6150)),
         // The five pages of the two orders.
         ["page 1 of the orders"] = new(new(1.00000, 0.031, 961), new(0.99, 1.0, 1450)),
         ["page 2 of the orders"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
@@ -258,13 +263,12 @@ internal static class GoldenImages
         ["faded"] = new(new(1.00000, 0.006, 57), new(0.99, 1.0, 100)),
         ["faded-grey"] = new(new(1.00000, 0.005, 62), new(0.99, 1.0, 100)),
         ["page 1 of pictures"] = new(new(1.00000, 0.006, 715), new(0.99, 1.0, 1100)),
-        // The page of drawings: not measured on this system yet. Each part has the numbers of the page of shapes that differs most on Linux arm64
-        // ("page 2 of the orders"), until a run of CI gives its own.
-        ["drawing"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["drawing-grey-faded"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["drawing-cover"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["drawing-stretch"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["page 1 of drawings"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        // The page of drawings: each drawing and the whole page.
+        ["drawing"] = new(new(0.99996, 0.016, 817), new(0.9899, 1.0, 1250)),
+        ["drawing-grey-faded"] = new(new(0.99985, 0.180, 2386), new(0.9898, 1.0, 3600)),
+        ["drawing-cover"] = new(new(0.99908, 0.024, 260), new(0.989, 1.0, 400)),
+        ["drawing-stretch"] = new(new(1.00000, 0.023, 607), new(0.99, 1.0, 950)),
+        ["page 1 of drawings"] = new(new(0.99990, 0.040, 4070), new(0.9899, 1.0, 6150)),
         // The five pages of the two orders.
         ["page 1 of the orders"] = new(new(0.98766, 2.861, 88952), new(0.9776, 4.0, 133450)),
         ["page 2 of the orders"] = new(new(0.99538, 1.551, 149159), new(0.9853, 2.0, 223750)),
@@ -299,13 +303,12 @@ internal static class GoldenImages
         ["faded"] = new(new(1.00000, 0.020, 199), new(0.99, 1.0, 300)),
         ["faded-grey"] = new(new(1.00000, 0.005, 62), new(0.99, 1.0, 100)),
         ["page 1 of pictures"] = new(new(1.00000, 0.010, 1198), new(0.99, 1.0, 1800)),
-        // The page of drawings: not measured on this system yet. Each part has the numbers of the page of shapes that differs most on Linux arm64
-        // ("page 2 of the orders"), until a run of CI gives its own.
-        ["drawing"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["drawing-grey-faded"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["drawing-cover"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["drawing-stretch"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
-        ["page 1 of drawings"] = new(new(0.99973, 0.066, 6362), new(0.9897, 1.0, 9550)),
+        // The page of drawings: each drawing and the whole page.
+        ["drawing"] = new(new(0.99998, 0.142, 7337), new(0.9899, 1.0, 11050)),
+        ["drawing-grey-faded"] = new(new(0.99992, 1.005, 13316), new(0.9899, 1.5, 20000)),
+        ["drawing-cover"] = new(new(0.99881, 0.196, 2138), new(0.9888, 1.0, 3250)),
+        ["drawing-stretch"] = new(new(0.99992, 0.148, 3899), new(0.9899, 1.0, 5850)),
+        ["page 1 of drawings"] = new(new(0.99987, 0.261, 26690), new(0.9898, 1.0, 40050)),
         // The five pages of the two orders.
         ["page 1 of the orders"] = new(new(0.99952, 1.660, 51694), new(0.9895, 2.5, 77550)),
         ["page 2 of the orders"] = new(new(0.99975, 0.922, 88791), new(0.9897, 1.5, 133200)),

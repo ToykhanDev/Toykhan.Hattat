@@ -181,6 +181,32 @@ public class GoldenImagesTests
         }
     }
 
+    [Theory]
+    [InlineData((int)ImageSystem.LinuxArm64, "drawing", 0.99996, 0.016, 817)]
+    [InlineData((int)ImageSystem.LinuxArm64, "drawing-grey-faded", 0.99985, 0.180, 2386)]
+    [InlineData((int)ImageSystem.LinuxArm64, "drawing-cover", 0.99908, 0.024, 260)]
+    [InlineData((int)ImageSystem.LinuxArm64, "drawing-stretch", 1.00000, 0.023, 607)]
+    [InlineData((int)ImageSystem.LinuxArm64, "page 1 of drawings", 0.99990, 0.040, 4070)]
+    [InlineData((int)ImageSystem.Windows, "drawing", 0.99996, 0.016, 817)]
+    [InlineData((int)ImageSystem.Windows, "drawing-grey-faded", 0.99985, 0.180, 2386)]
+    [InlineData((int)ImageSystem.Windows, "drawing-cover", 0.99908, 0.024, 260)]
+    [InlineData((int)ImageSystem.Windows, "drawing-stretch", 1.00000, 0.023, 607)]
+    [InlineData((int)ImageSystem.Windows, "page 1 of drawings", 0.99990, 0.040, 4070)]
+    [InlineData((int)ImageSystem.MacOS, "drawing", 0.99998, 0.142, 7337)]
+    [InlineData((int)ImageSystem.MacOS, "drawing-grey-faded", 0.99992, 1.005, 13316)]
+    [InlineData((int)ImageSystem.MacOS, "drawing-cover", 0.99881, 0.196, 2138)]
+    [InlineData((int)ImageSystem.MacOS, "drawing-stretch", 0.99992, 0.148, 3899)]
+    [InlineData((int)ImageSystem.MacOS, "page 1 of drawings", 0.99987, 0.261, 26690)]
+    public void The_rows_of_the_drawings_are_what_CI_measured_and_let_it_through(int system, string part, double inkRatio, double meanAbs, long difference)
+    {
+        // What the jobs of the run of GoldenImages.DrawingCalibrationRun measured at worst on the systems of each kind.
+        var kind = (ImageSystem)system;
+        var failures = GoldenImages.FailuresOf(new JudgedPart(Measured(part, inkRatio, meanAbs, difference), GoldenImages.LimitsOf(kind, part)));
+
+        Assert.True(failures.Count == 0, $"{GoldenImages.NameOf(kind)}: {part}: {string.Join("; ", failures)}");
+        Assert.Equal(new ImageWorst(inkRatio, meanAbs, difference), GoldenImages.Calibrations(kind)[part].Worst);
+    }
+
     [Fact]
     public void Every_part_is_within_its_limits_at_the_worst_that_was_measured_for_it()
     {
