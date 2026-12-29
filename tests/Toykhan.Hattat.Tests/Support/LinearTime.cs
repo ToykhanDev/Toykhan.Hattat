@@ -27,6 +27,12 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, L
     /// <summary>The pauses of the garbage collector that were left out of the best run of the large input.</summary>
     public TimeSpan LargePause => LargeRun.Pause;
 
+    /// <summary>
+    /// The ratios of all the measurements that were made, in their order: one where the first ratio was within the limit, and at most
+    /// <see cref="LinearTime.MaxRounds"/> where it was not. The lowest of them is <see cref="Ratio"/>.
+    /// </summary>
+    public IReadOnlyList<double> RoundRatios { get; init; } = [];
+
     /// <summary>How many times longer the large input took, the small time held up to <see cref="LinearTime.NoiseFloor"/>.</summary>
     public double Ratio => LargeTime.TotalMilliseconds / Math.Max(SmallTime.TotalMilliseconds, LinearTime.NoiseFloor.TotalMilliseconds);
 }
@@ -37,8 +43,10 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, L
 /// algorithm through. What is measured here is how the time grows. The work is run on an input of size n and on one of
 /// size 10n (the inputs are made before the clock starts, and the work has run once beforehand so that compilation is not
 /// measured); the best of three runs of each is kept, the runs of the two sizes taking turns, and the time for 10n may be at
-/// most <see cref="MaxRatio"/> times the time for n. If the ratio is higher than that, the three runs of each are made once
-/// more and the lower of the two ratios counts: only work that is too slow in both fails. The time of a run is that of the work
+/// most <see cref="MaxRatio"/> times the time for n. If the ratio is higher than that, the three runs of each are made a second
+/// time; and as long as the lowest ratio is still above the limit, but not above <see cref="FarAbove"/> times the limit, they are
+/// made again, <see cref="MaxRounds"/> measurements in all at the most. The lowest ratio counts: only work that is too slow in
+/// every measurement fails (see below). The time of a run is that of the work
 /// without the pauses of the garbage collector (see below). The tests that use it are in the
 /// collection <see cref="LinearTimeCollection"/>, which runs apart from all other tests. Linear work gives a ratio near 10, quadratic
 /// work one near 100. A limit of <see cref="HangLimit"/> on every single run remains, for work that does not end at all.
@@ -65,11 +73,24 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, L
 /// counts.
 /// </para>
 /// <para>
+/// <b>Measuring again.</b> Two measurements were not enough on the macOS arm64 runners of the CI. There the layout of 50,000 short
+/// paragraphs, the same code on the same input, gave ratios from 7.0 to 25.2 in nine runs (16.3 on average, on .NET 8 always more
+/// than on .NET 10 in the same run), and a run failed at 25.2; in the last three of those runs it was between 8 and about 12 on the
+/// other systems. Only work that allocates much was that unsteady: the large input of the paragraphs allocates 255 MB, a report of
+/// many rows (4,100 MB, a small input of more than 400 ms) reached 21.4, the classes of an SVG file (230 MB) 19.7 and the layout of
+/// paragraphs (150 MB) 19.5, while work that allocates less than 100 MB stayed at 16 or below. So a larger input is no remedy. Work
+/// that is quadratic gave more than 90 there in every run. The cause is not known. Hence a ratio that is above the limit and not far
+/// above it is measured up to <see cref="MaxRounds"/> times, and one that is still more than <see cref="FarAbove"/> times the limit
+/// after the second measurement is not measured again: the work clearly grows too fast. A later measurement that happens to be far
+/// above the limit does not end the measuring, as the lowest ratio is the one that is looked at.
+/// </para>
+/// <para>
 /// <b>Choosing the size.</b> A small input that takes between the noise floor and some 40 ms leaves the ratio open to a machine that
 /// is busy: the best of three runs of so short a time is often a run that was not held up at all, while every run of the large input
 /// is. With two cores shared with two busy loops the ratios of work of that kind went from about 10 to between 17 and 24 (the limit
 /// is 25), and stayed at 10 to 13 (once 19) where the small input took 50 ms or more. So the size of a test is such that the small input
-/// takes less than the noise floor or at least some 40 ms on a development machine, and not in between. Setting the variable
+/// takes less than the noise floor or at least some 40 ms on a development machine, and not in between. The size does not steady the
+/// ratio of work that allocates much on macOS arm64 (see above), which is what the further measurements are for. Setting the variable
 /// <see cref="LogVariable"/> shows the ratios of a run that passes.
 /// </para>
 /// </remarks>
@@ -82,11 +103,13 @@ internal static class LinearTime
     public const string CollectionName = "Linear time";
 
     /// <summary>
-    /// The name of an environment variable. When it names a file, <see cref="AssertLinear"/> appends one line to it for each
-    /// measurement, whether the test passes or not: the work, the size, the ratio, the two times in milliseconds, the runtime, and then
-    /// for the small input and for the large one the pauses of the garbage collector that are not in the times (milliseconds), the
-    /// number of collections and the bytes allocated (megabytes), separated by tabs. A test that passes says nothing about how near to
-    /// <see cref="MaxRatio"/> its ratio was; this does. It is not set by default, and nothing is written then.
+    /// The name of an environment variable. When it names a file, <see cref="AssertLinear"/> and <see cref="AssertConstant"/> append one
+    /// line to it for each call, whether the test passes or not. Its fields, separated by tabs, are the work, the size, the ratio, the two
+    /// times in milliseconds, the runtime, then for the small input and for the large one the pauses of the garbage collector that are not in
+    /// the times (milliseconds), the number of collections and the bytes allocated (megabytes), and last the ratios of all the measurements
+    /// that were made, in their order and separated by semicolons (one ratio where there was one measurement). The ratio, the times and the
+    /// rest are those of the measurement with the lowest ratio. A test that passes says nothing about how near to its limit the ratio was;
+    /// this does. It is not set by default, and nothing is written then.
     /// </summary>
     public const string LogVariable = "HATTAT_LINEAR_TIME_LOG";
 
@@ -98,6 +121,14 @@ internal static class LinearTime
     /// scheduler and the caches. Work that goes through its input, even with the little that a vectorized search costs, is where the time of the large run is five times the noise floor or more.
     /// </summary>
     public const double MaxConstantRatio = 5;
+
+    /// <summary>The most measurements that are made of a ratio that stays a little above its limit.</summary>
+    public const int MaxRounds = 6;
+
+    /// <summary>
+    /// A lowest ratio of two measurements that is more than this many times the limit is not measured again: the work clearly grows too fast.
+    /// </summary>
+    public const double FarAbove = 2;
 
     /// <summary>
     /// A run of the small input that takes less than this counts as taking this long: the timer, the scheduler and the
@@ -115,8 +146,8 @@ internal static class LinearTime
 
     /// <summary>
     /// Runs <paramref name="work"/> on inputs of the sizes <paramref name="size"/> / 10 and <paramref name="size"/>, both made
-    /// by <paramref name="create"/>, and measures both (the measurement is repeated once if the ratio is above
-    /// <see cref="MaxRatio"/>). Fails if a single run is not finished within <paramref name="hangLimit"/>
+    /// by <paramref name="create"/>, and measures both (the measurement is repeated if the ratio is above
+    /// <see cref="MaxRatio"/>; see the remarks of this class). Fails if a single run is not finished within <paramref name="hangLimit"/>
     /// (default <see cref="HangLimit"/>). <paramref name="totalPause"/> tells how long the garbage collector has paused the process so far
     /// (default <see cref="GC.GetTotalPauseDuration"/>); what it grows by during a run is taken off the time of that run.
     /// <paramref name="dumps"/> are the dumps that a run that does not end takes (default <see cref="HangDumps.OfProcess"/>);
@@ -135,7 +166,8 @@ internal static class LinearTime
     /// Like
     /// <see cref="Measure{TInput, TResult}(int, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?, HangDumps?)"/>
     /// for two sizes that are given: the work is run on inputs of the sizes
-    /// <paramref name="smallSize"/> and <paramref name="largeSize"/>, and the measurement is repeated once if the ratio is above <paramref name="maxRatio"/>.
+    /// <paramref name="smallSize"/> and <paramref name="largeSize"/>, and the measurement is repeated if the ratio is above
+    /// <paramref name="maxRatio"/>.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="smallSize"/> is not above 0 or <paramref name="largeSize"/> is not above it.</exception>
     public static LinearTimeResult<TResult> Measure<TInput, TResult>(
@@ -165,16 +197,20 @@ internal static class LinearTime
         Run(input => WarmUp(work, input), small, smallSize, limit, pauses, taker, out _);
         Run(work, large, size, limit, pauses, taker, out _);
 
-        var measurement = Round(work, small, smallSize, large, size, limit, pauses, taker);
-        if (measurement.Ratio > maxRatio)
+        var best = Round(work, small, smallSize, large, size, limit, pauses, taker);
+        List<double> ratios = [best.Ratio];
+
+        // Something other than the work may have held up the large runs: all three at once is what a burst of load on the machine
+        // does, and on some machines it stays for several measurements. So a ratio above the limit is measured a second time in any
+        // case, and more often only while the lowest is not far above the limit. Work that really grows too fast does so every time.
+        while (best.Ratio > maxRatio && ratios.Count < MaxRounds && (ratios.Count == 1 || best.Ratio <= FarAbove * maxRatio))
         {
-            // Something other than the work may have held up the large runs: all three at once is what a burst of load on
-            // the machine does. Work that really grows too fast does so every time.
-            var again = Round(work, small, smallSize, large, size, limit, pauses, taker);
-            measurement = again.Ratio < measurement.Ratio ? again : measurement;
+            var next = Round(work, small, smallSize, large, size, limit, pauses, taker);
+            ratios.Add(next.Ratio);
+            best = next.Ratio < best.Ratio ? next : best;
         }
 
-        return measurement;
+        return best with { RoundRatios = ratios };
     }
 
     // Three runs of each input, in turn (small, large, small, large, ...), so that a stretch of load on the machine falls on
@@ -215,9 +251,13 @@ internal static class LinearTime
 
         Assert.True(
             result.Ratio <= MaxRatio,
-            $"{what}: {size} took {result.LargeTime.TotalMilliseconds:F1} ms and {size / Factor} took {result.SmallTime.TotalMilliseconds:F1} ms, " +
-            $"not counting the pauses of the garbage collector ({result.LargePause.TotalMilliseconds:F1} ms and {result.SmallPause.TotalMilliseconds:F1} ms); " +
-            $"the ratio is {result.Ratio:F1}, at most {MaxRatio} is allowed (linear work gives about {Factor}, quadratic work about {Factor * Factor}).");
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{what}: {size} took {result.LargeTime.TotalMilliseconds:F1} ms and {size / Factor} took " +
+                $"{result.SmallTime.TotalMilliseconds:F1} ms, not counting the pauses of the garbage collector " +
+                $"({result.LargePause.TotalMilliseconds:F1} ms and {result.SmallPause.TotalMilliseconds:F1} ms); " +
+                $"the ratio is {result.Ratio:F1}, the lowest of {result.RoundRatios.Count} measurements ({Written(result.RoundRatios, ", ")}), " +
+                $"at most {MaxRatio} is allowed (linear work gives about {Factor}, quadratic work about {Factor * Factor})."));
 
         return result;
     }
@@ -243,10 +283,15 @@ internal static class LinearTime
 
         Assert.True(
             result.Ratio <= MaxConstantRatio,
-            $"{what}: {largeSize} took {result.LargeTime.TotalMilliseconds:F1} ms and {smallSize} took {result.SmallTime.TotalMilliseconds:F1} ms, " +
-            $"not counting the pauses of the garbage collector ({result.LargePause.TotalMilliseconds:F1} ms and {result.SmallPause.TotalMilliseconds:F1} ms); " +
-            $"the ratio is {result.Ratio:F1}, at most {MaxConstantRatio} is allowed (work that does not depend on the size of its input gives about 1, work that goes through all of it about {largeSize / smallSize}), " +
-            "so the work depends on the size of its input.");
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"{what}: {largeSize} took {result.LargeTime.TotalMilliseconds:F1} ms and {smallSize} took " +
+                $"{result.SmallTime.TotalMilliseconds:F1} ms, not counting the pauses of the garbage collector " +
+                $"({result.LargePause.TotalMilliseconds:F1} ms and {result.SmallPause.TotalMilliseconds:F1} ms); " +
+                $"the ratio is {result.Ratio:F1}, the lowest of {result.RoundRatios.Count} measurements ({Written(result.RoundRatios, ", ")}), " +
+                $"at most {MaxConstantRatio} is allowed (work that does not depend on the size of its input gives about 1, " +
+                $"work that goes through all of it about {largeSize / smallSize}), " +
+                $"so the work depends on the size of its input."));
 
         return result;
     }
@@ -266,9 +311,13 @@ internal static class LinearTime
             $"{what}\t{size}\t{result.Ratio:F2}\t{small.Time.TotalMilliseconds:F2}\t{large.Time.TotalMilliseconds:F2}\t" +
             $"{System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}\t" +
             $"{small.Pause.TotalMilliseconds:F2}\t{large.Pause.TotalMilliseconds:F2}\t{small.Collections}\t{large.Collections}\t" +
-            $"{small.Allocated / Megabyte:F1}\t{large.Allocated / Megabyte:F1}\n");
+            $"{small.Allocated / Megabyte:F1}\t{large.Allocated / Megabyte:F1}\t{Written(result.RoundRatios, ";")}\n");
         SharedLog.Append(path, line);
     }
+
+    // The ratios to two places with a point, whatever the culture of the thread is.
+    private static string Written(IReadOnlyList<double> ratios, string separator) =>
+        string.Join(separator, ratios.Select(ratio => ratio.ToString("F2", CultureInfo.InvariantCulture)));
 
     private static TResult WarmUp<TInput, TResult>(Func<TInput, TResult> work, TInput input)
     {

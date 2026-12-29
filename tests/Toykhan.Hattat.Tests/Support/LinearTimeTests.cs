@@ -65,8 +65,8 @@ public class LinearTimeTests
 
     // A test that passes says nothing about how near to the limit its ratio was. The variable that names a file makes the measurements
     // be written to it (the work, the size, the ratio, the two times, the runtime, and for the small and the large input the pauses of the
-    // garbage collector that are not in the times, the collections and the megabytes allocated, separated by tabs), and nothing is
-    // written when it is not set.
+    // garbage collector that are not in the times, the collections and the megabytes allocated, and the ratios of all the measurements,
+    // separated by tabs), and nothing is written when it is not set.
     [Fact]
     public void A_measurement_is_written_to_the_file_that_the_variable_names_and_to_none_when_it_is_not_set()
     {
@@ -85,7 +85,7 @@ public class LinearTimeTests
             var lines = File.ReadAllLines(path);
             Assert.Equal(2, lines.Length);
             var fields = lines[0].Split('\t');
-            Assert.Equal(12, fields.Length);
+            Assert.Equal(13, fields.Length);
             OrdinalAssert.Equal(["written", "400000"], fields[..2]);
 
             // Written to two decimal places: the number that is read is at most half of the last place away.
@@ -101,6 +101,9 @@ public class LinearTimeTests
             Assert.Equal(result.LargeRun.Collections.ToString(CultureInfo.InvariantCulture), fields[9]);
             Assert.InRange(double.Parse(fields[10], CultureInfo.InvariantCulture), (result.SmallRun.Allocated / 1048576.0) - 0.051, (result.SmallRun.Allocated / 1048576.0) + 0.051);
             Assert.InRange(double.Parse(fields[11], CultureInfo.InvariantCulture), (result.LargeRun.Allocated / 1048576.0) - 0.051, (result.LargeRun.Allocated / 1048576.0) + 0.051);
+            // One measurement, one ratio: the same number as the third field, with no separator.
+            Assert.Single(result.RoundRatios);
+            AssertWritten(result.Ratio, fields[12]);
             Assert.StartsWith("written again\t100000\t", lines[1], StringComparison.Ordinal);
         }
         finally
@@ -157,7 +160,11 @@ public class LinearTimeTests
     // as if another thread of the process or a collection of the whole process had run in the middle of them.
     // The time is spent by spinning on the clock and not by Thread.Sleep: a sleep of 10 ms lasts much longer than that on
     // macOS and on Windows (a tick of 15.6 ms), which inflated the small runs and made the designed ratio fall below the limit.
-    private static (Func<int, int> Work, Func<int> LargeCalls) Sleeper(int largeSize, Func<int, bool> disturbed)
+    private static (Func<int, int> Work, Func<int> LargeCalls) Sleeper(int largeSize, Func<int, bool> disturbed) =>
+        SlowedSleeper(largeSize, call => disturbed(call) ? 800 : 0);
+
+    // Like Sleeper, for any time on top: the call on the large input of the number given (1 is the warm up) takes that many milliseconds longer.
+    private static (Func<int, int> Work, Func<int> LargeCalls) SlowedSleeper(int largeSize, Func<int, int> extraMilliseconds)
     {
         var largeCalls = 0;
         return (
@@ -166,7 +173,7 @@ public class LinearTimeTests
                 var extra = 0;
                 if (size == largeSize)
                 {
-                    extra = disturbed(Interlocked.Increment(ref largeCalls)) ? 800 : 0;
+                    extra = extraMilliseconds(Interlocked.Increment(ref largeCalls));
                 }
 
                 var target = TimeSpan.FromMilliseconds(size / 100 + extra);
@@ -197,6 +204,7 @@ public class LinearTimeTests
     [Fact]
     public void A_ratio_that_is_too_high_in_both_measurements_is_a_failure()
     {
+        // A ratio of about 90 is more than twice the limit, so that there is no third measurement.
         // The warm up call (the first) is left alone, so that the test does not wait for it.
         var (work, largeCalls) = Sleeper(10_000, call => call >= 2);
 
@@ -204,6 +212,62 @@ public class LinearTimeTests
 
         Assert.Equal(7, largeCalls());
         Assert.Contains("test of the helper: disturbed always: 10000 took", failure.Message, StringComparison.Ordinal);
+    }
+
+    // ---- a ratio that is a little too high ----------------------------------------------------------------------------------------------
+
+    // A machine can hold up the large runs of several measurements in a row (see the remarks of LinearTime), with a ratio that is above the limit
+    // but not far above it: 400 ms against 10 ms here, about 40, which is above the 25 that is allowed and below twice that. The small time may be
+    // longer by half, and the large one by a fifth, and the ratio is still between the two. Each measurement has three runs of the large input
+    // and the first call is the warm up, so the calls 2 to 10 are those of the first three measurements.
+    [Fact]
+    public void A_ratio_that_is_a_little_too_high_in_the_first_measurements_and_then_falls_is_not_a_failure()
+    {
+        var (work, largeCalls) = SlowedSleeper(10_000, call => call is >= 2 and <= 10 ? 300 : 0);
+
+        var result = LinearTime.AssertLinear("test of the helper: a little too high, then not", 10_000, size => size, work);
+
+        Assert.Equal(1 + 12, largeCalls());
+        Assert.Equal(4, result.RoundRatios.Count);
+        Assert.All(result.RoundRatios.Take(3), ratio => Assert.True(ratio > LinearTime.MaxRatio, $"The ratio was {ratio:F1}."));
+        Assert.Equal(result.RoundRatios[3], result.Ratio);
+        Assert.Equal(result.RoundRatios.Min(), result.Ratio);
+        Assert.True(result.Ratio <= LinearTime.MaxRatio, $"The ratio was {result.Ratio:F1}.");
+    }
+
+    [Fact]
+    public void A_ratio_that_stays_a_little_too_high_is_a_failure_after_the_last_measurement()
+    {
+        var (work, largeCalls) = SlowedSleeper(10_000, call => call >= 2 ? 300 : 0);
+
+        var failure = Assert.Throws<TrueException>(
+            () => LinearTime.AssertLinear("test of the helper: always a little too high", 10_000, size => size, work));
+
+        Assert.Equal(1 + 18, largeCalls());
+        Assert.Contains("the ratio is", failure.Message, StringComparison.Ordinal);
+        Assert.Matches(@"the lowest of 6 measurements \(\d+\.\d\d(, \d+\.\d\d){5}\)", failure.Message);
+    }
+
+    // The lowest ratio is the one that is looked at after the second measurement, and a later measurement that is far above the limit (about 70
+    // here, in the second and the third) does not end the measuring.
+    [Fact]
+    public void A_measurement_far_above_the_limit_after_a_closer_one_does_not_end_the_measuring()
+    {
+        // About 40 in the first measurement (the calls 2 to 4), about 70 in the second and in the third (5 to 10), and 10 in the fourth.
+        var (work, largeCalls) = SlowedSleeper(10_000, call => call switch
+        {
+            >= 2 and <= 4 => 300,
+            >= 5 and <= 10 => 600,
+            _ => 0,
+        });
+
+        var result = LinearTime.AssertLinear("test of the helper: far above later", 10_000, size => size, work);
+
+        Assert.Equal(1 + 12, largeCalls());
+        Assert.Equal(4, result.RoundRatios.Count);
+        Assert.True(result.RoundRatios[1] > 2 * LinearTime.MaxRatio, $"The ratio was {result.RoundRatios[1]:F1}.");
+        Assert.True(result.RoundRatios[2] > 2 * LinearTime.MaxRatio, $"The ratio was {result.RoundRatios[2]:F1}.");
+        Assert.Equal(result.RoundRatios[3], result.Ratio);
     }
 
     // ---- work that does not depend on the size of its input -----------------------------------------------------------------------------
@@ -261,6 +325,112 @@ public class LinearTimeTests
         Assert.True(result.Ratio <= LinearTime.MaxConstantRatio, $"The ratio was {result.Ratio:F1}.");
     }
 
+    // Constant work of 20 ms (1,000 and 100,000 items), for which the call on the large input of the number given (1 is the warm up) takes that
+    // many milliseconds longer.
+    private static (Func<int, int> Work, Func<int> LargeCalls) SlowedConstant(Func<int, int> extraMilliseconds)
+    {
+        var largeCalls = 0;
+        return (
+            size =>
+            {
+                var extra = size == 100_000 ? extraMilliseconds(Interlocked.Increment(ref largeCalls)) : 0;
+                SpinFor(TimeSpan.FromMilliseconds(20 + extra));
+                return size;
+            },
+            () => Volatile.Read(ref largeCalls));
+    }
+
+    [Fact]
+    public void A_constant_ratio_that_stays_a_little_too_high_is_a_failure_after_the_last_measurement()
+    {
+        // 160 ms against 20 ms, about 8: above the 5 of a constant measurement and below twice that.
+        var (work, largeCalls) = SlowedConstant(call => call >= 2 ? 140 : 0);
+
+        var failure = Assert.Throws<TrueException>(
+            () => LinearTime.AssertConstant("test of the helper: constant, always a little too high", 1_000, 100_000, size => size, work));
+
+        Assert.Equal(1 + 18, largeCalls());
+        Assert.Matches(@"the lowest of 6 measurements \(\d+\.\d\d(, \d+\.\d\d){5}\)", failure.Message);
+        Assert.Contains("so the work depends on the size of its input", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_constant_ratio_that_is_a_little_too_high_twice_and_then_falls_is_not_a_failure()
+    {
+        var (work, largeCalls) = SlowedConstant(call => call is >= 2 and <= 7 ? 140 : 0);
+
+        var result = LinearTime.AssertConstant("test of the helper: constant, a little too high twice", 1_000, 100_000, size => size, work);
+
+        Assert.Equal(1 + 9, largeCalls());
+        Assert.Equal(3, result.RoundRatios.Count);
+        Assert.Equal(result.RoundRatios[2], result.Ratio);
+        Assert.True(result.Ratio <= LinearTime.MaxConstantRatio, $"The ratio was {result.Ratio:F1}.");
+    }
+
+    // What is far above the limit is judged against the limit of the measurement: 400 ms against 20 ms, about 20, is more than twice the 5 of a
+    // constant measurement and well below twice the 25 of linear work. The message is written with a point whatever the culture of the thread is.
+    [Fact]
+    public void A_constant_ratio_that_is_far_above_its_limit_is_not_measured_a_third_time()
+    {
+        var (work, largeCalls) = SlowedConstant(call => call >= 2 ? 380 : 0);
+
+        var failure = WithDecimalComma(() => Assert.Throws<TrueException>(
+            () => LinearTime.AssertConstant("test of the helper: constant, far above", 1_000, 100_000, size => size, work)));
+
+        Assert.Equal(1 + 6, largeCalls());
+        Assert.Matches(@"the ratio is \d+\.\d, the lowest of 2 measurements \(\d+\.\d\d, \d+\.\d\d\)", failure.Message);
+    }
+
+    [Fact]
+    public void A_measurement_that_is_made_several_times_writes_all_its_ratios_to_the_log_in_their_order()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hattat-linear-time-{Guid.NewGuid():N}.log");
+        var before = Environment.GetEnvironmentVariable(LinearTime.LogVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(LinearTime.LogVariable, path);
+            var (work, _) = SlowedConstant(call => call is >= 2 and <= 7 ? 140 : 0);
+
+            var result = WithDecimalComma(() => LinearTime.AssertConstant("several written", 1_000, 100_000, size => size, work));
+
+            var fields = Assert.Single(File.ReadAllLines(path)).Split('\t');
+            Assert.Equal(13, fields.Length);
+            var written = fields[12].Split(';');
+            Assert.Equal(3, written.Length);
+            Assert.Equal(3, result.RoundRatios.Count);
+            for (var i = 0; i < written.Length; i++)
+            {
+                Assert.Matches(@"^\d+\.\d\d$", written[i]);
+                var ratio = result.RoundRatios[i];
+                Assert.InRange(double.Parse(written[i], CultureInfo.InvariantCulture), ratio - 0.0051, ratio + 0.0051);
+            }
+
+            OrdinalAssert.Equal([written[2]], [fields[2]]);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(LinearTime.LogVariable, before);
+            File.Delete(path);
+        }
+    }
+
+    // Runs the function in a culture that writes numbers with a decimal comma.
+    private static T WithDecimalComma<T>(Func<T> function)
+    {
+        var before = CultureInfo.CurrentCulture;
+        var comma = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        comma.NumberFormat.NumberDecimalSeparator = ",";
+        try
+        {
+            CultureInfo.CurrentCulture = comma;
+            return function();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
     [Theory]
     [InlineData(0, 100)]
     [InlineData(-1, 100)]
@@ -283,8 +453,9 @@ public class LinearTimeTests
 
             var line = Assert.Single(File.ReadAllLines(path));
             var fields = line.Split('\t');
-            Assert.Equal(12, fields.Length);
+            Assert.Equal(13, fields.Length);
             OrdinalAssert.Equal(["constant written", "100000"], fields[..2]);
+            OrdinalAssert.Equal([fields[2]], [fields[12]]);
         }
         finally
         {
