@@ -203,7 +203,7 @@ internal static class LinearTime
         // Something other than the work may have held up the large runs: all three at once is what a burst of load on the machine
         // does, and on some machines it stays for several measurements. So a ratio above the limit is measured a second time in any
         // case, and more often only while the lowest is not far above the limit. Work that really grows too fast does so every time.
-        while (best.Ratio > maxRatio && ratios.Count < MaxRounds && (ratios.Count == 1 || best.Ratio <= FarAbove * maxRatio))
+        while (MeasuresAgain(best.Ratio, maxRatio, ratios.Count))
         {
             var next = Round(work, small, smallSize, large, size, limit, pauses, taker);
             ratios.Add(next.Ratio);
@@ -212,6 +212,14 @@ internal static class LinearTime
 
         return best with { RoundRatios = ratios };
     }
+
+    /// <summary>
+    /// Whether one more measurement is made after <paramref name="measurements"/> of them, the lowest ratio of which is
+    /// <paramref name="lowestRatio"/>: it is above <paramref name="maxRatio"/>, there are less than <see cref="MaxRounds"/>, and either only one
+    /// was made or the ratio is not more than <see cref="FarAbove"/> times the limit.
+    /// </summary>
+    internal static bool MeasuresAgain(double lowestRatio, double maxRatio, int measurements) =>
+        lowestRatio > maxRatio && measurements < MaxRounds && (measurements == 1 || lowestRatio <= FarAbove * maxRatio);
 
     // Three runs of each input, in turn (small, large, small, large, ...), so that a stretch of load on the machine falls on
     // both and not only on the one that lasts longer; the best run of each is kept.

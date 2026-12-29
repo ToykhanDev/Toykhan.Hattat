@@ -247,6 +247,7 @@ public class LinearTimeTests
         Assert.Equal(1 + 18, largeCalls());
         Assert.Contains("the ratio is", failure.Message, StringComparison.Ordinal);
         Assert.Matches(@"the lowest of 6 measurements \(\d+\.\d\d(, \d+\.\d\d){5}\)", failure.Message);
+        Assert.Contains("at most 25 is allowed", failure.Message, StringComparison.Ordinal);
     }
 
     // The lowest ratio is the one that is looked at after the second measurement, and a later measurement that is far above the limit (about 70
@@ -269,6 +270,24 @@ public class LinearTimeTests
         Assert.True(result.RoundRatios[1] > 2 * LinearTime.MaxRatio, $"The ratio was {result.RoundRatios[1]:F1}.");
         Assert.True(result.RoundRatios[2] > 2 * LinearTime.MaxRatio, $"The ratio was {result.RoundRatios[2]:F1}.");
         Assert.Equal(result.RoundRatios[3], result.Ratio);
+    }
+
+    // The rule by itself, on both sides of each of its edges. The measurements above cannot hold the edge of "far above" closely, as a ratio that is
+    // near it would depend on how busy the machine is. The numbers are written out, so that a change of a constant is seen here.
+    [Theory]
+    [InlineData(25.0, 25, 1, false)]
+    [InlineData(25.01, 25, 1, true)]
+    [InlineData(1000.0, 25, 1, true)]
+    [InlineData(50.0, 25, 2, true)]
+    [InlineData(50.01, 25, 2, false)]
+    [InlineData(5.0, 5, 2, false)]
+    [InlineData(10.0, 5, 2, true)]
+    [InlineData(10.01, 5, 2, false)]
+    [InlineData(26.0, 25, 5, true)]
+    [InlineData(26.0, 25, 6, false)]
+    public void A_ratio_is_measured_again_up_to_twice_its_limit_and_six_measurements(double lowestRatio, double maxRatio, int measurements, bool again)
+    {
+        Assert.Equal(again, LinearTime.MeasuresAgain(lowestRatio, maxRatio, measurements));
     }
 
     // ---- work that does not depend on the size of its input -----------------------------------------------------------------------------
@@ -352,6 +371,7 @@ public class LinearTimeTests
 
         Assert.Equal(1 + 18, largeCalls());
         Assert.Matches(@"the lowest of 6 measurements \(\d+\.\d\d(, \d+\.\d\d){5}\)", failure.Message);
+        Assert.Contains("at most 5 is allowed", failure.Message, StringComparison.Ordinal);
         Assert.Contains("so the work depends on the size of its input", failure.Message, StringComparison.Ordinal);
     }
 
