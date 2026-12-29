@@ -4,7 +4,8 @@ namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
 /// Shows that <see cref="SharedLog"/> goes on trying while another handle holds the file, gives up with the error once the attempts are
-/// used, and writes at once when nobody holds the file. Each test works on a temporary file of its own.
+/// used, does not try again after an error of another kind, and writes at once when nobody holds the file. Each test works on a temporary
+/// file or directory of its own.
 /// </summary>
 public class SharedLogTests
 {
@@ -78,6 +79,46 @@ public class SharedLogTests
                 var watch = Stopwatch.StartNew();
                 Assert.Throws<IOException>(() => SharedLog.Append(path, "text\n", attempts: 3, pause: pause));
                 Assert.True(watch.Elapsed >= 2 * (pause - timerTick), $"three attempts took {watch.Elapsed.TotalMilliseconds} ms");
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // A directory cannot be opened as a file, and that is not an IOException: it does not pass by itself, so it is not waited out.
+    [Fact]
+    public void Fails_at_once_with_an_error_of_another_kind()
+    {
+        var path = NewPath();
+        Directory.CreateDirectory(path);
+        try
+        {
+            var waits = 0;
+            Assert.Throws<UnauthorizedAccessException>(() => SharedLog.Append(path, "text\n", attempts: 3, wait: () => waits++));
+            Assert.Equal(0, waits);
+        }
+        finally
+        {
+            Directory.Delete(path);
+        }
+    }
+
+    // The form the tests log with: 20 attempts leave 19 pauses of 50 ms. Only a lower bound here too, with the same margin for each pause.
+    [Fact]
+    public void The_short_form_goes_on_for_19_pauses_while_the_file_is_held()
+    {
+        var path = NewPath();
+        try
+        {
+            var pause = TimeSpan.FromMilliseconds(50);
+            var timerTick = TimeSpan.FromMilliseconds(16);
+            using (new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                var watch = Stopwatch.StartNew();
+                Assert.Throws<IOException>(() => SharedLog.Append(path, "text\n"));
+                Assert.True(watch.Elapsed >= 19 * (pause - timerTick), $"the attempts took {watch.Elapsed.TotalMilliseconds} ms");
             }
         }
         finally
