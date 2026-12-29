@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Text.RegularExpressions;
 using Xunit.Sdk;
 
 namespace Toykhan.Hattat.Tests.Support;
@@ -367,18 +368,28 @@ public class LinearTimeTests
         Assert.True(result.Ratio <= LinearTime.MaxConstantRatio, $"The ratio was {result.Ratio:F1}.");
     }
 
-    // What is far above the limit is judged against the limit of the measurement: 400 ms against 20 ms, about 20, is more than twice the 5 of a
-    // constant measurement and well below twice the 25 of linear work. The message is written with a point whatever the culture of the thread is.
+    // What is far above the limit is judged against the limit of the measurement: 300 ms against 20 ms, about 15, is more than twice the 5 of a
+    // constant measurement and well below twice the 25 of linear work. The second measurement is slower still (500 ms, about 25), and the ratio
+    // that is reported is the lower of the two, not the last. The message is written with a point whatever the culture of the thread is.
     [Fact]
     public void A_constant_ratio_that_is_far_above_its_limit_is_not_measured_a_third_time()
     {
-        var (work, largeCalls) = SlowedConstant(call => call >= 2 ? 380 : 0);
+        var (work, largeCalls) = SlowedConstant(call => call switch
+        {
+            1 => 0,
+            <= 4 => 280,
+            _ => 480,
+        });
 
         var failure = WithDecimalComma(() => Assert.Throws<TrueException>(
             () => LinearTime.AssertConstant("test of the helper: constant, far above", 1_000, 100_000, size => size, work)));
 
         Assert.Equal(1 + 6, largeCalls());
-        Assert.Matches(@"the ratio is \d+\.\d, the lowest of 2 measurements \(\d+\.\d\d, \d+\.\d\d\)", failure.Message);
+        var written = Regex.Match(failure.Message, @"the ratio is (\d+\.\d), the lowest of 2 measurements \((\d+\.\d\d), (\d+\.\d\d)\)");
+        Assert.True(written.Success, failure.Message);
+        double Number(int group) => double.Parse(written.Groups[group].Value, CultureInfo.InvariantCulture);
+        Assert.True(Number(3) > Number(2), failure.Message);
+        Assert.InRange(Number(1), Number(2) - 0.051, Number(2) + 0.051);
     }
 
     [Fact]
