@@ -17,10 +17,16 @@ internal static class SharedLog
     public static void Append(string path, string text) => Append(path, text, Attempts, Pause);
 
     /// <summary>
-    /// Appends <paramref name="text"/> to the file, trying again after an <see cref="IOException"/> until <paramref name="attempts"/> are used.
-    /// Returns the number of the attempt that wrote (1 when the first did).
+    /// Appends <paramref name="text"/> to the file, trying again after an <see cref="IOException"/> until <paramref name="attempts"/> are used,
+    /// sleeping <paramref name="pause"/> between two attempts. Returns the number of the attempt that wrote (1 when the first did).
     /// </summary>
-    internal static int Append(string path, string text, int attempts, TimeSpan pause)
+    internal static int Append(string path, string text, int attempts, TimeSpan pause) => Append(path, text, attempts, () => Thread.Sleep(pause));
+
+    /// <summary>
+    /// The same, with the waiting left to the caller: <paramref name="wait"/> runs once after each failed attempt that another one follows. A test
+    /// lets go of the file from there, so what it sees does not depend on how long anything takes.
+    /// </summary>
+    internal static int Append(string path, string text, int attempts, Action wait)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -31,7 +37,7 @@ internal static class SharedLog
             }
             catch (IOException) when (attempt < attempts)
             {
-                Thread.Sleep(pause);
+                wait();
             }
         }
     }

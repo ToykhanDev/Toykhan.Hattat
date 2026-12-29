@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
@@ -8,6 +10,7 @@ public class SharedLogTests
 {
     private static string NewPath() => Path.Combine(Path.GetTempPath(), "shared-log-" + Guid.NewGuid().ToString("N") + ".log");
 
+    // The handle is let go after a number of waits and not after a length of time, so a test thread that stalls cannot change which attempt writes.
     [Fact]
     public void Retries_until_the_other_handle_lets_go()
     {
@@ -15,19 +18,22 @@ public class SharedLogTests
         try
         {
             File.WriteAllText(path, "before\n");
-            var holder = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            var release = new Thread(() =>
+            var waits = 0;
+            int attempt;
+            using (var holder = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                Thread.Sleep(200);
-                holder.Dispose();
-            });
-            release.Start();
+                attempt = SharedLog.Append(path, "text\n", attempts: 20, wait: () =>
+                {
+                    if (++waits == 3)
+                    {
+                        holder.Dispose();
+                    }
+                });
+            }
 
-            var attempt = SharedLog.Append(path, "text\n", attempts: 200, pause: TimeSpan.FromMilliseconds(50));
-            release.Join();
-
-            Assert.True(attempt > 1, $"the first attempt wrote ({attempt}), so the file was not held");
-            Assert.Equal("before\ntext\n", File.ReadAllText(path));
+            Assert.Equal(4, attempt);
+            Assert.Equal(3, waits);
+            OrdinalAssert.Equal(["before\ntext\n"], [File.ReadAllText(path)]);
         }
         finally
         {
@@ -42,12 +48,37 @@ public class SharedLogTests
         try
         {
             File.WriteAllText(path, "before\n");
+            var waits = 0;
             using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                Assert.Throws<IOException>(() => SharedLog.Append(path, "text\n", attempts: 3, pause: TimeSpan.FromMilliseconds(10)));
+                Assert.Throws<IOException>(() => SharedLog.Append(path, "text\n", attempts: 3, wait: () => waits++));
             }
 
-            Assert.Equal("before\n", File.ReadAllText(path));
+            // Nothing is waited for after the last attempt.
+            Assert.Equal(2, waits);
+            OrdinalAssert.Equal(["before\n"], [File.ReadAllText(path)]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // Only a lower bound: a machine that stalls takes longer, never shorter. The margin is for a timer that wakes a sleeper a tick early.
+    [Fact]
+    public void The_form_with_a_pause_sleeps_between_the_attempts()
+    {
+        var path = NewPath();
+        try
+        {
+            var pause = TimeSpan.FromMilliseconds(100);
+            var timerTick = TimeSpan.FromMilliseconds(16);
+            using (new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                var watch = Stopwatch.StartNew();
+                Assert.Throws<IOException>(() => SharedLog.Append(path, "text\n", attempts: 3, pause: pause));
+                Assert.True(watch.Elapsed >= 2 * (pause - timerTick), $"three attempts took {watch.Elapsed.TotalMilliseconds} ms");
+            }
         }
         finally
         {
