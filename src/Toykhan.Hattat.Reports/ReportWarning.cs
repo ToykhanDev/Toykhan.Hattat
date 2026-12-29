@@ -27,6 +27,11 @@ public enum ReportWarningKind
 
     /// <summary>A header that is to be repeated on every page is not repeated on a page, because it does not fit.</summary>
     RepeatedHeaderDropped,
+
+    /// <summary>An image has parts that are not drawn, or not as the file says (an SVG drawing with a feature that is not supported: it is left
+    /// out or, where the message of the document says so, drawn in a simpler way); the warnings of the document
+    /// (<see cref="Document.Warnings"/>) say which.</summary>
+    ImagePartNotDrawn,
 }
 
 /// <summary>

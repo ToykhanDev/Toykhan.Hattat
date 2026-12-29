@@ -13,7 +13,8 @@ namespace Toykhan.Hattat.Documents;
 /// line for each of its items:
 /// <list type="bullet">
 /// <item><description><c>rect x= y= width= height= fill= stroke= strokeWidth=</c></description></item>
-/// <item><description><c>line x1= y1= x2= y2= thickness= color=</c></description></item>
+/// <item><description><c>line x1= y1= x2= y2= thickness= color=</c>, and <c>dash= gap=</c> after it for a line that is not
+/// solid.</description></item>
 /// <item><description>
 /// <c>glyphs x= y= color= family="…" size= dir=ltr|rtl ids=[…] gx=[…] gy=[…] clusters=[…] text="…"</c>: the run starts at x on the baseline y; the
 /// family is the name that the font of the run has; the size, the positions of the glyphs (gx, from the start of the run; gy, up is
@@ -27,8 +28,18 @@ namespace Toykhan.Hattat.Documents;
 /// <c>image x= y= width= height= pixels=&lt;w&gt;x&lt;h&gt; gray=0|1 sha256=&lt;hex&gt;</c>: the place and the size are those that the picture is
 /// drawn at (1/64 of a point); the pixels are those of the image with the turn that its file asks for applied; <c>gray</c> is 1 for a picture that is
 /// drawn in grey; and the hash (SHA-256, in lower case) is that of the bytes of the file, which tells one picture from another without the pixels in
-/// the text.
+/// the text. A picture that is faded has <c>alpha=</c> after it (1 to 254).
 /// </description></item>
+/// <item><description>
+/// <c>path fill= rule=nonzero|evenodd stroke= width= cap=butt|round|square join=miter|round|bevel miter= dashes=[…] offset= d="…"</c>: the numbers
+/// from width to offset are those of the stroke, and a path without one has none of them; miter is the miter limit as it is (the shortest text that
+/// reads back as the number), and in <c>d</c> the outline is <c>M x y</c>, <c>L x y</c>, <c>C x y x y x y</c> and <c>Z</c>.
+/// </description></item>
+/// <item><description>
+/// <c>group clip=x,y,width,height alpha=</c>, without <c>clip=</c> for a group that cuts nothing off; the lines of its items follow it, and then a
+/// line <c>end</c>.
+/// </description></item>
+/// <item><description><c>link x= y= width= height= uri="…"</c>, the address written as a string of JSON.</description></item>
 /// </list>
 /// The numbers are integers (1/64 of a point), colours are <c>#RRGGBBAA</c>, and no number is written with the rules of a culture.
 /// </summary>
@@ -49,38 +60,115 @@ internal static class DisplayListWriter
         {
             var page = pages[p];
             text.Append("page ").Append(N(p + 1)).Append(" width=").Append(N(page.WidthFixed)).Append(" height=").Append(N(page.HeightFixed)).Append('\n');
-            foreach (var item in page.Items)
-            {
-                switch (item)
-                {
-                    case RectItem rect:
-                        text.Append("rect x=").Append(N(rect.XFixed)).Append(" y=").Append(N(rect.YFixed))
-                            .Append(" width=").Append(N(rect.WidthFixed)).Append(" height=").Append(N(rect.HeightFixed))
-                            .Append(" fill=").Append(Hex(rect.Fill)).Append(" stroke=").Append(Hex(rect.Stroke))
-                            .Append(" strokeWidth=").Append(N(rect.StrokeWidthFixed)).Append('\n');
-                        break;
-                    case LineItem line:
-                        text.Append("line x1=").Append(N(line.X1Fixed)).Append(" y1=").Append(N(line.Y1Fixed))
-                            .Append(" x2=").Append(N(line.X2Fixed)).Append(" y2=").Append(N(line.Y2Fixed))
-                            .Append(" thickness=").Append(N(line.ThicknessFixed)).Append(" color=").Append(Hex(line.Color)).Append('\n');
-                        break;
-                    case GlyphRunItem glyphs:
-                        WriteGlyphs(text, glyphs, families);
-                        break;
-                    case ImageItem image:
-                        text.Append("image x=").Append(N(image.XFixed)).Append(" y=").Append(N(image.YFixed))
-                            .Append(" width=").Append(N(image.WidthFixed)).Append(" height=").Append(N(image.HeightFixed))
-                            .Append(" pixels=").Append(N(image.Image.PixelWidth)).Append('x').Append(N(image.Image.PixelHeight))
-                            .Append(" gray=").Append(image.Grayscale ? '1' : '0')
-                            .Append(" sha256=").Append(Convert.ToHexString(image.Image.Sha256).ToLowerInvariant()).Append('\n');
-                        break;
-                    default:
-                        throw new InvalidOperationException($"The display item {item.GetType().Name} is not known to the writer.");
-                }
-            }
+            WriteItems(text, page.Items, families);
         }
 
         return text.ToString();
+    }
+
+    private static void WriteItems(StringBuilder text, IReadOnlyList<DisplayItem> items, Dictionary<FontFace, string> families)
+    {
+        foreach (var item in items)
+        {
+            switch (item)
+            {
+                case RectItem rect:
+                    text.Append("rect x=").Append(N(rect.XFixed)).Append(" y=").Append(N(rect.YFixed))
+                        .Append(" width=").Append(N(rect.WidthFixed)).Append(" height=").Append(N(rect.HeightFixed))
+                        .Append(" fill=").Append(Hex(rect.Fill)).Append(" stroke=").Append(Hex(rect.Stroke))
+                        .Append(" strokeWidth=").Append(N(rect.StrokeWidthFixed)).Append('\n');
+                    break;
+                case LineItem line:
+                    text.Append("line x1=").Append(N(line.X1Fixed)).Append(" y1=").Append(N(line.Y1Fixed))
+                        .Append(" x2=").Append(N(line.X2Fixed)).Append(" y2=").Append(N(line.Y2Fixed))
+                        .Append(" thickness=").Append(N(line.ThicknessFixed)).Append(" color=").Append(Hex(line.Color));
+                    if (line.DashFixed != 0 || line.GapFixed != 0)
+                    {
+                        text.Append(" dash=").Append(N(line.DashFixed)).Append(" gap=").Append(N(line.GapFixed));
+                    }
+
+                    text.Append('\n');
+                    break;
+                case GlyphRunItem glyphs:
+                    WriteGlyphs(text, glyphs, families);
+                    break;
+                case ImageItem image:
+                    text.Append("image x=").Append(N(image.XFixed)).Append(" y=").Append(N(image.YFixed))
+                        .Append(" width=").Append(N(image.WidthFixed)).Append(" height=").Append(N(image.HeightFixed))
+                        .Append(" pixels=").Append(N(image.Image.PixelWidth)).Append('x').Append(N(image.Image.PixelHeight))
+                        .Append(" gray=").Append(image.Grayscale ? '1' : '0')
+                        .Append(" sha256=").Append(Convert.ToHexString(image.Image.Sha256).ToLowerInvariant());
+                    if (image.Alpha < 255)
+                    {
+                        text.Append(" alpha=").Append(N(image.Alpha));
+                    }
+
+                    text.Append('\n');
+                    break;
+                case PathItem path:
+                    WritePath(text, path);
+                    break;
+                case GroupItem group:
+                    text.Append("group");
+                    if (group.ClipXFixed is { } clipX)
+                    {
+                        text.Append(" clip=").Append(N(clipX)).Append(',').Append(N(group.ClipYFixed))
+                            .Append(',').Append(N(group.ClipWidthFixed)).Append(',').Append(N(group.ClipHeightFixed));
+                    }
+
+                    text.Append(" alpha=").Append(N(group.Alpha)).Append('\n');
+                    WriteItems(text, group.Items, families);
+                    text.Append("end\n");
+                    break;
+                case LinkItem link:
+                    text.Append("link x=").Append(N(link.XFixed)).Append(" y=").Append(N(link.YFixed))
+                        .Append(" width=").Append(N(link.WidthFixed)).Append(" height=").Append(N(link.HeightFixed))
+                        .Append(" uri=\"").Append(Escape(link.Address)).Append("\"\n");
+                    break;
+                default:
+                    throw new InvalidOperationException($"The display item {item.GetType().Name} is not known to the writer.");
+            }
+        }
+    }
+
+    private static void WritePath(StringBuilder text, PathItem item)
+    {
+        text.Append("path fill=").Append(Hex(item.Fill)).Append(" rule=").Append(item.EvenOdd ? "evenodd" : "nonzero")
+            .Append(" stroke=").Append(Hex(item.StrokeColor));
+        if (item.Stroke is { } stroke)
+        {
+            var cap = stroke.Cap switch { StrokeCap.Round => "round", StrokeCap.Square => "square", _ => "butt" };
+            var join = stroke.Join switch { StrokeJoin.Round => "round", StrokeJoin.Bevel => "bevel", _ => "miter" };
+            text.Append(" width=").Append(N(stroke.WidthFixed)).Append(" cap=").Append(cap).Append(" join=").Append(join)
+                .Append(" miter=").Append(stroke.MiterLimit.ToString("R", CultureInfo.InvariantCulture)).Append(" dashes=");
+            List(text, stroke.DashesFixed, length => N(length));
+            text.Append(" offset=").Append(N(stroke.DashOffsetFixed));
+        }
+
+        text.Append(" d=\"");
+        var at = 0;
+        for (var i = 0; i < item.Shape.Verbs.Count; i++)
+        {
+            var (letter, coordinates) = item.Shape.Verbs[i] switch
+            {
+                PathVerb.Move => ('M', 2),
+                PathVerb.Line => ('L', 2),
+                PathVerb.Cubic => ('C', 6),
+                _ => ('Z', 0),
+            };
+            if (i > 0)
+            {
+                text.Append(' ');
+            }
+
+            text.Append(letter);
+            for (var end = at + coordinates; at < end; at++)
+            {
+                text.Append(' ').Append(N(item.Shape.Points[at]));
+            }
+        }
+
+        text.Append("\"\n");
     }
 
     private static void WriteGlyphs(StringBuilder text, GlyphRunItem item, Dictionary<FontFace, string> families)
@@ -106,10 +194,10 @@ internal static class DisplayListWriter
         text.Append(" text=\"").Append(Escape(Encoding.UTF8.GetString(run.Utf8Text))).Append("\"\n");
     }
 
-    private static void List<T>(StringBuilder text, T[] values, Func<T, string> format)
+    private static void List<T>(StringBuilder text, IReadOnlyList<T> values, Func<T, string> format)
     {
         text.Append('[');
-        for (var i = 0; i < values.Length; i++)
+        for (var i = 0; i < values.Count; i++)
         {
             if (i > 0)
             {

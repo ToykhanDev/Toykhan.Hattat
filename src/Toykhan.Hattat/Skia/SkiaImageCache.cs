@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using SkiaSharp;
 using Toykhan.Hattat.Documents;
 using Toykhan.Hattat.Documents.Images;
@@ -5,8 +6,9 @@ using Toykhan.Hattat.Documents.Images;
 namespace Toykhan.Hattat.Skia;
 
 /// <summary>
-/// The Skia images of the pictures that the pages of a document draw: one for each picture and tone, made when the cache is and released when it is
-/// disposed. A picture that is drawn on many pages (or many times on one) is one image, so the PDF has it once; and the images are made once for an
+/// The Skia images of the pictures that the pages of a document draw: one for each file and tone, made when the cache is and released when it is
+/// disposed. A picture that is drawn on many pages (or many times on one), and two pictures that were loaded from the same bytes, are one image, so
+/// the PDF has it once; and the images are made once for an
 /// output, so that two outputs at the same time share nothing that Skia holds.
 /// </summary>
 /// <remarks>
@@ -16,17 +18,10 @@ namespace Toykhan.Hattat.Skia;
 /// </remarks>
 internal sealed class SkiaImageCache : IDisposable
 {
-    // The weights of red, green and blue in the grey tone, as parts of 10,000 (0.2126, 0.7152, 0.0722: those of a colour in the sRGB space). Whole
-    // numbers are used so that the tone of a pixel is the same on every system.
-    private const int WeightRed = 2126;
-    private const int WeightGreen = 7152;
-    private const int WeightBlue = 722;
-    private const int WeightTotal = 10_000;
-
-    private readonly Dictionary<(DocumentImage Image, bool Grayscale), SKImage> _images = [];
+    private readonly Dictionary<(DocumentImage Image, bool Grayscale), SKImage> _images = new(new SameFile());
     private bool _disposed;
 
-    /// <summary>Makes the images of all the pictures that the items of the pages use.</summary>
+    /// <summary>Makes the images of all the pictures that the items of the pages use, those in groups too.</summary>
     /// <param name="pages">The display lists of the pages.</param>
     /// <exception cref="HattatImageException">The bytes of a picture cannot be decoded.</exception>
     public SkiaImageCache(IReadOnlyList<DisplayList> pages)
@@ -36,7 +31,7 @@ internal sealed class SkiaImageCache : IDisposable
         {
             foreach (var page in pages)
             {
-                foreach (var item in page.Items)
+                foreach (var item in DisplayItemTree.All(page.Items))
                 {
                     if (item is ImageItem { Image: var image, Grayscale: var grayscale } && !_images.ContainsKey((image, grayscale)))
                     {
@@ -52,7 +47,7 @@ internal sealed class SkiaImageCache : IDisposable
         }
     }
 
-    /// <summary>The image of a picture in a tone.</summary>
+    /// <summary>The image of a picture in a tone: the one of the file that it was loaded from.</summary>
     /// <exception cref="ObjectDisposedException">The cache has been disposed.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="image"/> is null.</exception>
     /// <exception cref="ArgumentException">The picture is not used, in that tone, by the pages that the cache was made for.</exception>
@@ -80,6 +75,16 @@ internal sealed class SkiaImageCache : IDisposable
         }
 
         _images.Clear();
+    }
+
+    // Two images are the same here when the bytes of their files are (their SHA-256 hashes), whichever object was loaded.
+    private sealed class SameFile : IEqualityComparer<(DocumentImage Image, bool Grayscale)>
+    {
+        public bool Equals((DocumentImage Image, bool Grayscale) left, (DocumentImage Image, bool Grayscale) right) =>
+            left.Grayscale == right.Grayscale && left.Image.Sha256.AsSpan().SequenceEqual(right.Image.Sha256);
+
+        public int GetHashCode((DocumentImage Image, bool Grayscale) key) =>
+            HashCode.Combine(BinaryPrimitives.ReadInt32LittleEndian(key.Image.Sha256), key.Grayscale);
     }
 
     // The file as it is: Skia keeps its bytes and decodes them when the picture is drawn. That is also what lets the PDF take a JPEG that is not
@@ -168,7 +173,7 @@ internal sealed class SkiaImageCache : IDisposable
         {
             for (var at = 0; at < rgba.Length; at += 4)
             {
-                rgba[at] = rgba[at + 1] = rgba[at + 2] = Tone(rgba[at], rgba[at + 1], rgba[at + 2]);
+                rgba[at] = rgba[at + 1] = rgba[at + 2] = GrayTone.Of(rgba[at], rgba[at + 1], rgba[at + 2]);
             }
 
             pixels.SetImmutable();
@@ -179,16 +184,13 @@ internal sealed class SkiaImageCache : IDisposable
         var one = gray.GetPixelSpan();
         for (var i = 0; i < one.Length; i++)
         {
-            one[i] = Tone(rgba[4 * i], rgba[(4 * i) + 1], rgba[(4 * i) + 2]);
+            one[i] = GrayTone.Of(rgba[4 * i], rgba[(4 * i) + 1], rgba[(4 * i) + 2]);
         }
 
         gray.SetImmutable();
         return SKImage.FromBitmap(gray) ?? throw Undrawable(image);
     }
 
-    private static byte Tone(byte red, byte green, byte blue) =>
-        (byte)(((WeightRed * red) + (WeightGreen * green) + (WeightBlue * blue) + (WeightTotal / 2)) / WeightTotal);
-
     private static HattatImageException Undrawable(DocumentImage image) =>
-        new($"The {(image.Format == ImageFormat.Png ? "PNG" : "JPEG")} image cannot be drawn: its bytes cannot be decoded.");
+        new($"The {ImageHeader.NameOf(image.Format)} image cannot be drawn: its bytes cannot be decoded.");
 }

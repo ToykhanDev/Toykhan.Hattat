@@ -132,15 +132,32 @@ public class ImageElementTests
     }
 
     [Fact]
-    public void Two_different_pictures_are_two_objects_even_when_their_pixels_are_the_same()
+    public void Two_images_of_the_same_bytes_are_in_the_file_once()
     {
-        // The picture is told from another by the object that is given, and not by what it holds: two loads of one file are two pictures.
         using var fonts = TestFonts.Collection();
         var file = TestImages.FourColours(8, 8);
+        var (first, second) = (TestImages.Load(file), TestImages.Load(file));
         var document = NewDocument(fonts);
         var page = document.AddPage(PageSize.A5, Length.Zero);
-        page.AddImage(new ImageBox { Width = Length.Pt(40), Height = Length.Pt(40), Image = TestImages.Load(file) });
-        page.AddImage(new ImageBox { X = Length.Pt(60), Width = Length.Pt(40), Height = Length.Pt(40), Image = TestImages.Load(file) });
+        page.AddImage(new ImageBox { Width = Length.Pt(40), Height = Length.Pt(40), Image = first });
+        page.AddImage(new ImageBox { X = Length.Pt(60), Width = Length.Pt(40), Height = Length.Pt(40), Image = second });
+        document.AddPage(PageSize.A5, Length.Zero).AddImage(new ImageBox { Width = Length.Pt(40), Height = Length.Pt(40), Image = second });
+
+        Assert.Equal(1, ImageObjects(Pdf(document)));
+        using var images = new SkiaImageCache(document.BuildDisplayLists());
+        Assert.Same(images.Get(first, grayscale: false), images.Get(second, grayscale: false));
+    }
+
+    [Fact]
+    public void Images_of_different_bytes_are_different_objects_even_when_their_pixels_are_the_same()
+    {
+        // A file is told from another by what it holds: here the second one has a byte after its end.
+        using var fonts = TestFonts.Collection();
+        var jpeg = TestImages.Jpeg(16, 16, (x, y) => new SKColor((byte)(x * 16), (byte)(y * 16), 128));
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A5, Length.Zero);
+        page.AddImage(new ImageBox { Width = Length.Pt(40), Height = Length.Pt(40), Image = TestImages.Load(jpeg) });
+        page.AddImage(new ImageBox { X = Length.Pt(60), Width = Length.Pt(40), Height = Length.Pt(40), Image = TestImages.Load([.. jpeg, 0]) });
 
         Assert.Equal(2, ImageObjects(Pdf(document)));
     }
@@ -311,6 +328,254 @@ public class ImageElementTests
         var image = Assert.Single(read.GetPage(1).GetImages());
         var turned = orientation >= 5;
         Assert.Equal(turned ? (8, 16) : (16, 8), (image.WidthInSamples, image.HeightInSamples));
+    }
+
+    // ---- cover, stretch and opacity -----------------------------------------------------------------------------------------
+
+    // A picture of 8 x 4 whose left half is red and right half blue, in a box of 40 x 40 pt at (10, 10) on a page of A5.
+    private static Document Boxed(
+        FontCollection fonts, ImageFit fit, ImageAlign align = ImageAlign.Center, double opacity = 1, DocumentImage? image = null,
+        bool gray = false)
+    {
+        var document = NewDocument(fonts);
+        document.AddPage(PageSize.A5, Length.Zero).AddImage(new ImageBox
+        {
+            X = Length.Pt(10), Y = Length.Pt(10), Width = Length.Pt(40), Height = Length.Pt(40), Fit = fit, Align = align, Opacity = opacity,
+            Grayscale = gray,
+            Image = image ?? TestImages.Load(
+                TestImages.Png(8, 4, (x, _) => x < 4 ? ((byte)255, (byte)0, (byte)0, (byte)255) : ((byte)0, (byte)0, (byte)255, (byte)255))),
+        });
+        return document;
+    }
+
+    private static readonly (int, int, int, int) White = (255, 255, 255, 255);
+    private static readonly (int, int, int, int) Red = (255, 0, 0, 255);
+    private static readonly (int, int, int, int) Blue = (0, 0, 255, 255);
+
+    [Theory]
+    [InlineData(ImageAlign.Left, true, true)]
+    [InlineData(ImageAlign.Center, true, false)]
+    [InlineData(ImageAlign.Right, false, false)]
+    public void A_picture_that_covers_its_box_is_cut_off_at_the_box_in_the_page_image(ImageAlign align, bool redAtLeft, bool redAtRight)
+    {
+        // The picture is 80 x 40 pt in the box of 40 x 40: the left half, both halves or the right half stay. Nothing is drawn outside of the box.
+        using var fonts = TestFonts.Collection();
+        using var raster = Raster(Boxed(fonts, ImageFit.Cover, align));
+
+        Assert.Equal(redAtLeft ? Red : Blue, Pixel(raster, 11, 30));
+        Assert.Equal(redAtRight ? Red : Blue, Pixel(raster, 48, 30));
+        Assert.Equal(White, Pixel(raster, 8, 30));
+        Assert.Equal(White, Pixel(raster, 52, 30));
+        Assert.Equal(White, Pixel(raster, 30, 8));
+        Assert.Equal(White, Pixel(raster, 30, 52));
+        Assert.Equal(1, ImageObjects(Pdf(Boxed(fonts, ImageFit.Cover, align))));
+    }
+
+    [Fact]
+    public void A_stretched_picture_fills_the_box_in_the_page_image()
+    {
+        using var fonts = TestFonts.Collection();
+        using var raster = Raster(Boxed(fonts, ImageFit.Stretch));
+
+        Assert.Equal(Red, Pixel(raster, 11, 11));
+        Assert.Equal(Red, Pixel(raster, 11, 48));
+        Assert.Equal(Blue, Pixel(raster, 48, 11));
+        Assert.Equal(Blue, Pixel(raster, 48, 48));
+        Assert.Equal(White, Pixel(raster, 8, 30));
+        Assert.Equal(White, Pixel(raster, 52, 30));
+    }
+
+    [Fact]
+    public void A_faded_picture_shows_what_is_under_it_and_is_in_the_pdf_as_it_is()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = Boxed(fonts, ImageFit.Stretch, opacity: 0.5);
+
+        using var raster = Raster(document);
+        var pdf = Pdf(document);
+
+        var (red, green, blue, _) = Pixel(raster, 15, 30);
+        Assert.Equal(255, red);
+        Assert.InRange(green, 125, 129);
+        Assert.InRange(blue, 125, 129);
+        Assert.Matches("/ca \\.50", Encoding.Latin1.GetString(pdf));
+    }
+
+    [Fact]
+    public void A_faded_jpeg_is_still_in_the_file_byte_for_byte()
+    {
+        using var fonts = TestFonts.Collection();
+        var jpeg = TestImages.Jpeg(16, 16, (x, y) => new SKColor((byte)(x * 16), (byte)(y * 16), 128));
+
+        var pdf = Pdf(Boxed(fonts, ImageFit.Contain, opacity: 0.4, image: TestImages.Load(jpeg)));
+
+        Assert.True(pdf.AsSpan().IndexOf(jpeg) >= 0, "the bytes of the JPEG file are in the PDF as they are");
+        Assert.Contains("/DCTDecode", Assert.Single(ImageDictionaries(pdf)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_picture_in_grey_that_is_faded_is_the_grey_tone_in_part()
+    {
+        // The tone of red is 54; at half over white it is (54 * 128 + 255 * 127) / 255 = 154.
+        using var fonts = TestFonts.Collection();
+        var document = Boxed(fonts, ImageFit.Stretch, opacity: 0.5, gray: true);
+
+        using var raster = Raster(document);
+
+        var (red, green, blue, _) = Pixel(raster, 15, 30);
+        Assert.Equal((red, red), (green, blue));
+        Assert.InRange(red, 152, 156);
+        Assert.Contains("/DeviceGray", Assert.Single(ImageDictionaries(Pdf(document))), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_picture_with_no_opacity_is_in_neither_output()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = Boxed(fonts, ImageFit.Stretch, opacity: 0);
+
+        using var raster = Raster(document);
+
+        Assert.Equal(White, Pixel(raster, 15, 30));
+        Assert.Equal(0, ImageObjects(Pdf(document)));
+    }
+
+    // ---- WebP ------------------------------------------------------------------------------------------------------------------
+
+    private static bool Near((int R, int G, int B, int A) seen, (int, int, int, int) expected) =>
+        Math.Abs(seen.R - expected.Item1) <= 4 && Math.Abs(seen.G - expected.Item2) <= 4 && Math.Abs(seen.B - expected.Item3) <= 4;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_WebP_is_drawn_and_is_in_the_pdf_once_as_pixels(bool lossless)
+    {
+        using var fonts = TestFonts.Collection();
+        var file = TestImages.WebP(8, 4, (x, _) => x < 4 ? SKColors.Red : SKColors.Blue, lossless);
+        var document = Boxed(fonts, ImageFit.Stretch, image: TestImages.Load(file));
+
+        using var raster = Raster(document);
+        var pdf = Pdf(document);
+
+        Assert.True(Near(Pixel(raster, 15, 30), Red), $"{Pixel(raster, 15, 30)}");
+        Assert.True(Near(Pixel(raster, 45, 30), Blue), $"{Pixel(raster, 45, 30)}");
+        Assert.True(pdf.AsSpan().IndexOf(file) < 0);
+        Assert.Contains("/FlateDecode", Assert.Single(ImageDictionaries(pdf)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_transparency_of_a_WebP_is_kept_in_colour_and_in_grey()
+    {
+        using var fonts = TestFonts.Collection();
+        var image = TestImages.Load(TestImages.WebP(8, 4, (_, _) => new SKColor(0, 0, 0, 128), lossless: true));
+
+        foreach (var gray in new[] { false, true })
+        {
+            var document = Boxed(fonts, ImageFit.Stretch, image: image, gray: gray);
+            using var raster = Raster(document);
+
+            Assert.InRange(Pixel(raster, 15, 30).R, 125, 129);
+            Assert.Contains(ImageDictionaries(Pdf(document)), dictionary => dictionary.Contains("/SMask", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void A_WebP_in_grey_has_the_tones_of_its_colours()
+    {
+        using var fonts = TestFonts.Collection();
+        var image = TestImages.Load(TestImages.WebP(8, 4, (x, _) => x < 4 ? SKColors.Red : SKColors.Blue, lossless: true));
+        using var raster = Raster(Boxed(fonts, ImageFit.Stretch, image: image, gray: true));
+
+        Assert.Equal((54, 54, 54, 255), Pixel(raster, 15, 30));
+        Assert.Equal((18, 18, 18, 255), Pixel(raster, 45, 30));
+    }
+
+    // Neither output turns a picture whose EXIF block is not read: both are those of the same picture without the block.
+    [Fact]
+    public void A_WebP_whose_EXIF_block_starts_as_that_of_a_JPEG_is_turned_in_neither_output()
+    {
+        using var fonts = TestFonts.Collection();
+        var halves = TestImages.WebP(32, 16, (x, _) => x < 16 ? new SKColor(255, 0, 0) : new SKColor(0, 0, 255), lossless: true);
+        var plain = Pages(fonts, TestImages.Load(halves), width: 80, height: 80);
+        var marked = Pages(fonts, TestImages.Load(TestImages.WebPWithExifOrientation(halves, 32, 16, 6, jpegPrefix: true)), width: 80, height: 80);
+
+        Assert.Equal(plain.RenderPage(0), marked.RenderPage(0));
+        Assert.Equal(Pdf(plain), Pdf(marked));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void An_exif_turn_of_a_WebP_is_applied_alike_in_the_page_image_and_in_the_pdf(int orientation)
+    {
+        using var fonts = TestFonts.Collection();
+        var quarters = TestImages.WebP(32, 16, (x, y) => (x < 16, y < 8) switch
+        {
+            (true, true) => new SKColor(255, 0, 0),
+            (false, true) => new SKColor(0, 255, 0),
+            (true, false) => new SKColor(0, 0, 255),
+            _ => new SKColor(255, 255, 0),
+        }, lossless: true);
+        var image = TestImages.Load(TestImages.WebPWithExifOrientation(quarters, 32, 16, orientation));
+        var (width, height) = orientation >= 5 ? (16, 32) : (32, 16);
+        Assert.Equal((width, height), (image.PixelWidth, image.PixelHeight));
+        var document = Pages(fonts, image, width: 80, height: 80);
+        using var raster = Raster(document);
+        using var read = PdfDocument.Open(Pdf(document));
+        var inPdf = Assert.Single(read.GetPage(1).GetImages());
+        Assert.Equal((width, height), (inPdf.WidthInSamples, inPdf.HeightInSamples));
+        Assert.True(inPdf.TryGetBytesAsMemory(out var samples));
+        Assert.Equal(width * height * 3, samples.Length);
+
+        var longest = Math.Max(width, height);
+        for (var row = 0; row < 2; row++)
+        {
+            for (var column = 0; column < 2; column++)
+            {
+                var colour = QuarterColours[row, column];
+                var (seenColumn, seenRow) = Seen(orientation, column, row);
+                var at = Pixel(raster, ((seenColumn * 2) + 1) * width * 80 / (4 * longest), ((seenRow * 2) + 1) * height * 80 / (4 * longest));
+                var offset = ((((seenRow * 2) + 1) * height / 4 * width) + (((seenColumn * 2) + 1) * width / 4)) * 3;
+                var span = samples.Span;
+                Assert.True(Is(colour, at.R, at.G, at.B), $"{orientation}: {colour} at ({seenColumn}, {seenRow}) of the page image: {at}");
+                Assert.True(
+                    Is(colour, span[offset], span[offset + 1], span[offset + 2]), $"{orientation}: {colour} at ({seenColumn}, {seenRow}) of the pdf");
+            }
+        }
+    }
+
+    [Fact]
+    public void The_first_frame_of_an_animated_WebP_is_drawn()
+    {
+        using var fonts = TestFonts.Collection();
+        var red = TestImages.WebP(8, 4, (_, _) => SKColors.Red, lossless: true);
+        var green = TestImages.WebP(8, 4, (_, _) => SKColors.Lime, lossless: true);
+        var document = Boxed(fonts, ImageFit.Stretch, image: TestImages.Load(TestImages.AnimatedWebP(8, 4, 8, 4, red, green)));
+
+        using var raster = Raster(document);
+        using var read = PdfDocument.Open(Pdf(document));
+
+        Assert.Equal(Red, Pixel(raster, 15, 30));
+        var inPdf = Assert.Single(read.GetPage(1).GetImages());
+        Assert.True(inPdf.TryGetBytesAsMemory(out var samples));
+        Assert.Equal(new byte[] { 255, 0, 0 }, samples.Span[..3].ToArray());
+    }
+
+    [Fact]
+    public void The_part_of_the_canvas_of_an_animated_WebP_that_the_first_frame_does_not_cover_is_transparent()
+    {
+        using var fonts = TestFonts.Collection();
+        var red = TestImages.WebP(8, 4, (_, _) => SKColors.Red, lossless: true);
+        using var raster = Raster(Boxed(fonts, ImageFit.Stretch, image: TestImages.Load(TestImages.AnimatedWebP(16, 4, 8, 4, red, red))));
+
+        Assert.Equal(Red, Pixel(raster, 15, 30));
+        Assert.Equal(White, Pixel(raster, 45, 30));
     }
 
     // ---- the colour profile of a file ---------------------------------------------------------------------------------------
@@ -871,7 +1136,12 @@ public class ImageElementTests
         Assert.True(cyan is { R: < 80, G: > 150, B: > 150 }, $"cyan on the left: {cyan}");
         Assert.True(yellow is { R: > 200, G: > 200, B: < 100 }, $"yellow on the right: {yellow}");
         Assert.True(pdf.AsSpan().IndexOf(file) < 0);
-        Assert.Equal(1, ImageObjects(pdf));
+        var dictionary = Assert.Single(ImageDictionaries(pdf));
+        Assert.DoesNotContain("/DeviceCMYK", Encoding.Latin1.GetString(pdf), StringComparison.Ordinal);
+        Assert.DoesNotContain("/DCTDecode", dictionary, StringComparison.Ordinal);
+        using var read = PdfDocument.Open(pdf);
+        Assert.True(Assert.Single(read.GetPage(1).GetImages()).TryGetBytesAsMemory(out var samples));
+        Assert.Equal(8 * 8 * 3, samples.Length); // three channels: red, green and blue
     }
 
     [Theory]
@@ -1069,7 +1339,7 @@ public class ImageElementTests
         var inside = pages[0].Items.OfType<ImageItem>().Single().Image;
         var cache = new SkiaImageCache(pages);
 
-        Assert.Throws<ArgumentException>(() => cache.Get(Solid(1, 2, 3), grayscale: false));
+        Assert.Throws<ArgumentException>(() => cache.Get(Solid(3, 2, 1), grayscale: false));
         Assert.Throws<ArgumentException>(() => cache.Get(inside, grayscale: true));
         Assert.Throws<ArgumentNullException>(() => cache.Get(null!, grayscale: false));
         cache.Dispose();

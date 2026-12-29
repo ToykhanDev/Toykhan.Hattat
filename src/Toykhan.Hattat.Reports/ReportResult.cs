@@ -15,7 +15,8 @@ public sealed class ReportResult
     /// <summary>
     /// What the report has to say about its data and its template, a warning for each kind and element, in the order in which each was first met;
     /// a column or a parameter that is missing is one warning for its name, with the path of the first place that met it (an element, or a key of
-    /// the groups or of the sorting). What the document has to say about fonts is in <see cref="Document.Warnings"/>.
+    /// the groups or of the sorting). What the document has to say about fonts and about the parts of SVG drawings that are not drawn is in
+    /// <see cref="Document.Warnings"/>.
     /// </summary>
     public IReadOnlyList<ReportWarning> Warnings { get; }
 }

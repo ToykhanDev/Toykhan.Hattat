@@ -9,6 +9,8 @@ namespace Toykhan.Hattat.Reports;
 /// <param name="Left">The left edge, in units.</param>
 /// <param name="Thickness">The thickness, in units.</param>
 /// <param name="Color">The color.</param>
+/// <param name="Pattern">The pattern of the line.</param>
 /// <param name="Top">Where the piece begins, in units from the top of the content area.</param>
 /// <param name="Bottom">Where the piece ends, in the same units.</param>
-internal readonly record struct LinePiece(int Section, int Element, long Left, long Thickness, Color Color, long Top, long Bottom);
+internal readonly record struct LinePiece(
+    int Section, int Element, long Left, long Thickness, Color Color, LinePattern Pattern, long Top, long Bottom);

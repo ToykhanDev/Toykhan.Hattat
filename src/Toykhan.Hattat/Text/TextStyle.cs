@@ -1,9 +1,9 @@
 namespace Toykhan.Hattat;
 
 /// <summary>
-/// How a piece of text looks: the font it is set in, its size, weight and slant, its color, the height of its lines and
-/// the language it is written in. A style is a value that does not change; make another with <c>with</c>. The whole text
-/// of a text box has one style.
+/// How a piece of text looks: the font it is set in, its size, weight and slant, its color, the lines under and through it,
+/// the height of its lines and the language it is written in. A style is a value that does not change; make another with <c>with</c>.
+/// The whole text of a text box has one style.
 /// </summary>
 public sealed record TextStyle
 {
@@ -42,6 +42,32 @@ public sealed record TextStyle
 
     /// <summary>The color of the text. The default is black.</summary>
     public Color Color { get; init; } = Color.Black;
+
+    /// <summary>
+    /// Whether a line is drawn under the text. The default is <see langword="false"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Each printed line has one straight line along it, from its first letter to its last: the spaces that start a line are under it, the spaces
+    /// that end it and hang over its edge are not, the ellipsis of a line that is cut is, and a line that is empty or has only spaces has none. A
+    /// tab and a no-break space do not hang: they are a part of the width of their line and the line runs under them, also where they end a line or
+    /// are all that it has. It is in the color of the text and is drawn before the letters of its line, so a letter that hangs crosses it; in a
+    /// color that is not opaque the two are darker where they cross.
+    /// </para>
+    /// <para>
+    /// Its place and thickness are those that the font file gives for the face of <see cref="FontFamily"/> that <see cref="Weight"/> and
+    /// <see cref="Italic"/> choose (the first family of the fallback chain if the family is not registered), whichever fonts draw the letters,
+    /// and are taken from the size alone for a font that gives no usable value. It changes nothing in the layout: the lines, their measures and
+    /// the warnings are those of the same style without it.
+    /// </para>
+    /// </remarks>
+    public bool Underline { get; init; }
+
+    /// <summary>
+    /// Whether a line is drawn through the text. The default is <see langword="false"/>. It runs as far along each line as the line of
+    /// <see cref="Underline"/> does, at the height that the font gives for striking text out, and like it is drawn before the letters.
+    /// </summary>
+    public bool Strikethrough { get; init; }
 
     /// <summary>
     /// The height of a line as a multiple of <see cref="Size"/> (1.2 for a line that is 20 percent higher than the text), above

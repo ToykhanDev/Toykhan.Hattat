@@ -87,7 +87,8 @@ internal sealed class SectionPaint
                 case RectangleElement rectangle:
                     AddRectangle(i, rectangle, y, element.Height);
                     break;
-                case ImageElement image when section.Images is { } images && images[i] is not null:
+                // An opacity that rounds to 0 of 255 draws nothing (Page.AddImage), so such an image is no paint.
+                case ImageElement { Opacity: >= 0.5 / 255 } image when section.Images is { } images && images[i] is not null:
                     // The box that is drawn: a size that is less than a unit is a unit.
                     var width = Math.Max(1, ReportUnits.Of(image.Width));
                     Add(_areas, i, ReportUnits.Of(image.X), width, y, Math.Max(1, element.Height), Color.Transparent);

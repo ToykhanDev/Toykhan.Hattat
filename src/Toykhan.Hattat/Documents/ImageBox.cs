@@ -1,9 +1,9 @@
 namespace Toykhan.Hattat;
 
 /// <summary>
-/// An image in a box on a page: where the box is, how large it is, and the image. The box is given to <see cref="Page.AddImage"/>. The image keeps
-/// its proportions and is made as large as the box allows (a small image is enlarged), and where it stands in the box when the box is wider or higher
-/// than the image is told by <see cref="Align"/>.
+/// An image in a box on a page: where the box is, how large it is, and the image. The box is given to <see cref="Page.AddImage"/>. How the image fits
+/// the box is told by <see cref="Fit"/> (by default it keeps its proportions and is made as large as the box allows, a small image enlarged), and
+/// where it stands when the box and the image are not of the same size by <see cref="Align"/>.
 /// </summary>
 public sealed record ImageBox
 {
@@ -23,8 +23,9 @@ public sealed record ImageBox
     public required DocumentImage Image { get; init; }
 
     /// <summary>
-    /// Where the image stands in the box when the box has room over in one direction (it is wider or higher than the image). The default is the
-    /// middle.
+    /// Where the image stands in the box when the box has room over in one direction (it is wider or higher than the image), and, with
+    /// <see cref="ImageFit.Cover"/>, which part of what reaches beyond the box is kept. It has no effect with <see cref="ImageFit.Stretch"/>. The
+    /// default is the middle.
     /// </summary>
     public ImageAlign Align { get; init; } = ImageAlign.Center;
 
@@ -32,4 +33,15 @@ public sealed record ImageBox
     /// Whether the image is drawn in grey tones, by the weights of the luminance of its colours. The transparency of the image is kept.
     /// </summary>
     public bool Grayscale { get; init; }
+
+    /// <summary>
+    /// How the image is made to fit the box. The default is <see cref="ImageFit.Contain"/>: the image keeps its proportions and all of it is seen.
+    /// </summary>
+    public ImageFit Fit { get; init; } = ImageFit.Contain;
+
+    /// <summary>
+    /// How opaque the image is, from 0 (it cannot be seen, and nothing is drawn) to 1 (as it is, the default). The transparency that the file has is
+    /// kept, and the image is faded by this.
+    /// </summary>
+    public double Opacity { get; init; } = 1.0;
 }

@@ -50,6 +50,30 @@ public sealed record ReportOptions
     public required FontCollection Fonts { get; init; }
 
     /// <summary>
+    /// The title of the document, written in the PDF. This and the other fields of the information of the document (<see cref="Author"/>,
+    /// <see cref="Subject"/>, <see cref="Keywords"/>, <see cref="Creator"/> and <see cref="Created"/>) are those of
+    /// <see cref="DocumentOptions"/> and are given to the document of the report as they are: a field that is null is not written, the clock is not
+    /// read, and a text that the document refuses (a surrogate that has no pair) is refused by <see cref="Report.Render"/> with its
+    /// <see cref="ArgumentException"/>.
+    /// </summary>
+    public string? Title { get; init; }
+
+    /// <summary>The name of the person who wrote the document, written in the PDF; see <see cref="Title"/>.</summary>
+    public string? Author { get; init; }
+
+    /// <summary>What the document is about, written in the PDF; see <see cref="Title"/>.</summary>
+    public string? Subject { get; init; }
+
+    /// <summary>The words that the document can be found by, written in the PDF as one text; see <see cref="Title"/>.</summary>
+    public string? Keywords { get; init; }
+
+    /// <summary>The program that the document was made with, written in the PDF; see <see cref="Title"/>.</summary>
+    public string? Creator { get; init; }
+
+    /// <summary>The moment the document was made, written in the PDF in UTC; see <see cref="Title"/>.</summary>
+    public DateTimeOffset? Created { get; init; }
+
+    /// <summary>
     /// The culture that gives the separators of numbers and dates, or null for the invariant culture. The culture of the thread is never read, so the
     /// same report is the same on every machine. A date is written in the calendar of the culture; a date that this calendar does not have is
     /// written in the Gregorian calendar (the Persian calendar, for example, begins in the year 622).
@@ -65,7 +89,7 @@ public sealed record ReportOptions
 
     /// <summary>
     /// Gives the image for a key (<see cref="ImageElement.Key"/>, or the value of <see cref="ImageElement.Column"/>), or null when there is none. A
-    /// key is asked for once.
+    /// key is asked for once. An image is a picture (<see cref="DocumentImage.Load"/>) or an SVG drawing (<see cref="DocumentImage.LoadSvg"/>).
     /// </summary>
     public Func<string, DocumentImage?>? Images { get; init; }
 

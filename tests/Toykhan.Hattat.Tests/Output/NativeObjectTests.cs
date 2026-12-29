@@ -1,7 +1,9 @@
 using System.Runtime;
 using Toykhan.Hattat.Documents;
+using Toykhan.Hattat.Fonts;
 using Toykhan.Hattat.Skia;
 using Toykhan.Hattat.Tests.Support;
+using Toykhan.Hattat.Text.Shaping;
 using Xunit.Sdk;
 
 namespace Toykhan.Hattat.Tests.Output;
@@ -44,6 +46,79 @@ public class NativeObjectTests
         kept.ForEach(data => data.Dispose());
 
         AssertNoneLeft("an object that is disposed", () => SkiaSharp.SKData.CreateCopy(new byte[] { 1, 2, 3 }).Dispose());
+    }
+
+    // The number of the objects that are left for the finalizer moves by a handful from one measurement to the next, whatever the work is. Work that
+    // left one object for each of 100 things moves it by 100 or more.
+    private const int ManyMore = 50;
+
+    [Fact]
+    public void The_count_for_the_finalizer_sees_a_paint_that_is_not_disposed()
+    {
+        var kept = NativeObjects.LeftForTheFinalizer(() => new SkiaSharp.SKPaint().Dispose());
+        var left = NativeObjects.LeftForTheFinalizer(() =>
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                _ = new SkiaSharp.SKPaint();
+            }
+        });
+
+        Assert.True(left - kept > ManyMore, $"{left} after 100 paints that were left, {kept} after one that was disposed");
+    }
+
+    // A page with an item of one kind, the given number of times.
+    private static DisplayList Repeated(string kind, int times, FontFace face, DocumentImage picture)
+    {
+        var shape = new PathShape([PathVerb.Move, PathVerb.Line, PathVerb.Line], [640, 640, 1280, 640, 1280, 1280]);
+        var run = HarfBuzzShaper.Shape(face, "shelf", 10, RunDirection.LeftToRight);
+        DisplayItem Item() => kind switch
+        {
+            "path" => new PathItem(shape, Color.Black, EvenOdd: false, Color.Black, new PathStroke(64, StrokeCap.Butt, StrokeJoin.Miter, 4, [], 0)),
+            "dashed path" => new PathItem(
+                shape, Color.Transparent, EvenOdd: false, Color.Black, new PathStroke(64, StrokeCap.Butt, StrokeJoin.Miter, 4, [128, 64], 0)),
+            "group" => new GroupItem(null, 0, 0, 0, 128, [new RectItem(64, 64, 640, 640, Color.Black, Color.Transparent, 0)]),
+            "line" => new LineItem(640, 640, 1280, 640, 64, Color.Black),
+            "dashed line" => new LineItem(640, 640, 1280, 640, 64, Color.Black, 128, 64),
+            "link" => new LinkItem(640, 640, 640, 640, "https://example.com/books"),
+            "rectangle" => new RectItem(640, 640, 640, 640, Color.Black, Color.Black, 64),
+            "picture" => new ImageItem(picture, 640, 640, 640, 640, Grayscale: false, Alpha: 128),
+            "text" => new GlyphRunItem(run, 640, 1280, Color.Black),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+        return new DisplayList(100 * 64, 100 * 64, Enumerable.Range(0, times).Select(_ => Item()).ToList());
+    }
+
+    // The paints, paths and path builders of an item are not in the table of SkiaSharp: an item that left one for the finalizer would leave more of
+    // them the more often it is drawn.
+    [Theory]
+    [InlineData("path")]
+    [InlineData("dashed path")]
+    [InlineData("group")]
+    [InlineData("line")]
+    [InlineData("dashed line")]
+    [InlineData("link")]
+    [InlineData("rectangle")]
+    [InlineData("picture")]
+    [InlineData("text")]
+    public void Drawing_an_item_many_times_leaves_no_more_for_the_finalizer_than_drawing_it_once(string kind)
+    {
+        using var face = TestFonts.Latin();
+        var picture = TestImages.Load(TestImages.FourColours(8, 8));
+        var once = Repeated(kind, 1, face, picture);
+        var often = Repeated(kind, 101, face, picture);
+        var size = new PageSize(Length.Pt(100), Length.Pt(100));
+
+        foreach (var (output, draw) in new (string, Action<DisplayList>)[]
+        {
+            ("PDF", page => SkiaPdfWriter.Write([page], new MemoryStream())),
+            ("PNG", page => SkiaImageRenderer.RenderPng(page, size, 72)),
+        })
+        {
+            var expected = NativeObjects.LeftForTheFinalizer(() => draw(once));
+            var actual = NativeObjects.LeftForTheFinalizer(() => draw(often));
+            Assert.True(actual - expected < ManyMore, $"{kind} in {output}: {actual} left for the finalizer after 101 items, {expected} after one");
+        }
     }
 
     [Fact]
@@ -106,6 +181,37 @@ public class NativeObjectTests
             document.SavePdfAsync(stream).GetAwaiter().GetResult();
             Assert.True(stream.Length > 0);
         });
+    }
+
+    // The information is handed to Skia in strings of its own when the PDF document is made.
+    [Fact]
+    public void A_pdf_with_the_information_of_a_document_leaves_no_native_object_alive()
+    {
+        var document = new Document(new DocumentOptions
+        {
+            Fonts = new FontCollection(),
+            Title = "Shelf list",
+            Author = "A. Reader",
+            Subject = "Books",
+            Keywords = "order, shelf",
+            Creator = "Book Corner",
+            Created = new DateTimeOffset(2025, 3, 4, 5, 6, 7, TimeSpan.Zero),
+        });
+        document.AddPage(PageSize.A5, Length.Zero);
+
+        AssertNoneLeft("SavePdf", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdf(stream);
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("SavePdfAsync", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdfAsync(stream).GetAwaiter().GetResult();
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("the stream fails", () => Assert.Throws<IOException>(() => document.SavePdf(new FailingStream(0))));
     }
 
     [Fact]
@@ -250,6 +356,10 @@ public class NativeObjectTests
         // The same of a JPEG that asks for a turn (it is remade too). The codec that finds the turn is not among the objects that the harness
         // counts, so this test does not see whether it is released.
         var greyJpegTurned = TestImages.Load(TestImages.WithExifOrientation(TestImages.JpegGrayWithProfile(128, 1.8), 6));
+        var webpFile = TestImages.WebP(16, 8, (x, _) => x < 8 ? SkiaSharp.SKColors.Red : SkiaSharp.SKColors.Blue, lossless: true);
+        var webp = TestImages.Load(TestImages.WebP(16, 16, (x, y) => new SkiaSharp.SKColor((byte)(x * 16), (byte)(y * 16), 128)));
+        var webpTurned = TestImages.Load(TestImages.WebPWithExifOrientation(webpFile, 16, 8, 6));
+        var webpAnimated = TestImages.Load(TestImages.AnimatedWebP(16, 8, 16, 8, webpFile, webpFile));
         var document = new Document(new DocumentOptions { Fonts = fonts });
         for (var i = 0; i < pages; i++)
         {
@@ -274,6 +384,19 @@ public class NativeObjectTests
             page.AddImage(new ImageBox
             {
                 X = Length.Pt(100), Y = Length.Pt(70), Width = Length.Pt(40), Height = Length.Pt(40), Image = greyJpegTurned,
+            });
+            // A WebP that is lossy, one with a turn and an animated one (their codec reads them when they are loaded and drawn), and a picture that
+            // is covered (a group), stretched and faded.
+            page.AddImage(new ImageBox { X = Length.Pt(150), Width = Length.Pt(40), Height = Length.Pt(40), Image = webp });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(150), Y = Length.Pt(50), Width = Length.Pt(40), Height = Length.Pt(30), Image = webpTurned, Fit = ImageFit.Cover,
+                Grayscale = true,
+            });
+            page.AddImage(new ImageBox
+            {
+                X = Length.Pt(150), Y = Length.Pt(90), Width = Length.Pt(40), Height = Length.Pt(30), Image = webpAnimated, Fit = ImageFit.Stretch,
+                Opacity = 0.5,
             });
             foreach (var image in more)
             {
@@ -418,7 +541,8 @@ public class NativeObjectTests
         // The image is made and then found not to have the size that the picture says it has: it is released, in colour and in grey, and so are the
         // images that were made before it.
         using var fonts = TestFonts.Collection();
-        var wrongSize = new DocumentImage(TestImages.FourColours(8, 8), Toykhan.Hattat.Documents.Images.ImageFormat.Png, 9, 9);
+        // The bytes are not those of another picture of the document: pictures of the same bytes are made once.
+        var wrongSize = new DocumentImage(TestImages.FourColours(12, 12), Toykhan.Hattat.Documents.Images.ImageFormat.Png, 9, 9);
         var document = WithPictures(fonts, pages: 2, wrongSize);
 
         AssertNoneLeft("SavePdf", () => Assert.Throws<HattatImageException>(() => document.SavePdf(new MemoryStream())));
@@ -446,6 +570,74 @@ public class NativeObjectTests
                 SkiaPdfWriter.WriteAsync(pages, new MemoryStream(), CancellationToken.None, progress: null).GetAwaiter().GetResult()));
     }
 
+    // ---- paths, groups, links and dashed lines ----------------------------------------------------------------------------------
+
+    // Pages that have each of the items that a page of the public API cannot have yet: a path with a fill and a dashed stroke, a clipped and faded
+    // group with a group in it, a dashed line, a faded picture, text and a link.
+    private static List<DisplayList> WithPathsAndGroups(FontCollection fonts, params DisplayItem[] more)
+    {
+        var text = ManyPages(fonts, 1).BuildDisplayLists()[0].Items;
+        var picture = TestImages.Load(TestImages.FourColours(8, 8));
+        var shape = new PathShape([PathVerb.Move, PathVerb.Line, PathVerb.Cubic, PathVerb.Close], [64, 64, 640, 64, 640, 320, 320, 640, 64, 640]);
+        var pen = new PathStroke(64, StrokeCap.Round, StrokeJoin.Round, 4, [128, 64], 32);
+        var path = new PathItem(shape, Color.Black, EvenOdd: true, Color.Black, pen);
+        var group = new GroupItem(64, 64, 6400, 6400, 128, [
+            path,
+            new GroupItem(null, 0, 0, 0, 100, [.. text, new ImageItem(picture, 64, 64, 640, 640, Grayscale: true, Alpha: 100), .. more]),
+        ]);
+        var line = new LineItem(64, 1280, 6400, 1280, 128, Color.Black, DashFixed: 384, GapFixed: 256);
+        return [new DisplayList(200 * 64, 200 * 64, [path, group, line, new LinkItem(64, 64, 640, 640, "https://example.com/")])];
+    }
+
+    [Fact]
+    public void An_output_with_paths_groups_dashes_and_links_leaves_no_native_object_alive()
+    {
+        using var fonts = TestFonts.Collection();
+        var pages = WithPathsAndGroups(fonts);
+        var strange = WithPathsAndGroups(fonts, new StrangeItem());
+        var size = new PageSize(Length.Pt(200), Length.Pt(200));
+
+        AssertNoneLeft("Write", () =>
+        {
+            using var stream = new MemoryStream();
+            SkiaPdfWriter.Write(pages, stream);
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("WriteAsync", () =>
+        {
+            using var stream = new MemoryStream();
+            SkiaPdfWriter.WriteAsync(pages, stream, CancellationToken.None, progress: null).GetAwaiter().GetResult();
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("RenderPng", () => Assert.True(SkiaImageRenderer.RenderPng(pages[0], size, 72).Length > 0));
+        AssertNoneLeft("Write: something in a group cannot be drawn", () =>
+            Assert.Throws<NotSupportedException>(() => SkiaPdfWriter.Write(strange, new MemoryStream())));
+        AssertNoneLeft("RenderPng: something in a group cannot be drawn", () =>
+            Assert.Throws<NotSupportedException>(() => SkiaImageRenderer.RenderPng(strange[0], size, 72)));
+    }
+
+    [Fact]
+    public void An_output_with_dashed_lines_and_outlines_leaves_no_native_object_alive()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(10));
+        page.AddLine(Length.Zero, Length.Zero, Length.Pt(200), Length.Zero, Length.Pt(2), Color.Black, LinePattern.Dashed);
+        page.AddRectangle(new Rectangle
+        {
+            Width = Length.Pt(100), Height = Length.Pt(50), Fill = Color.White, Stroke = Color.Black, StrokeWidth = Length.Pt(2),
+            StrokePattern = LinePattern.Dotted,
+        });
+
+        AssertNoneLeft("SavePdf", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdf(stream);
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("RenderPage", () => Assert.True(document.RenderPage(0, 72).Length > 0));
+    }
+
     [Fact]
     public void Loading_an_image_leaves_no_native_object_alive_whether_it_is_taken_or_refused()
     {
@@ -469,5 +661,20 @@ public class NativeObjectTests
             Assert.Throws<HattatImageException>(() => TestImages.Load([]));
             Assert.Throws<HattatImageException>(() => TestImages.Load(TestImages.PngHeaderOnly(20_000, 20_000)));
         });
+    }
+
+    [Fact]
+    public void An_output_with_a_drawing_leaves_no_native_object_alive()
+    {
+        using var fonts = TestFonts.Collection();
+        var document = SvgSample.Build(fonts).Document;
+
+        AssertNoneLeft("SavePdf", () =>
+        {
+            using var stream = new MemoryStream();
+            document.SavePdf(stream);
+            Assert.True(stream.Length > 0);
+        });
+        AssertNoneLeft("RenderPage", () => Assert.True(document.RenderPage(0, 72).Length > 0));
     }
 }

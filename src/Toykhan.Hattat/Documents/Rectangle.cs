@@ -26,4 +26,12 @@ public sealed record Rectangle
 
     /// <summary>The width of the outline; 0 or more. The outline is drawn inside the rectangle: the size of the rectangle does not grow with it.</summary>
     public Length StrokeWidth { get; init; }
+
+    /// <summary>
+    /// How the outline is made. The default is <see cref="LinePattern.Solid"/>. With another pattern the four corners, squares of the width of the
+    /// outline, are filled, and each side between them starts and ends with a gap; the dashes keep their length and the gaps are made equal (to
+    /// 1/64 pt) so that whole dashes fit. The lengths of <see cref="LinePattern.Dashed"/> and <see cref="LinePattern.Dotted"/> are widths of the
+    /// outline. A rectangle whose width or height is not above twice the width of the outline is all outline and is drawn solid.
+    /// </summary>
+    public LinePattern StrokePattern { get; init; } = LinePattern.Solid;
 }

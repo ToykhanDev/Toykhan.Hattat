@@ -52,6 +52,15 @@ internal static class ReportUnits
     internal static Length ToLength(long units) => Length.Pt((double)units / PerPoint);
 
     /// <summary>
+    /// The longest that a vertical line or side of a pattern is drawn on a page of this size, from its top: the height of the page, in units. What is
+    /// beyond it is off the page, and its dashes would be counted against the limit of a line. The check of the template tries such a line at this
+    /// length and the drawing cuts it there.
+    /// </summary>
+    /// <param name="page">The size of the page of the template.</param>
+    /// <returns>The number of units.</returns>
+    internal static long PatternCut(PageSize page) => Of(page.Height);
+
+    /// <summary>
     /// Whether what is needed fits in what is available: <paramref name="needed"/> passes <paramref name="available"/> by at most
     /// <see cref="FitTolerance"/>.
     /// </summary>

@@ -4,9 +4,9 @@ using Toykhan.Hattat.Documents.Images;
 namespace Toykhan.Hattat.Skia;
 
 /// <summary>
-/// Decodes the files of PNG and JPEG with Skia: once when a file is loaded, to see that it is whole and sound (and what its size is with the turn it
-/// asks for applied), and when a picture is made for an output, to give the pixels of a picture that is drawn in grey. The pixels of the first are
-/// dropped at once.
+/// Decodes the files of PNG, JPEG and WebP with Skia (of an animated WebP the first frame): once when a file is loaded, to see that it is whole and
+/// sound (and what its size is with the turn it asks for applied), and when a picture is made for an output, to give the pixels of a picture that is
+/// drawn in grey. The pixels of the first are dropped at once.
 /// </summary>
 internal static class SkiaImageDecoder
 {
@@ -20,7 +20,7 @@ internal static class SkiaImageDecoder
     /// <exception cref="HattatImageException">The file cannot be decoded.</exception>
     public static (int Width, int Height) Check(byte[] bytes, ImageHeader header)
     {
-        var name = header.Format == ImageFormat.Png ? "PNG" : "JPEG";
+        var name = ImageHeader.NameOf(header.Format);
         using var stream = new MemoryStream(bytes, writable: false);
         using var codec = SKCodec.Create(stream, out var created);
         if (codec is null)

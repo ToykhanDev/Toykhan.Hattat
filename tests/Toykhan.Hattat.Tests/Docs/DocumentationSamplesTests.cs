@@ -45,6 +45,10 @@ public sealed partial class DocumentationSamplesTests
         ["measure-and-place"] = MeasureAndPlace,
         ["warnings"] = Warnings,
         ["save-and-render"] = SaveAndRender,
+        ["document-information"] = DocumentInformation,
+        ["underline"] = Underline,
+        ["line-patterns"] = LinePatterns,
+        ["links"] = Links,
         ["threads"] = Threads,
         ["register-fonts"] = RegisterFonts,
         ["package-readme"] = PackageReadme,
@@ -53,6 +57,7 @@ public sealed partial class DocumentationSamplesTests
         ["report-pictures"] = ReportPictures,
         ["report-formats"] = ReportFormats,
         ["report-warnings"] = ReportWarnings,
+        ["report-information"] = ReportInformation,
         ["report-template-errors"] = ReportTemplateErrors,
         ["reports-package-readme"] = ReportsPackageReadme,
     };
@@ -594,7 +599,8 @@ public sealed partial class DocumentationSamplesTests
     {
         // The folders of a person on Linux, on macOS and on Windows (tools/check-package.sh looks for the same in the libraries of a package).
         var places = new[] { "/home/", "/Users/", "C:\\Users" };
-        foreach (var path in MarkdownDocumentsUnder(RepositoryRoot).Append("samples/HelloHattat/Program.cs"))
+        string[] sample = ["samples/HelloHattat/Program.cs", "samples/HelloHattat/Invoice.cs", "samples/HelloHattat/logo.svg"];
+        foreach (var path in MarkdownDocumentsUnder(RepositoryRoot).Concat(sample))
         {
             var text = File.ReadAllText(Path.Combine(RepositoryRoot, path.Replace('/', Path.DirectorySeparatorChar)));
             foreach (var place in places)
@@ -623,7 +629,8 @@ public sealed partial class DocumentationSamplesTests
     [Fact]
     public void The_sample_program_says_that_its_texts_are_invented()
     {
-        Assert.True(Words("samples/HelloHattat/Program.cs").Contains("The texts are invented.", StringComparison.Ordinal), "The sample program does not say that its texts are invented.");
+        var says = Words("samples/HelloHattat/Invoice.cs").Contains("The texts are invented.", StringComparison.Ordinal);
+        Assert.True(says, "The sample program does not say that its texts are invented.");
     }
 
     // The Turkish words of the sample program are those of no place (it says that its texts are invented, and the name of a city is not), and they show the letters that only
@@ -631,7 +638,7 @@ public sealed partial class DocumentationSamplesTests
     [Fact]
     public void The_Turkish_words_of_the_sample_program_have_the_letters_that_only_Turkish_has()
     {
-        var match = Regex.Match(Words("samples/HelloHattat/Program.cs"), @"Turkish \(([^)]*)\)", RegexOptions.CultureInvariant);
+        var match = Regex.Match(Words("samples/HelloHattat/Invoice.cs"), @"Turkish \(([^)]*)\)", RegexOptions.CultureInvariant);
 
         Assert.True(match.Success, "The sample program has no Turkish words in parentheses after 'Turkish'.");
         var words = match.Groups[1].Value;
@@ -649,6 +656,15 @@ public sealed partial class DocumentationSamplesTests
     [InlineData("docs/fonts.md", "about 100 MB of memory")]
     [InlineData("docs/output.md", "There is one exception")]
     [InlineData("docs/pdf-text-extraction.md", "with one exception")]
+    [InlineData("README.md", "SVG, links, rotation and clipping")]
+    [InlineData("README.md", "PDF metadata (title, author) and a creation date")]
+    [InlineData("src/Toykhan.Hattat/PACKAGE-README.md", "Not in this version: SVG, links, PDF metadata")]
+    [InlineData("docs/design/overview.md", "are not built yet")]
+    [InlineData("docs/design/overview.md", "are planned")]
+    [InlineData("docs/design/overview.md", "Metadata, links and a creation time are not written yet")]
+    [InlineData("docs/output.md", "Another format (GIF, SVG,")]
+    [InlineData("docs/reports.md", "Dashed lines and underlined text")]
+    [InlineData("docs/reports.md", "SVG, QR codes and bar codes. Only PNG, JPEG and WebP pictures are available")]
     public void The_pages_do_not_say_what_the_code_no_longer_does(string path, string sentence)
     {
         Assert.False(Words(path).Contains(sentence, StringComparison.Ordinal), $"{path} still says '{sentence}'.");
@@ -659,7 +675,35 @@ public sealed partial class DocumentationSamplesTests
     [InlineData("docs/fonts.md", "The faces of a file share one copy of it, so a file of 20 MB with five faces takes about 20 MB of memory; a face that is skipped as a duplicate keeps no copy.")]
     [InlineData("docs/output.md", "There are two exceptions")]
     [InlineData("docs/pdf-text-extraction.md", "with two exceptions")]
+    [InlineData("README.md", "[docs/lines-and-links.md](docs/lines-and-links.md)")]
+    [InlineData("src/Toykhan.Hattat/PACKAGE-README.md", "SVG drawings")]
+    [InlineData("docs/images.md", "An EXIF block can say where a photograph was taken")]
+    [InlineData("docs/images.md", "A style sheet that is named by `<?xml-stylesheet?>` is not read")]
+    [InlineData("docs/output.md", "A link that is put on a page with `Page.AddLink`")]
+    [InlineData("docs/getting-started.md", "[lines-and-links.md](lines-and-links.md)")]
+    [InlineData("docs/reports.md", "`Underline` and `Strikethrough` of a `Style` draw a line under the text or through it")]
+    [InlineData("docs/reports.md", "has parts that are not drawn, or not as the file says")]
+    [InlineData("docs/reports.md", "is told only by `Document.Warnings`")]
+    [InlineData("docs/lines-and-links.md", "write the name in lower case, or in its ASCII form")]
+    [InlineData("docs/reports.md", "A link element in a template. A link is added after `Report.Render`, with `Page.AddLink`")]
+    [InlineData("docs/reports.md", "What the fonts need, and which features of the SVG drawings are not drawn, is said by `Document.Warnings`")]
+    [InlineData("docs/reports.md", "A dotted or finely dashed outline around every row has a price")]
+    [InlineData("src/Toykhan.Hattat.Reports/ReportResult.cs", "about fonts and about the parts of SVG drawings")]
+    [InlineData("src/Toykhan.Hattat/Documents/Document.cs", "and about the parts of the SVG drawings on them that are not drawn, is in")]
+    [InlineData("samples/HelloHattat/Program.cs", "text in three languages")]
     public void The_pages_say_what_the_code_does(string path, string sentence) => AssertSays(path, sentence);
+
+    // What the page on images says about a style sheet is about the drawings, not about the pictures in the PDF file.
+    [Fact]
+    public void The_style_sheet_of_a_drawing_is_told_with_the_drawings()
+    {
+        var page = Words("docs/images.md");
+        var from = page.IndexOf("## SVG drawings", StringComparison.Ordinal);
+        var to = page.IndexOf("## In the PDF file", StringComparison.Ordinal);
+        var told = page.IndexOf("<?xml-stylesheet?>", StringComparison.Ordinal);
+
+        Assert.InRange(told, from, to);
+    }
 
     // What is read back from the file is the source text with two exceptions (U+0000 is not written, and a surrogate that has no pair is read back as U+FFFD), as docs/output.md
     // says (The_pages_say_what_the_code_does locks that page). The comment of SavePdf, which is what a program shows of the method, said that U+0000 was the one exception and
@@ -1342,6 +1386,131 @@ public sealed partial class DocumentationSamplesTests
         return Task.CompletedTask;
     }
 
+    private static Task DocumentInformation(string fontFolder, string outputFolder)
+    {
+        // <sample document-information>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions
+        {
+            Fonts = fonts,
+            Title = "Order 481",
+            Author = "Book Corner",
+            // 09:30 at three hours ahead of UTC: the file has 06:30 UTC.
+            Created = new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.FromHours(3)),
+        });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        page.AddText(new TextBox
+        {
+            Width = page.ContentWidth,
+            Text = "Order 481",
+            Style = new TextStyle { FontFamily = "Noto Sans", Size = 18 },
+        });
+
+        using var pdf = File.Create(Path.Combine(outputFolder, "order-481.pdf"));
+        document.SavePdf(pdf);
+        // </sample>
+
+        return Task.CompletedTask;
+    }
+
+    private static Task Underline(string fontFolder, string outputFolder)
+    {
+        // <sample underline>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        var title = page.AddText(new TextBox
+        {
+            Width = page.ContentWidth,
+            Text = "Invoice 481",
+            Style = new TextStyle { FontFamily = "Noto Sans", Size = 18, Underline = true },
+        });
+        page.AddText(new TextBox
+        {
+            Y = title.Height + Length.Mm(3),
+            Width = page.ContentWidth,
+            Text = "Price before the discount: 24.00",
+            Style = new TextStyle { FontFamily = "Noto Sans", Strikethrough = true },
+        });
+
+        using var pdf = File.Create(Path.Combine(outputFolder, "underline.pdf"));
+        document.SavePdf(pdf);
+        // </sample>
+
+        return Task.CompletedTask;
+    }
+
+    private static Task LinePatterns(string fontFolder, string outputFolder)
+    {
+        // <sample line-patterns>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        var ink = Color.FromHex("#1F3A5F");
+
+        page.AddLine(Length.Zero, Length.Zero, page.ContentWidth, Length.Zero, Length.Mm(0.5), ink, LinePattern.Dashed);
+        page.AddLine(Length.Zero, Length.Mm(4), page.ContentWidth, Length.Mm(4), Length.Mm(0.5), ink, LinePattern.Dotted);
+        page.AddLine(Length.Zero, Length.Mm(8), page.ContentWidth, Length.Mm(8), Length.Mm(0.5), ink, LinePattern.Custom(Length.Mm(6), Length.Mm(1)));
+        page.AddRectangle(new Rectangle
+        {
+            Y = Length.Mm(12),
+            Width = page.ContentWidth,
+            Height = Length.Mm(30),
+            Stroke = ink,
+            StrokeWidth = Length.Mm(0.5),
+            StrokePattern = LinePattern.Dashed,
+        });
+        page.AddText(new TextBox
+        {
+            X = Length.Mm(3),
+            Y = Length.Mm(15),
+            Width = page.ContentWidth - Length.Mm(6),
+            Text = "Cut here and send the slip back with the books.",
+            Style = new TextStyle { FontFamily = "Noto Sans" },
+        });
+
+        using var pdf = File.Create(Path.Combine(outputFolder, "patterns.pdf"));
+        document.SavePdf(pdf);
+        // </sample>
+
+        return Task.CompletedTask;
+    }
+
+    private static Task Links(string fontFolder, string outputFolder)
+    {
+        // <sample links>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var document = new Document(new DocumentOptions { Fonts = fonts });
+        var page = document.AddPage(PageSize.A5, Length.Mm(15));
+        var text = page.AddText(new TextBox
+        {
+            Width = page.ContentWidth,
+            Text = "Track your order",
+            Style = new TextStyle { FontFamily = "Noto Sans", Color = Color.FromHex("#1F3A5F"), Underline = true },
+        });
+
+        // The link draws nothing: it is put over the text that says where it leads.
+        page.AddLink(new LinkArea { Width = text.Width, Height = text.Height, Uri = "https://bookshop.example/orders/481" });
+
+        using var pdf = File.Create(Path.Combine(outputFolder, "links.pdf"));
+        document.SavePdf(pdf);
+        // </sample>
+
+        return Task.CompletedTask;
+    }
+
     private static async Task SaveAndRender(string fontFolder, string outputFolder)
     {
         // <sample save-and-render>
@@ -1992,6 +2161,66 @@ public sealed partial class DocumentationSamplesTests
         return Task.CompletedTask;
     }
 
+    private static Task ReportInformation(string fontFolder, string outputFolder)
+    {
+        // <sample report-information>
+        using var fonts = new FontCollection();
+        fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+        fonts.SetFallback("Noto Sans");
+
+        var template = new ReportTemplate
+        {
+            PageSize = PageSize.A5,
+            MarginLeft = Length.Mm(15),
+            MarginTop = Length.Mm(15),
+            MarginRight = Length.Mm(15),
+            MarginBottom = Length.Mm(15),
+            Sections =
+            [
+                new ReportSection
+                {
+                    Kind = ReportSectionKind.Detail,
+                    Height = Length.Mm(7),
+                    Elements =
+                    [
+                        new ColumnElement
+                        {
+                            Column = "title",
+                            Width = Length.Mm(80),
+                            Height = Length.Mm(6),
+                            Style = new TextStyle { FontFamily = "Noto Sans" },
+                        },
+                    ],
+                },
+            ],
+        };
+        var data = new ReportData(["title"], [["Atlas of Quiet Harbours"]]);
+
+        // What a PDF viewer shows about the file. A field that is not given is not written, and the clock is never read.
+        var options = new ReportOptions
+        {
+            Fonts = fonts,
+            Title = "Order 481",
+            Author = "The Quiet Shelf Bookshop",
+            Subject = "Books ordered by A. Reader",
+            Keywords = "books, order 481",
+            Creator = "Order desk",
+            Created = new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.FromHours(3)),
+        };
+
+        var result = Report.Render(template, data, options);
+        using (var pdf = File.Create(Path.Combine(outputFolder, "information.pdf")))
+        {
+            result.Document.SavePdf(pdf);
+        }
+        // </sample>
+
+        using var read = PdfDocument.Open(Path.Combine(outputFolder, "information.pdf"));
+        Assert.Equal("Order 481", read.Information.Title, StringComparer.Ordinal);
+        Assert.Equal("D:20260304063000+00'00'", read.Information.CreationDate, StringComparer.Ordinal);
+        return Task.CompletedTask;
+    }
+
     private static Task ReportWarnings(string fontFolder, string outputFolder)
     {
         // <sample report-warnings>
@@ -2036,7 +2265,7 @@ public sealed partial class DocumentationSamplesTests
             Console.WriteLine($"{warning.Kind} at {warning.Path} ({warning.Count}): {warning.Message}");
         }
 
-        // What the fonts have to say (a character that no font has, for example) is in the warnings of the document.
+        // What the fonts and the drawings have to say (a character that no font has, for example) is in the warnings of the document.
         foreach (var warning in result.Document.Warnings)
         {
             Console.WriteLine($"{warning.Kind}: {warning.Message}");

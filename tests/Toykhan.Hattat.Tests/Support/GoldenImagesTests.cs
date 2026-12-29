@@ -57,6 +57,15 @@ public class GoldenImagesTests
         return Enumerable.Range(1, pages).Select(page => $"page {page} of the orders").Order(StringComparer.Ordinal).ToArray();
     }
 
+    // The parts of the page of drawings: each region of the drawing sample, and the whole page.
+    private static string[] PartsOfTheDrawings()
+    {
+        using var fonts = TestFonts.Collection();
+        var (document, regions) = SvgSample.Build(fonts);
+        var pages = Enumerable.Range(1, document.Pages.Count).Select(page => $"page {page} of drawings");
+        return regions.Select(region => region.Name).Concat(pages).Order(StringComparer.Ordinal).ToArray();
+    }
+
     private static readonly ImageSystem[] OtherSystems = [ImageSystem.LinuxArm64, ImageSystem.Windows, ImageSystem.MacOS];
 
     // ---- the kinds of system -----------------------------------------------------------------------------------------------
@@ -110,11 +119,13 @@ public class GoldenImagesTests
         var sample = PartsOfTheSample();
         var pictures = PartsOfThePictures();
         var orders = PartsOfTheOrders();
-        var parts = sample.Concat(pictures).Concat(orders).Order(StringComparer.Ordinal).ToArray();
+        var drawings = PartsOfTheDrawings();
+        var parts = sample.Concat(pictures).Concat(orders).Concat(drawings).Order(StringComparer.Ordinal).ToArray();
 
         OrdinalAssert.Equal(sample, GoldenImages.Parts.Order(StringComparer.Ordinal).ToArray());
         OrdinalAssert.Equal(pictures, GoldenImages.PictureParts.Order(StringComparer.Ordinal).ToArray());
         OrdinalAssert.Equal(orders, GoldenImages.OrderParts.Order(StringComparer.Ordinal).ToArray());
+        OrdinalAssert.Equal(drawings, GoldenImages.DrawingParts.Order(StringComparer.Ordinal).ToArray());
         OrdinalAssert.Equal(parts, GoldenImages.AllParts.Order(StringComparer.Ordinal).ToArray());
         foreach (var system in Enum.GetValues<ImageSystem>())
         {
@@ -135,7 +146,7 @@ public class GoldenImagesTests
     public void A_part_is_in_one_list_of_parts_only()
     {
         // The parts of the sample document stay as they are (the test above holds it); those of the pictures and of the orders are in lists of their own.
-        var all = GoldenImages.Parts.Concat(GoldenImages.PictureParts).Concat(GoldenImages.OrderParts).ToArray();
+        var all = GoldenImages.Parts.Concat(GoldenImages.PictureParts).Concat(GoldenImages.OrderParts).Concat(GoldenImages.DrawingParts).ToArray();
 
         Assert.Equal(all.Length, all.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(all.Length, GoldenImages.AllParts.Count);
@@ -168,6 +179,33 @@ public class GoldenImagesTests
                 Assert.True(given == calibration.Limits, $"{GoldenImages.NameOf(system)}: {part}: the limits are {calibration.Limits}, the rule gives {given} for {calibration.Worst}");
             }
         }
+    }
+
+    [Theory]
+    [InlineData((int)ImageSystem.LinuxArm64, "drawing", 0.99996, 0.016, 817)]
+    [InlineData((int)ImageSystem.LinuxArm64, "drawing-grey-faded", 0.99985, 0.180, 2386)]
+    [InlineData((int)ImageSystem.LinuxArm64, "drawing-cover", 0.99908, 0.024, 260)]
+    [InlineData((int)ImageSystem.LinuxArm64, "drawing-stretch", 1.00000, 0.023, 607)]
+    [InlineData((int)ImageSystem.LinuxArm64, "page 1 of drawings", 0.99990, 0.040, 4070)]
+    [InlineData((int)ImageSystem.Windows, "drawing", 0.99996, 0.016, 817)]
+    [InlineData((int)ImageSystem.Windows, "drawing-grey-faded", 0.99985, 0.180, 2386)]
+    [InlineData((int)ImageSystem.Windows, "drawing-cover", 0.99908, 0.024, 260)]
+    [InlineData((int)ImageSystem.Windows, "drawing-stretch", 1.00000, 0.023, 607)]
+    [InlineData((int)ImageSystem.Windows, "page 1 of drawings", 0.99990, 0.040, 4070)]
+    [InlineData((int)ImageSystem.MacOS, "drawing", 0.99998, 0.142, 7337)]
+    [InlineData((int)ImageSystem.MacOS, "drawing-grey-faded", 0.99992, 1.005, 13316)]
+    [InlineData((int)ImageSystem.MacOS, "drawing-cover", 0.99881, 0.196, 2138)]
+    [InlineData((int)ImageSystem.MacOS, "drawing-stretch", 0.99992, 0.148, 3899)]
+    [InlineData((int)ImageSystem.MacOS, "page 1 of drawings", 0.99987, 0.261, 26690)]
+    public void The_rows_of_the_drawings_are_what_CI_measured_and_let_it_through(
+        int system, string part, double inkRatio, double meanAbs, long difference)
+    {
+        // What the jobs of the run of GoldenImages.DrawingCalibrationRun measured at worst on the systems of each kind.
+        var kind = (ImageSystem)system;
+        var failures = GoldenImages.FailuresOf(new JudgedPart(Measured(part, inkRatio, meanAbs, difference), GoldenImages.LimitsOf(kind, part)));
+
+        Assert.True(failures.Count == 0, $"{GoldenImages.NameOf(kind)}: {part}: {string.Join("; ", failures)}");
+        Assert.Equal(new ImageWorst(inkRatio, meanAbs, difference), GoldenImages.Calibrations(kind)[part].Worst);
     }
 
     [Fact]

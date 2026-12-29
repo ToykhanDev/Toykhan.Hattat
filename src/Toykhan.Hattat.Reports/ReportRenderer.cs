@@ -157,9 +157,20 @@ internal sealed class ReportRenderer
     private Document Draw()
     {
         var pages = _pages!;
-        var document = new Document(new DocumentOptions { Fonts = _options.Fonts, MissingGlyphs = _options.MissingGlyphs });
+        var document = new Document(new DocumentOptions
+        {
+            Fonts = _options.Fonts,
+            MissingGlyphs = _options.MissingGlyphs,
+            Title = _options.Title,
+            Author = _options.Author,
+            Subject = _options.Subject,
+            Keywords = _options.Keywords,
+            Creator = _options.Creator,
+            Created = _options.Created,
+        });
         var fitter = new TextFitter(_options.Fonts, _options.MissingGlyphs, _warnings);
         var lastRow = _rows!.Count - 1;
+        var cut = ReportUnits.PatternCut(_template.PageSize);
         for (var number = 1; number <= pages.Count; number++)
         {
             _token.ThrowIfCancellationRequested();
@@ -174,7 +185,7 @@ internal sealed class ReportRenderer
             var runs = VerticalRuns.Of(sections);
             for (var i = 0; i < sections.Count; i++)
             {
-                Draw(page, sections[i], i, runs);
+                Draw(page, sections[i], i, runs, cut);
             }
         }
 
@@ -234,7 +245,7 @@ internal sealed class ReportRenderer
     // Draws the elements of a section in the order of the template. The top of the section is in units from the top of the content area. The
     // lines of the runs of vertical lines (see VerticalRuns) are the one thing that is not where the template puts it: a line is drawn before the
     // element that its run says, and the pieces that it is the line of draw nothing.
-    private static void Draw(Page page, PageSection section, int index, VerticalRuns runs)
+    private static void Draw(Page page, PageSection section, int index, VerticalRuns runs, long cut)
     {
         var laid = section.Layout;
         var top = section.Top;
@@ -245,7 +256,7 @@ internal sealed class ReportRenderer
             {
                 foreach (var run in before)
                 {
-                    DrawRun(page, run);
+                    DrawRun(page, run, cut);
                 }
             }
 
@@ -266,25 +277,32 @@ internal sealed class ReportRenderer
                     DrawText(page, text, element, element.Text, y, top + element.TextTop);
                     break;
                 case LineElement line:
-                    DrawLine(page, line, element, y);
+                    DrawLine(page, line, element, y, cut);
                     break;
                 case RectangleElement rectangle:
+                    // A dashed outline that is higher than the page is cut: its sides end the height of the page below its top, and its bottom side
+                    // lies below that, off the page.
+                    var stroke = ReportUnits.Of(rectangle.StrokeWidth);
+                    var height = rectangle.StrokePattern == LinePattern.Solid
+                        ? element.Height
+                        : Math.Min(element.Height, cut + stroke);
                     page.AddRectangle(new Rectangle
                     {
                         X = ReportUnits.ToLength(ReportUnits.Of(rectangle.X)),
                         Y = ReportUnits.ToLength(y),
                         Width = ReportUnits.ToLength(ReportUnits.Of(rectangle.Width)),
-                        Height = ReportUnits.ToLength(element.Height),
+                        Height = ReportUnits.ToLength(height),
                         Fill = rectangle.Fill,
                         Stroke = rectangle.Stroke,
-                        StrokeWidth = ReportUnits.ToLength(ReportUnits.Of(rectangle.StrokeWidth)),
+                        StrokeWidth = ReportUnits.ToLength(stroke),
+                        StrokePattern = rectangle.StrokePattern,
                     });
                     break;
                 case ImageElement image:
                     if (images?[i] is { } picture)
                     {
                         // A box has a width and a height above 0; a size of the template that is less than a unit is a unit.
-                        page.AddImage(new ImageBox
+                        AddImage(page, element.Path, new ImageBox
                         {
                             X = ReportUnits.ToLength(ReportUnits.Of(image.X)),
                             Y = ReportUnits.ToLength(y),
@@ -293,6 +311,8 @@ internal sealed class ReportRenderer
                             Image = picture,
                             Align = image.Align,
                             Grayscale = image.Grayscale,
+                            Fit = image.Fit,
+                            Opacity = image.Opacity,
                         });
                     }
 
@@ -300,6 +320,20 @@ internal sealed class ReportRenderer
                 default:
                     throw new InvalidOperationException("An element of the section is of a kind that is not drawn.");
             }
+        }
+    }
+
+    // The core says what is wrong with a drawing, not which element of the template it was: a report with many pictures needs both. Only what the
+    // page refuses is named; what a function of the application throws comes out as it is.
+    private static void AddImage(Page page, string path, ImageBox box)
+    {
+        try
+        {
+            page.AddImage(box);
+        }
+        catch (HattatImageException exception)
+        {
+            throw new HattatImageException($"{path}: {exception.Message}", exception);
         }
     }
 
@@ -332,13 +366,13 @@ internal sealed class ReportRenderer
 
     // A line is given to the page by its centre line: a horizontal one is as far from the top of its place as half its thickness, a vertical one from
     // the left.
-    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top)
+    private static void DrawLine(Page page, LineElement line, LaidOutElement element, long top, long cut)
     {
         var left = ReportUnits.Of(line.X);
         var thickness = ReportUnits.Of(line.Thickness);
         if (line.Orientation == LineOrientation.Vertical)
         {
-            DrawRun(page, new RunLine(left, thickness, line.Color, top, top + element.Height, 0));
+            DrawRun(page, new RunLine(left, thickness, line.Color, line.Pattern, top, top + element.Height, 0), cut);
             return;
         }
 
@@ -349,19 +383,23 @@ internal sealed class ReportRenderer
             ReportUnits.ToLength(left + ReportUnits.Of(line.Length)),
             middle,
             ReportUnits.ToLength(thickness),
-            line.Color);
+            line.Color,
+            line.Pattern);
     }
 
-    // A vertical line, which is a piece of a rule as it is, or the one line of a run of pieces.
-    private static void DrawRun(Page page, RunLine line)
+    // A vertical line, which is a piece of a rule as it is, or the one line of a run of pieces. A line of a pattern that is longer than the page is
+    // high is cut: what is below is off the page.
+    private static void DrawRun(Page page, RunLine line, long cut)
     {
+        var bottom = line.Pattern == LinePattern.Solid ? line.Bottom : Math.Min(line.Bottom, line.Top + cut);
         var centre = ReportUnits.ToLength(line.Left + (line.Thickness / 2));
         page.AddLine(
             centre,
             ReportUnits.ToLength(line.Top),
             centre,
-            ReportUnits.ToLength(line.Bottom),
+            ReportUnits.ToLength(bottom),
             ReportUnits.ToLength(line.Thickness),
-            line.Color);
+            line.Color,
+            line.Pattern);
     }
 }

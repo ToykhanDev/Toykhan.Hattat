@@ -18,7 +18,7 @@ internal static class RunRig
 
     /// <summary>A piece of a rule at 10 pt from the left and 4 pt wide, in the first section, as the first element of it.</summary>
     internal static LinePiece Piece(long top, long bottom, long left = 10 * Point, long thickness = 4 * Point, Color? color = null) =>
-        new(0, 0, left, thickness, color ?? Grey, top, bottom);
+        new(0, 0, left, thickness, color ?? Grey, LinePattern.Solid, top, bottom);
 
     internal static LineElement Rule(double x = 10, double thickness = 4, Color? color = null) => new()
     {

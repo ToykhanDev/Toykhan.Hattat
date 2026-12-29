@@ -21,15 +21,59 @@ complete example is in [getting-started.md](getting-started.md).
   exceptions. First, **U+0000 is not in the file.** Many readers take it for the end of a string and would cut the text there, so the text of a line
   is read back without it (a text that is nothing but U+0000 draws nothing and has no text). Second, a surrogate that has no pair is not text, and is
   read back as U+FFFD, the replacement character.
+- **Links.** A link that is put on a page with `Page.AddLink` is an annotation of the PDF, with its address in ASCII; a page image has none. See
+  [lines-and-links.md](lines-and-links.md#links).
 - **The size of a page** is written in whole points, to the nearest: A4 is 595 x 842 pt in the file, though it is 595.28 x 841.89 pt as a `PageSize`.
   What is drawn on a page hangs from its top edge, so the distances from the top are exact and the bottom edge may be up to half a point from where it
   would be.
-- **No metadata and no time.** No title, author, producer or date is written, so the same document gives the same bytes every time it is saved
-  (also in another process). Metadata and a creation time are planned for a later version.
+- **Information and time.** Only what the options of the document give is written (see [Document information](#document-information)): no producer,
+  no date of a change, and the clock is not read, so the same document gives the same bytes every time it is saved (also in another process and in
+  another time zone).
 - **Threads.** A document that is finished (no more pages, and no more text, lines or rectangles are added to it) can be saved with `SavePdf` and
   `SavePdfAsync`, and drawn with `RenderPage`, from many threads at the same time, and every call gives the same bytes as a call that is alone.
   Adding pages or items while the document is saved or drawn is not supported. Different documents can also be built and saved at the same time on
   different threads, with one `FontCollection` that is not disposed meanwhile.
+
+### Document information
+
+`DocumentOptions` has the fields of the information dictionary of a PDF: `Title`, `Author`, `Subject`, `Keywords`, `Creator` (the application that
+made the document) and `Created` (a `DateTimeOffset`). They are read when the document is made. The example needs `using Toykhan.Hattat;`, takes the
+font file from `fontFolder` and writes the PDF to `outputFolder`; the shop and the order in it are invented.
+
+<!-- sample: document-information -->
+```csharp
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.SetFallback("Noto Sans");
+
+var document = new Document(new DocumentOptions
+{
+    Fonts = fonts,
+    Title = "Order 481",
+    Author = "Book Corner",
+    // 09:30 at three hours ahead of UTC: the file has 06:30 UTC.
+    Created = new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.FromHours(3)),
+});
+var page = document.AddPage(PageSize.A5, Length.Mm(15));
+page.AddText(new TextBox
+{
+    Width = page.ContentWidth,
+    Text = "Order 481",
+    Style = new TextStyle { FontFamily = "Noto Sans", Size = 18 },
+});
+
+using var pdf = File.Create(Path.Combine(outputFolder, "order-481.pdf"));
+document.SavePdf(pdf);
+```
+
+- **A field that is not given is not written.** A text that is null or empty is not given; a text of spaces is. A document with none of them has no
+  information in its file. No `Producer` and no date of a change are ever written.
+- **Texts** may be in any script, and may hold control characters. A surrogate that has no pair is not text: the constructor of `Document` throws an
+  `ArgumentException`.
+- **The date** is written in UTC, to the whole second (`D:20260304063000+00'00'` in the example above): the part of a second is left out, and the
+  offset that was given is not kept. The file does not depend on the time zone of the machine. Without `Created` there is no date: the library
+  does not take the time of the clock by itself.
+- A page image (`RenderPage`) has none of this information, and the file has no XMP metadata.
 
 ### Memory
 
@@ -92,12 +136,15 @@ stream.
 
 ## Pictures
 
-- A picture is a PNG or a JPEG file, read with `DocumentImage.Load`. Another format (GIF, WebP, SVG, BMP or TIFF, for example)
-  is refused, and the message gives its name. A file that is cut, or has a damaged header, is refused, and so is a PNG with a block that fails its
+- A picture is a PNG, a JPEG or a WebP file, read with `DocumentImage.Load` (the box, the formats and what the PDF file holds are in
+  [images.md](images.md)). Another format (GIF, BMP or TIFF, for example)
+  is refused, and the message gives its name; an SVG drawing is read with `DocumentImage.LoadSvg` and is written into the PDF as vector paths (see
+  [images.md](images.md#svg-drawings)). A file that is cut, or has a damaged header, is refused, and so is a PNG with a block that fails its
   check sum, and a picture of more than 100 million pixels (which is refused from its header before it is decoded). A JPEG has no check sum, so damage
   to its coded data that leaves the file whole is not found: the picture is then wrong where the damage is.
-- `Page.AddImage` puts a picture in an `ImageBox`. The picture keeps its proportions and is made as large as the box allows,
-  so a small picture is enlarged. Where it stands when the box has room over is given by `ImageAlign`; the middle is the default.
+- `Page.AddImage` puts a picture in an `ImageBox`. By default the picture keeps its proportions and is made as large as the box allows,
+  so a small picture is enlarged; `ImageBox.Fit` can make it cover or fill the box instead. Where it stands when the box has room over is given by
+  `ImageAlign`; the middle is the default. `ImageBox.Opacity` fades it.
 - `ImageBox.Grayscale` draws the picture in grey tones. The transparency of the picture is kept, so what is under it shows.
 - The colours of a picture are those that its colour profile (or the gamma of a PNG) gives, in the page image as in the PDF file, and so is the grey
   of `Grayscale`. A picture that is thinner than a pixel of the page image is still seen, in a lighter tone. One kind of picture is not shown alike: a

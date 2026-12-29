@@ -221,6 +221,14 @@ public class WarningCollectorTests
         ReportWarningKind.RepeatedHeaderDropped,
         null,
         "A header that is to be repeated does not fit on a page with what follows it; it is left out of the page.")]
+    [InlineData(
+        ReportWarningKind.ImagePartNotDrawn,
+        "logo",
+        "The image \"logo\" has parts that are not drawn, or not as the file says; the warnings of the document say which.")]
+    [InlineData(
+        ReportWarningKind.ImagePartNotDrawn,
+        null,
+        "An image has parts that are not drawn, or not as the file says; the warnings of the document say which.")]
     public void The_collector_writes_the_message_from_the_kind_and_the_name_only(ReportWarningKind kind, string? name, string expected)
     {
         var collector = new WarningCollector();

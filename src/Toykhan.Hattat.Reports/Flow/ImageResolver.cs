@@ -20,6 +20,12 @@ namespace Toykhan.Hattat.Reports;
 /// from a column. The value of a row that is the key of a column is never in a warning. Without a function every key is not found. A key that is
 /// null or empty is not asked for and is no warning: it is an image that is not to be printed.
 /// </para>
+/// <para>
+/// <b>Parts not drawn.</b> An image that is found and has <see cref="DocumentImage.Warnings"/> (an SVG drawing with something that is not drawn, or
+/// is drawn in a simpler way) is a <see cref="ReportWarningKind.ImagePartNotDrawn"/> at each call, named and counted as a missing image is. What
+/// the warnings say is not copied into the report: the document has it when the image is put on a page. What is only found when a drawing is
+/// put into its box (a line that the box stretches unevenly) is in the warnings of the document alone.
+/// </para>
 /// <para>An object is for one report and one thread.</para>
 /// </remarks>
 internal sealed class ImageResolver
@@ -60,11 +66,12 @@ internal sealed class ImageResolver
             _found.Add(key, image);
         }
 
-        if (image is null)
+        if (image is null || image.Warnings.Count > 0)
         {
             // The name is the key only when the element has it; a key that a row gave is not written anywhere, and the column is named instead.
             var fromColumn = string.IsNullOrEmpty(element.Key);
-            _warnings.Add(ReportWarningKind.MissingImage, path, fromColumn ? element.Column : key, nameIsColumn: fromColumn);
+            var kind = image is null ? ReportWarningKind.MissingImage : ReportWarningKind.ImagePartNotDrawn;
+            _warnings.Add(kind, path, fromColumn ? element.Column : key, nameIsColumn: fromColumn);
         }
 
         return image;

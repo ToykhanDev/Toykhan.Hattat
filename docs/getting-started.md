@@ -184,8 +184,9 @@ using (var pdf = File.Create(Path.Combine(outputFolder, "warnings.pdf")))
 }
 ```
 
-The library does not hide a wrong print. `Document.Warnings` lists what it had to say about the fonts of all the pages, each
-warning once, however many boxes have it (`TextLayout.Warnings` has those of one layout):
+The library does not hide a wrong print. `Document.Warnings` lists what it had to say about the fonts of all the pages, and about the parts of the
+SVG drawings on them that are not drawn (`SvgFeatureNotSupported`, see [images.md](images.md#svg-drawings)), each warning once, however many boxes
+have it (`TextLayout.Warnings` has those of one layout). The warnings about fonts are these:
 
 - `MissingGlyph`: no font of the collection has a character. It is drawn as the placeholder glyph of the font, and the file still
   reads back as the character that was put in.
@@ -245,7 +246,8 @@ File.WriteAllBytes(Path.Combine(outputFolder, "page-1.png"), document.RenderPage
 - A stream does not have to support seeking or have a length. Neither method flushes or closes it. The body of a response in ASP.NET
   Core does not allow synchronous writes, so a response takes `SavePdfAsync`.
 - `RenderPage(pageIndex, dpi)` gives a PNG file of 8 bits for each of red, green, blue and alpha on a white page. Pages count from 0.
-- The same document gives the same PDF bytes every time: no date or other metadata is written.
+- The same document gives the same PDF bytes every time. A title, an author, a creation date and the like are written only when
+  `DocumentOptions` gives them; the clock is not read.
 
 More about both outputs, and about reading the text back from a PDF, is in [output.md](output.md) and
 [pdf-text-extraction.md](pdf-text-extraction.md).
@@ -289,4 +291,6 @@ File.WriteAllBytes(Path.Combine(outputFolder, "threads.pdf"), files[0]);
 - [fonts.md](fonts.md): registering fonts, matching, the fallback chain, what a missing character does.
 - [text-layout.md](text-layout.md): what the layout implements, how it is checked and where it stops.
 - [output.md](output.md) and [pdf-text-extraction.md](pdf-text-extraction.md): PDF and PNG, and how readers read the text back.
+- [images.md](images.md): pictures and SVG drawings.
+- [lines-and-links.md](lines-and-links.md): underlines, dashed and dotted lines, and links.
 - [reports.md](reports.md): the `Toykhan.Hattat.Reports` package, which makes a paginated document from a template and rows of data.

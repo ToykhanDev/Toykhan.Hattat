@@ -20,7 +20,8 @@ namespace Toykhan.Hattat;
 /// <b>Drawing order.</b> What is added to a page is drawn in the order in which it was added; the later lies over the earlier.
 /// </para>
 /// <para>
-/// <b>Warnings.</b> What the library has to say about the fonts of the texts of all pages is in <see cref="Warnings"/>, each once.
+/// <b>Warnings.</b> What the library has to say about the fonts of the texts of all pages,
+/// and about the parts of the SVG drawings on them that are not drawn, is in <see cref="Warnings"/>, each once.
 /// </para>
 /// <para>
 /// <b>Threads.</b> A document is set up by one thread: adding pages, and text, lines and rectangles to them, is not supported on two threads at
@@ -37,6 +38,7 @@ public sealed class Document
 
     private readonly FontCollection _fonts;
     private readonly MissingGlyphBehavior _missingGlyphs;
+    private readonly PdfInformation? _information;
     private readonly List<Page> _pages = [];
     private readonly ReadOnlyCollection<Page> _pagesView;
     private readonly List<HattatWarning> _warnings = [];
@@ -47,6 +49,9 @@ public sealed class Document
     /// <param name="options">The options. Their values are read now, and a change to the options later does not reach the document.</param>
     /// <exception cref="ArgumentNullException"><paramref name="options"/> or its <see cref="DocumentOptions.Fonts"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><see cref="DocumentOptions.MissingGlyphs"/> is not one of the defined values.</exception>
+    /// <exception cref="ArgumentException">
+    /// A text of the information of the document (<see cref="DocumentOptions.Title"/> and the fields like it) has a surrogate that has no pair.
+    /// </exception>
     public Document(DocumentOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -57,6 +62,7 @@ public sealed class Document
         }
 
         _missingGlyphs = options.MissingGlyphs;
+        _information = PdfInformation.From(options);
         _pagesView = new ReadOnlyCollection<Page>(_pages);
         _warningsView = new ReadOnlyCollection<HattatWarning>(_warnings);
     }
@@ -66,8 +72,9 @@ public sealed class Document
 
     /// <summary>
     /// What the library has to say about the fonts of the texts on all the pages (a character that no font has, a family that is not
-    /// registered, a weight or a slant that a font has no face of, a variable font), in the order in which it was first said, and each
-    /// warning once, however many texts have it. The list grows as texts are added.
+    /// registered, a weight or a slant that a font has no face of, a variable font) and about the parts of the SVG drawings on them that are not
+    /// drawn, in the order in which it was first said, and each warning once, however many texts or drawings have it. The list grows as texts and
+    /// drawings are added.
     /// </summary>
     public IReadOnlyList<HattatWarning> Warnings => _warningsView;
 
@@ -124,14 +131,16 @@ public sealed class Document
     /// <param name="stream">The stream to write to. The file is written from the position that the stream is at, in one write when it is made; the stream is neither flushed nor closed. It need not be able to seek or to tell its length.</param>
     /// <remarks>
     /// <para>
-    /// <b>What is in the file.</b> The text is text, in the order in which it is read, so that it can be selected, searched and copied, and what is read back
-    /// is what was put in: the text of the source, character for character. A tab is read as a tab and a control character as itself (though they are drawn
-    /// as a space and as nothing), and a character that no font has is drawn as the placeholder glyph of its font and is read as itself. There are two
-    /// exceptions. First, U+0000 is not in the file: most readers take it for the end of a string, so the text is read back without it. Second, a surrogate
-    /// that has no pair is not text, and is read back as U+FFFD, the replacement character. Each font that is used is in the file once, as a subset that has
-    /// the glyphs of all the pages; a font with CFF outlines (usually an <c>.otf</c> file) is written as a Type 3 font. The size of a page is written in
-    /// whole points, to the nearest (A4 is 595 x 842 pt), with what is drawn on it hanging from its top edge. No title, author, producer or date is written,
-    /// so a document gives the same bytes every time it is saved.
+    /// <b>What is in the file.</b> The text is text, in the order in which it is read, so that it can be selected, searched and copied, and what is
+    /// read back is what was put in: the text of the source, character for character. A tab is read as a tab and a control character as itself
+    /// (though they are drawn as a space and as nothing), and a character that no font has is drawn as the placeholder glyph of its font and is read
+    /// as itself. There are two exceptions. First, U+0000 is not in the file: most readers take it for the end of a string, so the text is read back
+    /// without it. Second, a surrogate that has no pair is not text, and is read back as U+FFFD, the replacement character. Each font that is used is
+    /// in the file once, as a subset that has the glyphs of all the pages; a font with CFF outlines (usually an <c>.otf</c> file) is written as a
+    /// Type 3 font. The size of a page is written in whole points, to the nearest (A4 is 595 x 842 pt), with what is drawn on it hanging from its top
+    /// edge. The title, author, subject, keywords, creator and creation date are written when the options of the document give them (see
+    /// <see cref="DocumentOptions.Title"/>); no producer is written and the clock is not read, so a document gives the same bytes every time it is
+    /// saved.
     /// </para>
     /// <para>
     /// <b>Memory.</b> The file is made in memory and then written to the stream, so while it is made it is held whole: a file of 100 MB takes more than 100 MB
@@ -149,14 +158,17 @@ public sealed class Document
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
-    /// <exception cref="InvalidOperationException">The document has no page ("A document needs at least one page."), or the drawing backend failed (it could not start the file or a page).</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The document has no page ("A document needs at least one page."), or the drawing backend failed (it could not start the file or a page, or has
+    /// not written the field of the creation date as it is expected: a wrong date is not written).
+    /// </exception>
     /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
     /// <exception cref="HattatFontException">A font cannot be subset or read by the drawing library.</exception>
     /// <exception cref="IOException">The stream failed (whatever the stream throws is thrown as it is).</exception>
     public void SavePdf(Stream stream)
     {
         var lists = ListsToSave(stream);
-        SkiaPdfWriter.Write(lists, stream);
+        SkiaPdfWriter.Write(lists, stream, _information);
     }
 
     /// <summary>
@@ -192,7 +204,10 @@ public sealed class Document
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="ArgumentException">The stream cannot be written to.</exception>
     /// <exception cref="InvalidOperationException">The document has no page ("A document needs at least one page."). These three are thrown by the call, not by the task.</exception>
-    /// <exception cref="InvalidOperationException">The drawing backend failed (it could not start the file or a page). This one is thrown by the task.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The drawing backend failed (it could not start the file or a page, or has not written the field of the creation date as it is expected). This
+    /// one is thrown by the task.
+    /// </exception>
     /// <exception cref="OperationCanceledException">The token was cancelled; no more pages are made after the one that was under way when it was.</exception>
     /// <exception cref="ObjectDisposedException">The font collection of the document has been disposed.</exception>
     /// <exception cref="HattatFontException">A font cannot be subset or read by the drawing library.</exception>
@@ -200,7 +215,7 @@ public sealed class Document
     public Task SavePdfAsync(Stream stream, CancellationToken cancellationToken = default, IProgress<int>? progress = null)
     {
         var lists = ListsToSave(stream);
-        return SkiaPdfWriter.WriteAsync(lists, stream, cancellationToken, progress);
+        return SkiaPdfWriter.WriteAsync(lists, stream, cancellationToken, progress, _information);
     }
 
     /// <summary>Draws a page as an image of 96 dpi and gives the PNG file. See <see cref="RenderPage(int, double)"/>.</summary>

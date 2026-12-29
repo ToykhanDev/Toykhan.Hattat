@@ -19,7 +19,7 @@ internal sealed class SkiaTypefaceCache : IDisposable
     private readonly Dictionary<FontFace, Entry> _entries = new(ReferenceEqualityComparer.Instance);
     private bool _disposed;
 
-    /// <summary>Makes the typefaces of all the faces that the glyph runs of the pages use.</summary>
+    /// <summary>Makes the typefaces of all the faces that the glyph runs of the pages use, those in groups too.</summary>
     /// <param name="pages">The display lists of the pages.</param>
     /// <param name="subset">Whether a typeface is a subset of its font with the glyphs that the runs use, or the whole font.</param>
     /// <exception cref="ObjectDisposedException">The font collection of a face has been disposed.</exception>
@@ -40,7 +40,7 @@ internal sealed class SkiaTypefaceCache : IDisposable
         var index = new Dictionary<FontFace, int>(ReferenceEqualityComparer.Instance);
         foreach (var page in pages)
         {
-            foreach (var item in page.Items)
+            foreach (var item in DisplayItemTree.All(page.Items))
             {
                 if (item is not GlyphRunItem { Run: var run })
                 {

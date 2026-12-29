@@ -12,7 +12,7 @@ version is a preview, the install needs `--prerelease`:
 dotnet add package Toykhan.Hattat.Reports --prerelease
 ```
 
-**Version 0.3, a first preview. The API may still change before 1.0.**
+**Version 0.3, a preview. The API may still change before 1.0.**
 
 The shop, the names and the figures in the examples are invented. The examples need `using Toykhan.Hattat;` and
 `using Toykhan.Hattat.Reports;` (the one on [formats](#values-and-formats) also needs `using System.Globalization;`), and they read
@@ -151,7 +151,7 @@ Each element has an `X` and a `Y`. `X` is the distance of its left edge from the
 | `PageNumberElement` | The page number and the number of pages, in `Pattern`. The default is `{page} / {pages}`. |
 | `LineElement` | A horizontal or a vertical line. |
 | `RectangleElement` | A rectangle, filled, outlined or both. |
-| `ImageElement` | A PNG or JPEG picture (see [Images](#images)). |
+| `ImageElement` | A PNG, JPEG or WebP picture, or an SVG drawing (see [Images](#images)). |
 
 A text element is a box with a designed `Width` and `Height`, both above 0. It has a `Style`, and its lines are set by
 `Align`, `Direction`, `VerticalAlign` (`Top` by default, or `Middle`), `Background`, `CanGrow` and `MaxLines`. A page header,
@@ -162,6 +162,8 @@ a page footer and a page number cannot grow.
 - A box that does not grow still prints at least one line, even when the first line is higher than the designed height of the box.
 - `Background` is the colour that the box is filled with before its text. When the box has grown, the fill covers the grown box, not only
   the designed height. The default is transparent.
+- `Underline` and `Strikethrough` of a `Style` draw a line under the text or through it, in the colour of the text, without any change to the
+  layout (see [Underlined and struck through text](lines-and-links.md#underlined-and-struck-through-text)).
 
 A vertical line or a rectangle with `StretchToSection` keeps its top edge, moved down by the shift of the elements above it, and its
 bottom edge moves down by the amount that the section grows. So the bottom edge keeps the distance from the bottom of the section that
@@ -176,12 +178,25 @@ the rectangle, and it is 0 by default, so a `Stroke` alone prints nothing either
 with a `StrokeWidth` above 0, or both. The example [below](#a-report-of-orders) has a grey rectangle behind the head of an
 order, and a vertical line between its labels and its values, and both stretch with the head.
 
+**Dashed and dotted.** `LineElement.Pattern` and `RectangleElement.StrokePattern` are `LinePattern.Solid` by default; `LinePattern.Dashed`,
+`LinePattern.Dotted` and `LinePattern.Custom` make dashed and dotted lines and outlines, as on a page of a document. A horizontal line starts its
+pattern at its left end, a vertical one at its top. A dashed outline has its corners filled, and each side starts and ends with a gap.
+
+A line may not be made of more than 100,000 dashes, and the check of the template says so before any row is read. A horizontal line is tried at its
+`Length`, and the top and bottom sides of an outline at the width of the rectangle. A vertical line and the left and right sides of an outline can
+grow with their section, so they are tried at the height of the page of the template, and a vertical line or side of a pattern is not drawn longer
+than that: what is below is off the page.
+
+A dotted or finely dashed outline around every row has a price: the outline is written into the file dash by dash, so a long report takes
+noticeably more time and its PDF is many times larger than with a solid outline. Both grow with the number of rows.
+
 **A rule that runs through several sections.** A vertical line in each of several sections that lie one under the other is one rule to the
 reader, such as the line between the columns of a table. Drawn as separate lines, the place where one ends and the next begins is rarely on a
 pixel of the page, and the row of pixels there is paler than the rest, so such lines are drawn as one. An opaque vertical line goes on from an
-earlier one of the same page that has the same `X`, `Thickness` and `Color`, when it begins where the earlier one ends or one unit (1/65,536 pt)
-below it: the rounding of a design in millimetres can leave that gap. A larger gap, or any overlap, is not a join, and lines of different pages
-never join. A line that is not opaque is drawn as it is.
+earlier one of the same page that has the same `X`, `Thickness`, `Color` and `Pattern`, when it begins where the earlier one ends or one unit
+(1/65,536 pt) below it: the rounding of a design in millimetres can leave that gap. A larger gap, or any overlap, is not a join, and lines of
+different pages never join. A line that is not opaque is drawn as it is. The pattern of a rule that is drawn as one line starts once, at its top;
+each part of a rule that is cut, and the line of each page, starts it again.
 
 Only the line is moved: every other element is drawn where the template puts it. In its own section, what lies under each line stays under it and
 what lies over it stays over it: a fill, text background or picture that crosses it or lies wholly inside it, a line or an outline that overlaps it
@@ -681,20 +696,29 @@ goes on to a new page.
 
 ## Images
 
-An `ImageElement` is a box with a designed `Width` and `Height`. A PNG or a JPEG picture is drawn in it, at the largest
-size that keeps its proportions and that the box allows. Where the picture stands in the box when the box has room over
+An `ImageElement` is a box with a designed `Width` and `Height`. A PNG, JPEG or WebP picture, or an SVG drawing, is drawn in it, by default at
+the largest size that keeps its proportions and that the box allows. Where the image stands in the box when the box has room over
 is given by `Align`. The default is the middle.
 
+- `Fit` is `ImageFit.Contain` by default, which keeps the proportions and shows all of the image. `ImageFit.Cover` keeps the proportions and fills
+  the box, and what reaches beyond it is cut off (`Align` says which part is kept). `ImageFit.Stretch` gives the image the size of the box.
+- `Opacity` fades the image, from 0 (it is not seen) to 1 (the default). A value outside that range is an error of the template.
 - `Key` names an image that is the same in every row. `Column` names a column whose value is the key of the image. Give
   exactly one of them.
 - `ReportOptions.Images` gives the image for a key, or null when there is none. A key is asked for once in a report, and
   the picture is written to the file once.
 - An empty value draws nothing and gives no warning. A key that has no image draws nothing and gives a `MissingImage` warning.
 - `Grayscale` draws the picture in grey tones. Its transparency is kept.
-- A picture that is cut, or has a damaged header, or that is not a PNG or a JPEG, is refused when it is loaded with `DocumentImage.Load`, which throws
-  a `HattatImageException`. So is a PNG with a block of its pixels or of its palette that fails its check sum (a block of another kind, a comment for
-  example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found; the picture is then wrong
-  where the damage is.
+- A picture that is cut, or has a damaged header, or that is not a PNG, a JPEG or a WebP, is refused when it is loaded with `DocumentImage.Load`,
+  which throws a `HattatImageException`. So is a PNG with a block of its pixels or of its palette that fails its check sum (a block of another kind, a
+  comment for example, is not checked). A JPEG has no check sum, so damage to its coded data that leaves the file whole is not found; the picture is
+  then wrong where the damage is.
+- An SVG drawing is loaded with `DocumentImage.LoadSvg` and is given by `ReportOptions.Images` as a picture is, a logo in a page header for
+  example. It is drawn as vector paths. What is not supported in it is left out or drawn in a simpler way: the report gives an
+  `ImagePartNotDrawn` warning for the element (it has parts that are not drawn, or not as the file says), and `Document.Warnings` says which
+  feature it is. A line that only the box stretches unevenly (`ImageFit.Stretch`) is drawn with one width, and that is told only by
+  `Document.Warnings`: the report has no warning for it. A drawing whose lines would have too many dashes in the box of an element, or that is
+  too much work to draw in it, stops the report with a `HattatImageException` (see [SVG drawings](images.md#svg-drawings)).
 
 <!-- sample: report-pictures -->
 ```csharp
@@ -803,10 +827,71 @@ In the example the logo is drawn in grey tones, and each book has the cover that
 which is in the file once. The key of the fourth book has no picture, which is a `MissingImage` warning, and the fifth book has no key, which draws
 nothing and says nothing.
 
+## Document information
+
+`ReportOptions.Title`, `Author`, `Subject`, `Keywords`, `Creator` and `Created` are what a PDF viewer shows about the file. They are given to
+the document of the report as they are, and they are the fields of `DocumentOptions` of the same names (see
+[output.md](output.md#document-information)): a field that is null is not written, and the report never reads the clock, so the same input
+gives the same file.
+
+<!-- sample: report-information -->
+```csharp
+using var fonts = new FontCollection();
+fonts.AddFile(Path.Combine(fontFolder, "NotoSans-Regular.ttf"));
+fonts.SetFallback("Noto Sans");
+
+var template = new ReportTemplate
+{
+    PageSize = PageSize.A5,
+    MarginLeft = Length.Mm(15),
+    MarginTop = Length.Mm(15),
+    MarginRight = Length.Mm(15),
+    MarginBottom = Length.Mm(15),
+    Sections =
+    [
+        new ReportSection
+        {
+            Kind = ReportSectionKind.Detail,
+            Height = Length.Mm(7),
+            Elements =
+            [
+                new ColumnElement
+                {
+                    Column = "title",
+                    Width = Length.Mm(80),
+                    Height = Length.Mm(6),
+                    Style = new TextStyle { FontFamily = "Noto Sans" },
+                },
+            ],
+        },
+    ],
+};
+var data = new ReportData(["title"], [["Atlas of Quiet Harbours"]]);
+
+// What a PDF viewer shows about the file. A field that is not given is not written, and the clock is never read.
+var options = new ReportOptions
+{
+    Fonts = fonts,
+    Title = "Order 481",
+    Author = "The Quiet Shelf Bookshop",
+    Subject = "Books ordered by A. Reader",
+    Keywords = "books, order 481",
+    Creator = "Order desk",
+    Created = new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.FromHours(3)),
+};
+
+var result = Report.Render(template, data, options);
+using (var pdf = File.Create(Path.Combine(outputFolder, "information.pdf")))
+{
+    result.Document.SavePdf(pdf);
+}
+```
+
 ## Warnings and errors
 
-`ReportResult.Warnings` says what the report has to say about its data and its template. What the fonts need is said by
-`Document.Warnings`. A warning is given once for each kind of warning and element, with the number of times it happened.
+`ReportResult.Warnings` says what the report has to say about its data and its template. What the fonts need, and which features of the SVG
+drawings are not drawn, is said by `Document.Warnings`. A warning is given once for each kind of warning and element, with the
+number of times it happened.
 The exceptions are `MissingColumn` and `MissingParameter`: each is given once for each name, however many elements use that name, and its
 place is the first one that met it. A warning never contains a value of a row. A warning does not stop the report.
 
@@ -816,6 +901,7 @@ place is the first one that met it. A warning never contains a value of a row. A
 | `MissingParameter` | A parameter that the template uses is not given. Its value is empty. |
 | `NotANumber` | A value that is summed is not a finite number. It is left out of the sum. |
 | `MissingImage` | The images have no image for a key. Nothing is drawn. |
+| `ImagePartNotDrawn` | An image has parts that are not drawn, or not as the file says (an SVG drawing). `Document.Warnings` says which. |
 | `TextCut` | A text is cut with an ellipsis, because it is wider than its box or has more lines than can be printed. Blank lines are not a cut. |
 | `SectionTooTall` | A section is taller than the body of a page. It is printed on an empty page anyway, and may go beyond the body. |
 | `RepeatedHeaderDropped` | A repeated header is left off a page, because it does not fit there. |
@@ -865,7 +951,7 @@ foreach (var warning in result.Warnings)
     Console.WriteLine($"{warning.Kind} at {warning.Path} ({warning.Count}): {warning.Message}");
 }
 
-// What the fonts have to say (a character that no font has, for example) is in the warnings of the document.
+// What the fonts and the drawings have to say (a character that no font has, for example) is in the warnings of the document.
 foreach (var warning in result.Document.Warnings)
 {
     Console.WriteLine($"{warning.Kind}: {warning.Message}");
@@ -888,9 +974,12 @@ The errors that stop a report are these:
   is null when the error is not about one row. `Column` is the name of the column, and it is null when there is none. The message never
   gives a value.
 - `ArgumentException` (and the exceptions derived from it, such as `ArgumentNullException`): an argument or an option is missing or is not
-  right.
+  right. So is a text of the information of the document (`ReportOptions.Title` and the fields like it) that has a surrogate that has no pair.
 - `OperationCanceledException`: the `CancellationToken` that `Report.Render` was given was cancelled. It is looked at between rows and between
   pages.
+- `HattatImageException`: the lines of an SVG drawing would have too many dashes in the box of an image element, or the drawing is too much
+  work to draw in it: too many shapes lie over each other, or too many of their edges cross the same rows (see
+  [SVG drawings](images.md#svg-drawings)). The message begins with the path of the element.
 - `HattatFontException`: a character of a text has no glyph in any font, and `ReportOptions.MissingGlyphs` is `ThrowException`. The
   exception names the character. With the default (`WarnAndUsePlaceholder`), the placeholder is drawn and a warning is put in
   `Document.Warnings`; `UsePlaceholderSilently` draws it and says nothing.
@@ -966,9 +1055,9 @@ The two errors of the template above are in one exception: the font family `Gara
 - Striped rows (a different colour for every other row).
 - A note that marks a document as cut.
 - A template that is read from a JSON file. A template is a C# object.
+- A link element in a template. A link is added after `Report.Render`, with `Page.AddLink` on a page of `ReportResult.Document.Pages`.
 - Averages, minimums and maximums. Only `Sum` and `Count` are available.
-- SVG, WebP, QR codes and bar codes. Only PNG and JPEG pictures are available.
-- Dashed lines and underlined text.
+- QR codes and bar codes.
 - Several copies of a report in one file, and page numbers that restart for each document in a file. `{page}` counts the
   pages of the report.
 - Conditional printing. A section is printed or not with its `Print` property.

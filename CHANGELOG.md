@@ -7,6 +7,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [0.3.0-alpha.2] - 2026-12-29
+
+### Added
+
+- Dashed and dotted lines and outlines: `LinePattern.Dashed`, `LinePattern.Dotted` and `LinePattern.Custom` for a new overload of
+  `Page.AddLine` and for `Rectangle.StrokePattern`. The corners of a dashed outline are always filled.
+- Underlined and struck through text: `TextStyle.Underline` and `TextStyle.Strikethrough`, placed as the font of the style says, in the
+  color of the text and without any change to the layout.
+- Links: `Page.AddLink` with a `LinkArea` makes an area of the PDF lead to an `http`, `https`, `mailto` or `tel` address. Characters outside
+  ASCII are percent encoded, and a server name is written in punycode.
+- Document information in the PDF: `DocumentOptions.Title`, `Author`, `Subject`, `Keywords`, `Creator` and `Created`. A field that is not given is
+  not written, and the date is written in UTC, so that the file does not depend on the time zone of the machine.
+- WebP pictures (of an animated one the first frame).
+- `ImageBox.Fit`: a picture can cover its box, with what reaches beyond it cut off, or be stretched to it. `ImageBox.Opacity` fades a picture.
+- SVG drawings: `DocumentImage.LoadSvg` reads the shapes, groups and styles of a drawing, and `Page.AddImage` puts it on a page as vector paths.
+  What is not supported is named in a warning (`HattatWarningKind.SvgFeatureNotSupported`, `DocumentImage.Warnings`), or fails the reading with
+  `SvgOptions.ThrowOnUnsupported`. A drawing that is too much work to draw in its box (about a minute or more for a page image of an A4 page,
+  longer on a larger page) is refused with a `HattatImageException`.
+- The sample program (`samples/HelloHattat`) makes the invoice of an invented bookshop, with an SVG logo, underlined and dashed lines, a link and
+  document information.
+- In a report template, `LineElement.Pattern`, `RectangleElement.StrokePattern`, `ImageElement.Fit` and `ImageElement.Opacity`. An SVG drawing with
+  parts that are not drawn, or not as the file says, is a `ReportWarningKind.ImagePartNotDrawn` warning of the report.
+- The information of the PDF of a report: `ReportOptions.Title`, `Author`, `Subject`, `Keywords`, `Creator` and `Created`.
+
+### Changed
+
+- Two pictures that were loaded from the same bytes are written into a PDF file once.
+
 ### Fixed
 
 - A `TextStyle.Language` that has not the form of a language tag that the library takes is treated as no language, instead of being handed to
