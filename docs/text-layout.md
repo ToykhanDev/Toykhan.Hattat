@@ -105,3 +105,6 @@ The library does not do the following, and does not pretend to:
   that is cut) it cuts between the clusters that HarfBuzz reports for the shaped text. For most text they are the same as grapheme
   clusters, but not for all of it.
 - **No tab stops.** A tab is one space (see above).
+- **A cut line is read without what is before it.** The direction of the text of a line that is cut is worked out from that line and the
+  direction of the paragraph, not from the letters of the lines before it, so it can be seen in another order than the whole line. In a
+  right-to-left paragraph that has Arabic letters on an earlier line, `1+2` is seen as `2+1` on a whole line and as `1+2` on a cut one.

@@ -7,7 +7,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
-## [0.3.0-alpha.1] - 2026-12-18
+### Fixed
+
+- A `TextStyle.Language` that has not the form of a language tag that the library takes is treated as no language, instead of being handed to
+  the shaping engine, which keeps every different value until the process ends. Among such values are those with a locale suffix (`tr.UTF-8`,
+  `ro_RO@euro`) or a space at the end, tags that begin with `x-` or `i-`, and values longer than 35 characters.
+- Control and format characters, line separators and lone surrogates in a font family name are shown as U+FFFD in warnings and error
+  messages; the name itself is kept and matched as it is.
+
+## [0.3.0-alpha.1] - 2026-12-23
 
 ### Added
 
@@ -34,7 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 - The two packages, `Toykhan.Hattat` and `Toykhan.Hattat.Reports`, are of one version, and the package of the reports depends on the library of
   exactly that version.
 
-## [0.1.0] - 2026-12-18
+## [0.1.0] - 2026-12-23
 
 ### Added
 

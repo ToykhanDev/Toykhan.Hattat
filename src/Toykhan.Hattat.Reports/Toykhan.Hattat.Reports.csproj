@@ -33,6 +33,11 @@
     <PackageReference Include="Nerdbank.GitVersioning" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- One internal helper of the library is compiled here as well, so that both write a name in a message the same way. -->
+  <ItemGroup>
+    <Compile Include="..\Toykhan.Hattat\MessageText.cs" Link="MessageText.cs" />
+  </ItemGroup>
+
   <!-- The package has its readme and the license of the project, and nothing of third parties: the Unicode tables and the native libraries, and the
        notices that go with them, are in Toykhan.Hattat, which the package depends on and does not carry. -->
   <ItemGroup>

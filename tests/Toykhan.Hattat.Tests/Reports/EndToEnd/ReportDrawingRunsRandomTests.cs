@@ -350,7 +350,7 @@ public sealed partial class ReportDrawingTests
 
     // How far the ink of a run goes above its baseline and below it, each as a whole number of 1/64 pt taken outward (the page counts in them): the
     // bounds of each glyph, as HarfBuzz gives them in the units of the font, are scaled to the size of the run and moved up by the offset that the
-    // run gives the glyph. A glyph that has no outline (a space) has no ink; a run of such glyphs has none.
+    // run gives the glyph. A glyph that has no box (a space) has no ink; a run of such glyphs has none.
     private static (long Up, long Down)? InkOf(GlyphRun run)
     {
         using var lease = run.Face.Acquire();
@@ -367,7 +367,8 @@ public sealed partial class ReportDrawingTests
             down = Math.Max(down, -run.Y[glyph] - ((extents.YBearing + extents.Height) * perUnit));
         }
 
-        // A thousandth of a step is taken off before the rounding, so that the noise of a float that holds a whole number of steps does not widen it.
+        // A thousandth of a step is taken off before the rounding, so that the noise of the double product of the scale and of the float offsets does
+        // not widen a bound that is a whole number of steps.
         return double.IsNegativeInfinity(up) ? null : ((long)Math.Ceiling((up * 64) - (1.0 / 1024)), (long)Math.Ceiling((down * 64) - (1.0 / 1024)));
     }
 

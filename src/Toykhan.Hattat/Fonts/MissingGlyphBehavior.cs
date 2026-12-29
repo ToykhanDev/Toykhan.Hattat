@@ -5,7 +5,8 @@ public enum MissingGlyphBehavior
 {
     /// <summary>
     /// Draws the placeholder glyph of the font that was asked for (its glyph 0, often an empty box) and adds a
-    /// <see cref="HattatWarningKind.MissingGlyph"/> warning, once for each different character. This is the default.
+    /// <see cref="HattatWarningKind.MissingGlyph"/> warning, once for each different character. This is the default. A combining
+    /// mark that is missing from the fallback font that draws its letter has the placeholder glyph of that fallback font.
     /// </summary>
     WarnAndUsePlaceholder,
 

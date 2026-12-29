@@ -11,7 +11,7 @@ public class HangGuardTests
 {
     private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(200);
 
-    // A scheduler that keeps what is queued and never runs it: a pool that has no thread to take the work up.
+    // A scheduler that keeps what is queued and never runs it: work that no thread takes up.
     private sealed class KeepingScheduler : TaskScheduler
     {
         public ConcurrentQueue<Task> Kept { get; } = new();
@@ -21,6 +21,22 @@ public class HangGuardTests
         protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
 
         protected override IEnumerable<Task> GetScheduledTasks() => Kept.ToArray();
+    }
+
+    // A scheduler that keeps the options that a task was made with, and runs the task at once on the thread that queues it.
+    private sealed class OptionsScheduler : TaskScheduler
+    {
+        public ConcurrentQueue<TaskCreationOptions> Options { get; } = new();
+
+        protected override void QueueTask(Task task)
+        {
+            Options.Enqueue(task.CreationOptions);
+            TryExecuteTask(task);
+        }
+
+        protected override bool TryExecuteTaskInline(Task task, bool taskWasPreviouslyQueued) => false;
+
+        protected override IEnumerable<Task> GetScheduledTasks() => [];
     }
 
     // A scheduler that runs each task at once on a thread of its own: the start does not depend on the pool, which is busy in a full run.
@@ -105,6 +121,27 @@ public class HangGuardTests
         Assert.Contains("The Lost Call did not come to an end within", failure.Message, StringComparison.Ordinal);
         Assert.Contains("never began", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("managed thread", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_call_runs_on_a_thread_that_is_not_one_of_the_pool()
+    {
+        Assert.False(HangGuard.Run("Where", () => Thread.CurrentThread.IsThreadPoolThread));
+    }
+
+    // A full pool would starve the other tests, so that it is not filled here. The default scheduler gives a task that is made as long
+    // running a thread of its own and never puts it in the queue of the pool: such a call begins however busy the pool is.
+    [Fact]
+    public void A_call_is_queued_as_long_running_so_that_it_does_not_wait_for_the_pool()
+    {
+        var scheduler = new OptionsScheduler();
+
+        Assert.Equal(
+            1,
+            HangGuard.Run("Options", () => 1, TimeSpan.FromSeconds(30), new HangState(), scheduler, _ => "No dump."));
+
+        var options = Assert.Single(scheduler.Options);
+        Assert.True(options.HasFlag(TaskCreationOptions.LongRunning), $"The work was queued as {options}.");
     }
 
     [Fact]

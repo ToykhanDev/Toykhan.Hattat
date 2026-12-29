@@ -460,16 +460,18 @@ check "a link whose target has the private word is rejected in the tree" 1 "forb
 check_absent "and the scan of the tree does not print the name of the link either" "$secret"
 reset_tree
 
-# 25. A scan that fails because git did (here there is no repository for git grep to read) does not say that the pattern list is at fault: it
-# cannot know which of the two it was. The message names the tool and its exit status, and neither part of it is the pattern list.
+# 25. A scan that git grep could not carry out says why: a list with an expression that git grep cannot use, or git itself (here there is no
+# repository for it to read). The message names the tool and its exit status, and neither part of it is the pattern list.
 mkdir -p "$work/not-a-repository"
 out=$(cd "$work/not-a-repository" && HATTAT_FORBIDDEN_PATTERNS=$harmless bash "$repo/tools/check-forbidden.sh" --staged 2>&1); rc=$?
 check "a git that fails makes the scan fail with exit 2" 2 "the scan could not run: git grep failed with exit status"
-check_absent "and the message does not blame the list of patterns" "cannot be applied"
+check "and the message says that git failed, not the list of patterns" 2 "The failure is git's"
+check_absent "and it does not say that a pattern is at fault" "git grep cannot use"
 HATTAT_FORBIDDEN_PATTERNS=$invalid run bash tools/check-forbidden.sh --staged
 check "a pattern list that git grep cannot read says that the scan could not run" 2 "the scan could not run"
+check "and that an expression of the list is what git grep cannot use" 2 "An expression of the pattern list is one that git grep cannot use"
+check_absent "and it does not say that git failed" "The failure is git's"
 check_absent "and it does not print the pattern list either" "$secret"
-check_absent "or claim that the list is what failed" "cannot be applied"
 
 # 26. Tree lines: "tree [!path ...] => expression". The expression is looked for in the files as they are now (--staged and --all): in the
 # contents of the text files, in the names and in the targets of the links. It is not looked for in the history (--range). Each !path leaves a
@@ -882,6 +884,24 @@ for list in "$word" "$tree_list"; do
     HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --all
     check_count "--all: and the four links that are not tracked are found once each" "forbidden pattern in symbolic link target" 4
     check "--all: an untracked link with a double quote in its name has its target read" 1 "forbidden pattern in symbolic link target: l\"k"
+done
+reset_tree
+
+# The same for a name with a control character in it: a newline, and the byte 1.
+newline_link=$'l\nk'; control_link=$'l\001k'
+ln -s "/srv/$word/notes" "$newline_link"; ln -s "/srv/$word/notes" "$control_link"
+git add -- "$newline_link" "$control_link"
+for list in "$word" "$tree_list"; do
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --staged
+    check_count "--staged: two links with a control character in their names are found once each" "forbidden pattern in symbolic link target" 2
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --all
+    check_count "--all: and so by the scan of the tree" "forbidden pattern in symbolic link target" 2
+    check "--all: the one with the byte 1 by its name" 1 "forbidden pattern in symbolic link target: $control_link"
+done
+git rm -q --cached -- "$newline_link" "$control_link"
+for list in "$word" "$tree_list"; do
+    HATTAT_FORBIDDEN_PATTERNS=$list run bash tools/check-forbidden.sh --all
+    check_count "--all: and both when they are not tracked" "forbidden pattern in symbolic link target" 2
 done
 reset_tree
 

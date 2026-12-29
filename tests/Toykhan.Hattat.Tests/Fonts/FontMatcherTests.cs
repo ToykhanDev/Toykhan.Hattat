@@ -208,7 +208,7 @@ public class FontMatcherTests
             font = lease.HbFont;
             DisposeOnAnotherThread(face);
 
-            Assert.NotEqual(IntPtr.Zero, font.Handle); // the disposal waits for the lease: the font is still there for the lookup
+            Assert.NotEqual(IntPtr.Zero, font.Handle); // the destruction is deferred until the lease is returned: the font is still there
         });
 
         Assert.True(reachedTheNativeCall);

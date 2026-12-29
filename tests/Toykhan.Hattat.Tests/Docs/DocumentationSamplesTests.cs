@@ -116,9 +116,11 @@ public sealed partial class DocumentationSamplesTests
         }
     }
 
-    // A fence after a quote mark, after a list marker or after a tab is a fence for a renderer of markdown too, and the block that it opens is shown as code of the language that it names: for C#, a block that
-    // nobody has compiled. The lock does not know what the quote or the list takes off each line of such a block, so it does not read the block: it reports it, and asks for the fence at the top level of the
-    // page. The blocks that come after it are read as before.
+    // A fence after a quote mark or after a list marker is a fence for a renderer of markdown too, and the block that it opens is shown as code of
+    // the language that it names: for C#, a block that nobody has compiled. A fence after a tab is one in a list item; at the top level of the page
+    // the tab makes a line of an indented block of code, which is no fence. The lock does not know what a container takes off each line of such a
+    // block, nor whether a tab is in one, so it does not read the block: it reports it, and asks for the fence at the top level of the page. The
+    // blocks that come after it are read as before.
     [Theory]
     [InlineData("> ```csharp", "> var a = 1;", "> ```")]
     [InlineData(">```csharp", ">var a = 1;", ">```")]
@@ -939,8 +941,11 @@ public sealed partial class DocumentationSamplesTests
     // - It takes any number of spaces before a fence. A renderer takes four at the top level for an indented block of code, and in a list item for a fence; the lines of a page do not say which of the two it is.
     // - A fence that only spaces come before ends where a fence at the top level does, at the end of the document if nothing closes it; a renderer ends the block of a list item with the item, so a block of C# after
     //   a block that a list item leaves open is one that the lock does not find.
-    // - A fence that a quote mark, a list marker or a tab comes before opens a block in a quote or a list item. It is found and not read: what the container takes off each line of the code is not known here, so
-    //   there is no code and no sample (InContainer). A line of the container that has the same fence closes it (see EndOfBlockInContainer); if the container ends before there is one, the block covers its opening line only.
+    // - A fence that a quote mark, a list marker or a tab comes before opens a block in a quote or a list item. It is found and not read: what the
+    //   container takes off each line of the code is not known here, so there is no code and no sample (InContainer). A tab at the top level of the
+    //   page makes an indented block of code and no fence for a renderer; the lock takes it for one all the same, and so reports more than it has to,
+    //   not less. A line of the container that has the same fence closes it (see EndOfBlockInContainer); if the container ends before there is one,
+    //   the block covers its opening line only.
     // - A container is read roughly, so a block in one may end early or late. The quote marks of a line are counted, so the depth of a quote is known; the width of the indentation of a list item is not, and the items of a
     //   list in a quote are not told apart. A block of C# that lies between the end that the lock finds for such a block and the end that a renderer finds for it is not found.
     // - A block that a page writes in HTML (<pre>) is not read.

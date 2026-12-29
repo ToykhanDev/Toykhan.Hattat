@@ -871,6 +871,7 @@ echo "$PWD" >> "$FAKE_DOTNET_LOG"
 if [ "$FAKE_SIGNAL" != none ] && [ ! -f "$FAKE_DOTNET_LOG.signalled" ]; then
     : > "$FAKE_DOTNET_LOG.signalled"
     kill -s "$FAKE_SIGNAL" "$PPID"
+    exit 1 # as a "dotnet" that the signal stopped too (Ctrl-C reaches both)
 fi
 exit 0
 EOF
@@ -891,6 +892,7 @@ for shell in sh bash; do
         rm -f "$smoke_log" "$smoke_log.signalled"
         PATH="$fake_dotnet:$PATH" FAKE_DOTNET_LOG=$smoke_log FAKE_SIGNAL=$signal SMOKE_FONT="$work/smoke-font.ttf" run "$shell" "$smoke" "$work/smoke-feed" net8.0 net10.0
         check "$signal ends the smoke test under $shell with the status $expected" "$expected"
+        check_absent "after $signal no failure of a framework is reported ($shell)" "FAILED on"
 
         runs=$(wc -l < "$smoke_log" | tr -d ' ')
         if [ "$runs" -eq 1 ]; then

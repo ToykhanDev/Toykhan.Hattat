@@ -189,6 +189,21 @@ public class ShapedParagraphTests
         Assert.Equal(HattatWarningKind.MissingGlyph, Assert.Single(warnings).Kind);
     }
 
+    // A mark that the font of its letter lacks is missing in that font: the placeholder is that font's, not that of the font asked for.
+    [Fact]
+    public void A_mark_that_the_fallback_font_of_its_letter_lacks_has_the_placeholder_of_that_font()
+    {
+        using var fonts = TestCollections.LatinArabic();
+        var warnings = new List<HattatWarning>();
+
+        // Noto Sans Arabic, which is asked for, has no 'a' and has the fatha; Noto Sans has the 'a' and not the fatha.
+        var run = Assert.Single(Shape(fonts, "a\u064E", warnings, family: ArabicFamily).Items).Run;
+
+        Assert.Equal(Latin, Family(run.Face));
+        Assert.Contains((ushort)0, run.GlyphIds);
+        Assert.Contains($"the placeholder glyph of '{Latin}' is used", Assert.Single(warnings).Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Silent_placeholder_adds_no_warning()
     {

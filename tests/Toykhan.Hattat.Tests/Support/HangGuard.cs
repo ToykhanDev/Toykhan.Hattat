@@ -12,11 +12,12 @@ internal sealed class HangState
 }
 
 /// <summary>
-/// Makes work that does not come to an end fail a test instead of holding up the whole run: the work is done on a thread of the
-/// pool, and the test waits for it up to <see cref="Limit"/>. A thread that does not end cannot be stopped, so it goes on running
-/// until the process ends, and the calls after it fail at once and do not start another. The failure says how the call stood (whether
-/// it began, and on which thread), how the pool and the garbage collector stood, and where a dump of the process is
-/// (see <see cref="HangDumps"/>).
+/// Makes work that does not come to an end fail a test instead of holding up the whole run: the work is done on a background thread
+/// of its own, and the test waits for it up to <see cref="Limit"/>. The thread is not one of the pool: in a full run the pool may have
+/// no thread to spare for a long time, and a call that only waits for one would count as hung, which the state of the process then
+/// holds against every call after it. A thread that does not end cannot be stopped, so it goes on running until the process ends, and
+/// the calls after it fail at once and do not start another. The failure says how the call stood (whether it began, and on which
+/// thread), how the pool and the garbage collector stood, and where a dump of the process is (see <see cref="HangDumps"/>).
 /// </summary>
 internal static class HangGuard
 {
@@ -36,6 +37,7 @@ internal static class HangGuard
 
     /// <summary>
     /// The form that the tests of this class drive: the limit, the state, the scheduler that the work is queued on, and the dump are given.
+    /// The work is queued as long running, which makes the default scheduler start a thread for it instead of queuing it on the pool.
     /// </summary>
     internal static T Run<T>(
         string what,
@@ -57,7 +59,7 @@ internal static class HangGuard
                 return work();
             },
             CancellationToken.None,
-            TaskCreationOptions.DenyChildAttach,
+            TaskCreationOptions.DenyChildAttach | TaskCreationOptions.LongRunning,
             scheduler);
 
         // The wait handle, not Task.Wait: an exception of the work is not wrapped in an AggregateException.

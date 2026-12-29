@@ -646,6 +646,23 @@ public class DocumentTests
         Assert.Throws<ObjectDisposedException>(() => page.AddText(Box("a")));
     }
 
+    // Only text needs the fonts, so what the documentation of Dispose says of drawing and saving is said of a document that has text.
+    [Fact]
+    public void A_document_that_has_no_text_is_drawn_and_saved_after_the_collection_is_disposed()
+    {
+        var fonts = TestFonts.Collection();
+        var document = NewDocument(fonts);
+        var page = document.AddPage(PageSize.A4, Length.Mm(10));
+        page.AddLine(Length.Pt(0), Length.Pt(0), Length.Pt(10), Length.Pt(10), Length.Pt(1), Color.Black);
+        fonts.Dispose();
+        using var stream = new MemoryStream();
+
+        document.SavePdf(stream);
+
+        Assert.NotEqual(0, stream.Length);
+        Assert.NotEmpty(document.RenderPage(0));
+    }
+
     // ---- a layout that is made already -----------------------------------------------------------------------------
 
     [Fact]

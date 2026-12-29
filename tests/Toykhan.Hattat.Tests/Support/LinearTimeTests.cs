@@ -42,6 +42,17 @@ public class LinearTimeTests
 
     private static int[] Items(int size) => new int[size];
 
+    // A pool that has no thread to spare would leave a run queued until its limit is over, and the test would say that it did not end.
+    [Fact]
+    public void The_runs_do_not_wait_for_a_thread_of_the_pool()
+    {
+        var onPool = false;
+
+        LinearTime.Measure(1_000, Items, _ => onPool |= Thread.CurrentThread.IsThreadPoolThread);
+
+        Assert.False(onPool);
+    }
+
     [Fact]
     public void Linear_work_passes_and_its_results_are_returned()
     {

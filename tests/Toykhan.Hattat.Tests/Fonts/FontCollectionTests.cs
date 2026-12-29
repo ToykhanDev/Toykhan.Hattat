@@ -759,6 +759,18 @@ public class FontCollectionTests
         }
     }
 
+    // The two lists are names and hold no native object, so they stay readable.
+    [Fact]
+    public void Families_and_Fallback_can_still_be_read_after_Dispose()
+    {
+        var fonts = Collection(Regular);
+        fonts.SetFallback("Noto Sans");
+        fonts.Dispose();
+
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Families);
+        OrdinalAssert.Equal(new[] { "Noto Sans" }, fonts.Fallback);
+    }
+
     [Fact]
     public void Dispose_closes_the_collection_and_may_be_repeated()
     {

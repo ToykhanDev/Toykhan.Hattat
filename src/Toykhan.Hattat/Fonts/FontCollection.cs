@@ -35,7 +35,9 @@ namespace Toykhan.Hattat;
 /// </para>
 /// <para>
 /// <b>Disposing.</b> <see cref="Dispose"/> releases the native font objects. A layout or document that is using a face at
-/// that moment finishes the step it is in; any later use of the collection throws <see cref="ObjectDisposedException"/>.
+/// that moment finishes the step it is in. After it, adding a font, <see cref="SetFallback"/>, laying out text with the
+/// collection, putting a finished layout of it on a page, and drawing or saving a page or a document that has text throw
+/// <see cref="ObjectDisposedException"/>; <see cref="Families"/> and <see cref="Fallback"/> can still be read.
 /// </para>
 /// </remarks>
 public sealed class FontCollection : IDisposable
@@ -102,7 +104,8 @@ public sealed class FontCollection : IDisposable
 
     /// <summary>
     /// Registers every face of the font file in <paramref name="stream"/>, which is read from its current position to the
-    /// end. The stream is not closed: the caller disposes it when it no longer needs it. The first face registered for a family, weight and italic is kept; a later one is ignored.
+    /// end. The stream is not closed: the caller disposes it when it no longer needs it.
+    /// The first face registered for a family, weight and italic is kept; a later one is ignored.
     /// </summary>
     /// <param name="stream">A readable stream of a font file (TrueType or OpenType, or a font collection).</param>
     /// <returns>
@@ -129,7 +132,8 @@ public sealed class FontCollection : IDisposable
     }
 
     /// <summary>
-    /// Registers every face of a font file. The bytes are copied, so the caller may reuse its buffer. The first face registered for a family, weight and italic is kept; a later one is ignored.
+    /// Registers every face of a font file. The bytes are copied, so the caller may reuse its buffer.
+    /// The first face registered for a family, weight and italic is kept; a later one is ignored.
     /// </summary>
     /// <param name="data">The bytes of a font file (TrueType or OpenType, or a font collection).</param>
     /// <returns>
@@ -196,7 +200,10 @@ public sealed class FontCollection : IDisposable
                 }
 
                 var registered = FindFamily(_families, family)
-                    ?? throw new ArgumentException($"No font of the family '{family}' is registered, so it cannot be used as a fallback. Add a font of that family first.", nameof(families));
+                    ?? throw new ArgumentException(
+                        $"No font of the family '{MessageText.Name(family)}' is registered, so it cannot be used as a fallback. "
+                        + "Add a font of that family first.",
+                        nameof(families));
                 if (FindFamily(chain, registered) is null)
                 {
                     chain.Add(registered);
@@ -209,7 +216,9 @@ public sealed class FontCollection : IDisposable
 
     /// <summary>
     /// Releases the native font objects. A face that is being used by another thread at that moment is released when that
-    /// use ends. Any later use of the collection throws <see cref="ObjectDisposedException"/>. May be called more than once.
+    /// use ends. After it, adding a font, <see cref="SetFallback"/>, laying out text with the collection, putting a finished
+    /// layout of it on a page, and drawing or saving a page or a document that has text throw <see cref="ObjectDisposedException"/>;
+    /// <see cref="Families"/> and <see cref="Fallback"/> can still be read. May be called more than once.
     /// </summary>
     public void Dispose()
     {
@@ -350,7 +359,8 @@ public sealed class FontCollection : IDisposable
         if (_matcher is not null)
         {
             throw new InvalidOperationException(
-                "The font collection is already in use for laying out text, so fonts can no longer be added and the fallback chain can no longer be changed. Set the collection up before its first use.");
+                "The font collection is already in use for laying out text, so fonts can no longer be added and the fallback chain "
+                + "can no longer be changed. Set the collection up before its first use.");
         }
     }
 }

@@ -91,7 +91,8 @@ internal sealed class FaceChain
         {
             warnings.Add(new HattatWarning(
                 HattatWarningKind.FontFamilyNotFound,
-                $"No font of the family '{style.FontFamily}' is registered; the first family of the fallback chain, '{FontMetadataReader.Read(primary).Family}', is used instead."));
+                $"No font of the family '{MessageText.Name(style.FontFamily)}' is registered; the first family of the fallback chain, "
+                + $"'{MessageText.Name(FontMetadataReader.Read(primary).Family)}', is used instead."));
         }
 
         return new FaceChain(style, fonts, warnings, faces.ToArray(), substitutions.ToArray());
@@ -195,14 +196,16 @@ internal sealed class FaceChain
             var metadata = FontMetadataReader.Read(face);
             _warnings.Add(new HattatWarning(
                 HattatWarningKind.FontWeightSubstituted,
-                $"The font family '{metadata.Family}' has no {Describe(_style.Weight, _style.Italic)}; the {Describe(metadata.Weight, metadata.Italic)} is used instead."));
+                $"The font family '{MessageText.Name(metadata.Family)}' has no {Describe(_style.Weight, _style.Italic)}; "
+                + $"the {Describe(metadata.Weight, metadata.Italic)} is used instead."));
         }
 
         if (_fonts.IsVariable(face))
         {
             _warnings.Add(new HattatWarning(
                 HattatWarningKind.VariableFontDefaultInstance,
-                $"The font '{FontMetadataReader.Read(face).Family}' is a variable font; its default instance is used, and no other instance of it is chosen."));
+                $"The font '{MessageText.Name(FontMetadataReader.Read(face).Family)}' is a variable font; "
+                + "its default instance is used, and no other instance of it is chosen."));
         }
     }
 
