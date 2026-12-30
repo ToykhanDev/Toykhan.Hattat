@@ -274,21 +274,81 @@ public class LinearTimeTests
 
     // The rule by itself, on both sides of each of its edges. The measurements above cannot hold the edge of "far above" closely, as a ratio that is
     // near it would depend on how busy the machine is. The numbers are written out, so that a change of a constant is seen here.
+    // The seconds are those since the first measurement began: after three minutes no further measurement is started, but for the second one.
     [Theory]
-    [InlineData(25.0, 25, 1, false)]
-    [InlineData(25.01, 25, 1, true)]
-    [InlineData(1000.0, 25, 1, true)]
-    [InlineData(50.0, 25, 2, true)]
-    [InlineData(50.01, 25, 2, false)]
-    [InlineData(5.0, 5, 2, false)]
-    [InlineData(10.0, 5, 2, true)]
-    [InlineData(10.01, 5, 2, false)]
-    [InlineData(26.0, 25, 5, true)]
-    [InlineData(26.0, 25, 6, false)]
+    [InlineData(25.0, 25, 1, 0, false)]
+    [InlineData(25.01, 25, 1, 0, true)]
+    [InlineData(1000.0, 25, 1, 0, true)]
+    [InlineData(50.0, 25, 2, 0, true)]
+    [InlineData(50.01, 25, 2, 0, false)]
+    [InlineData(5.0, 5, 2, 0, false)]
+    [InlineData(10.0, 5, 2, 0, true)]
+    [InlineData(10.01, 5, 2, 0, false)]
+    [InlineData(26.0, 25, 5, 0, true)]
+    [InlineData(26.0, 25, 6, 0, false)]
+    [InlineData(26.0, 25, 2, 179.99, true)]
+    [InlineData(26.0, 25, 2, 180, true)]
+    [InlineData(26.0, 25, 2, 180.01, false)]
+    [InlineData(26.0, 25, 5, 180.01, false)]
+    [InlineData(26.0, 25, 1, 3600, true)]
+    [InlineData(1000.0, 25, 1, 3600, true)]
+    [InlineData(25.0, 25, 1, 3600, false)]
     public void A_ratio_is_measured_again_up_to_twice_its_limit_and_six_measurements(
-        double lowestRatio, double maxRatio, int measurements, bool again)
+        double lowestRatio, double maxRatio, int measurements, double seconds, bool again)
     {
-        Assert.Equal(again, LinearTime.MeasuresAgain(lowestRatio, maxRatio, measurements));
+        Assert.Equal(again, LinearTime.MeasuresAgain(lowestRatio, maxRatio, measurements, TimeSpan.FromSeconds(seconds)));
+    }
+
+    // With no time for further measurements only the second one is made, which is made however long the first one took, and it is not cut
+    // short: all its three runs of the large input are there.
+    [Fact]
+    public void A_ratio_that_stays_a_little_too_high_is_measured_only_twice_when_there_is_no_time_for_more()
+    {
+        var (work, largeCalls) = SlowedSleeper(10_000, call => call >= 2 ? 300 : 0);
+
+        var result = LinearTime.Measure(1_000, 10_000, LinearTime.MaxRatio, size => size, work, roundsTime: TimeSpan.Zero);
+
+        Assert.Equal(1 + 6, largeCalls());
+        Assert.Equal(2, result.RoundRatios.Count);
+        Assert.True(result.Ratio > LinearTime.MaxRatio, $"The ratio was {result.Ratio:F1}.");
+    }
+
+    // The time is counted from the first measurement on, not from the start of the call and not for each measurement by itself. A measurement
+    // takes at least 1.2 s here (three runs of 400 ms) and the time is 4.5 s, so that there are two to four of them: a machine that stalls makes
+    // fewer of them, and then the checks on the times of the calls still hold. None of them needs a margin, as each pair of times lies outside or
+    // inside the time that the rule looks at. Counted from the start of the call, whose warm up takes 5 s here, there would be two measurements
+    // that end long before the 4.5 s are over; counted for each measurement by itself, there would be six.
+    [Fact]
+    public void The_time_for_further_measurements_is_counted_from_the_first_measurement_on()
+    {
+        var time = TimeSpan.FromSeconds(4.5);
+        var (sleeper, _) = SlowedSleeper(10_000, call => call == 1 ? 5_000 : 300);
+        var calls = new List<(int Size, long Began, long Ended)>();
+        int Work(int size)
+        {
+            var began = Stopwatch.GetTimestamp();
+            var result = sleeper(size);
+            calls.Add((size, began, Stopwatch.GetTimestamp()));
+            return result;
+        }
+
+        var result = LinearTime.Measure(1_000, 10_000, LinearTime.MaxRatio, size => size, Work, roundsTime: time);
+        var returned = Stopwatch.GetTimestamp();
+
+        var rounds = result.RoundRatios.Count;
+        Assert.InRange(rounds, 2, 4);
+
+        // The first call on the large input is the warm up, and the six calls of each measurement come after it.
+        var warmUp = calls.FindIndex(call => call.Size == 10_000);
+        Assert.Equal(warmUp + 1 + (6 * rounds), calls.Count);
+
+        // The measuring ended because the time was over: more than that passed from the end of the warm up, which is before the first measurement began.
+        var whole = Stopwatch.GetElapsedTime(calls[warmUp].Ended, returned);
+        Assert.True(whole > time, $"The measuring ended after {whole.TotalSeconds:F1} s.");
+
+        // The last measurement was started within the time: the one before it, seen from the first call of the first one, was over by then.
+        var beforeLast = Stopwatch.GetElapsedTime(calls[warmUp + 1].Began, calls[^7].Ended);
+        Assert.True(rounds == 2 || beforeLast <= time, $"A measurement was started after {beforeLast.TotalSeconds:F1} s.");
     }
 
     // ---- work that does not depend on the size of its input -----------------------------------------------------------------------------

@@ -9,11 +9,11 @@ namespace Toykhan.Hattat.Tests.Support;
 /// </remarks>
 internal static class SharedLog
 {
-    private const int Attempts = 20;
+    private const int Attempts = 60;
 
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(50);
 
-    /// <summary>Appends <paramref name="text"/> to the file, trying up to 20 times, 50 ms apart; the last error reaches the caller.</summary>
+    /// <summary>Appends <paramref name="text"/> to the file, trying up to 60 times, 50 ms apart; the last error reaches the caller.</summary>
     public static void Append(string path, string text) => Append(path, text, Attempts, Pause);
 
     /// <summary>

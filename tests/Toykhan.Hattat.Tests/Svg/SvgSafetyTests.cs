@@ -13,6 +13,11 @@ namespace Toykhan.Hattat.Tests.Svg;
 /// </summary>
 public class SvgSafetyTests
 {
+    // How long reading a file that is made to be slow may take. The longest of these readings took 0.5 s on the slowest machine of the CI, and a
+    // machine that stalls can add some seconds to it. Growth that is out of step with the size of such files is caught by
+    // SvgReaderTimeTests.Reading_takes_time_in_step_with_the_size; this limit is below the 30 s of the hang guard.
+    internal static readonly TimeSpan ReadingLimit = TimeSpan.FromSeconds(20);
+
     private static string File(string content, string root = "viewBox=\"0 0 10 10\"") =>
         $"<svg xmlns=\"{SvgTrees.Namespace}\" {root}>{content}</svg>";
 
@@ -158,7 +163,7 @@ public class SvgSafetyTests
 
         HangGuard.Run("a billion laughs", () => Refused(file));
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"{watch.Elapsed}");
+        Assert.True(watch.Elapsed < ReadingLimit, $"{watch.Elapsed}");
     }
 
     [Fact]
@@ -544,10 +549,10 @@ public class SvgReaderTimeTests
 
     [Theory]
     [MemberData(nameof(Large))]
-    public void A_large_file_is_read_within_5_seconds(string kind)
+    public void A_large_file_is_read_within_20_seconds(string kind)
     {
         var elapsed = Timed(LargeFile(kind, 100));
 
-        Assert.True(elapsed < TimeSpan.FromSeconds(5), $"{kind}: {elapsed}");
+        Assert.True(elapsed < SvgSafetyTests.ReadingLimit, $"{kind}: {elapsed}");
     }
 }

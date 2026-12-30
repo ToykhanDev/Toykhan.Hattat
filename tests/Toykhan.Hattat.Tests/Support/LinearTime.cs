@@ -29,7 +29,8 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, L
 
     /// <summary>
     /// The ratios of all the measurements that were made, in their order: one where the first ratio was within the limit, and at most
-    /// <see cref="LinearTime.MaxRounds"/> where it was not. The lowest of them is <see cref="Ratio"/>.
+    /// <see cref="LinearTime.MaxRounds"/> where it was not (fewer where <see cref="LinearTime.MaxRoundsTime"/> passed). The lowest of them is
+    /// <see cref="Ratio"/>.
     /// </summary>
     public IReadOnlyList<double> RoundRatios { get; init; } = [];
 
@@ -44,8 +45,9 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, L
 /// beforehand so that compilation is not measured); the best of three runs of each is kept, the runs of the two sizes taking turns, and the time for
 /// 10n may be at most <see cref="MaxRatio"/> times the time for n. If the ratio is higher than that, the three runs of each are made a second time;
 /// and as long as the lowest ratio is still above the limit, but not above <see cref="FarAbove"/> times the limit, they are made again,
-/// <see cref="MaxRounds"/> measurements in all at the most. The lowest ratio counts: only work that is too slow in every measurement fails (see
-/// below). The time of a run is that of the work without the pauses of the garbage collector (see below). The tests that use it are in the collection
+/// <see cref="MaxRounds"/> measurements in all at the most, and none after the second once <see cref="MaxRoundsTime"/> has passed since the first
+/// one began. The lowest ratio counts: only work that is too slow in every measurement fails (see below). The time of a run is that of the work
+/// without the pauses of the garbage collector (see below). The tests that use it are in the collection
 /// <see cref="LinearTimeCollection"/>, which runs apart from all other tests. Linear work gives a ratio near 10, quadratic work one near 100. A limit
 /// of <see cref="HangLimit"/> on every single run remains, for work that does not end at all. <see cref="AssertConstant"/> is the same measurement
 /// for work that is not to depend on the size of its input (a box of text that a height cuts does not go through the text that it cuts off): the
@@ -83,6 +85,13 @@ internal sealed record LinearTimeResult<TResult>(TResult Small, TResult Large, L
 /// above the limit is not caught reliably. Work that grows as n^1.5 has a theoretical ratio of about 32; on a quiet development machine,
 /// a real loop of that kind passed all 25 times it was tried, and 19 of them would also have passed with two measurements. Work that
 /// grows as n^1.6 or faster failed every time it was tried.
+/// </para>
+/// <para>
+/// The further measurements also take time, and a test of the CI has 10 minutes: a report of many rows takes some 35 s for one measurement
+/// on macOS x64, and if it came to be a little too slow, six of them and the warm up would reach that limit, so that the run would end with
+/// the dump of a test that hangs and not with the message of the ratio. So no further measurement is started once
+/// <see cref="MaxRoundsTime"/> has passed since the first one began. A measurement that has begun is not cut, and the second one is made
+/// however long the first one took.
 /// </para>
 /// <para>
 /// <b>Choosing the size.</b> A small input that takes between the noise floor and some 40 ms leaves the ratio open to a machine that
@@ -131,6 +140,12 @@ internal static class LinearTime
     public const double FarAbove = 2;
 
     /// <summary>
+    /// No further measurement is started once more than this has passed since the first one began (the second one is made in any case), so that
+    /// a test that is to fail says so within the time that the CI gives a test.
+    /// </summary>
+    public static readonly TimeSpan MaxRoundsTime = TimeSpan.FromMinutes(3);
+
+    /// <summary>
     /// A run of the small input that takes less than this counts as taking this long: the timer, the scheduler and the
     /// garbage collector are not exact at that scale, and a ratio of two very small times means nothing.
     /// </summary>
@@ -167,7 +182,8 @@ internal static class LinearTime
     /// <see cref="Measure{TInput, TResult}(int, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?, HangDumps?)"/>
     /// for two sizes that are given: the work is run on inputs of the sizes
     /// <paramref name="smallSize"/> and <paramref name="largeSize"/>, and the measurement is repeated if the ratio is above
-    /// <paramref name="maxRatio"/>.
+    /// <paramref name="maxRatio"/>. <paramref name="roundsTime"/> is the time after which no further measurement is started
+    /// (default <see cref="MaxRoundsTime"/>).
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="smallSize"/> is not above 0 or <paramref name="largeSize"/> is not above it.</exception>
     public static LinearTimeResult<TResult> Measure<TInput, TResult>(
@@ -178,7 +194,8 @@ internal static class LinearTime
         Func<TInput, TResult> work,
         TimeSpan? hangLimit = null,
         Func<TimeSpan>? totalPause = null,
-        HangDumps? dumps = null)
+        HangDumps? dumps = null,
+        TimeSpan? roundsTime = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(smallSize);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(largeSize, smallSize);
@@ -197,14 +214,15 @@ internal static class LinearTime
         Run(input => WarmUp(work, input), small, smallSize, limit, pauses, taker, out _);
         Run(work, large, size, limit, pauses, taker, out _);
 
+        var firstRound = Stopwatch.GetTimestamp();
         var best = Round(work, small, smallSize, large, size, limit, pauses, taker);
         List<double> ratios = [best.Ratio];
 
         // Something other than the work may have held up the large runs: all three at once is what a burst of load on the machine
         // does, and on some machines it stays for several measurements. So a ratio above the limit is measured a second time in any
-        // case, and more often only while the lowest is not far above the limit. Quadratic work is far above the limit in every measurement;
-        // work whose ratio is only a little above the limit may pass with its lowest one (see the remarks of the class).
-        while (MeasuresAgain(best.Ratio, maxRatio, ratios.Count))
+        // case, and more often only while the lowest is not far above the limit and there is time. Quadratic work is far above the limit in every
+        // measurement; work whose ratio is only a little above the limit may pass with its lowest one (see the remarks of the class).
+        while (MeasuresAgain(best.Ratio, maxRatio, ratios.Count, Stopwatch.GetElapsedTime(firstRound), roundsTime))
         {
             var next = Round(work, small, smallSize, large, size, limit, pauses, taker);
             ratios.Add(next.Ratio);
@@ -217,10 +235,12 @@ internal static class LinearTime
     /// <summary>
     /// Whether one more measurement is made after <paramref name="measurements"/> of them, the lowest ratio of which is
     /// <paramref name="lowestRatio"/>: it is above <paramref name="maxRatio"/>, there are less than <see cref="MaxRounds"/>, and either only one
-    /// was made or the ratio is not more than <see cref="FarAbove"/> times the limit.
+    /// was made, or the ratio is not more than <see cref="FarAbove"/> times the limit and <paramref name="elapsed"/>, the time since the first
+    /// measurement began, is not more than <paramref name="roundsTime"/> (default <see cref="MaxRoundsTime"/>).
     /// </summary>
-    internal static bool MeasuresAgain(double lowestRatio, double maxRatio, int measurements) =>
-        lowestRatio > maxRatio && measurements < MaxRounds && (measurements == 1 || lowestRatio <= FarAbove * maxRatio);
+    internal static bool MeasuresAgain(double lowestRatio, double maxRatio, int measurements, TimeSpan elapsed, TimeSpan? roundsTime = null) =>
+        lowestRatio > maxRatio && measurements < MaxRounds
+        && (measurements == 1 || (lowestRatio <= FarAbove * maxRatio && elapsed <= (roundsTime ?? MaxRoundsTime)));
 
     // Three runs of each input, in turn (small, large, small, large, ...), so that a stretch of load on the machine falls on
     // both and not only on the one that lasts longer; the best run of each is kept.
@@ -273,7 +293,7 @@ internal static class LinearTime
 
     /// <summary>
     /// Runs <paramref name="work"/> on inputs of the sizes <paramref name="smallSize"/> and <paramref name="largeSize"/> as
-    /// <see cref="Measure{TInput, TResult}(int, int, double, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?, HangDumps?)"/>
+    /// <see cref="Measure{TInput, TResult}(int, int, double, Func{int, TInput}, Func{TInput, TResult}, TimeSpan?, Func{TimeSpan}?, HangDumps?, TimeSpan?)"/>
     /// does, and fails if the time for the large input is more than <see cref="MaxConstantRatio"/> times the time for the small one: work that does not depend on the size of its input (the large size is for
     /// the log, and for the message). <paramref name="what"/> names the work in the message.
     /// </summary>

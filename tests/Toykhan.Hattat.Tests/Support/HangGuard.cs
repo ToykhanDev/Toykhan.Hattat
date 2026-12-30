@@ -24,7 +24,11 @@ internal static class HangGuard
     /// <summary>Far more than any call of the tests needs (a few milliseconds), and less than a run of the tests is held up for.</summary>
     public static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
 
-    private static readonly HangState ProcessState = new();
+    /// <summary>The state of the process. Only a test that runs with no other test beside it may change it, and puts it back.</summary>
+    internal static readonly HangState ProcessState = new();
+
+    /// <summary>The dump of the process. Only a test that runs with no other test beside it may replace it, and puts it back.</summary>
+    internal static Func<string, string> ProcessDump { get; set; } = HangDumps.OfProcess.Take;
 
     /// <summary>
     /// Does the work and returns what it returns. An exception of the work reaches the test as it is. The test fails if the work is
@@ -32,8 +36,17 @@ internal static class HangGuard
     /// </summary>
     /// <param name="what">Names the work in the message.</param>
     /// <param name="work">The work.</param>
-    public static T Run<T>(string what, Func<T> work) =>
-        Run(what, work, Limit, ProcessState, TaskScheduler.Default, HangDumps.OfProcess.Take);
+    public static T Run<T>(string what, Func<T> work) => Run(what, work, Limit);
+
+    /// <summary>
+    /// Like <see cref="Run{T}(string, Func{T})"/>, with a limit of its own: for work that takes so long on a slow machine under load that
+    /// <see cref="Limit"/> leaves it too little room. The state of the process and the dump are the same.
+    /// </summary>
+    /// <param name="what">Names the work in the message.</param>
+    /// <param name="work">The work.</param>
+    /// <param name="limit">How long the work may take.</param>
+    public static T Run<T>(string what, Func<T> work, TimeSpan limit) =>
+        Run(what, work, limit, ProcessState, TaskScheduler.Default, ProcessDump);
 
     /// <summary>
     /// The form that the tests of this class drive: the limit, the state, the scheduler that the work is queued on, and the dump are given.
