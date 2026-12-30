@@ -977,6 +977,10 @@ public class SvgPageTimeTests
     public void Short_wide_lines_at_the_limit_of_their_dashes_are_saved_and_drawn_in_time(int lines, string cap, string dashes) =>
         SaveAndDraw(SvgSample.WideDashes(lines, 900, cap, dashes, 14));
 
+    // The longest of these takes 2 s here. On macOS x64 under load the usual limit of the guard leaves too little room for saving and drawing in
+    // one call.
+    private static readonly TimeSpan SaveAndDrawLimit = TimeSpan.FromMinutes(2);
+
     private static void SaveAndDraw(string shapes)
     {
         var file = $"<svg xmlns=\"{SvgTrees.Namespace}\" viewBox=\"0 0 1000 1000\">{shapes}</svg>";
@@ -986,12 +990,15 @@ public class SvgPageTimeTests
         document.AddPage(PageSize.A4, Length.Pt(0)).AddImage(
             new ImageBox { Width = PageSize.A4.Width, Height = PageSize.A4.Width, Image = DocumentImage.LoadSvg(stream) });
 
-        var drawn = HangGuard.Run("wide dashes", () =>
-        {
-            using var pdf = new MemoryStream();
-            document.SavePdf(pdf);
-            return document.RenderPage(0, 300).Length;
-        });
+        var drawn = HangGuard.Run(
+            "wide dashes",
+            () =>
+            {
+                using var pdf = new MemoryStream();
+                document.SavePdf(pdf);
+                return document.RenderPage(0, 300).Length;
+            },
+            SaveAndDrawLimit);
 
         Assert.True(drawn > 0);
     }

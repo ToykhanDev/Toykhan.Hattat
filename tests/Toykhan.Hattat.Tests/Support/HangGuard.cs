@@ -32,8 +32,17 @@ internal static class HangGuard
     /// </summary>
     /// <param name="what">Names the work in the message.</param>
     /// <param name="work">The work.</param>
-    public static T Run<T>(string what, Func<T> work) =>
-        Run(what, work, Limit, ProcessState, TaskScheduler.Default, HangDumps.OfProcess.Take);
+    public static T Run<T>(string what, Func<T> work) => Run(what, work, Limit);
+
+    /// <summary>
+    /// Like <see cref="Run{T}(string, Func{T})"/>, with a limit of its own: for work that takes so long on a slow machine under load that
+    /// <see cref="Limit"/> leaves it too little room. The state of the process and the dump are the same.
+    /// </summary>
+    /// <param name="what">Names the work in the message.</param>
+    /// <param name="work">The work.</param>
+    /// <param name="limit">How long the work may take.</param>
+    public static T Run<T>(string what, Func<T> work, TimeSpan limit) =>
+        Run(what, work, limit, ProcessState, TaskScheduler.Default, HangDumps.OfProcess.Take);
 
     /// <summary>
     /// The form that the tests of this class drive: the limit, the state, the scheduler that the work is queued on, and the dump are given.

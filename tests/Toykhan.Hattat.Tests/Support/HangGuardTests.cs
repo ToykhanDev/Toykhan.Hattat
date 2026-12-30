@@ -144,6 +144,16 @@ public class HangGuardTests
         Assert.True(options.HasFlag(TaskCreationOptions.LongRunning), $"The work was queued as {options}.");
     }
 
+    // The form with a limit of its own waits with that limit and not with the usual one. A limit that a wait does not take shows which one is
+    // waited with, and without a hang, which would be held against every later call of the process.
+    [Fact]
+    public void The_form_with_a_limit_of_its_own_waits_with_that_limit()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => HangGuard.Run("Refused limit", () => 1, TimeSpan.FromMilliseconds(-2)));
+
+        Assert.Equal(7, HangGuard.Run("Later", () => 7, TimeSpan.FromMinutes(1)));
+    }
+
     [Fact]
     public void A_call_that_ends_in_time_returns_its_value()
     {
