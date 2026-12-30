@@ -95,7 +95,7 @@ jobs:
         shell: bash
         run: |
           cat tests/Toykhan.Hattat.Tests/bin/Release/*/gate-measurements.txt
-          echo "linear time: work, size, ratio (at most 25), small ms, large ms, runtime, then for the small and the large input the GC pause ms (not in the times), the collections and the MB allocated"
+          echo "linear time: work, size, ratio (at most 25), small ms, large ms, runtime, then for the small and the large input the GC pause ms (not in the times), the collections and the MB allocated, and last the ratios of all the measurements, in their order and separated by semicolons"
           if [ -f "$RUNNER_TEMP/linear-time.log" ]; then cat "$RUNNER_TEMP/linear-time.log"; fi
           echo "image diff: system, part, ink ratio, mean abs, total difference, then the limits in force (least ink ratio, greatest mean abs, greatest total difference, - where there is none), ok or FAIL, runtime"
           if [ -f "$RUNNER_TEMP/image-diff.log" ]; then cat "$RUNNER_TEMP/image-diff.log"; fi
