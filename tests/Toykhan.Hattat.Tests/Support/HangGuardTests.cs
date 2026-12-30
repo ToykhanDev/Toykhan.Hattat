@@ -5,7 +5,8 @@ namespace Toykhan.Hattat.Tests.Support;
 
 /// <summary>
 /// Shows that <see cref="HangGuard"/> turns a call that does not end into a failure that says how the call stood, takes a dump once, and
-/// makes the calls after it fail at once. The tests run on a state of their own, so that the state of the process is not touched.
+/// makes the calls after it fail at once. The tests run on a state of their own, so that the state of the process is not touched (that the
+/// usual forms use the state and the dump of the process is shown by <see cref="HangGuardProcessTests"/>).
 /// </summary>
 public class HangGuardTests
 {
@@ -178,5 +179,46 @@ public class HangGuardTests
             new HangState(),
             TaskScheduler.Default,
             _ => ""));
+    }
+}
+
+/// <summary>
+/// Shows that the forms of <see cref="HangGuard"/> that the tests call use the state and the dump of the process. It changes both, so that it
+/// is in the collection that runs with no other test beside it, and puts them back.
+/// </summary>
+[Collection(LinearTime.CollectionName)]
+public class HangGuardProcessTests
+{
+    [Fact]
+    public void A_hang_of_a_call_with_a_limit_of_its_own_takes_the_dump_of_the_process_and_is_held_against_the_calls_after_it()
+    {
+        var hung = HangGuard.ProcessState.Hung;
+        var dump = HangGuard.ProcessDump;
+        using var release = new ManualResetEventSlim();
+        try
+        {
+            HangGuard.ProcessDump = _ => "DUMP-OF-THE-PROCESS.";
+
+            var first = Assert.ThrowsAny<XunitException>(() => HangGuard.Run(
+                "Held",
+                () =>
+                {
+                    release.Wait(TimeSpan.FromSeconds(30));
+                    return 0;
+                },
+                TimeSpan.FromMilliseconds(200)));
+            Assert.Contains("DUMP-OF-THE-PROCESS.", first.Message, StringComparison.Ordinal);
+
+            var usual = Assert.ThrowsAny<XunitException>(() => HangGuard.Run("Usual", () => 1));
+            Assert.Contains("An earlier call", usual.Message, StringComparison.Ordinal);
+            var own = Assert.ThrowsAny<XunitException>(() => HangGuard.Run("Own limit", () => 1, TimeSpan.FromMinutes(1)));
+            Assert.Contains("An earlier call", own.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            release.Set();
+            HangGuard.ProcessState.Hung = hung;
+            HangGuard.ProcessDump = dump;
+        }
     }
 }
