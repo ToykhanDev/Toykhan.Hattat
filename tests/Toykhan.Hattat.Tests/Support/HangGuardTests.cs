@@ -194,6 +194,7 @@ public class HangGuardProcessTests
     {
         var hung = HangGuard.ProcessState.Hung;
         var dump = HangGuard.ProcessDump;
+        Assert.Equal((Func<string, string>)HangDumps.OfProcess.Take, dump);
         using var release = new ManualResetEventSlim();
         try
         {

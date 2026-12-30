@@ -28,7 +28,7 @@ internal static class HangGuard
     internal static readonly HangState ProcessState = new();
 
     /// <summary>The dump of the process. Only a test that runs with no other test beside it may replace it, and puts it back.</summary>
-    internal static Func<string, string> ProcessDump { get; set; } = what => HangDumps.OfProcess.Take(what);
+    internal static Func<string, string> ProcessDump { get; set; } = HangDumps.OfProcess.Take;
 
     /// <summary>
     /// Does the work and returns what it returns. An exception of the work reaches the test as it is. The test fails if the work is
