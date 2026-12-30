@@ -6,5 +6,8 @@
   },
   "publicReleaseRefSpec": [
     "^refs/tags/v\\d+\\.\\d+"
-  ]
+  ],
+  "cloudBuild": {
+    "setVersionVariables": false
+  }
 }

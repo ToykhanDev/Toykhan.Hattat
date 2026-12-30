@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Looks at the workflow files (.github/workflows/ci.yml and release.yml) and at the Dockerfile of the Alpine jobs for the rules that the jobs which
-# try and publish the package have to keep, and shows that each rule is one that the check can break, by breaking a copy of the file in the way
+# Looks at the workflow files (.github/workflows/ci.yml and release.yml), at the Dockerfile of the Alpine jobs and at version.json for the rules that the
+# jobs which build, try and publish the package have to keep, and shows that each rule is one that the check can break, by breaking a copy of the file in the way
 # that the rule is about. The files are read as text (a job is a key of two spaces under "jobs:"; comments are left out), so a check is only as
 # good as the layout of the files; GitHub itself parses the YAML, and that is not done here.
 #
@@ -20,6 +20,9 @@
 #   6. The draft of the release on GitHub: the job that makes it waits for publish, which waits for verify; the token of the workflow only reads and
 #      only that job writes; the release is a draft, is made for the tag as it is, and is marked as a prerelease by the flag that is set for a version
 #      that has a hyphen and for no other.
+#   7. The build does not write to the environment file of the job: version.json has cloudBuild.setVersionVariables false (and does not turn on
+#      setAllVariables). Nerdbank.GitVersioning would write its variables to GITHUB_ENV once for each package and framework that is built, and the
+#      builds run side by side.
 # Prints one "ok"/"FAIL" line per case and exits 1 if any case fails.
 set -u
 
@@ -28,6 +31,7 @@ root=$(cd "$here/../.." && pwd)
 ci="$root/.github/workflows/ci.yml"
 release="$root/.github/workflows/release.yml"
 dockerfile="$root/tools/ci/alpine.Dockerfile"
+version="$root/version.json"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -199,6 +203,16 @@ problems_pins() {
     done
 }
 
+# problems_environment <version.json>: what would make the build write to the environment file of the job, one problem a line. The file is read as
+# text, with the spaces and the lines that are only a comment left out; cloudBuild is expected to hold no object before the settings that are looked at.
+problems_environment() {
+    local text
+    text=$(grep -v '^[[:space:]]*//' "$1" | tr -d '[:space:]')
+    printf '%s\n' "$text" | grep -q -E '"cloudBuild":\{[^{}]*"setVersionVariables":false[,}]' \
+        || echo "version.json does not turn off cloudBuild.setVersionVariables"
+    printf '%s\n' "$text" | grep -q -E '"setAllVariables":true' && echo "version.json turns on cloudBuild.setAllVariables"
+}
+
 # expect <description> <the problems that were found, one a line> <text that the problems must contain, or nothing for none>
 expect() {
     local description=$1 found=$2 wanted=${3:-}
@@ -230,6 +244,7 @@ expect "the jobs of ci.yml that test and try the package on Alpine keep their ru
 expect "the jobs of release.yml that make and publish the package keep their rules" "$(problems_release "$release")"
 expect "the two packages are made, checked and published together" "$(problems_both "$ci" "$release")"
 expect "the draft of the release, its jobs and its permissions keep their rules" "$(problems_github_release "$release")"
+expect "the build does not write to the environment file of the job" "$(problems_environment "$version")"
 
 # ---- a break of each rule is found --------------------------------------------------------------------------------------------------
 
@@ -378,6 +393,19 @@ expect "a token of the workflow that may write is found" "$(problems_github_rele
 
 mutate "$release" "$copy" '/^  publish:/ { in_job = 1 } /^  github-release:/ { in_job = 0 } in_job && /^    environment: nuget$/ { print; print "    permissions:"; print "      contents: write"; next } { print }'
 expect "a publish job that may write the contents is found" "$(problems_github_release "$copy")" "verify or publish has permissions of its own"
+
+# ---- the environment file of the job: a break of the rule is found ----------------------------------------------------------------------
+
+copy="$work/version.json"
+
+mutate "$version" "$copy" '/"setVersionVariables"/ { next } { print }'
+expect "a version.json without setVersionVariables is found" "$(problems_environment "$copy")" "does not turn off cloudBuild.setVersionVariables"
+
+mutate "$version" "$copy" '/"setVersionVariables"/ { sub(/false/, "true") } { print }'
+expect "a version.json that sets the version variables is found" "$(problems_environment "$copy")" "does not turn off cloudBuild.setVersionVariables"
+
+mutate "$version" "$copy" '/"setVersionVariables"/ { print "    \"setAllVariables\": true," } { print }'
+expect "a version.json that sets all variables is found" "$(problems_environment "$copy")" "turns on cloudBuild.setAllVariables"
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures case(s) failed"
