@@ -314,18 +314,41 @@ public class LinearTimeTests
     }
 
     // The time is counted from the first measurement on, not from the start of the call and not for each measurement by itself. A measurement
-    // takes at least 1.2 s here (three runs of 400 ms), so the fourth ends after the 4.5 s at the latest and no fifth one starts; on a machine
-    // that stalls there are three. Counted from the start of the call, whose warm up takes 5 s here, there would be two; counted for each
-    // measurement by itself, six.
+    // takes at least 1.2 s here (three runs of 400 ms) and the time is 4.5 s, so that there are two to four of them: a machine that stalls makes
+    // fewer of them, and then the checks on the times of the calls still hold. None of them needs a margin, as each pair of times lies outside or
+    // inside the time that the rule looks at. Counted from the start of the call, whose warm up takes 5 s here, there would be two measurements
+    // that end long before the 4.5 s are over; counted for each measurement by itself, there would be six.
     [Fact]
     public void The_time_for_further_measurements_is_counted_from_the_first_measurement_on()
     {
-        var (work, _) = SlowedSleeper(10_000, call => call == 1 ? 5_000 : 300);
+        var time = TimeSpan.FromSeconds(4.5);
+        var (sleeper, _) = SlowedSleeper(10_000, call => call == 1 ? 5_000 : 300);
+        var calls = new List<(int Size, long Began, long Ended)>();
+        int Work(int size)
+        {
+            var began = Stopwatch.GetTimestamp();
+            var result = sleeper(size);
+            calls.Add((size, began, Stopwatch.GetTimestamp()));
+            return result;
+        }
 
-        var result = LinearTime.Measure(
-            1_000, 10_000, LinearTime.MaxRatio, size => size, work, roundsTime: TimeSpan.FromSeconds(4.5));
+        var result = LinearTime.Measure(1_000, 10_000, LinearTime.MaxRatio, size => size, Work, roundsTime: time);
+        var returned = Stopwatch.GetTimestamp();
 
-        Assert.InRange(result.RoundRatios.Count, 3, 4);
+        var rounds = result.RoundRatios.Count;
+        Assert.InRange(rounds, 2, 4);
+
+        // The first call on the large input is the warm up, and the six calls of each measurement come after it.
+        var warmUp = calls.FindIndex(call => call.Size == 10_000);
+        Assert.Equal(warmUp + 1 + (6 * rounds), calls.Count);
+
+        // The measuring ended because the time was over: more than that passed from the end of the warm up, which is before the first measurement began.
+        var whole = Stopwatch.GetElapsedTime(calls[warmUp].Ended, returned);
+        Assert.True(whole > time, $"The measuring ended after {whole.TotalSeconds:F1} s.");
+
+        // The last measurement was started within the time: the one before it, seen from the first call of the first one, was over by then.
+        var beforeLast = Stopwatch.GetElapsedTime(calls[warmUp + 1].Began, calls[^7].Ended);
+        Assert.True(rounds == 2 || beforeLast <= time, $"A measurement was started after {beforeLast.TotalSeconds:F1} s.");
     }
 
     // ---- work that does not depend on the size of its input -----------------------------------------------------------------------------
