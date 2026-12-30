@@ -105,9 +105,9 @@ public class SharedLogTests
         }
     }
 
-    // The form the tests log with: 20 attempts leave 19 pauses of 50 ms. Only a lower bound here too, with the same margin for each pause.
+    // The form the tests log with: 60 attempts leave 59 pauses of 50 ms. Only a lower bound here too, with the same margin for each pause.
     [Fact]
-    public void The_short_form_goes_on_for_19_pauses_while_the_file_is_held()
+    public void The_short_form_goes_on_for_59_pauses_while_the_file_is_held()
     {
         var path = NewPath();
         try
@@ -118,7 +118,7 @@ public class SharedLogTests
             {
                 var watch = Stopwatch.StartNew();
                 Assert.Throws<IOException>(() => SharedLog.Append(path, "text\n"));
-                Assert.True(watch.Elapsed >= 19 * (pause - timerTick), $"the attempts took {watch.Elapsed.TotalMilliseconds} ms");
+                Assert.True(watch.Elapsed >= 59 * (pause - timerTick), $"the attempts took {watch.Elapsed.TotalMilliseconds} ms");
             }
         }
         finally
